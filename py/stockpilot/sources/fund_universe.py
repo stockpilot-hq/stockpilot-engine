@@ -305,7 +305,7 @@ def fetch_costs(fetch, today: date) -> tuple[dict, dict]:
             while True:
                 try:
                     doc = json.loads(fetch(fc.TER_API.format(mf=mf, month=month, page=page, size=200)) or b"null")
-                except ValueError:
+                except Exception:  # noqa: BLE001 - a page that does not answer (or is not JSON) ends that house's pages
                     doc = None
                 if not doc or not doc.get("data"):
                     break

@@ -71,3 +71,46 @@ def test_collect_publishes_the_direct_growth_fund_with_stats_and_survives_a_cost
     assert r["code"] == 100001 and r["ter"] is None and r["amc"] == "Alpha Mutual Fund"
     assert abs(r["r1"] - 12) < 0.6 and len(json.loads(r["navs_json"])) > 200
     assert any("costs not read" in n for n in notes)
+
+
+def _many(n):
+    lines = ["Scheme Code;ISIN Div Payout/ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date",
+             "Open Ended Schemes(Equity Scheme - Flexi Cap Fund)", "Alpha Mutual Fund"]
+    for i in range(n):
+        lines.append(f"{200000 + i};-;-;Fund {i} Flexi Cap Fund - Direct Plan - Growth Option;50.0;27-Nov-2026")
+    return "\n".join(lines).encode()
+
+
+def _nav_doc():
+    return json.dumps({"data": [{"date": d.split("-")[2] + "-" + d.split("-")[1] + "-" + d.split("-")[0], "nav": str(v)}
+                                for d, v in reversed(series(20, 0.12))]}).encode()
+
+
+def test_collect_reads_many_funds_at_once_and_leaves_out_the_ones_that_fail():
+    doc = _nav_doc()
+
+    def fetch(url):
+        if "NAVAll" in url:
+            return _many(40)
+        if "mfapi.in/mf/200003" in url:
+            raise OSError("dead scheme")
+        if "mfapi.in" in url:
+            return doc
+        raise OSError("costs down")
+
+    rows = job.collect(TODAY, fetch, sleep=lambda _: None)
+    assert len(rows) == 39 and all(r["code"] != 200003 for r in rows)
+
+
+def test_collect_publishes_what_it_has_when_the_deadline_passes():
+    doc = _nav_doc()
+    ticks = iter(range(0, 10_000))
+
+    def fetch(url):
+        return _many(30) if "NAVAll" in url else doc if "mfapi.in" in url else None
+
+    notes = []
+    rows = job.collect(TODAY, fetch, sleep=lambda _: None, progress=notes.append, workers=1, deadline_s=10,
+                       clock=lambda: next(ticks))
+    assert 0 < len(rows) < 30
+    assert any("time ran out" in n for n in notes)

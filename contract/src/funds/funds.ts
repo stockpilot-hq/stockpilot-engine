@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { IsoDate } from "../core/time";
 
-/** Most funds one run publishes: the door takes 1,000 rows a day and a held-back row also costs a write. */
+/** Most funds one run publishes: a run is one request set of at most 1,000 rows, and the day's write budget (3 runs) must hold the retries. */
 export const FUNDS_MAX = 900;
 /** Fewer funds than this and the run fails: something upstream broke. */
 export const FUNDS_MIN = 100;

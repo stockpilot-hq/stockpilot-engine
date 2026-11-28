@@ -6,6 +6,7 @@ the Worker schedules the next try with backoff, and the exception goes on to the
 """
 import argparse
 import importlib
+import json
 import os
 import sys
 import uuid
@@ -24,6 +25,24 @@ from .idempotent import stable_rows
 from .progress import Progress
 
 
+MAX_BATCH_ROWS = 1000
+MAX_BATCH_BYTES = 400_000   # fat rows (the funds' NAV histories) go in many small requests, not one of megabytes
+
+
+def batches(rows: list[dict]) -> list[list[dict]]:
+    """Split rows into requests of at most MAX_BATCH_ROWS rows and about MAX_BATCH_BYTES bytes; at least one (maybe empty)."""
+    out: list[list[dict]] = [[]]
+    size = 0
+    for row in rows:
+        n = len(json.dumps(row, separators=(",", ":")))
+        if out[-1] and (len(out[-1]) >= MAX_BATCH_ROWS or size + n > MAX_BATCH_BYTES):
+            out.append([])
+            size = 0
+        out[-1].append(row)
+        size += n
+    return out
+
+
 @dataclass
 class JobContext:
     kind: str
@@ -39,8 +58,8 @@ class JobContext:
         """Send the rows (de-duplicated, in id order) and finish the dataset's run; the pointer moves when its checks pass."""
         batch = stable_rows(rows)
         fetched = ist_text(ist_now())
-        for i in range(0, max(len(batch), 1), 1000):
-            self.client.publish_rows(dataset, self.run_id, batch[i:i + 1000], source=source, fetched_at=fetched,
+        for part in batches(batch):
+            self.client.publish_rows(dataset, self.run_id, part, source=source, fetched_at=fetched,
                                      as_of=as_of or str(self.range.end))
         out = self.client.publish_finish(dataset, self.run_id, **finish)
         self.published.append(dataset)

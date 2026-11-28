@@ -94,3 +94,13 @@ def test_a_second_identical_job_is_refused_and_a_rerun_leaves_the_same_rows():
         run_job("calendar", handler, door=door(w), day="2026-11-27", out=io.StringIO())
     run_job("calendar", handler, door=door(w), day="2026-11-27", start="2026-11-20", end="2026-11-27", rerun=True, out=io.StringIO())
     assert w.rows["calendar"] == first and len(first) == 2
+
+
+def test_fat_rows_go_in_several_requests():
+    from stockpilot.runtime.entry import MAX_BATCH_BYTES, batches
+
+    rows = [{"id": str(i), "blob": "x" * 50_000} for i in range(100)]
+    parts = batches(rows)
+    assert sum(len(p) for p in parts) == 100 and len(parts) > 5
+    assert all(len(__import__("json").dumps(p)) < MAX_BATCH_BYTES + 60_000 for p in parts)
+    assert batches([]) == [[]]
