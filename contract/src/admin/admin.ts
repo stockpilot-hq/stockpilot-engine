@@ -43,6 +43,14 @@ export const AdminNeed = z.object({
 });
 export const AdminUsage = z.object({ screen: z.string(), button: z.string(), n: z.number() });
 
+export const AdminWrites = z.object({
+  day: z.string(),
+  used: z.number(),
+  limit: z.number(),
+  guard_at: z.number(),
+  state: z.enum(["ok", "guarding", "full"]),
+});
+
 export const AdminOverview = z.object({
   at: IstTime,
   needs_you: z.array(AdminNeed),
@@ -50,6 +58,7 @@ export const AdminOverview = z.object({
   runs: z.array(AdminRun),
   problems: z.array(AdminProblem),
   usage: z.array(AdminUsage),
+  writes: AdminWrites.optional(),
 });
 export type AdminOverview = z.infer<typeof AdminOverview>;
 

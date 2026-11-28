@@ -51,6 +51,7 @@
   "dataset": "Dataset",
   "steps": "steps",
   "none": "Nothing here.",
+  "writesToday": "Rows written today",
   "noHeld": "No rows held back.",
   "m.d1_reads": "Reads",
   "m.d1_writes": "Writes",

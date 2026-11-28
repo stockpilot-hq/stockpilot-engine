@@ -121,7 +121,15 @@ export function adminRoutes(
           url: i.url,
         });
     }
-    return c.json({ at: istText(now), needs_you: needs, freshness, runs, problems, usage });
+    return c.json({
+      at: istText(now),
+      needs_you: needs,
+      freshness,
+      runs,
+      problems,
+      usage,
+      writes: await ctx.writes.status(),
+    });
   });
 
   // Try again: a failed Job goes back to queued; the 5-minute tick starts it.

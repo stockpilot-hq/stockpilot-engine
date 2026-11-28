@@ -53,33 +53,46 @@ export async function findStock(d1: D1Like, symbol: string): Promise<UniverseRow
   return hits.find((u) => u.exchange === "NSE") ?? hits[0] ?? null;
 }
 
-export async function storeHistory(d1: D1Like, post: HistoryPost): Promise<number> {
+/**
+ * Store a stock's days. A day already held with the same values writes nothing (the daily run re-sends the last 5 days
+ * for every stock; only a new or corrected day costs a row). Returns how many days came in and how many rows were written.
+ */
+export async function storeHistory(
+  d1: D1Like,
+  post: HistoryPost,
+): Promise<{ received: number; written: number }> {
   const stmt = d1.prepare(
     `insert into stock_history (symbol, exchange, date, open, high, low, close, prev_close, volume)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?)
      on conflict(symbol, exchange, date) do update set open = excluded.open, high = excluded.high, low = excluded.low,
-       close = excluded.close, prev_close = excluded.prev_close, volume = excluded.volume`,
+       close = excluded.close, prev_close = excluded.prev_close, volume = excluded.volume
+     where stock_history.open is not excluded.open or stock_history.high is not excluded.high
+       or stock_history.low is not excluded.low or stock_history.close is not excluded.close
+       or stock_history.prev_close is not excluded.prev_close or stock_history.volume is not excluded.volume`,
   );
+  let written = 0;
   const rows = post.rows;
   for (let i = 0; i < rows.length; i += 50)
-    await d1.batch(
-      rows
-        .slice(i, i + 50)
-        .map((r) =>
-          stmt.bind(
-            post.symbol,
-            post.exchange,
-            r.date,
-            r.open,
-            r.high,
-            r.low,
-            r.close,
-            r.prev_close,
-            r.volume,
+    written += (
+      (await d1.batch(
+        rows
+          .slice(i, i + 50)
+          .map((r) =>
+            stmt.bind(
+              post.symbol,
+              post.exchange,
+              r.date,
+              r.open,
+              r.high,
+              r.low,
+              r.close,
+              r.prev_close,
+              r.volume,
+            ),
           ),
-        ),
-    );
-  return rows.length;
+      )) as { meta?: { rows_written?: number } }[]
+    ).reduce((n, r) => n + (r.meta?.rows_written ?? 0), 0);
+  return { received: rows.length, written };
 }
 
 export async function readHistory(

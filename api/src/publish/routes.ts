@@ -23,6 +23,7 @@ type RunRow = {
   accepted: number;
   held: number;
   refused: number;
+  base_run_id: string | null;
 };
 
 const parse = (raw: string): unknown => {
@@ -64,7 +65,7 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
   const run = async (dataset: string, runId: string) =>
     (await ctx.d1
       .prepare(
-        "select status, as_of, accepted, held, refused from runs where dataset = ? and run_id = ?",
+        "select status, as_of, accepted, held, refused, base_run_id from runs where dataset = ? and run_id = ?",
       )
       .bind(dataset, runId)
       .first()) as RunRow | null;
@@ -115,18 +116,54 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
       Math.floor(D1_DAILY_WRITES * DOOR_WRITE_SHARE) - (await doorUsedToday(day)),
     );
     const keptHeld = held.slice(0, HELD_KEPT);
-    const take = good.slice(0, Math.max(0, Math.min(room, doorRoom) - keptHeld.length));
+    // Rows identical to the same seq of the run being served are not written again: the run holds only what changed,
+    // and `finish` carries the rest forward. Once a row has been held back the run stages everything (a held row's seq
+    // must not take an old row's place).
+    const baseId =
+      existing?.base_run_id ??
+      (
+        (await ctx.d1
+          .prepare("select run_id from pointers where dataset = ?")
+          .bind(ds.name)
+          .first()) as { run_id: string } | null
+      )?.run_id ??
+      null;
+    const sameBefore = new Set<number>();
+    if (baseId && held.length === 0 && (existing?.held ?? 0) === 0)
+      for (let i = 0; i < good.length; i += CHUNK) {
+        const part = good.slice(i, i + CHUNK);
+        const have = (await ctx.d1
+          .prepare(
+            `select seq, body from dataset_rows where dataset = ? and run_id = ? and seq in (${part.map(() => "?").join(",")})`,
+          )
+          .bind(ds.name, baseId, ...part.map((r) => r.seq))
+          .all()) as { results: { seq: number; body: string }[] };
+        const bodies = new Map(have.results.map((x) => [x.seq, x.body]));
+        for (const r of part)
+          if (bodies.get(r.seq) === JSON.stringify(r.row)) sameBefore.add(r.seq);
+      }
+    // The budget counts rows that are written; rows identical to the served run cost nothing and always go through.
+    let budgetLeft = Math.max(0, Math.min(room, doorRoom) - keptHeld.length);
+    const take: typeof good = [];
+    for (const r of good) {
+      if (sameBefore.has(r.seq)) take.push(r);
+      else if (budgetLeft > 0) {
+        take.push(r);
+        budgetLeft--;
+      }
+    }
     const refused = good.length - take.length;
+    const staged = take.filter((r) => !sameBefore.has(r.seq));
 
     const statements = [
       ctx.d1
         .prepare(
-          "insert into runs (dataset, run_id, status, source, fetched_at, as_of, started_at) values (?, ?, 'running', ?, ?, ?, ?) on conflict(dataset, run_id) do nothing",
+          "insert into runs (dataset, run_id, status, source, fetched_at, as_of, started_at, base_run_id) values (?, ?, 'running', ?, ?, ?, ?, ?) on conflict(dataset, run_id) do nothing",
         )
-        .bind(ds.name, b.run_id, b.source, b.fetched_at, b.as_of, istText(ctx.now())),
+        .bind(ds.name, b.run_id, b.source, b.fetched_at, b.as_of, istText(ctx.now()), baseId),
     ];
-    for (let i = 0; i < take.length; i += CHUNK) {
-      const part = take.slice(i, i + CHUNK);
+    for (let i = 0; i < staged.length; i += CHUNK) {
+      const part = staged.slice(i, i + CHUNK);
       statements.push(
         ctx.d1
           .prepare(
@@ -150,7 +187,7 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
         )
         .bind(take.length, held.length, refused, ds.name, b.run_id),
     );
-    const spent = take.length + keptHeld.length;
+    const spent = staged.length + keptHeld.length;
     if (spent > 0)
       statements.push(
         ctx.d1
@@ -202,12 +239,67 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
     const held = isFile ? (b.held_back ?? 0) : r.held;
     const rowCount = isFile ? (b.file?.rows ?? 0) : r.accepted;
     let reason: string | null = null;
-    if (b.file && b.file.name !== `${ds.name}.${b.file.sha256.slice(0, 12)}.json`)
+    // Rows that arrived identical to the served run were not staged (see /rows). Work out what the run really holds.
+    let carry: "none" | "all" | "some" = "none";
+    let baseRows = 0;
+    if (!isFile) {
+      const staged = (
+        (await ctx.d1
+          .prepare("select count(*) as n from dataset_rows where dataset = ? and run_id = ?")
+          .bind(ds.name, b.run_id)
+          .first()) as { n: number }
+      ).n;
+      if (staged < r.accepted) {
+        const served = (await ctx.d1
+          .prepare("select run_id, rows from pointers where dataset = ?")
+          .bind(ds.name)
+          .first()) as { run_id: string; rows: number } | null;
+        baseRows = served?.rows ?? 0;
+        if (!r.base_run_id || served?.run_id !== r.base_run_id)
+          reason = "the served run changed while this run was being sent; run it again";
+        else if (r.held > HELD_KEPT)
+          reason = "too many rows were held back to carry the unchanged rows forward; run it again";
+        else if (staged === 0 && r.held === 0 && r.refused === 0 && r.accepted === baseRows)
+          carry = "all";
+        else carry = "some";
+      }
+    }
+    if (reason) {
+      // fall through to the failure path below
+    } else if (b.file && b.file.name !== `${ds.name}.${b.file.sha256.slice(0, 12)}.json`)
       reason = "the file's name does not carry its hash";
     else if (r.refused > 0) reason = `${r.refused} rows were refused by the write budget`;
     else if (rowCount === 0) reason = "the run holds no rows";
     else if (held + rowCount > 0 && held / (held + rowCount) > (ds.heldBackLimit ?? 0.2))
       reason = `${held} of ${held + rowCount} rows were held back, over the limit`;
+    if (!reason && carry === "some") {
+      await ctx.d1
+        .prepare(
+          `insert into dataset_rows (dataset, run_id, seq, body)
+           select dataset, ?, seq, body from dataset_rows where dataset = ? and run_id = ? and seq < ?
+             and seq not in (select seq from dataset_rows where dataset = ? and run_id = ?)
+             and seq not in (select seq from held_rows where dataset = ? and run_id = ?)`,
+        )
+        .bind(
+          b.run_id,
+          ds.name,
+          r.base_run_id,
+          r.accepted + r.held + r.refused,
+          ds.name,
+          b.run_id,
+          ds.name,
+          b.run_id,
+        )
+        .run();
+      const have = (
+        (await ctx.d1
+          .prepare("select count(*) as n from dataset_rows where dataset = ? and run_id = ?")
+          .bind(ds.name, b.run_id)
+          .first()) as { n: number }
+      ).n;
+      if (have !== r.accepted)
+        reason = "the unchanged rows could not be carried forward whole; run it again";
+    }
     if (!reason && ds.runCheck) {
       const rows = isFile
         ? undefined
@@ -216,7 +308,7 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
               .prepare(
                 "select body from dataset_rows where dataset = ? and run_id = ? order by seq",
               )
-              .bind(ds.name, b.run_id)
+              .bind(ds.name, carry === "all" ? r.base_run_id : b.run_id)
               .all()) as {
               results: { body: string }[];
             }
@@ -244,6 +336,31 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
           .bind(ds.name, b.run_id),
       ]);
       return c.json({ published: false, run_id: b.run_id, reason, serving: await serving() }, 422);
+    }
+
+    if (carry === "all") {
+      // Nothing changed: the served rows stay where they are, only the pointer's dates and summary move. No row is rewritten
+      // and no old run needs deleting. `carried` tells panes (and their ETag) that the answer moved while the run id did not.
+      const summary = JSON.stringify({
+        rows: rowCount,
+        held_back: held,
+        ...(b.summary ?? {}),
+        carried: b.run_id,
+      });
+      await ctx.d1.batch([
+        ctx.d1
+          .prepare(
+            "update pointers set as_of = ?, published_at = ?, summary = ? where dataset = ? and run_id = ?",
+          )
+          .bind(r.as_of, now, summary, ds.name, r.base_run_id),
+        ctx.d1
+          .prepare(
+            "update runs set status = 'published', finished_at = ? where dataset = ? and run_id = ?",
+          )
+          .bind(now, ds.name, b.run_id),
+      ]);
+      forget(ctx, ds.name);
+      return c.json({ published: true, run_id: b.run_id, reason: null, serving: await serving() });
     }
 
     const summary = JSON.stringify({ rows: rowCount, held_back: held, ...(b.summary ?? {}) });
