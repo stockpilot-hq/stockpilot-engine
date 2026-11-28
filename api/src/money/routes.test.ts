@@ -131,6 +131,26 @@ describe("money rsu route", () => {
   });
 });
 
+describe("us-prices door", () => {
+  it("stores years of closes in batches, and a rerun with a changed close updates only that row", async () => {
+    const { app, db, signed } = await makeApp({ now: () => new Date("2026-06-01T00:00:00Z") });
+    await app.request("/api/money/rsu");
+    const day = (i: number) => new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10);
+    const rows = Array.from({ length: 250 }, (_, i) => ({ date: day(i), close: 100 + i }));
+    const first = await signed("POST", "/api/money/us-prices", { symbol: "usx", rows });
+    expect(((await first.json()) as { stored: number }).stored).toBe(250);
+    rows[7] = { date: day(7), close: 5 };
+    await signed("POST", "/api/money/us-prices", { symbol: "usx", rows });
+    const got = (await db
+      .prepare("select count(*) as n, min(close) as lo from us_prices")
+      .first()) as {
+      n: number;
+      lo: number;
+    };
+    expect(got).toEqual({ n: 250, lo: 5 });
+  });
+});
+
 describe("money calendar route", () => {
   it("lists actions and expected dividend cash for stocks held only", async () => {
     const { app, db, signed } = await makeApp({ now: () => new Date("2026-06-01T00:00:00Z") });

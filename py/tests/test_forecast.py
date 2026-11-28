@@ -526,3 +526,23 @@ def test_a_chance_moved_with_a_cited_reason_is_kept(db):
     out = go(db, fake_analyse({"analyst": {"WIPRO": base + 0.20}}))      # the default answer cites "trend"
     assert rows(db)["WIPRO"]["probability"] == pytest.approx(base + 0.20)
     assert "WIPRO" not in out["unevidenced_reset"]
+
+
+def test_live_mechanical_takes_the_newest_file_without_the_github_api():
+    from datetime import date
+
+    from stockpilot.jobs.forecast import _live_mechanical
+
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        if url.endswith("/2026-11-26.json"):
+            return b'{"results":[{"symbol":"AAA"}]}'
+        if url.endswith("/report-2026-11-26.json"):
+            raise OSError("no report")
+        return None
+
+    results, rep = _live_mechanical(date(2026, 11, 28), fetch)
+    assert results == [{"symbol": "AAA"}] and rep == {}
+    assert not any("api.github.com" in u for u in asked)

@@ -4,7 +4,7 @@ import { type Dataset, DISPATCH_GRACE_MINUTES, JOB_MAX_ATTEMPTS } from "@stockpi
 import type { GithubBot } from "../../../adapters/src/github";
 import { istDay, istText } from "../app";
 import { loadCalendar } from "../calendar/routes";
-import { type Core, isPaused, type JobRow } from "../jobs/runtime";
+import { type Core, isPaused, type JobRow, LOCK_TTL_MINUTES } from "../jobs/runtime";
 import { dueRuns } from "./plan";
 
 export const ENGINE_REPO = "stockpilot-hq/stockpilot-engine";
@@ -29,6 +29,8 @@ export type TickResult = {
   redispatched: string[];
   retried: string[];
   failed: string[];
+  /** Jobs that started but never ended (the Action was killed by its timeout), marked failed so they retry. */
+  reaped: string[];
 };
 
 export async function dispatchJob(
@@ -81,7 +83,7 @@ const mark = (core: Core, key: string, sql: string, ...bind: unknown[]) =>
     .run();
 
 export async function tick(core: Core, deps: TickDeps): Promise<TickResult> {
-  const out: TickResult = { dispatched: [], redispatched: [], retried: [], failed: [] };
+  const out: TickResult = { dispatched: [], redispatched: [], retried: [], failed: [], reaped: [] };
   const now = core.now();
   const nowText = istText(now);
   const day = istDay(now);
@@ -145,6 +147,37 @@ export async function tick(core: Core, deps: TickDeps): Promise<TickResult> {
   for (const row of stuck) {
     if (await isPaused(core, row.kind)) continue;
     if (await send(row, row.key)) out.redispatched.push(row.key);
+  }
+
+  // 2b. Started, never ended, and its lock time is over: the Action was killed (a timeout shows as cancelled) and
+  // nothing will ever end it. Fail it so step 3 can try again; without this it stayed 'running' for good.
+  const lapsed = istText(new Date(now.getTime() - LOCK_TTL_MINUTES * MIN));
+  const dead = (
+    (await core.d1
+      .prepare("select * from job_runs where status = 'running' and started_at <= ? order by key")
+      .bind(lapsed)
+      .all()) as { results: JobRow[] }
+  ).results;
+  for (const row of dead) {
+    const failures = row.attempts + 1;
+    const res = await core.d1
+      .prepare(
+        "update job_runs set status = 'failed', error = ?, finished_at = ?, attempts = ?, retry_at = ? where key = ? and status = 'running'",
+      )
+      .bind(
+        "the run stopped without ending (its Action timed out or was cancelled)",
+        nowText,
+        failures,
+        failures < JOB_MAX_ATTEMPTS ? nowText : null,
+        row.key,
+      )
+      .run();
+    if (res.meta.changes === 0) continue;
+    await core.d1
+      .prepare("delete from job_locks where kind = ? and run_id = ?")
+      .bind(row.kind, row.run_id)
+      .run();
+    out.reaped.push(row.key);
   }
 
   // 3. Failed with tries left and the backoff over: dispatch the next try.

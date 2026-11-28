@@ -66,13 +66,15 @@ export async function refreshRates(
   const from = last ? addDays(last, 1) : since;
   if (from > today) return 0;
   const got = await fetchUsdInr(from, today, fetcher);
-  let n = 0;
-  for (const [day, r] of Object.entries(got)) {
-    await d1
-      .prepare("insert or ignore into fx_rates (day, usd_inr) values (?, ?)")
-      .bind(day, r)
-      .run();
-    n++;
-  }
-  return n;
+  const entries = Object.entries(got);
+  // One batch per 100 rows: a statement per round trip used up the Worker's subrequests on a first fill.
+  for (let i = 0; i < entries.length; i += 100)
+    await d1.batch(
+      entries
+        .slice(i, i + 100)
+        .map(([day, r]) =>
+          d1.prepare("insert or ignore into fx_rates (day, usd_inr) values (?, ?)").bind(day, r),
+        ),
+    );
+  return entries.length;
 }

@@ -58,36 +58,40 @@ export default function routes(ctx: Ctx) {
       return !reason;
     });
     let written = 0;
-    for (const r of ok) {
-      const res = (await ctx.d1
-        .prepare(
-          `insert or ignore into calls (${COLUMNS}) values (${COLUMNS.split(", ")
-            .map(() => "?")
-            .join(",")})`,
-        )
-        .bind(
-          r.id,
-          r.symbol,
-          r.exchange,
-          r.made_on,
-          r.verdict,
-          r.chance,
-          r.horizon_days,
-          r.base_cases,
-          r.base_rate,
-          r.sell_line,
-          r.buy_line,
-          r.could_rise_to,
-          r.would_buy_at,
-          r.sell_at_once_at,
-          r.limited ? 1 : 0,
-          r.sentences_json,
-          r.similar_n,
-          r.similar_beat,
-          r.model_version,
-        )
-        .run()) as { meta?: { changes?: number } };
-      written += res.meta?.changes ?? 0;
+    // One batch per 100 rows: a statement per round trip passes the Worker's subrequest limit on a full night's calls.
+    for (let i = 0; i < ok.length; i += 100) {
+      const results = (await ctx.d1.batch(
+        ok.slice(i, i + 100).map((r) =>
+          ctx.d1
+            .prepare(
+              `insert or ignore into calls (${COLUMNS}) values (${COLUMNS.split(", ")
+                .map(() => "?")
+                .join(",")})`,
+            )
+            .bind(
+              r.id,
+              r.symbol,
+              r.exchange,
+              r.made_on,
+              r.verdict,
+              r.chance,
+              r.horizon_days,
+              r.base_cases,
+              r.base_rate,
+              r.sell_line,
+              r.buy_line,
+              r.could_rise_to,
+              r.would_buy_at,
+              r.sell_at_once_at,
+              r.limited ? 1 : 0,
+              r.sentences_json,
+              r.similar_n,
+              r.similar_beat,
+              r.model_version,
+            ),
+        ),
+      )) as { meta?: { changes?: number } }[];
+      for (const res of results) written += res.meta?.changes ?? 0;
     }
     return c.json({ written, ignored: ok.length - written, held });
   });

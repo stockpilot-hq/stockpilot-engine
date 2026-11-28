@@ -46,16 +46,22 @@ export default function routes(ctx: Ctx) {
     ).results.map((x) => x.id);
     const first = calls.reduce((m, x) => (m < x.made_on ? m : x.made_on), "9999");
     const closes: Record<string, [string, number][]> = {};
-    if (calls.length)
-      for (const s of new Set([...calls.map((x) => x.symbol), ...watch])) {
+    if (calls.length) {
+      // One query per 90 symbols (the database allows 100 bound values), not one per symbol: every call of a night
+      // is a different stock, and a query each passed the Worker's subrequest limit.
+      const symbols = [...new Set([...calls.map((x) => x.symbol), ...watch])];
+      for (const s of symbols) closes[s] = [];
+      for (let i = 0; i < symbols.length; i += 90) {
+        const part = symbols.slice(i, i + 90);
         const r = (await ctx.d1
           .prepare(
-            "select date, close from stock_history where symbol = ? and date >= ? order by date",
+            `select symbol, date, close from stock_history where symbol in (${part.map(() => "?").join(",")}) and date >= ? order by symbol, date`,
           )
-          .bind(s, first)
-          .all()) as { results: { date: string; close: number }[] };
-        closes[s] = r.results.map((x) => [x.date, x.close]);
+          .bind(...part, first)
+          .all()) as { results: { symbol: string; date: string; close: number }[] };
+        for (const x of r.results) closes[x.symbol]?.push([x.date, x.close]);
       }
+    }
     return c.json({ today, calls, closes, watchlist: watch });
   });
 
@@ -69,14 +75,19 @@ export default function routes(ctx: Ctx) {
     const req = RecordRequest.safeParse(body);
     if (!req.success) return c.json({ error: "bad body" }, 400);
     let written = 0;
-    for (const s of req.data.scores) {
-      const res = (await ctx.d1
-        .prepare(
-          "insert or ignore into call_scores (call_id, beat, scored_on, stock_ret, nifty_ret, equal_ret) values (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(s.call_id, s.beat ? 1 : 0, s.scored_on, s.stock_ret, s.nifty_ret, s.equal_ret)
-        .run()) as { meta?: { changes?: number } };
-      written += res.meta?.changes ?? 0;
+    for (let i = 0; i < req.data.scores.length; i += 100) {
+      const results = (await ctx.d1.batch(
+        req.data.scores
+          .slice(i, i + 100)
+          .map((s) =>
+            ctx.d1
+              .prepare(
+                "insert or ignore into call_scores (call_id, beat, scored_on, stock_ret, nifty_ret, equal_ret) values (?, ?, ?, ?, ?, ?)",
+              )
+              .bind(s.call_id, s.beat ? 1 : 0, s.scored_on, s.stock_ret, s.nifty_ret, s.equal_ret),
+          ),
+      )) as { meta?: { changes?: number } }[];
+      for (const res of results) written += res.meta?.changes ?? 0;
     }
     return c.json({ written, ignored: req.data.scores.length - written });
   });
