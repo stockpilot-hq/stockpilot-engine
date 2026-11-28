@@ -28,6 +28,10 @@ const page = (inner: string) => `<!doctype html>
   input[type=email]:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
   button { margin-top:16px; width:100%; font:inherit; font-size:24px; font-weight:600; padding:20px 12px; border:0; border-radius:10px; background:var(--accent); color:var(--accent-ink); cursor:pointer; }
   a { color:var(--accent); font-weight:600; }
+  .gbtn { display:block; text-align:center; text-decoration:none; font-size:24px; font-weight:600; padding:20px 12px; border-radius:10px; background:var(--accent); color:var(--accent-ink); margin-bottom:20px; }
+  .small { font-size:14px; margin-bottom:8px; }
+  .fallback input[type=email] { font-size:16px; padding:10px 12px; }
+  .fallback button { font-size:16px; padding:10px 12px; background:transparent; color:var(--accent); border:1px solid var(--line); }
   .msg { color:var(--warn); font-weight:600; }
   .ok { color:var(--ink); font-weight:600; }
 </style>
@@ -40,11 +44,15 @@ ${inner}
 </body>
 </html>`;
 
-export function loginPage({ next = "/", message = "" } = {}) {
-  return page(`  <p>Type your email address. We will send you a link to press.</p>
-  <p class="bn" lang="bn">আপনার ইমেল ঠিকানা লিখুন। আমরা একটি লিংক পাঠাব, সেটি চাপুন।</p>
-  ${message ? `<p class="msg" role="alert">${esc(message)}</p>` : ""}
-  <form method="post" action="/login">
+export function loginPage({ next = "/", message = "", google = false } = {}) {
+  const alt = google
+    ? `  <a class="gbtn" href="/login/google/start?next=${encodeURIComponent(next)}">Continue with Google</a>
+  <p class="small">Or get a link by email</p>
+`
+    : "";
+  return page(`${message ? `  <p class="msg" role="alert">${esc(message)}</p>\n` : ""}${alt}  <p${google ? ' class="small"' : ""}>Type your email address. We will send you a link to press.</p>
+  <p class="bn${google ? " small" : ""}" lang="bn">আপনার ইমেল ঠিকানা লিখুন। আমরা একটি লিংক পাঠাব, সেটি চাপুন।</p>
+  <form method="post" action="/login"${google ? ' class="fallback"' : ""}>
     <input type="hidden" name="next" value="${esc(next)}">
     <label for="email">Email address</label>
     <input id="email" type="email" name="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required autofocus>
