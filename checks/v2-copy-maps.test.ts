@@ -26,9 +26,45 @@ const call = {
   as_of: "2026-11-26",
   written_at: "2026-11-26 09:15:00",
 };
+// Shaped like a row of the vault's `calls` (v2's whole history): invented values.
+const vaultCall = {
+  id: 1,
+  run_id: 9,
+  made_on: "2026-10-01",
+  symbol: "FIXA",
+  kind: "stock",
+  action: "buy",
+  probability: 0.62,
+  base_rate: 0.5,
+  horizon_days: 126,
+  entry: 100,
+  stop: 90,
+  target: 130,
+  size_inr: 1000,
+  reasons: JSON.stringify([{ text: "Profit is growing" }, "Debt is falling"]),
+  risks: JSON.stringify([{ text: "Prices may slip" }]),
+  news: "[]",
+  runner: "r",
+  skeptic: "s",
+  unproven: true,
+  score_1m: null,
+  score_3m: null,
+  score_6m: null,
+  section: "buy",
+  expected_gain_inr: 5,
+  hurdle: 0.1,
+  change_reason: "new",
+  summary_bn: "ভালো",
+  would_buy_if: "it dips",
+  level_flag: null,
+  warnings: "[]",
+  acted_on: null,
+  base_rate_n: 120,
+  raw_probability: 0.7,
+};
 const fixtures: Record<string, Row[]> = {
   "d1:calls": [call, { ...call, symbol: "FIXB", call: "wait", chance_3m: null }],
-  "vault:calls": [{ ...call, as_of: "2026-10-01" }, call],
+  "vault:calls": [vaultCall, { ...vaultCall, id: 2, horizon_days: 63 }],
   "d1:lists": [
     {
       list_name: "worth_following",
@@ -130,7 +166,7 @@ describe("R2 v2 copy maps", () => {
         ) && !/no map yet|no dataset/.test(p),
     );
     expect(mine).toEqual([]);
-    expect(sink.rows("calls")).toHaveLength(3);
+    expect(sink.rows("calls")).toHaveLength(4); // 2 from d1, 2 from the vault (own horizons)
     expect(sink.rows("watchlist")).toHaveLength(1);
     expect(sink.rows("list_rows")).toHaveLength(1);
     expect(sink.rows("fund_calls")).toHaveLength(1);
@@ -138,5 +174,49 @@ describe("R2 v2 copy maps", () => {
     const r2 = await run();
     expect(JSON.stringify(r2)).toBe(JSON.stringify(r1));
     expect(JSON.stringify(Object.keys(ds()).map((d) => sink.rows(d)))).toBe(before);
+  });
+
+  it("maps a vault call on its own horizon and date, and holds back nothing that fits", async () => {
+    const m = (await discoverMaps()).find((x) => x.area === "calls")?.tables["vault:calls"];
+    const out = m?.map(vaultCall) as { row: Row };
+    expect(out.row.id).toBe("NSE:FIXA:2026-10-01:126");
+    expect(out.row.horizon_days).toBe(126);
+    expect(out.row.made_on).toBe("2026-10-01");
+    expect(out.row.verdict).toBe("Buy");
+    expect(out.row.chance).toBe(0.62);
+    expect(out.row.limited).toBe(1);
+    expect(out.row.base_cases).toBe(120);
+    expect(migrationDatasets.calls.row.safeParse(out.row).success).toBe(true);
+    const odd = m?.map({ ...vaultCall, action: "other", probability: null }) as { row: Row };
+    expect(odd.row.verdict).toBe("No view yet");
+    expect(migrationDatasets.calls.row.safeParse(odd.row).success).toBe(true);
+    expect(m?.map({ ...vaultCall, made_on: null })).toBeNull();
+  });
+
+  it("names the failing field paths of a held-back row, never values", async () => {
+    const bad = { ...call, symbol: "SECRETVALUE", exchange: "NSE" };
+    const src: Source = {
+      has: (k, t) => keyOf(k, t) === "d1:calls",
+      tables: () => [],
+      async *rows() {
+        yield bad;
+      },
+    };
+    const list = LIST.filter((e) => e.kind === "d1" && e.table === "calls");
+    const r = await migrate({
+      source: src,
+      sink: {
+        hasDataset: () => true,
+        write: async (_d, rows) => ({ accepted: 0, held_back: rows.length }),
+      },
+      maps: await discoverMaps(),
+      list,
+      check: (d, row) => {
+        const p = migrationDatasets.calls.row.safeParse({ ...row, base_cases: "x" });
+        return d === "calls" && !p.success ? p.error.issues.map((i) => i.path.join(".")) : [];
+      },
+    });
+    expect(r.problems[0]).toContain("failing fields: base_cases (1)");
+    expect(JSON.stringify(r)).not.toContain("SECRETVALUE");
   });
 });

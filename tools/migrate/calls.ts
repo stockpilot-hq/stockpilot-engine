@@ -75,6 +75,65 @@ export function callRows(r: Row): Mapped[] {
   return rows.length ? rows : [mk(HORIZONS[0], null, "No view yet")];
 }
 
+const texts = (v: unknown): string[] => {
+  const p = parse(v);
+  return Array.isArray(p)
+    ? p.flatMap((x) => {
+        const t = typeof x === "string" ? x : (x as Reason | null)?.text;
+        return typeof t === "string" && t ? [t] : [];
+      })
+    : [];
+};
+
+/** One row of the vault's `calls` (v2's whole history): one v3 row per v2 row, on its own `horizon_days`.
+ * Levels: stop is the sell line, entry the buy line, target what it could rise to. Chance is v2's probability
+ * as stored. Unknown actions become "No view yet" rather than a guess. */
+export function vaultCallRow(r: Row): Mapped | null {
+  const sym = String(r.symbol ?? "");
+  const made = r.made_on ? dayOf(r.made_on) : "";
+  const days = num(r.horizon_days);
+  if (!sym || !made || days === null) return null;
+  const ex = exchange(r.exchange);
+  const verdict = VERDICT[String(r.action)] ?? "No view yet";
+  const sent: { key: string; en: string; bn: string }[] = [];
+  const add = (key: string, list: string[]) => {
+    for (const en of list) sent.push({ key, en, bn: "" });
+  };
+  add("v2_for", texts(r.reasons));
+  add("v2_against", texts(r.risks));
+  if (typeof r.would_buy_if === "string" && r.would_buy_if) add("v2_change", [r.would_buy_if]);
+  if (typeof r.change_reason === "string" && r.change_reason)
+    add("v2_change_reason", [r.change_reason]);
+  const bn = typeof r.summary_bn === "string" ? r.summary_bn : "";
+  if (bn && sent[0]) sent[0].bn = bn;
+  else if (bn) sent.push({ key: "v2_summary", en: "", bn });
+  const chance = num(r.probability);
+  return {
+    dataset: "calls",
+    row: {
+      id: `${ex}:${sym}:${made}:${Math.trunc(days)}`,
+      symbol: sym,
+      exchange: ex,
+      made_on: made,
+      verdict: chance === null ? "No view yet" : verdict,
+      chance,
+      horizon_days: Math.trunc(days),
+      base_cases: Math.max(0, Math.trunc(num(r.base_rate_n) ?? 0)),
+      base_rate: num(r.base_rate),
+      sell_line: num(r.stop) ?? 0,
+      buy_line: num(r.entry) ?? 0,
+      could_rise_to: num(r.target),
+      would_buy_at: null,
+      sell_at_once_at: null,
+      limited: r.unproven === true ? 1 : 0,
+      sentences_json: JSON.stringify(sent),
+      similar_n: 0,
+      similar_beat: 0,
+      model_version: "v2:vault",
+    },
+  };
+}
+
 const quartile = (r: Row): number | null => {
   const q = num(r.quartile);
   if (q !== null && q >= 1 && q <= 4) return Math.trunc(q);
@@ -87,7 +146,7 @@ const map: AreaMap = {
   area: "calls",
   tables: {
     "d1:calls": { datasets: ["calls"], map: callRows },
-    "vault:calls": { datasets: ["calls"], map: callRows },
+    "vault:calls": { datasets: ["calls"], map: vaultCallRow },
     "vault:fund_calls": {
       datasets: ["fund_calls"],
       map: (r) => {
