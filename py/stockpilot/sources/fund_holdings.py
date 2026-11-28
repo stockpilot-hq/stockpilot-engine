@@ -236,8 +236,11 @@ def load_house(fetch, urls: list[str], funds: list[dict]) -> dict:
     matched no fund, and the urls that gave nothing readable."""
     matched, unmatched, failed = [], [], []
     for url in urls:
-        blob = fetch(url)
-        portfolios = parse_workbook(blob, url) if blob else []
+        try:
+            blob = fetch(url)
+            portfolios = parse_workbook(blob, url) if blob else []
+        except Exception:  # noqa: BLE001 - one file that times out or cannot be read leaves out only that file
+            portfolios = []
         if not portfolios:
             failed.append(url)
             continue

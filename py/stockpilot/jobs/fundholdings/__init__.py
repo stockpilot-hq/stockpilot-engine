@@ -3,6 +3,7 @@ row per fund (latest month wins). Public data only. A house whose files cannot b
 progress lines and left out; the run fails only when too few funds came through. Which of these stocks anyone holds
 is matched in the browser, never here."""
 import json
+import time
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -12,6 +13,7 @@ from stockpilot.sources import fund_universe
 
 KIND = "fundholdings"
 DATASET = "fund_holdings"
+DEADLINE_S = 40 * 60        # past this the houses not yet read are left out (the Action stops at 60 minutes)
 LIMIT = 900                 # contract FUND_HOLDINGS_MAX
 SOURCES = Path(__file__).resolve().parents[4] / "config" / "fund_house_sources.json"
 
@@ -35,13 +37,19 @@ def rows_from(houses: dict[str, dict]) -> list[dict]:
 
 
 def collect(fetch: Callable[[str], bytes | None], sources: dict,
-            progress: Callable[[str], None] = lambda _: None) -> list[dict]:
+            progress: Callable[[str], None] = lambda _: None, *, deadline_s: float = DEADLINE_S,
+            clock: Callable[[], float] = time.monotonic) -> list[dict]:
     blob = fetch(fund_universe.NAVALL_URL)
     if not blob:
         raise RuntimeError("AMFI's scheme list did not answer")
     funds = fund_universe.group_funds(fund_universe.parse_navall(blob))
     houses = {}
+    started = clock()
     for h in fh.HOUSES:
+        if clock() - started > deadline_s:
+            houses[h] = {"matched": [], "unmatched": [], "failed": ["time ran out"]}
+            progress(f"{h}: left out, time ran out")
+            continue
         try:
             urls, notes = fh.resolve_urls(fetch, sources.get(h))
             houses[h] = fh.load_house(fetch, urls, funds)

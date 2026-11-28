@@ -31,3 +31,23 @@ def test_a_house_that_cannot_be_fetched_is_recorded_and_the_run_goes_on(monkeypa
     monkeypatch.setattr(job.fh, "resolve_urls", lambda f, e: (_ for _ in ()).throw(OSError("403")))
     assert job.collect(lambda u: b"x", {}, progress=lines.append) == []
     assert len(lines) == len(job.fh.HOUSES) and all("cannot be fetched" in l for l in lines)
+
+
+def test_one_file_that_times_out_leaves_out_only_that_file():
+    from stockpilot.sources import fund_holdings as fh
+
+    def fetch(url):
+        raise TimeoutError("slow house")
+
+    out = fh.load_house(fetch, ["u1", "u2"], [])
+    assert out == {"matched": [], "unmatched": [], "failed": ["u1", "u2"]}
+
+
+def test_houses_after_the_deadline_are_left_out(monkeypatch):
+    lines = []
+    monkeypatch.setattr(job.fund_universe, "parse_navall", lambda b: [])
+    monkeypatch.setattr(job.fund_universe, "group_funds", lambda s: [])
+    monkeypatch.setattr(job.fh, "resolve_urls", lambda f, e: ([], []))
+    ticks = iter(range(0, 1000, 100))
+    job.collect(lambda u: b"x", {}, progress=lines.append, deadline_s=150, clock=lambda: next(ticks))
+    assert any("time ran out" in l for l in lines) and len(lines) == len(job.fh.HOUSES)
