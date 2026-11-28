@@ -42,3 +42,20 @@ it("a received ask shows in Needs you", async () => {
   const o = AdminOverview.parse(await (await app.request("/api/admin")).json());
   expect(o.needs_you.some((n) => n.kind === "feedback")).toBe(true);
 });
+
+it("admin overview lists keys by name and date only, and says when each Job kind runs next", async () => {
+  const { app } = await makeApp();
+  const o = AdminOverview.parse(await (await app.request("/api/admin")).json());
+  expect(o.keys.length).toBeGreaterThan(0);
+  for (const k of o.keys)
+    expect(Object.keys(k).sort()).toEqual(["days_left", "expires_on", "name"]);
+  const nightly = o.next_runs.find((n) => n.kind === "calendar");
+  expect(nightly).toBeDefined();
+  expect(o.next_runs.find((n) => n.kind === "ping")?.at).toBeNull();
+});
+
+it("tickets answer is empty and unavailable without a bot key", async () => {
+  const { app } = await makeApp();
+  const r = (await (await app.request("/api/admin/tickets")).json()) as { available: boolean };
+  expect(r.available).toBe(false);
+});
