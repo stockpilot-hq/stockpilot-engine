@@ -40,5 +40,6 @@
   "sec.stock.holding": "What we hold",
   "sec.stock.facts": "Key numbers",
   "sec.stock.news": "News",
-  "sec.stock.similar": "Similar companies"
+  "sec.stock.similar": "Similar companies",
+  "sec.watchlist.added": "Date added and move since"
 }

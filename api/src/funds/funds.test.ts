@@ -85,4 +85,25 @@ describe("funds routes", () => {
     });
     expect(((await r.json()) as { held_back: number }).held_back).toBe(1);
   });
+
+  it("carries the call, the forecast range and the ISINs on the fund row, and the old rows without them still read", async () => {
+    const rows = Array.from({ length: 120 }, (_, i) => fund(i + 1));
+    rows[0] = fund(1, {
+      call: "buy",
+      call_chance: 0.6,
+      call_cases: 80,
+      call_reasons: "",
+      fc_low: 11,
+      fc_mid: 13,
+      fc_high: 16,
+      isins_json: '["INF000A01XYZ"]',
+    });
+    const { t } = await publish(rows);
+    const list = (await (await t.app.request("/api/funds?limit=1000")).json()) as {
+      funds: { id: string; call?: string; fc_high?: number; isins_json?: string }[];
+    };
+    const a = list.funds.find((f) => f.id === "fund-1");
+    expect(a).toMatchObject({ call: "buy", fc_high: 16, isins_json: '["INF000A01XYZ"]' });
+    expect(list.funds.find((f) => f.id === "fund-2")?.call ?? null).toBeNull();
+  });
 });

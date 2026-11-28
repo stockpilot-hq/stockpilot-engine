@@ -22,6 +22,43 @@ import { NO_INFO, stockInfo } from "../stocks/info";
 const DAY_MS = 86400_000;
 type RawCall = Omit<CallView, "limited" | "confidence"> & { limited: number };
 
+/** The close on the day each stock was added to the watchlist, or the last one before it (a weekend or holiday). A stock
+ * with no history that far back has none: the screen then shows the date alone, never a guessed move. */
+async function addedCloses(
+  ctx: Ctx,
+  items: { id: string; added_at: string }[],
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!items.length) return out;
+  const day = new Map(items.map((i) => [i.id.toUpperCase(), i.added_at.slice(0, 10)]));
+  const from = new Date(Date.parse([...day.values()].sort()[0] as string) - 10 * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+  const rows = await inChunks([...day.keys()], async (part, marks) => {
+    const r = (await ctx.d1
+      .prepare(
+        `select symbol, date, close from stock_history where symbol in (${marks}) and date >= ? and date <= ? order by date, exchange desc`,
+      )
+      .bind(...part, from, [...day.values()].sort().at(-1))
+      .all()) as { results: { symbol: string; date: string; close: number }[] };
+    return r.results;
+  });
+  const best = new Map<string, string>();
+  for (const r of rows) {
+    const added = day.get(r.symbol);
+    if (!added || r.date > added || r.close == null) continue;
+    if ((best.get(r.symbol) ?? "") <= r.date) {
+      best.set(r.symbol, r.date);
+      out.set(r.symbol, r.close);
+    }
+  }
+  for (const i of items) {
+    const v = out.get(i.id.toUpperCase());
+    if (v !== undefined) out.set(i.id, v);
+  }
+  return out;
+}
+
 export default function routes(ctx: Ctx) {
   const app = new Hono();
 
@@ -60,6 +97,7 @@ export default function routes(ctx: Ctx) {
         ).results.map((x) => JSON.parse(x.body) as ListRow)
       : [];
     const calls = await callsOf([...new Set(rows.map((r) => r.symbol))]);
+    const info = await stockInfo(ctx, [...new Set(rows.map((r) => r.symbol))]);
     const screen = await currentPointer(ctx, "screen");
     const analysed = Number(screen?.summary.analysed);
     const passed = Number(screen?.summary.passed);
@@ -76,7 +114,11 @@ export default function routes(ctx: Ctx) {
             (m, r) => (m && m > r.updated_at ? m : r.updated_at),
             null,
           ),
-          rows: mine.map((r) => ({ ...r, call: calls.get(r.symbol) ?? null })),
+          rows: mine.map((r) => ({
+            ...r,
+            ...(info.get(r.symbol.toUpperCase()) ?? NO_INFO),
+            call: calls.get(r.symbol) ?? null,
+          })),
         };
       }),
     };
@@ -124,6 +166,10 @@ export default function routes(ctx: Ctx) {
     const stocks = items.filter((i) => i.kind === "stock").map((i) => i.id);
     const calls = await callsOf(stocks);
     const info = await stockInfo(ctx, stocks);
+    const closes = await addedCloses(
+      ctx,
+      items.filter((i) => i.kind === "stock"),
+    );
     const notNow = (
       (await ctx.d1
         .prepare("select symbol, until, created_at from not_now where until > ? order by until")
@@ -134,7 +180,13 @@ export default function routes(ctx: Ctx) {
       items: items.map((i) => {
         const v = i.kind === "stock" ? (info.get(i.id.toUpperCase()) ?? NO_INFO) : NO_INFO;
         // The name we saved when it was starred wins; else the universe's.
-        return { ...i, ...v, name: i.name ?? v.name, call: calls.get(i.id) ?? null };
+        return {
+          ...i,
+          ...v,
+          name: i.name ?? v.name,
+          call: calls.get(i.id) ?? null,
+          added_close: closes.get(i.id) ?? null,
+        };
       }),
       not_now: notNow,
     } as WatchlistResponse;

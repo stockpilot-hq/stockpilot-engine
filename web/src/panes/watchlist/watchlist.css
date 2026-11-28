@@ -1,0 +1,5 @@
+/* Date added and move since, one quiet line under a row (Watchlist, section "added"). */
+.wl-added {
+  margin: 0;
+  padding: 0 var(--space-3, 12px) 8px;
+}

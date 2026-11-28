@@ -41,3 +41,16 @@ export const stockRows = (d: WatchlistResponse): StockView[] =>
   d.items.filter((i) => i.kind === "stock").map(rowOf);
 export const fundRows = (d: WatchlistResponse) =>
   d.items.filter((i) => i.kind === "fund").map((i) => ({ id: i.id, name: i.name ?? i.id }));
+
+/** The day a stock was added and how far its price has moved since (percent), from the close on that day. The move is
+ * null when we hold no price for that day or none now: the screen then shows the date alone. */
+export function addedLine(i: WatchlistResponse["items"][number]): {
+  day: string;
+  move: number | null;
+} {
+  const move =
+    i.price != null && i.added_close != null && i.added_close > 0
+      ? (i.price / i.added_close - 1) * 100
+      : null;
+  return { day: i.added_at.slice(0, 10), move };
+}
