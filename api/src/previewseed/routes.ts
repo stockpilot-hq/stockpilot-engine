@@ -1,6 +1,7 @@
 import { datasets } from "@stockpilot/contract";
 import { Hono } from "hono";
 import type { Ctx } from "../app";
+import { seedScreens } from "./screens";
 import { publicSourceFrom, seedPreview } from "./seed";
 
 /** Where a preview reads production's public files (the production Worker's own address). */
@@ -17,6 +18,8 @@ export default function routes(ctx: Ctx) {
       publicSource: publicSourceFrom(env.PRODUCTION_URL ?? PRODUCTION),
       now: ctx.now,
     });
+    // Then the invented stocks, prices, calls, holdings and watchlist the five screens need (made-up rows only).
+    await seedScreens(ctx.d1, { now: ctx.now });
     return c.json({ seeded });
   });
   return app;

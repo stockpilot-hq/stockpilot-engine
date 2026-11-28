@@ -8,6 +8,7 @@ import { getJob, isPaused, jobKey } from "../jobs/runtime";
 import { readQuote, watch } from "../quotes/quotes";
 import { dispatchJob, queueJob } from "../schedule/tick";
 import { buildChart } from "./chart";
+import { stockInfo } from "./info";
 import { findStock, loadUniverse, readHistory, searchUniverse, storeHistory } from "./stocks";
 
 const SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}$/;
@@ -52,6 +53,17 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     const post = HistoryPost.safeParse(body);
     if (!post.success) return c.json({ error: "bad body" }, 400);
     return c.json({ stored: await storeHistory(ctx.d1, post.data) });
+  });
+
+  // Names and newest prices for a few symbols at once (Holdings). Before `/:symbol`, which would take "info".
+  app.get("/api/stocks/info", ctx.guard.person, async (c) => {
+    const symbols = (c.req.query("symbols") ?? "")
+      .split(",")
+      .map((s) => s.trim().toUpperCase())
+      .filter((s) => SYMBOL.test(s))
+      .slice(0, 200);
+    const info = await stockInfo(ctx, symbols);
+    return c.json({ stocks: [...info].map(([symbol, v]) => ({ symbol, ...v })) });
   });
 
   app.get("/api/stocks/:symbol", ctx.guard.person, async (c) => {

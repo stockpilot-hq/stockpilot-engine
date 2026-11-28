@@ -1,18 +1,21 @@
 // GET /api/today: the day's call line (one money function, shared with the email), money left, market health, and the
 // held and watched stocks grouped by their call. Money left and the portfolio are not headline items: they ride along.
-import type { TodayResponse } from "@stockpilot/contract";
+import { BUSY_MOVE_PCT, type TodayResponse, type TodayStock } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { callLine } from "../../../money/src/callline/callline";
 import { type Ctx, istDay, istText } from "../app";
 import { currentPointer } from "../publish/lib";
+import { stockInfo } from "../stocks/info";
 
 type CallRow = { symbol: string; verdict: string; chance: number | null; made_on: string };
 
 const GROUP: Record<string, keyof TodayResponse["groups"]> = {
   Sell: "sell",
   Weak: "weak",
+  Trim: "weak",
   Hold: "fine_keep",
   Watch: "close_to_buy",
+  Buy: "close_to_buy",
 };
 
 export default function routes(ctx: Ctx) {
@@ -74,6 +77,24 @@ export default function routes(ctx: Ctx) {
       moneyLeft,
       notNow: hidden,
     });
+    const mine = (symbol: string) =>
+      (held.has(symbol) || watched.has(symbol)) && !hidden.has(symbol);
+    const info = await stockInfo(ctx, [
+      ...calls.filter((x) => mine(x.symbol)).map((x) => x.symbol),
+      ...held,
+      ...watched,
+      ...line.symbols,
+    ]);
+    const chanceOf = new Map(calls.map((x) => [x.symbol, x.chance]));
+    const stock = (symbol: string): TodayStock => ({
+      symbol,
+      chance: chanceOf.get(symbol) ?? null,
+      name: null,
+      price: null,
+      prev_close: null,
+      price_on: null,
+      ...info.get(symbol),
+    });
     const groups: TodayResponse["groups"] = {
       sell: [],
       weak: [],
@@ -81,12 +102,22 @@ export default function routes(ctx: Ctx) {
       close_to_buy: [],
       unusual: [],
     };
+    const grouped = new Set<string>();
     for (const x of calls) {
       const g = GROUP[x.verdict];
-      if (g && (held.has(x.symbol) || watched.has(x.symbol)) && !hidden.has(x.symbol))
-        groups[g].push(x.symbol);
+      if (g && mine(x.symbol)) {
+        groups[g].push(stock(x.symbol));
+        grouped.add(x.symbol);
+      }
     }
-    for (const g of Object.values(groups)) g.sort();
+    // A stock we own or watch that moved a lot in a day and has no call group of its own: unusual today.
+    for (const symbol of new Set([...held, ...watched])) {
+      const i = info.get(symbol);
+      if (grouped.has(symbol) || hidden.has(symbol) || !i?.price || !i.prev_close) continue;
+      if (Math.abs((i.price / i.prev_close - 1) * 100) >= BUSY_MOVE_PCT)
+        groups.unusual.push(stock(symbol));
+    }
+    for (const g of Object.values(groups)) g.sort((a, b) => a.symbol.localeCompare(b.symbol));
 
     const m = await currentPointer(ctx, "market");
     const mrow = m
@@ -110,6 +141,7 @@ export default function routes(ctx: Ctx) {
           }
         : null,
       groups,
+      line_stocks: line.symbols.map(stock),
       as_of: asOf,
       stale_held: [...held]
         .filter((s) => !calls.some((x) => x.symbol === s && asOf && x.made_on >= asOf))

@@ -35,5 +35,7 @@
   "groupsNote": "Only stocks we hold or watch are listed.",
   "staleHeld": "No fresh call yet for: {list}.",
   "open": "Open",
-  "callsAsOf": "Calls made on {day}."
+  "callsAsOf": "Calls made on {day}.",
+  "chance": "{n} in 100 chance of beating the Nifty",
+  "noView": "No view yet"
 }

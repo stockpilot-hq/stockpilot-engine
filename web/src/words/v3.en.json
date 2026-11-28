@@ -258,5 +258,6 @@
   "xirrSame": "If every rupee had gone into the Nifty on the same days.",
   "xirrUs": "Our return a year",
   "yourNews": "Your stocks in the news",
-  "changedAt": "Changed {t}"
+  "changedAt": "Changed {t}",
+  "noPrice": "no price yet"
 }

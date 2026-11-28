@@ -5,7 +5,7 @@ import { FactsResponse } from "../facts/facts";
 import { WatchlistResponse } from "../lists/lists";
 import { NewsResponse, StockNewsResponse } from "../news/news";
 import { HoldingsResponse } from "../portfolio/portfolio";
-import { ChartResponse, StockResponse } from "../stocks/stocks";
+import { ChartResponse, StockInfoResponse, StockResponse } from "../stocks/stocks";
 import { TodayResponse } from "../today/today";
 
 /** One market index (the broad ones Market and news shows at the top). A figure the source did not give is null. */
@@ -29,6 +29,7 @@ export const screenRoutes = {
   holdings: { path: "/api/portfolio/holdings", response: HoldingsResponse },
   watchlist: { path: "/api/watchlist", response: WatchlistResponse },
   stock: { path: "/api/stocks/:symbol", response: StockResponse },
+  stockInfo: { path: "/api/stocks/info", response: StockInfoResponse },
   stockChart: { path: "/api/stocks/:symbol/chart", response: ChartResponse },
   stockCalls: { path: "/api/calls/:symbol", response: CallHistoryResponse },
   stockFacts: { path: "/api/facts/:symbol", response: FactsResponse },

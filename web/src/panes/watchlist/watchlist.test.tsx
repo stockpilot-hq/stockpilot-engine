@@ -48,6 +48,9 @@ const item = (id: string, kind: "stock" | "fund", c: never | null = null) => ({
   kind,
   name: id.toLowerCase(),
   added_at: "2026-11-01T10:00:00+05:30",
+  price: kind === "stock" ? 123.4 : null,
+  prev_close: kind === "stock" ? 120 : null,
+  price_on: kind === "stock" ? "2026-11-27" : null,
   call: c,
 });
 

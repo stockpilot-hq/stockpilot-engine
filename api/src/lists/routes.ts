@@ -16,6 +16,7 @@ import {
 import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
 import { currentPointer } from "../publish/lib";
+import { NO_INFO, stockInfo } from "../stocks/info";
 
 const DAY_MS = 86400_000;
 type RawCall = Omit<CallView, "limited" | "confidence"> & { limited: number };
@@ -115,7 +116,9 @@ export default function routes(ctx: Ctx) {
         results: { id: string; kind: "stock" | "fund"; name: string | null; added_at: string }[];
       }
     ).results;
-    const calls = await callsOf(items.filter((i) => i.kind === "stock").map((i) => i.id));
+    const stocks = items.filter((i) => i.kind === "stock").map((i) => i.id);
+    const calls = await callsOf(stocks);
+    const info = await stockInfo(ctx, stocks);
     const notNow = (
       (await ctx.d1
         .prepare("select symbol, until, created_at from not_now where until > ? order by until")
@@ -123,7 +126,11 @@ export default function routes(ctx: Ctx) {
         .all()) as { results: { symbol: string; until: string; created_at: string }[] }
     ).results;
     const out = {
-      items: items.map((i) => ({ ...i, call: calls.get(i.id) ?? null })),
+      items: items.map((i) => {
+        const v = i.kind === "stock" ? (info.get(i.id.toUpperCase()) ?? NO_INFO) : NO_INFO;
+        // The name we saved when it was starred wins; else the universe's.
+        return { ...i, ...v, name: i.name ?? v.name, call: calls.get(i.id) ?? null };
+      }),
       not_now: notNow,
     } as WatchlistResponse;
     return c.json(out);

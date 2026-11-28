@@ -1,11 +1,13 @@
 // A tiny shared store so the star, "Hide for 30 days" and "Never show" agree on every screen. Star and Hide write to the API (/api/watchlist, /api/not-now); the Watchlist pane loads the saved sets.
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 type S = {
   star: Set<string>;
   snooze: Set<string>;
   never: Set<string>;
   seen: Set<string>;
+  /** True once the saved stars have been read (by `ensureLoaded` or the Watchlist pane). */
+  loaded: boolean;
   toast: { text: string; undo: () => void } | null;
 };
 let s: S = {
@@ -13,6 +15,7 @@ let s: S = {
   snooze: new Set(),
   never: new Set(),
   seen: new Set(),
+  loaded: false,
   toast: null,
 };
 const subs = new Set<() => void>();
@@ -47,11 +50,32 @@ async function send(method: "POST" | "DELETE", url: string, body: unknown, undo:
     emit();
   }
 }
+let loading: Promise<void> | null = null;
 export const watch = {
+  /** Read the saved stars and hidden stocks once, so a star is right on every screen that draws one, not only after
+   * Watchlist has been opened. A second call, or a call after Watchlist's own load, does nothing. */
+  ensureLoaded(): Promise<void> {
+    if (s.loaded) return Promise.resolve();
+    loading ??= fetch("/api/watchlist")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { items?: { id: string }[]; not_now?: { symbol: string }[] } | null) => {
+        if (!j || s.loaded) return;
+        s.star = new Set((j.items ?? []).map((i) => i.id));
+        s.snooze = new Set((j.not_now ?? []).map((n) => n.symbol));
+        s.loaded = true;
+        emit();
+      })
+      .catch(() => {})
+      .finally(() => {
+        loading = null;
+      });
+    return loading;
+  },
   /** The Watchlist pane gives the saved sets, a refresh to call after a write, and the words for a failed save. */
   hydrate(star: string[], snooze: string[], onSaved: () => void, failed: string) {
     s.star = new Set(star);
     s.snooze = new Set(snooze);
+    s.loaded = true;
     saved = onSaved;
     failedText = failed;
     emit();
@@ -110,4 +134,11 @@ export function useWatch() {
     },
     () => s,
   );
+}
+
+/** Call where a star is drawn: loads the saved stars once. */
+export function useStarsLoaded() {
+  useEffect(() => {
+    void watch.ensureLoaded();
+  }, []);
 }

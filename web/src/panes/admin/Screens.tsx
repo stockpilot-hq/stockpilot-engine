@@ -1,5 +1,5 @@
 // Admin's Screens card: one switch per screen. Off puts the screen "under maintenance" (banner.<id>).
-import { bannerKey, isBannered } from "@stockpilot/contract";
+import { bannerKey, isBannered, SCREEN_SECTIONS } from "@stockpilot/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useWords } from "../../words";
 import { watch } from "../_kit/watch";
@@ -9,6 +9,7 @@ const SCREENS = [
   "portfolio",
   "market",
   "watchlist",
+  "stock",
   "worth",
   "funds",
   "record",
@@ -38,6 +39,19 @@ export function Screens({
     },
     onError: (e) => watch.say(String((e as Error).message)),
   });
+  const toggle = (key: string, label: string, shown: boolean, off: boolean) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={shown}
+      aria-label={label}
+      className="ac-sw"
+      disabled={!flags || set.isPending || off}
+      onClick={() => set.mutate({ key, enabled: shown })}
+    >
+      <i />
+    </button>
+  );
   return (
     <section className="ad-screens" data-testid="admin-screens">
       <h2>{t("admin.screens.title")}</h2>
@@ -46,19 +60,23 @@ export function Screens({
         {SCREENS.map((id) => {
           const shown = !isBannered(flags ?? {}, id);
           return (
-            <li key={id}>
+            <li key={id} data-screen={id}>
               <span>{t(`shell.nav.${id}`)}</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={shown}
-                aria-label={t(`shell.nav.${id}`)}
-                className="ac-sw"
-                disabled={!flags || set.isPending}
-                onClick={() => set.mutate({ key: bannerKey(id), enabled: shown })}
-              >
-                <i />
-              </button>
+              {toggle(bannerKey(id), t(`shell.nav.${id}`), shown, false)}
+              {(SCREEN_SECTIONS[id] ?? []).length > 0 ? (
+                <ul className="ad-sections">
+                  {(SCREEN_SECTIONS[id] ?? []).map((sec) => {
+                    const on = !isBannered(flags ?? {}, id, sec);
+                    const label = `${t(`shell.nav.${id}`)}: ${t(`admin.sec.${id}.${sec}`)}`;
+                    return (
+                      <li key={sec} data-section={`${id}.${sec}`}>
+                        <span>{t(`admin.sec.${id}.${sec}`)}</span>
+                        {toggle(bannerKey(id, sec), label, on, !shown)}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
             </li>
           );
         })}

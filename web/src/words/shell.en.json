@@ -46,5 +46,6 @@
   "verdict.keep": "Hold",
   "verdict.sell": "Sell",
   "verdict.weak": "Trim",
-  "view": "Our view"
+  "view": "Our view",
+  "nav.stock": "A stock's page"
 }

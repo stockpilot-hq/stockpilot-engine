@@ -1,9 +1,9 @@
 // Shared v3 prototype pieces: the list row, the meter, the sparkline, the section heading, the segmented switch.
 import { type ReactNode, useEffect, useState } from "react";
-import { money } from "../../format";
+import { dayMove, money, pct, shortDay } from "../../format";
 import { useWords } from "../../words";
-import { type Change, callCard, growthOf, peOf, quote, type StockView } from "./pending";
 import { sparkPath } from "./stockbits";
+import type { StockView } from "./types";
 import "./kit.css";
 
 export function Spark({ closes }: { closes: number[] }) {
@@ -30,21 +30,6 @@ export function Meter({ v }: { v: number }) {
         <i style={{ left: `${Math.min(96, Math.max(4, v))}%` }} />
       </span>
       <span className={`sk-mw t-${tone}`}>{t(`stock.meter.${tone}`)}</span>
-    </span>
-  );
-}
-
-/** A change as numbers: the call before and after (when it moved) and the chance before and after. */
-export function ChangeText({ c }: { c: Change }) {
-  const t = useWords();
-  return (
-    <span className="k-chg num">
-      {c.from !== c.to ? (
-        <>
-          {t(`stock.verdict.${c.from}`)}→{t(`stock.verdict.${c.to}`)} ·{" "}
-        </>
-      ) : null}
-      {c.was}→{c.now}%
     </span>
   );
 }
@@ -154,47 +139,45 @@ export function StockRow({
   active,
   onClick,
   reasons,
-  mark,
   star,
 }: {
   st: StockView;
   active?: boolean;
   onClick?: () => void;
   reasons?: ReactNode;
-  mark?: boolean;
   star?: ReactNode;
 }) {
-  const q = quote(st);
+  const t = useWords();
+  const day = dayMove(st.price, st.prev);
   return (
     <div className="k-lrowwrap">
       <button
         type="button"
-        className={`lrow r-${st.verdict}${mark ? " is-changed" : ""}`}
+        className={`lrow r-${st.verdict}`}
         aria-current={active ? "true" : undefined}
         onClick={onClick}
       >
         <VChip v={st.verdict} />
         <span className="lm">
-          <b className="trunc">
-            {mark ? <i className="k-dot" role="img" aria-label="changed" /> : null}
-            {st.name}
-          </b>
+          <b className="trunc">{st.name}</b>
           <span className="ls trunc">
-            {mark && callCard(st).changed ? (
-              <ChangeText c={callCard(st).changed as Change} />
-            ) : (
-              <>
-                {st.symbol} · {st.sector}
-              </>
-            )}
+            {st.symbol}
+            {st.sector ? ` · ${st.sector}` : ""}
           </span>
           {reasons}
         </span>
-        <span className="lspc">
-          <Spark closes={q.closes} />
-        </span>
         <span className="lr num">
-          {q.last > 0 ? money(q.last) : "–"}
+          {st.price === null ? (
+            <span className="k-note">{t("v3.noPrice")}</span>
+          ) : (
+            <>
+              {money(st.price)}
+              <span className="k-note k-pday">
+                {day === null ? null : <span className={day >= 0 ? "up" : "dn"}>{pct(day)} </span>}
+                {shortDay(st.priceOn)}
+              </span>
+            </>
+          )}
           <Meter v={st.strength} />
         </span>
       </button>
@@ -211,24 +194,20 @@ export function StockTable({
 }: {
   rows: StockView[];
   onPick: (id: string) => void;
-  cols?: ("sector" | "pe" | "growth")[];
+  cols?: "sector"[];
 }) {
   const t = useWords();
   const [sort, setSort] = useState<{ k: string; dir: 1 | -1 }>({ k: "chance", dir: -1 });
-  const val = (s: StockView, k: string) =>
+  const val = (s: StockView, k: string): string | number =>
     k === "name"
       ? s.name
       : k === "chance"
         ? s.strength
         : k === "price"
-          ? quote(s).last
+          ? (s.price ?? -1)
           : k === "day"
-            ? quote(s).day
-            : k === "pe"
-              ? peOf(s)
-              : k === "growth"
-                ? growthOf(s)
-                : s.sector;
+            ? (dayMove(s.price, s.prev) ?? -999)
+            : s.sector;
   const sorted = [...rows].sort((a, b) => {
     const x = val(a, sort.k);
     const y = val(b, sort.k);
@@ -249,7 +228,7 @@ export function StockTable({
       </button>
     </th>
   );
-  const c = cols ?? ["sector", "pe", "growth"];
+  const c = cols ?? [];
   return (
     <div className="k-scroll card k-tablewrap">
       <table className="k-table">
@@ -261,30 +240,35 @@ export function StockTable({
             {th("price", t("v3.colPrice"), true)}
             {th("day", t("v3.colToday"), true)}
             {c.includes("sector") && th("sector", t("v3.colSector"))}
-            {c.includes("pe") && th("pe", t("v3.colPe"), true)}
-            {c.includes("growth") && th("growth", t("v3.colGrowth"), true)}
           </tr>
         </thead>
         <tbody>
           {sorted.map((s) => {
-            const q = quote(s);
+            const day = dayMove(s.price, s.prev);
             return (
-              <tr key={s.id} className="k-tr" onClick={() => onPick(s.id)}>
+              <tr key={s.id} className="k-tr">
                 <td>
-                  <b>{s.name}</b> <span className="k-note">{s.symbol}</span>
+                  <button type="button" className="k-th" onClick={() => onPick(s.id)}>
+                    <b>{s.name}</b> <span className="k-note">{s.symbol}</span>
+                  </button>
                 </td>
                 <td>
                   <VChip v={s.verdict} />
                 </td>
-                <td className="r num">{s.strength}%</td>
-                <td className="r num">{money(q.last)}</td>
-                <td className={`r num ${q.day >= 0 ? "up" : "dn"}`}>
-                  {q.day >= 0 ? "+" : "−"}
-                  {Math.abs(q.day).toFixed(1)}%
+                <td className="r num">{s.strength > 0 ? `${s.strength}%` : "—"}</td>
+                <td className="r num">
+                  {s.price === null ? (
+                    "—"
+                  ) : (
+                    <>
+                      {money(s.price)} <span className="k-note">{shortDay(s.priceOn)}</span>
+                    </>
+                  )}
+                </td>
+                <td className={`r num ${day === null ? "" : day >= 0 ? "up" : "dn"}`}>
+                  {day === null ? "—" : pct(day)}
                 </td>
                 {c.includes("sector") && <td>{s.sector}</td>}
-                {c.includes("pe") && <td className="r num">{val(s, "pe")}</td>}
-                {c.includes("growth") && <td className="r num">{val(s, "growth")}%</td>}
               </tr>
             );
           })}
