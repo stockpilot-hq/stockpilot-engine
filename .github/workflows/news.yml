@@ -1,6 +1,7 @@
 # The news Job: started only by the Worker's 5-minute tick through workflow_dispatch (every 15 minutes). Public data only
-# (NSE filings, yfinance), so no model token and no private repo. Publishes the `news` dataset through the Worker.
-# The steps live in _job.yml, which every Job shares.
+# (NSE filings, publisher feeds); it judges new items that name a listed stock through the model gate (Haiku, at most
+# 200 calls a day). The model token is the secret of the protected `models` environment (main only), as in analyse.yml.
+# Publishes the `news` dataset and impact rows through the Worker.
 name: news
 on:
   workflow_dispatch:
@@ -27,13 +28,37 @@ permissions:
   contents: read
 jobs:
   news:
-    uses: ./.github/workflows/_job.yml
-    with:
-      kind: news
-      subject: ${{ inputs.subject || 'all' }}
-      day: ${{ inputs.day }}
-      from: ${{ inputs.from }}
-      to: ${{ inputs.to }}
-      timeout-minutes: 14
-    secrets:
-      INGEST_HMAC_KEY: ${{ secrets.INGEST_HMAC_KEY }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    if: github.ref == 'refs/heads/main'
+    environment: models
+    env:
+      STOCKPILOT_API_URL: https://stockpilot-app.stockpilotgn.workers.dev
+      STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      JOB_DAY: ${{ inputs.day }}
+    steps:
+      # Jobs run the code that is live, not the branch the dispatch named.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: production
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: py/uv.lock
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: uv sync --frozen --project py
+      - name: Run the Job
+        env:
+          SUBJECT: ${{ inputs.subject || 'all' }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          STOCKPILOT_VERSION: ${{ github.sha }}
+        run: |
+          args=(--subject "$SUBJECT")
+          [ -n "$FROM" ] && args+=(--from "$FROM")
+          [ -n "$TO" ] && args+=(--to "$TO")
+          uv run --frozen --project py python -m stockpilot.runtime news "${args[@]}"

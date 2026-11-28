@@ -15,7 +15,9 @@ Status: building
 - [ ] Register each consumer's files in `CONSUMER_FILES` (api/src/news/contract.ts) as their areas land (refresh triggers, forecast, change marks, near-live picks, exposure, nightly note).
 - [ ] Email: call line from `money/src/callline/` (not on main yet), changes, build progress and soak counter feeds (no source exists yet); Apps Script fetch (C-108-2, C-109-1 are production checks).
 - [ ] Move In-the-news list rules from `py/stockpilot/news_lists.py` onto `readImpact` when the UI area lands its pane.
-- [ ] Model access for the judge in the Job (see Blocked); until then items are ranked and published but not judged.
+- [x] Model access for the judge: `news.yml` runs in the `models` environment like `analyse.yml`; the Job judges through the model gate (kind `news_tag`, Haiku, 200 calls a day, 30 items = 3 calls a run, only items whose headline names a listed stock) and prints `model calls this run`. Needs a real run: see Later.
+- [x] Impact tags (helps, hurts, mixed, sector news) were already on Market & News and the stock page; the news list (`/api/news`) already carries kind (weight), time and touched stocks.
+- [x] High-impact stories on holdings or watchlist fade in a straight line over 7 days (`news_rank.freshness`).
 - [ ] Archive of news older than 90 days (the Job already beats `job.news`; the duty beats through the shared duty runner).
 - [ ] Set Status: done when all green.
 
@@ -31,7 +33,7 @@ Status: building
 - Email mood comes from impact directions only (sector-only rows ignored); coming up is the next 7 days of the `calendar` dataset.
 
 ## Blocked
-- Model token for the news Job (judging needs a model; `_job.yml` carries none). Name: a model API secret passed to `news.yml`.
+- Model token: `news.yml` reads `CLAUDE_CODE_OAUTH_TOKEN` from the `models` environment (same as analyse); owner confirms the environment allows `news.yml` on main.
 - private run: C-108-2 morning email sent each trading day
 - private run: C-109-1 the father's version is sent
 

@@ -1,7 +1,7 @@
 """PRIVATE (ticket T18): spread tagged news to the owners' holdings and watchlist, rank it, tier it, cap Sonnet.
 
 Runs only as the `vm_private` job `news_rank`. Nothing here may be imported by public code or the public copy."""
-from datetime import datetime, timedelta
+from datetime import datetime
 
 CLOSENESS = {"holding": 4.0, "watchlist": 3.0, "sector": 2.0}
 SONNET_AT_ONCE = 2
@@ -30,9 +30,22 @@ def _reach(items: list, holdings: set, watchlist: set, sector_map: dict) -> list
     return [{"item_id": k[0], "symbol": k[1], "closeness": v} for k, v in rows.items()]
 
 
+SLOW_FADE_HOURS = 7 * 24
+
+
+def freshness(impact: int, closeness: str, age_hours: float) -> float:
+    """Most news halves in 12 hours. A high-impact story on a holding or watchlist stock fades in a straight line over
+    7 days (a 3-day-old one keeps about 0.57, not 0.14), so Top stories rank by impact for a week."""
+    age = max(age_hours, 0)
+    fast = 1.0 / (1.0 + age / 12.0)
+    if impact >= HIGH_IMPACT and closeness in ("holding", "watchlist"):
+        return max(fast, 1.0 - age / SLOW_FADE_HOURS)
+    return fast
+
+
 def score(impact: int, closeness: str, age_hours: float, sources: int) -> float:
-    freshness = 1.0 / (1.0 + max(age_hours, 0) / 12.0)
-    return round(impact * CLOSENESS.get(closeness, 1.0) * freshness * max(sources, 1), 4)
+    freshness_ = freshness(impact, closeness, age_hours)
+    return round(impact * CLOSENESS.get(closeness, 1.0) * freshness_ * max(sources, 1), 4)
 
 
 def tier(impact: int, closeness: str) -> str:

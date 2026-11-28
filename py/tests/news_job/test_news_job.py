@@ -61,3 +61,21 @@ def test_a_run_publishes_a_capped_number_of_items_and_a_missing_feed_is_not_a_fa
     assert not any("Mint failed" in m for m in lines)
     assert any("Mint has nothing" in m for m in lines)
     assert len(sent[0]) <= news.MAX_PUBLISHED
+
+
+def test_only_items_naming_a_listed_stock_are_judged_and_a_spent_budget_stops_the_run():
+    from stockpilot.jobs.news import reaching
+    from stockpilot.model.client import OverDailyCap
+    uni = [{"symbol": "ACME", "exchange": "NSE", "name": "Acme Industries Limited", "aliases": []}]
+    items = [{**it("a", "Mint"), "title": "ACME wins a big order"}, {**it("b", "Mint"), "title": "Markets drift"}]
+    got = reaching(items, uni)
+    assert [g["id"] for g in got] == ["a"] and got[0]["named"] == ["ACME"]
+
+    class Spent:
+        calls = 0
+
+        def ask(self, prompt):
+            self.calls += 1
+            raise OverDailyCap("news_tag")
+    m = Spent()
+    assert impact.judge([it(str(n), "NSE") for n in range(25)], m, "t") == ([], []) and m.calls == 1

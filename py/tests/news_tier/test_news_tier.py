@@ -163,3 +163,12 @@ def test_refresh_plan_burst_with_fake_model():
     models = [p["model"] for p in plan]
     assert models.count("sonnet") == 2 and all(m in ("sonnet", "cheap") for m in models) and len(plan) == 10
     assert {p["mark"] for p in plan} == {"yellow_dot"}
+
+
+def test_high_impact_on_owned_stock_fades_over_a_week_others_fade_fast():
+    from stockpilot.news_rank import score
+    slow = score(4, "holding", 72, 1)
+    assert slow > 4 * 4.0 * 0.5  # about 0.57 of a fresh score after 3 days
+    assert score(4, "holding", 24 * 7 + 1, 1) < score(4, "holding", 72, 1) / 3
+    assert score(3, "holding", 72, 1) < 3 * 4.0 * 0.15  # medium impact keeps the quick fade
+    assert score(4, "sector", 72, 1) < 4 * 2.0 * 0.15
