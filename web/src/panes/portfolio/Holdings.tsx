@@ -9,11 +9,12 @@ import {
 } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { money, pct, shortDay } from "../../format";
-import { NumberSlot, Pane } from "../../panekit";
+import { lakh, money, pct } from "../../format";
+import { Pane } from "../../panekit";
 import { useWords } from "../../words";
 import { StockLink } from "../_kit/StockLink";
-import { Seg } from "../_kit/ui";
+import { Seg, VChip } from "../_kit/ui";
+import { Month } from "./Month";
 
 type Scope = "all" | "kite" | "other";
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -46,6 +47,26 @@ export function callWord(today: TodayResponse | undefined, symbol: string): stri
   return null;
 }
 
+const GROUP_CHIP: Record<keyof TodayResponse["groups"], string> = {
+  sell: "sell",
+  weak: "weak",
+  fine_keep: "keep",
+  close_to_buy: "buy",
+  unusual: "watch",
+};
+/** Today's call for a symbol as the call chip's word and our chance; null when no call is made. */
+export function callOf(
+  today: TodayResponse | undefined,
+  symbol: string,
+): { chip: string; chance: number | null } | null {
+  if (!today) return null;
+  for (const g of Object.keys(GROUP_CHIP) as (keyof TodayResponse["groups"])[]) {
+    const hit = today.groups[g].find((x) => x.symbol === symbol);
+    if (hit) return { chip: GROUP_CHIP[g], chance: hit.chance };
+  }
+  return null;
+}
+
 type Line = {
   key: string;
   symbol: string;
@@ -57,6 +78,7 @@ type Line = {
   avg: number;
   price: number | null;
   prev: number | null;
+  sector: string | null;
 };
 const get = async <T,>(path: string): Promise<T> => {
   const r = await fetch(path);
@@ -64,7 +86,7 @@ const get = async <T,>(path: string): Promise<T> => {
   return (await r.json()) as T;
 };
 
-function Table({ rows }: { rows: RawHolding[] }) {
+function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null }) {
   const t = useWords();
   const [scope, setScope] = useState<Scope>("all");
   const symbols = [...new Set(rows.filter((r) => r.kind === "stock").map((r) => r.symbol))];
@@ -95,81 +117,92 @@ function Table({ rows }: { rows: RawHolding[] }) {
       avg: r.avg_price,
       price: r.kind === "stock" ? (info.get(r.symbol)?.price ?? null) : null,
       prev: r.kind === "stock" ? (info.get(r.symbol)?.prev_close ?? null) : null,
+      sector: r.kind === "stock" ? (info.get(r.symbol)?.sector ?? null) : null,
     }));
   const value = (l: Line) => (l.price === null ? null : l.price * l.qty);
   const sorted = [...lines].sort(
     (a, b) => (value(b) ?? b.avg * b.qty) - (value(a) ?? a.avg * a.qty),
   );
   const priced = lines.filter((l) => l.price !== null);
-  const totalGain = priced.reduce((a, l) => a + ((l.price ?? 0) - l.avg) * l.qty, 0);
+  const total = priced.reduce((a, l) => a + (value(l) ?? 0), 0);
+  const cost = priced.reduce((a, l) => a + l.avg * l.qty, 0);
+  const totalGain = total - cost;
+  const sectors = new Map<string, number>();
+  for (const l of priced)
+    if (l.sector) sectors.set(l.sector, (sectors.get(l.sector) ?? 0) + (value(l) ?? 0));
   return (
     <>
-      {priced.length > 0 ? (
-        <NumberSlot
-          value={<span className={totalGain >= 0 ? "up" : "dn"}>{money(totalGain, 0)}</span>}
-          sentence={t("pf.gainSentence").replace("{n}", String(priced.length))}
-          how={t("pf.gainHow")}
+      <header className="pf-head">
+        <div>
+          <p className="k-eyebrow">{t("v2.portfolio")}</p>
+          <h1 className="num" data-testid="pf-total">
+            {priced.length > 0 ? lakh(total) : t("pf.noPrice")}
+          </h1>
+          {priced.length > 0 ? (
+            <p className="k-note" data-testid="pf-gain">
+              {t("pf.gainLine")}{" "}
+              <b className={totalGain >= 0 ? "up" : "dn"}>
+                {money(totalGain, 0)} ({pct(cost > 0 ? (totalGain / cost) * 100 : 0)})
+              </b>{" "}
+              · {priced.length} {t("pf.holdingsN")}
+            </p>
+          ) : null}
+          <p className="k-note" data-testid="holdings-asof">
+            {t("pf.asOf")} {asOfDay(snapshot)}
+          </p>
+        </div>
+        <Seg
+          label={t("v2.srcT")}
+          value={scope}
+          onChange={setScope}
+          options={[
+            { id: "all", label: t("v2.srcAll") },
+            { id: "kite", label: t("v2.srcKite") },
+            { id: "other", label: t("v2.srcSc") },
+          ]}
         />
-      ) : null}
-      <Seg
-        label={t("v2.srcT")}
-        value={scope}
-        onChange={setScope}
-        options={[
-          { id: "all", label: t("v2.srcAll") },
-          { id: "kite", label: t("v2.srcKite") },
-          { id: "other", label: t("v2.srcSc") },
-        ]}
-      />
+      </header>
+      <Month sectors={sectors} total={total} />
       <div className="k-scroll card pf-tablewrap">
         <table className="k-table pf-table" data-testid="holdings-table">
           <thead>
             <tr>
               <th>{t("v2.hHolding")}</th>
-              <th className="r">{t("v2.lotQ")}</th>
-              <th className="r">{t("pf.price")}</th>
+              <th className="r">{t("pf.value")}</th>
               <th className="r">{t("v2.hGain")}</th>
-              <th>{t("pf.call")}</th>
+              <th>{t("v2.hShare")}</th>
+              <th className="r">{t("pf.chance")}</th>
+              <th className="r">{t("v2.lotQ")}</th>
             </tr>
           </thead>
           <tbody>
             {sorted.map((l) => {
+              const v = value(l);
               const gain = l.price === null ? null : (l.price - l.avg) * l.qty;
               const gainPct = l.price === null || l.avg <= 0 ? null : (l.price / l.avg - 1) * 100;
-              const day =
-                l.price === null || l.prev === null || l.prev <= 0
-                  ? null
-                  : (l.price / l.prev - 1) * 100;
-              const word = l.kind === "stock" ? callWord(today.data, l.symbol) : null;
+              const call = l.kind === "stock" ? callOf(today.data, l.symbol) : null;
+              const share = v !== null && total > 0 ? (v / total) * 100 : null;
               return (
                 <tr key={l.key}>
                   <td>
-                    {l.kind === "stock" ? (
-                      <StockLink symbol={l.symbol}>
-                        <b>{l.name ?? l.symbol}</b>
-                      </StockLink>
-                    ) : (
-                      <b>{l.symbol}</b>
-                    )}{" "}
-                    <span className="k-note">
-                      {l.kind === "stock"
-                        ? `${l.name ? `${l.symbol} · ` : ""}${l.source}`
-                        : t(`pf.kind.${l.kind}`)}
+                    <span className="pf-hold">
+                      {call ? <VChip v={call.chip} /> : null}
+                      {l.kind === "stock" ? (
+                        <StockLink symbol={l.symbol}>
+                          <b>{l.name ?? l.symbol}</b>
+                        </StockLink>
+                      ) : (
+                        <b>{l.symbol}</b>
+                      )}{" "}
+                      <span className="k-note">
+                        {l.kind === "stock"
+                          ? `${l.name ? `${l.symbol} · ` : ""}${l.source}`
+                          : t(`pf.kind.${l.kind}`)}
+                      </span>
                     </span>
                   </td>
-                  <td className="r num">{l.qty}</td>
                   <td className="r num">
-                    {l.price === null ? (
-                      <span className="k-note">{t("pf.noPrice")}</span>
-                    ) : (
-                      <>
-                        {money(l.price)}
-                        {day === null ? null : (
-                          <span className={`k-note ${day >= 0 ? "up" : "dn"}`}> {pct(day)}</span>
-                        )}
-                        {l.priceOn ? <span className="k-note"> {shortDay(l.priceOn)}</span> : null}
-                      </>
-                    )}
+                    {v === null ? <span className="k-note">{t("pf.noPrice")}</span> : money(v, 0)}
                   </td>
                   <td className={`r num ${gain === null ? "" : gain >= 0 ? "up" : "dn"}`}>
                     {gain === null ? (
@@ -181,13 +214,22 @@ function Table({ rows }: { rows: RawHolding[] }) {
                       </>
                     )}
                   </td>
-                  <td>
-                    {word ? (
-                      <span className="k-pill">{t(word)}</span>
+                  <td className="num">
+                    {share === null ? (
+                      "—"
                     ) : (
-                      <span className="k-note">—</span>
+                      <span className="pf-share">
+                        <span className="k-bar-h gain" aria-hidden="true">
+                          <i style={{ width: `${Math.min(100, share * 4)}%` }} />
+                        </span>
+                        {share.toFixed(1)}%
+                      </span>
                     )}
                   </td>
+                  <td className="r num">
+                    {call?.chance == null ? "—" : `${Math.round(call.chance * 100)}%`}
+                  </td>
+                  <td className="r num">{l.qty}</td>
                 </tr>
               );
             })}
@@ -202,6 +244,7 @@ export function Holdings() {
   const t = useWords();
   return (
     <Pane<HoldingsResponse>
+      bare="titled"
       id="holdings"
       title={t("pf.holdingsTitle")}
       route={screenRoutes.holdings}
@@ -209,14 +252,7 @@ export function Holdings() {
       windowHours={96}
       isEmpty={(d) => d.holdings.length === 0}
     >
-      {(d) => (
-        <>
-          <p className="k-note" data-testid="holdings-asof">
-            {t("pf.asOf")} {asOfDay(newestSnapshot(d.holdings))}
-          </p>
-          <Table rows={d.holdings} />
-        </>
-      )}
+      {(d) => <Table rows={d.holdings} snapshot={newestSnapshot(d.holdings)} />}
     </Pane>
   );
 }

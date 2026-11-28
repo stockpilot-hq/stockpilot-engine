@@ -1,4 +1,9 @@
 {
+  "value": "Value",
+  "gainLine": "Gain on what you paid:",
+  "holdingsN": "holdings",
+  "noBudget": "No monthly budget is set yet.",
+  "mixNone": "No sector figures yet.",
   "month": "This month",
   "save": "Save",
   "done": "Done",

@@ -115,6 +115,9 @@ it("shows what is owned with price, gain, call and the as-of date", async () => 
     expect(screen.getByTestId("holdings-table").textContent).toContain(`${RS}200`),
   );
   await waitFor(() => expect(screen.getByTestId("holdings-table").textContent).toContain("Sell"));
+  // The heading is the worth of what has a price (120 x 10), with the gain on what was paid: 200 on 1,000 is +20.0%.
+  await waitFor(() => expect(screen.getByTestId("pf-total").textContent).toContain("1,200"));
+  expect(screen.getByTestId("pf-gain").textContent).toContain("+20.0%");
   expect(screen.getByTestId("holdings-table").textContent).toContain("no price yet"); // the fund
 });
 
