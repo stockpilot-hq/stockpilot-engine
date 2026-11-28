@@ -57,7 +57,7 @@ def judge(items: list[dict], model, at: str, article=None) -> tuple[list[dict], 
             got = json_in(model.ask(PROMPT + "\n".join(_brief(it, article) for it in batch)))
         except (OverDailyCap, NoModelToken):  # the day's budget is spent or there is no token: stop, ask again later
             break
-        except Exception:  # noqa: BLE001 - a bad answer leaves the batch for the next run
+        except Exception:  # noqa: BLE001, S112 - a bad answer leaves the batch for the next run
             continue
         for g in got if isinstance(got, list) else []:
             it = by.get(g.get("id")) if isinstance(g, dict) else None

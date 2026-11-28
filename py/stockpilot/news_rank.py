@@ -1,7 +1,7 @@
 """PRIVATE (ticket T18): spread tagged news to the owners' holdings and watchlist, rank it, tier it, cap Sonnet.
 
 Runs only as the `vm_private` job `news_rank`. Nothing here may be imported by public code or the public copy."""
-from datetime import datetime, timedelta
+from datetime import datetime
 
 CLOSENESS = {"holding": 4.0, "watchlist": 3.0, "sector": 2.0}
 SONNET_AT_ONCE = 2
