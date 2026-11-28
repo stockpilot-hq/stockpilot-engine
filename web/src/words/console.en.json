@@ -77,5 +77,21 @@
   "kind.drill": "Restore drill",
   "kind.ping": "Ping",
   "kind.calendar": "Market calendar",
-  "onDemand": "On demand:"
+  "onDemand": "On demand:",
+  "kind.funds": "Funds",
+  "kind.fundholdings": "Fund holdings",
+  "kind.universe": "List of all stocks",
+  "kind.history": "Daily prices",
+  "kind.facts": "Key numbers",
+  "kind.usprices": "US prices",
+  "kind.dividends": "Dividends",
+  "kind.news": "News",
+  "kind.screen": "Stock screen",
+  "kind.forecast": "Forecasts",
+  "kind.lists": "Worth-following lists",
+  "kind.record": "Track record",
+  "kind.market": "Market health",
+  "kind.bench": "Benchmark",
+  "kind.fundcall": "Fund calls",
+  "kind.postmortem": "Post-mortem"
 }

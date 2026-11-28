@@ -151,23 +151,6 @@
   font-size: 1.25em;
   font-weight: 600;
 }
-.td-syms {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.td-syms a {
-  display: inline-block;
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  color: var(--text);
-  text-decoration: none;
-}
-
 /* One stock on Today: chip, name, our chance, price, star. Wraps on a phone. */
 .td-syms {
   list-style: none;
@@ -227,4 +210,17 @@
   .td-stock > .k-star {
     grid-area: star;
   }
+}
+
+.td-name {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  min-height: 0;
+}
+.td-name .k-note {
+  display: block;
 }

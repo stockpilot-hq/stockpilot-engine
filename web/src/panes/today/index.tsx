@@ -123,12 +123,15 @@ function Calls({ d }: { d: TodayResponse }) {
   const t = useWords();
   useStarsLoaded();
   const total = GROUPS.reduce((n, g) => n + d.groups[g.id].length, 0);
+  // The call line's stocks that the groups below do not already list (a buy we do not yet watch).
+  const listed = new Set(GROUPS.flatMap((g) => d.groups[g.id].map((x) => x.symbol)));
+  const extra = d.line_stocks.filter((x) => !listed.has(x.symbol));
   return (
     <section className="td-calls" data-testid="today-calls">
-      {d.line_stocks.length > 0 && (
+      {extra.length > 0 && (
         <div className="td-group" data-testid="today-line-stocks">
           <ul className="td-syms">
-            {d.line_stocks.map((s) => (
+            {extra.map((s) => (
               <StockLine key={s.symbol} s={s} chip={d.call_line.kind === "sell" ? "sell" : "buy"} />
             ))}
           </ul>

@@ -47,5 +47,6 @@
   "verdict.sell": "Sell",
   "verdict.weak": "Trim",
   "view": "Our view",
-  "nav.stock": "A stock's page"
+  "nav.stock": "A stock's page",
+  "nav.itr": "Tax return"
 }

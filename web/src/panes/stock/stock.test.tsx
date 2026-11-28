@@ -225,3 +225,34 @@ describe("helpers", () => {
     expect(b[0]).toMatchObject({ open: 5, high: 5, low: 5, close: 5, volume: 0 });
   });
 });
+
+import { holdingOf } from "./StockDetail";
+
+describe("holdingOf", () => {
+  const row = (
+    source: string,
+    quantity: number,
+    avg_price: number,
+    kind = "stock",
+    symbol = "AAA",
+  ) => ({
+    account: "a",
+    source,
+    snapshot_at: "2026-11-27T10:00:00+05:30",
+    kind,
+    symbol,
+    isin: null,
+    quantity,
+    avg_price,
+  });
+  it("adds the shares across accounts and averages the price paid", () => {
+    const h = holdingOf([row("kite", 10, 100), row("other", 30, 200)] as never, "AAA");
+    expect(h).toMatchObject({ qty: 40, avg: 175, cost: 7000 });
+    expect(h?.sources.sort()).toEqual(["kite", "other"]);
+  });
+  it("is null for a stock not held, a fund, or nothing left", () => {
+    expect(holdingOf([row("kite", 10, 100, "mf")] as never, "AAA")).toBeNull();
+    expect(holdingOf([row("kite", 0, 100)] as never, "AAA")).toBeNull();
+    expect(holdingOf([row("kite", 5, 100, "stock", "BBB")] as never, "AAA")).toBeNull();
+  });
+});

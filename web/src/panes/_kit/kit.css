@@ -1199,3 +1199,12 @@
 .k-lrowwrap .k-star:active {
   transform: translateY(-50%) scale(0.85);
 }
+
+/* A link to a stock's page reads as its name, not as a web link. */
+a[href^="/stock?s="] {
+  color: inherit;
+  text-decoration: none;
+}
+a[href^="/stock?s="]:hover b {
+  text-decoration: underline;
+}

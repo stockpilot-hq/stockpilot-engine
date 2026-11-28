@@ -236,7 +236,7 @@ export async function seedScreens(
         dataset,
         run,
         null,
-        asOf,
+        `${asOf}T15:30:00+05:30`,
         stamp,
         rows.length,
         null,

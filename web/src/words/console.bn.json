@@ -77,5 +77,21 @@
   "kind.drill": "রিস্টোর মহড়া",
   "kind.ping": "পিং",
   "kind.calendar": "বাজারের ক্যালেন্ডার",
-  "onDemand": "দরকার হলে:"
+  "onDemand": "দরকার হলে:",
+  "kind.funds": "ফান্ড",
+  "kind.fundholdings": "ফান্ডের শেয়ার তালিকা",
+  "kind.universe": "সব শেয়ারের তালিকা",
+  "kind.history": "দৈনিক দাম",
+  "kind.facts": "মূল সংখ্যা",
+  "kind.usprices": "আমেরিকার দাম",
+  "kind.dividends": "লভ্যাংশ",
+  "kind.news": "খবর",
+  "kind.screen": "শেয়ার বাছাই",
+  "kind.forecast": "পূর্বাভাস",
+  "kind.lists": "অনুসরণযোগ্য তালিকা",
+  "kind.record": "পূর্বাভাসের হিসাব",
+  "kind.market": "বাজারের স্বাস্থ্য",
+  "kind.bench": "মানদণ্ড",
+  "kind.fundcall": "ফান্ডের মত",
+  "kind.postmortem": "ভুল খতিয়ে দেখা"
 }
