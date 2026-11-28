@@ -8,6 +8,7 @@ compares counts.
 """
 import hashlib
 import json
+import os
 import shutil
 from collections.abc import Callable, Iterable
 from datetime import timedelta
@@ -21,6 +22,10 @@ DRILL_KIND = "drill"
 FOLDER = "d1"
 # A beat is due a little after the next run: nightly plus two hours, monthly plus three days.
 DUE = {"job.backup": timedelta(days=1, hours=2), "job.drill": timedelta(days=34)}
+# v3 writes only here. `vault` holds v2's backup and vault.push force-pushes the whole branch.
+BRANCH = "vault-v3"
+# Owner tables a good backup always has. A snapshot without one is a failed backup, and a drill that finds one missing fails.
+REQUIRED = ("action_terms", "calls", "corporate_actions", "feedback", "holdings", "kite_syncs", "not_now", "trades", "watchlist")
 _INTERNAL = ("sqlite_", "_cf_")
 _SKIP = {"d1_migrations"}
 
@@ -40,6 +45,18 @@ class Source(Protocol):
 class Target(Protocol):
     def replace(self, table: str, rows: list[dict]) -> None: ...
     def count(self, table: str) -> int | None: ...
+
+
+def branch() -> str:
+    """`VAULT_BRANCH`, else vault-v3. Never v2's `vault`, whatever the environment says."""
+    name = os.environ.get("VAULT_BRANCH") or BRANCH
+    if name == vault.BRANCH:
+        raise vault.VaultError("The v3 jobs must not use v2's vault branch.")
+    return name
+
+
+def _missing(tables) -> list[str]:
+    return [t for t in REQUIRED if t not in tables]
 
 
 def wanted(table: str) -> bool:
@@ -78,9 +95,12 @@ def backup(source: Source, remote: str, keys: "vault.Keys", work: Path | str, re
     try:
         folder = work / FOLDER
         folder.mkdir(parents=True)
-        tables = {t: _write_table(folder / f"{t}.jsonl", source.pages(t)) for t in sorted(source.tables()) if wanted(t)}
+        names = [t for t in sorted(source.tables()) if wanted(t)]
+        if _missing(names):
+            raise DrillError("The database has no table: " + ", ".join(_missing(names)) + ". Nothing was pushed.")
+        tables = {t: _write_table(folder / f"{t}.jsonl", source.pages(t)) for t in names}
         (folder / "manifest.json").write_text(json.dumps({"tables": tables}, indent=1, sort_keys=True))
-        vault.push(work, remote, keys, [FOLDER])
+        vault.push(work, remote, keys, [FOLDER], branch())
     except Exception as err:
         beat("job.backup", ok=False, error=str(err))
         raise
@@ -97,10 +117,10 @@ def drill(target: Target, remote: str, password: str, scratch: Path | str, repor
     tables: dict = {}
     try:
         try:
-            vault.restore(remote, password, scratch)
+            vault.restore(remote, password, scratch, branch())
             folder = scratch / FOLDER
             tables = json.loads((folder / "manifest.json").read_text())["tables"]
-            wrong = []
+            wrong = [f"{t} (not in the backup)" for t in _missing(tables)]
             for t, want in tables.items():
                 rows, sha = _read_table(folder / f"{t}.jsonl")
                 if sha != want["sha256"] or len(rows) != want["rows"]:

@@ -36,10 +36,13 @@ def main(argv: list[str]) -> int:
     def beat(part, ok, error=None):
         send_beat(door, part, ok=ok, error=error, every=job.DUE[part])
 
+    lost = []
+
     def report(body):
         try:
             _door_report(door)(body)
         except Exception as err:  # noqa: BLE001 (a lost report must not hide the Job's own result; the beat still goes)
+            lost.append(body)
             print(f"report not sent: {type(err).__name__}", file=sys.stderr)
 
     work = Path(tempfile.mkdtemp(prefix="sp-d1-")) / "w"
@@ -53,6 +56,9 @@ def main(argv: list[str]) -> int:
     else:
         print("usage: python -m stockpilot.jobs.backup backup|drill", file=sys.stderr)
         return 2
+    if lost:   # the backup is pushed, but /api/backup cannot show it: the run is red, not green
+        print("The Job finished but its report did not reach the API.", file=sys.stderr)
+        return 1
     return 0
 
 

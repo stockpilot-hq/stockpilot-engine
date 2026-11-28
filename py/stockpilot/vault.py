@@ -6,6 +6,7 @@ password is enough to restore anywhere. Password key-derivation (scrypt) needs ~
 runs only in create_keys() and restore(), never on a routine push.
 """
 import io
+import os
 import subprocess
 import tarfile
 import tempfile
@@ -15,7 +16,7 @@ from pathlib import Path
 import pyrage
 from pyrage import passphrase, x25519
 
-BRANCH = "vault"
+BRANCH = "vault"          # v2's backup lives here; the default for the v2 tools
 BLOB, SEALED_KEY = "vault.tar.gz.age", "identity.age"
 README = ("# stockpilot vault\n\nEncrypted private data. Restore with `sp vault restore` and the vault password.\n"
           "By hand: `age -d identity.age > id.txt` (asks for the password), then\n"
@@ -46,11 +47,24 @@ def create_keys(password: str) -> Keys:
     return Keys(str(identity.to_public()), passphrase.encrypt(str(identity).encode(), password))
 
 
+def branch_name(branch: str | None = None) -> str:
+    """The branch to write and read: the argument, else `VAULT_BRANCH`, else `vault`."""
+    name = branch or os.environ.get("VAULT_BRANCH") or BRANCH
+    if name.startswith(("-", "/")) or not name.replace("-", "").replace("_", "").replace(".", "").replace("/", "").isalnum():
+        raise VaultError(f"Not a usable vault branch name: {name!r}.")
+    return name
+
+
 def _git(cwd, *args):
-    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if done.returncode:
+        # git's own message can carry the remote address (and a token inside it): name the step only.
+        raise VaultError(f"git {args[0]} failed (exit {done.returncode}); check the vault remote and its access.")
 
 
-def push(root: Path | str, remote: str, keys: Keys, paths: list[str]) -> None:
+def push(root: Path | str, remote: str, keys: Keys, paths: list[str], branch: str | None = None) -> None:
+    """Force-push ONE commit to `branch` (see branch_name). Other branches on the remote are never touched."""
+    branch = branch_name(branch)
     root = Path(root)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
@@ -62,17 +76,18 @@ def push(root: Path | str, remote: str, keys: Keys, paths: list[str]) -> None:
         (Path(tmp) / BLOB).write_bytes(sealed)
         (Path(tmp) / SEALED_KEY).write_bytes(keys.sealed_identity)
         (Path(tmp) / "README.md").write_text(README)
-        _git(tmp, "init", "-q", "-b", BRANCH)
+        _git(tmp, "init", "-q", "-b", branch)
         _git(tmp, "add", ".")
-        _git(tmp, "-c", "user.name=stockpilot", "-c", "user.email=stockpilot@localhost",
-             "commit", "-q", "-m", "vault")
-        _git(tmp, "push", "-q", "--force", remote, f"{BRANCH}:{BRANCH}")
+        _git(tmp, "-c", "user.name=stockpilot", "-c", "user.email=stockpilot@localhost", "-c", "commit.gpgsign=false",
+             "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "vault")
+        _git(tmp, "push", "-q", "--force", remote, f"{branch}:refs/heads/{branch}")
 
 
-def restore(remote: str, password: str, dest: Path | str) -> None:
+def restore(remote: str, password: str, dest: Path | str, branch: str | None = None) -> None:
+    branch = branch_name(branch)
     dest = Path(dest)
     with tempfile.TemporaryDirectory() as tmp:
-        _git(tmp, "clone", "-q", "--depth", "1", "-b", BRANCH, remote, "v")
+        _git(tmp, "clone", "-q", "--depth", "1", "-b", branch, remote, "v")
         sealed = (Path(tmp) / "v" / BLOB).read_bytes()
         sealed_identity = (Path(tmp) / "v" / SEALED_KEY).read_bytes()
     try:
