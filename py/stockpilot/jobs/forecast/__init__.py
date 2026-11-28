@@ -126,18 +126,25 @@ def run(ctx, results: list[dict] | None = None, report: dict | None = None, past
     return f"{out['written']} calls added, {out['ignored']} already there, {len(held)} held back"
 
 
-def _live_mechanical() -> tuple[list[dict], dict]:
-    import json as _j
+def _live_mechanical(today: date | None = None, fetch=None) -> tuple[list[dict], dict]:
+    """The newest nightly file of the last 10 days, read straight from the release's download URLs. No listing call:
+    GitHub's API answers 403 to anonymous callers on shared runner addresses once its hourly allowance is spent."""
+    from datetime import timedelta
 
-    from stockpilot.sources.http import fetch
+    from stockpilot.io.clock import ist_now
+    if fetch is None:
+        from stockpilot.sources.http import fetch
     base = "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/mechanical-latest/"
-    listing = _j.loads(fetch("https://api.github.com/repos/stockpilot-hq/stockpilot-engine/releases/tags/mechanical-latest"))
-    days = sorted(a["name"][:-5] for a in listing["assets"] if re.fullmatch(r"20\d\d-\d\d-\d\d\.json", a["name"]))
-    if not days:
-        raise RuntimeError("no mechanical forecast file yet")
-    doc = _j.loads(fetch(base + days[-1] + ".json"))
-    try:
-        rep = _j.loads(fetch(base + f"report-{days[-1]}.json"))
-    except Exception:  # noqa: BLE001 - without its report there is no base rate, and every call is held back
-        rep = {}
-    return doc["results"], rep
+    start = today or ist_now().date()
+    for back in range(10):
+        day = (start - timedelta(days=back)).isoformat()
+        blob = fetch(base + day + ".json")
+        if not blob:
+            continue
+        doc = json.loads(blob)
+        try:
+            rep = json.loads(fetch(base + f"report-{day}.json") or b"{}")
+        except Exception:  # noqa: BLE001 - without its report there is no base rate, and every call is held back
+            rep = {}
+        return doc["results"], rep
+    raise RuntimeError("no mechanical forecast file in the last 10 days")

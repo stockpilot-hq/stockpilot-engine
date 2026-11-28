@@ -57,7 +57,12 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None) -> s
     start = date.fromisoformat(want["since"])
     posted, held, empty, total = 0, {}, 0, 0
     for symbol in symbols:
-        rows = closes(fetch_json(chart_url(symbol, start, today)))
+        try:
+            rows = closes(fetch_json(chart_url(symbol, start, today)))
+        except (OSError, ValueError, KeyError, IndexError) as e:  # one symbol's feed failing must not stop the rest
+            empty += 1
+            ctx.progress.line(f"{symbol}: {e}", "fail")
+            continue
         if not rows:
             empty += 1
             ctx.progress.line(f"{symbol}: no prices", "fail")

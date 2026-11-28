@@ -51,3 +51,28 @@ def test_posts_each_symbol_asks_for_rates_and_holds_back_a_jump():
 def test_fails_when_nothing_could_be_posted():
     with pytest.raises(RuntimeError, match="no prices posted"):
         go({"AAA": None, "BBB": None})
+
+
+def test_one_symbol_whose_feed_fails_does_not_stop_the_others():
+    w = FakeRuntimeWorker()
+    calls = []
+    orig = w.transport
+
+    def transport(method, url, headers, body):
+        if url.endswith("/api/money/us-symbols"):
+            return 200, {"symbols": ["AAA", "BBB"], "since": "2026-01-01", "fx_since": "2026-01-01"}
+        if url.endswith("/api/money/fx-refresh"):
+            return 200, {"added": 0}
+        if url.endswith("/api/money/us-prices"):
+            calls.append(json.loads(body)["symbol"])
+            return 200, {"stored": 1}
+        return orig(method, url, headers, body)
+
+    def fetch_json(url):
+        if "AAA" in url:
+            raise OSError("feed down")
+        return chart([10.0, 11.0])
+
+    run_job("usprices", lambda ctx: up.run(ctx, fetch_json=fetch_json), door=Door("https://x.invalid", KEY, transport),
+            day="2026-11-28", out=io.StringIO())
+    assert calls == ["BBB"]

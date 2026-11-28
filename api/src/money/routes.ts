@@ -279,11 +279,22 @@ export default function routes(ctx: Ctx) {
     }
     const post = UsPricesPost.safeParse(body);
     if (!post.success) return c.json({ error: "bad body" }, 400);
-    for (const r of post.data.rows)
-      await ctx.d1
-        .prepare("insert or replace into us_prices (symbol, date, close) values (?, ?, ?)")
-        .bind(post.data.symbol.toUpperCase(), r.date, r.close)
-        .run();
+    // Batched, and a row that is already stored with the same close writes nothing: a daily rerun of years of
+    // closes must not spend the day's database writes.
+    const symbol = post.data.symbol.toUpperCase();
+    const rows = post.data.rows;
+    for (let i = 0; i < rows.length; i += 100)
+      await ctx.d1.batch(
+        rows
+          .slice(i, i + 100)
+          .map((r) =>
+            ctx.d1
+              .prepare(
+                "insert into us_prices (symbol, date, close) values (?, ?, ?) on conflict(symbol, date) do update set close = excluded.close where close is not excluded.close",
+              )
+              .bind(symbol, r.date, r.close),
+          ),
+      );
     return c.json({ stored: post.data.rows.length });
   });
 
@@ -312,7 +323,12 @@ export default function routes(ctx: Ctx) {
       if (typeof body.since === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.since))
         since = body.since;
     } catch {}
-    return c.json({ added: await refreshRates(ctx.d1, today, since) });
+    try {
+      return c.json({ added: await refreshRates(ctx.d1, today, since) });
+    } catch (err) {
+      // Best effort, as said above: the feed being down must not fail the Job that prices the shares.
+      return c.json({ added: 0, error: err instanceof Error ? err.message.slice(0, 120) : "feed" });
+    }
   });
 
   // The dollar holding (RSUs and any other USD lot) valued at the newest stored close and rate. Tax if all were sold
@@ -419,11 +435,20 @@ export default function routes(ctx: Ctx) {
     }
     const post = DividendsPost.safeParse(body);
     if (!post.success) return c.json({ error: "bad body" }, 400);
-    for (const r of post.data.rows)
-      await ctx.d1
-        .prepare("insert or replace into dividends (symbol, ex_date, per_share) values (?, ?, ?)")
-        .bind(post.data.symbol.toUpperCase(), r.ex_date, r.per_share)
-        .run();
+    const symbol = post.data.symbol.toUpperCase();
+    const rows = post.data.rows;
+    for (let i = 0; i < rows.length; i += 100)
+      await ctx.d1.batch(
+        rows
+          .slice(i, i + 100)
+          .map((r) =>
+            ctx.d1
+              .prepare(
+                "insert into dividends (symbol, ex_date, per_share) values (?, ?, ?) on conflict(symbol, ex_date) do update set per_share = excluded.per_share where per_share is not excluded.per_share",
+              )
+              .bind(symbol, r.ex_date, r.per_share),
+          ),
+      );
     return c.json({ stored: post.data.rows.length });
   });
 
