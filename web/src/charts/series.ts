@@ -75,6 +75,35 @@ export type BandPoint = {
   hi50: number;
   mid: number;
 };
+/** The published calls (one row a horizon, 63 and 126 trading days) as the chart's three-node call. The rows carry the
+ * low and high levels only, so the middle of each range is the half-way point and the 1-month node is read off the
+ * 3-month one by the square-root-of-time rule. Null when either horizon is missing or a level is. */
+export function callFromViews(
+  rows: { horizon_days: number; could_rise_to: number | null; sell_at_once_at: number | null }[],
+  lastClose: number,
+): Call | null {
+  const pick = (h: number) => rows.find((r) => r.horizon_days === h);
+  const a = pick(63);
+  const b = pick(126);
+  if (!a || !b) return null;
+  const [lo3, hi3, lo6, hi6] = [
+    a.sell_at_once_at,
+    a.could_rise_to,
+    b.sell_at_once_at,
+    b.could_rise_to,
+  ].map((x) => x ?? 0) as [number, number, number, number];
+  if (![lo3, hi3, lo6, hi6].every((x) => x > 0)) return null;
+  if (!(lo3 <= hi3 && lo6 <= hi6)) return null;
+  const k = Math.sqrt(30 / 91);
+  const lo1 = lastClose + (lo3 - lastClose) * k;
+  const hi1 = lastClose + (hi3 - lastClose) * k;
+  const mid = (lo: number, hi: number) => (lo + hi) / 2;
+  return {
+    low: [lo1, lo3, lo6],
+    likely: [mid(lo1, hi1), mid(lo3, hi3), mid(lo6, hi6)],
+    high: [hi1, hi3, hi6],
+  };
+}
 const HZ: [number, number][] = [
   [0, 30],
   [1, 91],

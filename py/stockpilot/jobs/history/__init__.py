@@ -116,7 +116,7 @@ def backfill_all(ctx: JobContext, stocks: list[dict], fetch_json: Callable[[str]
     return loaded, held
 
 
-SERIES_YEARS = 3          # files of this year and the two before: more than a year of days for any stock still trading
+SERIES_YEARS = 40         # every year file on the release (the oldest is 1994): a stock's whole lifetime, one stored row a stock
 SERIES_MIN_DAYS = 200     # a held stock with fewer days than this has no real chart; too many of those fail the run
 PRICE_REPO = "stockpilot-hq/stockpilot-engine"
 

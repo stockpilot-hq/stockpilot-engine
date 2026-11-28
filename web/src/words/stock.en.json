@@ -237,5 +237,17 @@
   "hold.cost": "Total we paid",
   "hold.value": "Worth now",
   "hold.gain": "Gain so far",
-  "hold.loss": "Loss so far"
+  "hold.loss": "Loss so far",
+  "fullOn": "Full view",
+  "fullOff": "Close full view",
+  "changedH": "What changed",
+  "chg.verdict": "Call moved from {a} to {b}",
+  "chg.chance": "Chance of beating the Nifty {a}% → {b}%",
+  "chg.same": "Call unchanged: {v}, {p}%",
+  "chg.rise": "Could rise to {a} → {b}",
+  "chg.fall": "Sell at once at {a} → {b}",
+  "chg.price": "Price since {day}: {p}",
+  "chg.first": "First call made on {day}; nothing earlier to compare.",
+  "chg.since": "Compared with the call of {day}",
+  "chg.none": "No call yet."
 }
