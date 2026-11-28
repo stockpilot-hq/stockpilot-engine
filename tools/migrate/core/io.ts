@@ -78,7 +78,16 @@ export function ingestSink(opts: {
       });
       const j = (await res.json().catch(() => ({}))) as Partial<Written>;
       if (res.status === 429) return { accepted: 0, held_back: j.held_back ?? rows.length };
-      if (!res.ok) throw new Error(`ingest ${dataset}: HTTP ${res.status}`);
+      if (!res.ok) {
+        // The door's own short reason ("bad key", "dataset not allowed"); never a row.
+        const why =
+          typeof (j as { error?: unknown }).error === "string"
+            ? (j as { error: string }).error
+            : "";
+        throw new Error(
+          `ingest ${dataset}: HTTP ${res.status}${why ? ` (${why.slice(0, 60)})` : ""}`,
+        );
+      }
       return { accepted: j.accepted ?? 0, held_back: j.held_back ?? 0 };
     },
   };

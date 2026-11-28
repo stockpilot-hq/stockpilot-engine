@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FeedbackRow } from "../feedback/feedback";
 
 /** Tables only the one-time v2 copy writes. The ingest door takes these beside the registry's datasets, signed the
  * same way, with no day budget (the copy is one way, once, and reruns replace by key). A row is checked against
@@ -15,6 +16,9 @@ const nnum = z.number().nullable();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const migrationDatasets = {
+  // v2's asks and messages. The copy's first table: it takes the same checked, key-replacing path as the rest,
+  // so a rerun never doubles an ask and no day budget stops it.
+  feedback: { table: "feedback", keys: ["id"], row: FeedbackRow },
   holdings: {
     table: "holdings",
     keys: ["account", "source", "snapshot_at", "kind", "symbol", "isin"],
