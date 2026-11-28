@@ -50,4 +50,37 @@ describe("portfolio routes", () => {
     expect(s.budget).toEqual({ default: 900, months: {} });
     expect(s.mix).toEqual({ gold: 0.3, stocks: 0.7 });
   });
+
+  it("works out this month's money left and the mix against the target from stored rows", async () => {
+    const { app, db } = await makeApp();
+    await app.request("/api/portfolio/trades");
+    const month = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
+    await db.exec(`
+      insert into money_budgets values ('default', 1000, 'x');
+      insert into money_mix values ('stocks', 0.5, 'x');
+      insert into money_mix values ('gold', 0.5, 'x');
+      insert into holdings values ('main','kite','2026-11-02T10:00:00+05:30','stock','AAA',null,10,10);
+      insert into holdings values ('main','kite','2026-11-02T10:00:00+05:30','stock','NOPRICE',null,1,10);
+      insert into stock_history (symbol, exchange, date, close) values ('AAA','NSE','2026-11-02',30);
+      insert into trades (trade_key,account,source,source_ref,kind,symbol,isin,side,trade_date,quantity,price,currency,status)
+        values ('t1','main','tradebook','r','stock','AAA',null,'buy','${month}-01',4,100,'INR','confirmed');
+    `);
+    const p = (await (await app.request("/api/portfolio/plan")).json()) as {
+      budget: number;
+      spent: number;
+      left: number;
+      mix: {
+        total: number;
+        unpriced: number;
+        rows: { class: string; share: number; target: number }[];
+      };
+    };
+    expect([p.budget, p.spent, p.left]).toEqual([1000, 400, 600]);
+    expect(p.mix.total).toBe(300);
+    expect(p.mix.unpriced).toBe(1);
+    expect(p.mix.rows.map((r) => [r.class, r.share, r.target])).toEqual([
+      ["stocks", 1, 0.5],
+      ["gold", 0, 0.5],
+    ]);
+  });
 });

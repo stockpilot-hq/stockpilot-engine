@@ -59,3 +59,31 @@ export const SettingsResponse = z.object({
   mix: z.partialRecord(z.string(), z.number()).nullable(),
 });
 export type SettingsResponse = z.infer<typeof SettingsResponse>;
+
+/** `GET /api/portfolio/plan` (owner only): this month's money and the mix against the target, worked out from the
+ * stored trades, holdings, prices and the owner's two settings. Shares are fractions of the priced total. */
+export const PlanResponse = z.object({
+  month: Month,
+  /** The month's own budget, else the default; null until one is set. */
+  budget: z.number().nullable(),
+  /** Rupees put into stocks and funds this month (RSU vests are not bought). */
+  spent: z.number(),
+  /** Budget less spent, never below zero; null with no budget. */
+  left: z.number().nullable(),
+  mix: z.object({
+    target_set: z.boolean(),
+    total: z.number(),
+    rows: z.array(
+      z.object({
+        class: z.string(),
+        label: z.string(),
+        value: z.number(),
+        share: z.number(),
+        target: z.number().nullable(),
+      }),
+    ),
+    /** Holdings with no price yet, left out of the shares. */
+    unpriced: z.number().int(),
+  }),
+});
+export type PlanResponse = z.infer<typeof PlanResponse>;

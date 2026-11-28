@@ -26,5 +26,18 @@
   "call.buy": "Close to a buy",
   "call.unusual": "Unusual today",
   "kind.mf": "fund",
-  "kind.rsu": "RSU"
+  "kind.rsu": "RSU",
+  "planTitle": "Plan for this month",
+  "mixTarget": "What we own against the target",
+  "mixSum": "Shares add to {n}% (need 100%).",
+  "mixFail": "Could not save the mix. Try again.",
+  "mixNoValue": "Nothing with a price yet.",
+  "mixNoTarget": "No target mix is set yet. Use Edit target mix.",
+  "unpriced": "{n} holdings have no price yet and are left out.",
+  "class.stocks": "Indian stocks",
+  "class.equity_funds": "Equity funds",
+  "class.debt_funds": "Debt funds",
+  "class.gold": "Gold",
+  "class.foreign": "US shares (RSUs)",
+  "class.other_funds": "Other funds"
 }
