@@ -2,6 +2,7 @@
 
 A sector-only link is a grey "sector news" mark and never carries a direction. One impact row per (item, stock); the
 table is append-only, so an item already judged is never judged again."""
+from stockpilot.model.client import NoModelToken, OverDailyCap
 from stockpilot.modeljson import json_in
 
 from .weights import FILING, source_weight
@@ -24,6 +25,8 @@ def high_impact(item: dict) -> bool:
 
 def _brief(item: dict, article) -> str:
     line = f"id:{item['id']}|{item['title']}|{item['source']}"
+    if item.get("named"):
+        line += "|stocks:" + ",".join(item["named"])
     if article and high_impact(item):
         text = article(item["link"])
         if text:
@@ -52,6 +55,8 @@ def judge(items: list[dict], model, at: str, article=None) -> tuple[list[dict], 
         by = {it["id"]: it for it in batch}
         try:
             got = json_in(model.ask(PROMPT + "\n".join(_brief(it, article) for it in batch)))
+        except (OverDailyCap, NoModelToken):  # the day's budget is spent or there is no token: stop, ask again later
+            break
         except Exception:  # noqa: BLE001 - a bad answer leaves the batch for the next run
             continue
         for g in got if isinstance(got, list) else []:

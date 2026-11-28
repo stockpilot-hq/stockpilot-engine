@@ -3,8 +3,10 @@ publish. Public data only: no holdings or watchlist ever reaches it.
 
 Items are published as the `news_items` dataset (ranked); impact rows go to the Worker's append-only door
 `/api/news/impact`, where every consumer reads them. `news_rank.spread()` is gone: a sector tag never makes a row."""
+import os
 from datetime import datetime
 
+from stockpilot.model import client as model_client
 from stockpilot.runtime import JobContext
 from stockpilot.sources import news_collect as nc
 
@@ -13,7 +15,10 @@ from .weights import rank_items
 
 KIND = "news"
 ITEMS = "news_items"
-MAX_JUDGED_PER_RUN = 60
+# Quota: the model gate allows 200 `news_tag` calls a day (api/src/jobs/models.ts). A run judges at most 30 items, so 3
+# calls of 10; Haiku, the smallest model (py/stockpilot/model/kinds.py), judges headline-level impact well enough.
+MAX_JUDGED_PER_RUN = 30
+MODEL_KIND = "news_tag"
 # One run publishes at most this many ranked items: 96 runs a day at this size stay inside the dataset's day write budget.
 MAX_PUBLISHED = 50
 
@@ -21,6 +26,29 @@ MAX_PUBLISHED = 50
 def item_row(i: dict) -> dict:
     return {"id": i["group_id"], "link": i["link"], "title": i["title"], "source": i["source"],
             "published_at": i["published_at"], "source_count": i["source_count"], "weight": i["weight"]}
+
+
+class GatedModel:
+    """`ask(prompt) -> text` through the Worker's gate (daily cap, answer cache); counts the calls the CLI really made."""
+
+    def __init__(self, ctx: JobContext):
+        self.ctx, self.calls = ctx, 0
+
+    def ask(self, prompt: str) -> str:
+        def runner(brief: str, model: str) -> str:
+            self.calls += 1
+            return model_client.run_claude(brief, model)
+        return model_client.ask(MODEL_KIND, prompt, client=self.ctx.client, runner=runner).text
+
+
+def reaching(items: list[dict], universe: list[dict]) -> list[dict]:
+    """Only items whose headline names a listed stock are worth model quota; each carries the symbols it names."""
+    out = []
+    for i in items:
+        named = [m["symbol"] for m in nc.match_tickers(i["title"], universe)]
+        if named:
+            out.append({**i, "named": named})
+    return out
 
 
 def run(ctx: JobContext, *, fetch=None, model=None, article=None, universe=None, now: datetime | None = None) -> str:
@@ -43,14 +71,19 @@ def run(ctx: JobContext, *, fetch=None, model=None, article=None, universe=None,
     items = rank_items([{**g, "id": g["group_id"]} for g in nc.group_items(reports)], now)
     ctx.publish(ITEMS, [item_row(i) for i in items[:MAX_PUBLISHED]], source="nse, bse, publisher feeds", as_of=str(ctx.range.end))
     judged = 0
+    if model is None and os.environ.get(model_client.TOKEN_ENV):
+        model = GatedModel(ctx)
     if model is not None:
         have = set(ctx.client._ok("/api/news/judged", None, "GET").get("item_ids", []))
-        fresh = unjudged(items, have)[:MAX_JUDGED_PER_RUN]
+        fresh = reaching(unjudged(items, have), universe)[:MAX_JUDGED_PER_RUN]
         out, answered = judge(fresh, model, nc._ist(now), article)
         if answered:
             ctx.client._ok("/api/news/impact", {"rows": out, "judged_ids": answered})
-        judged = len(fresh)
-    return f"{len(items)} news items ranked, {judged} judged"
+        judged = len(answered)
+    calls = getattr(model, "calls", 0)
+    # The Worker's model_usage table counts every claim per day (`/api/model/status`); this line is the per-run share.
+    ctx.progress.line(f"model calls this run: {calls}")
+    return f"{len(items)} news items ranked, {judged} judged, {calls} model calls"
 
 
 def sources(now, universe):
