@@ -14,12 +14,9 @@ EDGES = (18.0, 24.0)       # median P/E: under the first is cheap, over the seco
 
 
 def trend(closes: list[float]) -> tuple[float | None, float | None, str | None]:
-    """(last close, percent above the 200-day average, up or down). Under 200 days the close is still the last close; the
-    trend is None (the indices pane needs the close, and an empty list of closes is the Job's failure, not a null)."""
-    if not closes:
-        return None, None, None
+    """(last close, percent above the 200-day average, up or down); all None under 200 days."""
     if len(closes) < DMA:
-        return closes[-1], None, None
+        return None, None, None
     avg = sum(closes[-DMA:]) / DMA
     pct = (closes[-1] / avg - 1) * 100
     return closes[-1], round(pct, 2), "up" if pct >= 0 else "down"
@@ -42,7 +39,8 @@ def value_band(pes: list[float]) -> tuple[float | None, str | None]:
 
 
 def row(day: date, nifty: list[float], series: dict[str, list[float]], pes: list[float]) -> dict:
-    close, pct, direction = trend(nifty)
+    _, pct, direction = trend(nifty)
+    close = nifty[-1] if nifty else None  # the index close shows on the indices pane even before 200 days exist
     b, n = breadth(series)
     pe, band = value_band(pes)
     s = []
