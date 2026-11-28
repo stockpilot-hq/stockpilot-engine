@@ -1,24 +1,72 @@
 // Today: the day's call line, calls on held and watched stocks, money left this month, how the market looks.
 // Reads GET /api/today through the contract (see web/src/panes/README.md). Sections without data are
 // bannered sections (Admin, Screens), not hand-made states.
-import { screenRoutes, type TodayResponse } from "@stockpilot/contract";
+import { screenRoutes, type TodayResponse, type TodayStock } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
-import { money, pct } from "../../format";
+import { dayMove, money, pct, shortDay } from "../../format";
 import { Bannered, NumberSlot, Pane } from "../../panekit";
 import { fill } from "../../panekit/freshness";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
+import { StockLink } from "../_kit/StockLink";
+import { VChip } from "../_kit/ui";
+import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
 import "./today.css";
 
 const GROUPS = [
-  { id: "sell", key: "today.groupSell", cls: "r-sell" },
-  { id: "weak", key: "today.groupWeak", cls: "r-weak" },
-  { id: "fine_keep", key: "today.groupKeep", cls: "r-keep" },
-  { id: "close_to_buy", key: "today.groupBuy", cls: "r-buy" },
-  { id: "unusual", key: "today.groupUnusual", cls: "r-watch" },
+  { id: "sell", key: "today.groupSell", cls: "r-sell", chip: "sell" },
+  { id: "weak", key: "today.groupWeak", cls: "r-weak", chip: "weak" },
+  { id: "fine_keep", key: "today.groupKeep", cls: "r-keep", chip: "keep" },
+  { id: "close_to_buy", key: "today.groupBuy", cls: "r-buy", chip: "buy" },
+  { id: "unusual", key: "today.groupUnusual", cls: "r-watch", chip: "watch" },
 ] as const;
 
-const stockHref = (symbol: string) => `/stock?s=${encodeURIComponent(symbol)}`;
+/** One stock: its name and symbol, the call, our chance, today's price and move, and a star. The whole name opens it. */
+function StockLine({ s, chip }: { s: TodayStock; chip: (typeof GROUPS)[number]["chip"] }) {
+  const t = useWords();
+  const w = useWatch();
+  const day = dayMove(s.price, s.prev_close);
+  const name = s.name ?? s.symbol;
+  const on = w.star.has(s.symbol);
+  return (
+    <li className="td-stock" data-testid={`today-stock-${s.symbol}`}>
+      <VChip v={chip} />
+      <StockLink symbol={s.symbol} className="td-name">
+        <b>{name}</b>
+        <span className="k-note">{s.name ? s.symbol : t("today.open")}</span>
+      </StockLink>
+      <span className="td-chance k-note">
+        {s.chance === null
+          ? t("today.noView")
+          : fill(t("today.chance"), { n: String(Math.round(s.chance * 100)) })}
+      </span>
+      <span className="td-px num">
+        {s.price === null ? (
+          <span className="k-note">{t("v3.noPrice")}</span>
+        ) : (
+          <>
+            {money(s.price)}
+            <span className="k-note">
+              {day === null ? null : <span className={day >= 0 ? "up" : "dn"}>{pct(day)} </span>}
+              {shortDay(s.price_on)}
+            </span>
+          </>
+        )}
+      </span>
+      <button
+        type="button"
+        className="k-star"
+        aria-pressed={on}
+        aria-label={`${t("v2.watchStar")}: ${name}`}
+        onClick={() =>
+          watch.toggleStar(s.symbol, t("v2.added"), t("v2.removed"), s.name ?? undefined)
+        }
+      >
+        {on ? "★" : "☆"}
+      </button>
+    </li>
+  );
+}
 
 function MoneyLeft({ left }: { left: number | null }) {
   const t = useWords();
@@ -73,9 +121,22 @@ function Market({ m, lang }: { m: NonNullable<TodayResponse["market"]>; lang: "e
 
 function Calls({ d }: { d: TodayResponse }) {
   const t = useWords();
+  useStarsLoaded();
   const total = GROUPS.reduce((n, g) => n + d.groups[g.id].length, 0);
+  // The call line's stocks that the groups below do not already list (a buy we do not yet watch).
+  const listed = new Set(GROUPS.flatMap((g) => d.groups[g.id].map((x) => x.symbol)));
+  const extra = d.line_stocks.filter((x) => !listed.has(x.symbol));
   return (
     <section className="td-calls" data-testid="today-calls">
+      {extra.length > 0 && (
+        <div className="td-group" data-testid="today-line-stocks">
+          <ul className="td-syms">
+            {extra.map((s) => (
+              <StockLine key={s.symbol} s={s} chip={d.call_line.kind === "sell" ? "sell" : "buy"} />
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="k-note">
         {t("today.groupsNote")}
         {d.as_of ? ` ${fill(t("today.callsAsOf"), { day: d.as_of })}` : ""}
@@ -97,11 +158,7 @@ function Calls({ d }: { d: TodayResponse }) {
             </div>
             <ul className="td-syms">
               {rows.map((s) => (
-                <li key={s}>
-                  <a href={stockHref(s)}>
-                    <b>{s}</b> <span>{t("today.open")}</span>
-                  </a>
-                </li>
+                <StockLine key={s.symbol} s={s} chip={g.chip} />
               ))}
             </ul>
           </div>

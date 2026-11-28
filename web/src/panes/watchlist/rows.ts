@@ -1,6 +1,6 @@
 // Turns the watchlist answer into the rows the shared list page draws. Pure, so it is tested without a screen.
 import type { CallView, WatchlistResponse } from "@stockpilot/contract";
-import type { StockView, Verdict } from "../_kit/pending";
+import type { StockView, Verdict } from "../_kit/types";
 
 /** The call's verdict in the list page's five groups. Trim sits with Weak (both read "Trim" on screen). */
 export function verdictOf(call: CallView | null): Verdict {
@@ -30,8 +30,9 @@ export function rowOf(i: WatchlistResponse["items"][number]): StockView {
     exchange: call?.exchange ?? "NSE",
     verdict: verdictOf(call),
     strength: call?.chance == null ? 0 : Math.round(call.chance * 100),
-    trades: [],
-    ageSeconds: 0,
+    price: i.price,
+    prev: i.prev_close,
+    priceOn: i.price_on,
   };
 }
 

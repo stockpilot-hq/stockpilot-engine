@@ -8,8 +8,8 @@ import { pct } from "../../format";
 import { Pane } from "../../panekit";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
-import type { StockView, Verdict } from "../_kit/pending";
 import { Toast } from "../_kit/Toast";
+import type { StockView, Verdict } from "../_kit/types";
 import { useWatch, watch } from "../_kit/watch";
 import { fundRows, stockRows } from "./rows";
 

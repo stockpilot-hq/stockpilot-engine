@@ -1,6 +1,7 @@
 /* Portfolio: value line, this month's plan beside three small cards, one holdings table. Tokens only. */
 .pf {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
 }
 .pf-head {

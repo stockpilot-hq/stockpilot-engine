@@ -151,19 +151,76 @@
   font-size: 1.25em;
   font-weight: 600;
 }
+/* One stock on Today: chip, name, our chance, price, star. Wraps on a phone. */
 .td-syms {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
+  list-style: none;
   margin: 0;
   padding: 0;
-  list-style: none;
+  display: grid;
 }
-.td-syms a {
-  display: inline-block;
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
+.td-stock {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line-2);
+}
+.td-name {
+  display: grid;
+  min-width: 0;
   color: var(--text);
   text-decoration: none;
+}
+.td-name b {
+  overflow-wrap: anywhere;
+}
+.td-name:hover b {
+  text-decoration: underline;
+}
+.td-px {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+.td-chance {
+  text-align: right;
+}
+@media (max-width: 640px) {
+  .td-stock {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "chip name px star"
+      "chip chance chance chance";
+    row-gap: 0;
+  }
+  .td-stock > :nth-child(1) {
+    grid-area: chip;
+  }
+  .td-name {
+    grid-area: name;
+  }
+  .td-chance {
+    grid-area: chance;
+    text-align: left;
+  }
+  .td-px {
+    grid-area: px;
+  }
+  .td-stock > .k-star {
+    grid-area: star;
+  }
+}
+
+.td-name {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  min-height: 0;
+}
+.td-name .k-note {
+  display: block;
 }

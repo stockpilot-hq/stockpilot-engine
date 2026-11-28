@@ -10,3 +10,12 @@ export const lakh = (v: number) =>
       ? `${RS}${(v / 1e5).toFixed(2)} lakh`
       : money(v);
 export const pct = (v: number, dp = 1) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}%`;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "27 Nov" from a day (YYYY-MM-DD or an IST time); "" when it is not one. */
+export const shortDay = (day: string | null | undefined): string => {
+  const m = /^\d{4}-(\d{2})-(\d{2})/.exec(day ?? "");
+  return m ? `${Number(m[2])} ${MONTHS[Number(m[1]) - 1] ?? ""}` : "";
+};
+/** A price and the one before it as the day's move in percent; null when either is missing. */
+export const dayMove = (price: number | null, prev: number | null): number | null =>
+  price === null || prev === null || prev <= 0 ? null : (price / prev - 1) * 100;

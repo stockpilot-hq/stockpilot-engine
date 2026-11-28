@@ -25,5 +25,20 @@
   "usage": "What gets used",
   "usageP": "Which screens and buttons get used. Counts only, no names.",
   "screens.title": "Screens",
-  "screens.body": "Switch a screen off to show only a short notice that it is being fixed."
+  "screens.body": "Switch a screen off to show only a short notice that it is being fixed.",
+  "sec.today.calls": "Calls for each stock",
+  "sec.today.money": "Money left this month",
+  "sec.today.market": "How the market looks",
+  "sec.portfolio.analysis": "Analysis",
+  "sec.portfolio.tax": "Tax",
+  "sec.market.sector": "Which sectors are strong",
+  "sec.market.funds": "Where the money is flowing",
+  "sec.market.exposure": "What the news means for us",
+  "sec.stock.head": "Name, price and watch star",
+  "sec.stock.chart": "Chart",
+  "sec.stock.call": "Our view",
+  "sec.stock.holding": "What we hold",
+  "sec.stock.facts": "Key numbers",
+  "sec.stock.news": "News",
+  "sec.stock.similar": "Similar companies"
 }

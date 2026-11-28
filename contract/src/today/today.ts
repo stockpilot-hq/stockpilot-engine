@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StockInfo } from "../stocks/stocks";
 
 const num = z.number().nullable();
 
@@ -49,6 +50,10 @@ export const TodayCall = z.object({
 /** Groups of stocks by verdict: Sell, Weak, Fine keep (Hold), Close to a buy (Watch), and Unusual today (busy). */
 export const TODAY_GROUPS = ["sell", "weak", "fine_keep", "close_to_buy", "unusual"] as const;
 
+/** One stock on Today: its name and price with its call (the chance of beating the Nifty; null with no view). */
+export const TodayStock = StockInfo.extend({ symbol: z.string(), chance: num });
+export type TodayStock = z.infer<typeof TodayStock>;
+
 export const TodayResponse = z.object({
   /** The one call line for the day; the morning email carries the same text. */
   call_line: z.object({
@@ -63,12 +68,14 @@ export const TodayResponse = z.object({
     .extend({ sentences: z.array(z.object({ key: z.string(), en: z.string(), bn: z.string() })) })
     .nullable(),
   groups: z.object({
-    sell: z.array(z.string()),
-    weak: z.array(z.string()),
-    fine_keep: z.array(z.string()),
-    close_to_buy: z.array(z.string()),
-    unusual: z.array(z.string()),
+    sell: z.array(TodayStock),
+    weak: z.array(TodayStock),
+    fine_keep: z.array(TodayStock),
+    close_to_buy: z.array(TodayStock),
+    unusual: z.array(TodayStock),
   }),
+  /** The stocks the call line names, so the page can show their names and open them. */
+  line_stocks: z.array(TodayStock),
   /** Newest call day; stocks held with no call dated after the last trading day show in `stale_held`. */
   as_of: z.string().nullable(),
   stale_held: z.array(z.string()),

@@ -91,6 +91,20 @@ export const QuotesResponse = z.object({
   max_age_seconds: z.number().int(),
 });
 
+/** What a list row needs to name a stock and price it: the name from the universe, and the newest price we hold
+ * (a live quote if one is fresh, else the last close) with its day. Each is null when we hold nothing. */
+export const StockInfo = z.object({
+  name: z.string().nullable(),
+  price: z.number().nullable(),
+  prev_close: z.number().nullable(),
+  price_on: IsoDate.nullable(),
+});
+export type StockInfo = z.infer<typeof StockInfo>;
+export const StockInfoResponse = z.object({
+  stocks: z.array(StockInfo.extend({ symbol: z.string() })),
+});
+export type StockInfoResponse = z.infer<typeof StockInfoResponse>;
+
 /** A Job's life, as the page shows it. */
 export const LoadJob = z.object({
   state: z.enum(["queued", "running", "done", "failed"]),
@@ -138,6 +152,12 @@ export const stockRoutes = {
     path: "/api/stocks/search?q=",
     auth: "person",
     response: SearchResponse,
+  },
+  stock_info: {
+    method: "GET",
+    path: "/api/stocks/info?symbols=",
+    auth: "person",
+    response: StockInfoResponse,
   },
   stock_get: {
     method: "GET",

@@ -10,11 +10,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const stock = (symbol: string, name: string | null, chance: number | null) => ({
+  symbol,
+  name,
+  chance,
+  price: 250.5,
+  prev_close: 245,
+  price_on: "2026-11-27",
+});
 const base = {
   call_line: { kind: "sell", en: "Sell AAA first.", bn: "আগে AAA বিক্রি করুন।", symbols: ["AAA"] },
   money_left_inr: 12000,
   market: null,
-  groups: { sell: ["AAA"], weak: [], fine_keep: ["BBB"], close_to_buy: [], unusual: [] },
+  line_stocks: [stock("AAA", "Aaa Mills", 0.2)],
+  groups: {
+    sell: [stock("AAA", "Aaa Mills", 0.2)],
+    weak: [],
+    fine_keep: [stock("BBB", "Bbb Foods", 0.55)],
+    close_to_buy: [],
+    unusual: [],
+  },
   as_of: "2026-11-27",
   stale_held: ["CCC"],
 };
@@ -51,7 +66,15 @@ describe("Today", () => {
     await waitFor(() =>
       expect(screen.getByTestId("today-line").textContent).toBe("Sell AAA first."),
     );
-    expect(screen.getByTestId("today-calls").textContent).toContain("BBB");
+    const calls = screen.getByTestId("today-calls").textContent ?? "";
+    expect(calls).toContain("Bbb Foods");
+    expect(calls).toContain("BBB");
+    expect(calls).toContain("250.5");
+    expect(calls).toContain("27 Nov");
+    expect(calls).toContain("55 in 100");
+    expect(screen.getByTestId("today-stock-BBB").querySelector("a")?.getAttribute("href")).toBe(
+      "/stock?s=BBB",
+    );
     expect(screen.getByTestId("today-stale").textContent).toContain("CCC");
     expect(screen.getByTestId("today-money").textContent).toContain("12,000");
   });

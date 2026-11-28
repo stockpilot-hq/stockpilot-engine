@@ -1,0 +1,494 @@
+// Invented rows so every release screen has something to show on a preview and on a laptop: a dozen made-up
+// companies with a year of made-up prices, calls, facts, news, a small watchlist and made-up holdings. Nothing in
+// here is real: the names, prices, quantities and codes are all invented, and the codes are not ISINs.
+// Run after `seedPreview`; running it again replaces its own rows. `now` is the clock (the seed is the same each day).
+import { istDay, istText } from "../app";
+
+type D1 = {
+  prepare(sql: string): { bind(...v: unknown[]): unknown };
+  batch(s: never[]): Promise<unknown>;
+};
+
+type Co = {
+  symbol: string;
+  name: string;
+  sector: string;
+  price: number;
+  /** drift per day, to make some rise and some fall */
+  drift: number;
+  verdict: "Sell" | "Weak" | "Hold" | "Watch" | "Buy" | "Trim" | "No view yet";
+  chance: number | null;
+};
+
+export const COMPANIES: Co[] = [
+  {
+    symbol: "ARTX",
+    name: "Aranya Textiles",
+    sector: "Textiles",
+    price: 412.5,
+    drift: -0.0016,
+    verdict: "Sell",
+    chance: 0.24,
+  },
+  {
+    symbol: "BHCM",
+    name: "Bhoomi Cement",
+    sector: "Cement",
+    price: 1285,
+    drift: 0.0004,
+    verdict: "Hold",
+    chance: 0.52,
+  },
+  {
+    symbol: "CHPH",
+    name: "Chandra Pharma",
+    sector: "Pharma",
+    price: 864.2,
+    drift: 0.0011,
+    verdict: "Buy",
+    chance: 0.71,
+  },
+  {
+    symbol: "DHLG",
+    name: "Dhruv Logistics",
+    sector: "Transport",
+    price: 236.8,
+    drift: -0.0009,
+    verdict: "Weak",
+    chance: 0.36,
+  },
+  {
+    symbol: "EKFD",
+    name: "Ekta Foods",
+    sector: "Food",
+    price: 3120,
+    drift: 0.0006,
+    verdict: "Hold",
+    chance: 0.55,
+  },
+  {
+    symbol: "FACH",
+    name: "Falguni Chemicals",
+    sector: "Chemicals",
+    price: 598.4,
+    drift: 0.0009,
+    verdict: "Watch",
+    chance: 0.58,
+  },
+  {
+    symbol: "GGPW",
+    name: "Gagan Power",
+    sector: "Power",
+    price: 189.65,
+    drift: 0.0013,
+    verdict: "Buy",
+    chance: 0.66,
+  },
+  {
+    symbol: "HIMO",
+    name: "Himani Motors",
+    sector: "Autos",
+    price: 2210,
+    drift: -0.0003,
+    verdict: "Hold",
+    chance: 0.49,
+  },
+  {
+    symbol: "INST",
+    name: "Indrani Steel",
+    sector: "Metals",
+    price: 97.3,
+    drift: -0.0012,
+    verdict: "Weak",
+    chance: 0.33,
+  },
+  {
+    symbol: "JLPP",
+    name: "Jalaj Paper",
+    sector: "Paper",
+    price: 342.1,
+    drift: 0.0002,
+    verdict: "No view yet",
+    chance: null,
+  },
+  {
+    symbol: "KRPL",
+    name: "Kiran Plastics",
+    sector: "Chemicals",
+    price: 721.9,
+    drift: 0.0005,
+    verdict: "Watch",
+    chance: 0.57,
+  },
+  {
+    symbol: "LVRT",
+    name: "Lavanya Retail",
+    sector: "Retail",
+    price: 1544.3,
+    drift: 0.0007,
+    verdict: "Hold",
+    chance: 0.54,
+  },
+];
+
+/** Held, watched and the broker lists, by symbol. */
+const HELD: { symbol: string; source: "kite" | "other"; qty: number; avg: number }[] = [
+  { symbol: "ARTX", source: "kite", qty: 120, avg: 468.2 },
+  { symbol: "BHCM", source: "kite", qty: 40, avg: 1190.5 },
+  { symbol: "DHLG", source: "kite", qty: 300, avg: 251.75 },
+  { symbol: "EKFD", source: "other", qty: 15, avg: 2890 },
+  { symbol: "HIMO", source: "kite", qty: 25, avg: 2305.4 },
+];
+const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** The newest weekday on or before this IST day. */
+function lastTradingDay(day: string): string {
+  let ms = Date.parse(`${day}T00:00:00Z`);
+  while ([0, 6].includes(new Date(ms).getUTCDay())) ms -= 86400000;
+  return dayText(ms);
+}
+function tradingDays(last: string, n: number): string[] {
+  const out: string[] = [];
+  let ms = Date.parse(`${last}T00:00:00Z`);
+  while (out.length < n) {
+    if (![0, 6].includes(new Date(ms).getUTCDay())) out.unshift(dayText(ms));
+    ms -= 86400000;
+  }
+  return out;
+}
+/** A small repeatable wobble so prices are not a straight line. */
+const wobble = (i: number, k: number) =>
+  Math.sin(i * 0.37 + k) * 0.012 + Math.sin(i * 0.11 + k * 2) * 0.008;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+export function historyOf(c: Co, k: number, days: string[]) {
+  // Walk backwards from today's price so the last close is exactly `price`.
+  const closes: number[] = [];
+  let p = c.price;
+  for (let i = days.length - 1; i >= 0; i--) {
+    closes[i] = r2(p);
+    p = p / (1 + c.drift + wobble(i, k) * 0.5);
+  }
+  return days.map((date, i) => {
+    const close = closes[i] as number;
+    const prev = i > 0 ? (closes[i - 1] as number) : null;
+    return {
+      date,
+      open: r2((prev ?? close) * (1 + wobble(i, k + 1) * 0.2)),
+      high: r2(Math.max(close, prev ?? close) * 1.008),
+      low: r2(Math.min(close, prev ?? close) * 0.992),
+      close,
+      prev_close: prev,
+      volume: 80000 + Math.round(Math.abs(wobble(i, k + 3)) * 4_000_000),
+    };
+  });
+}
+
+export async function seedScreens(
+  d1: D1,
+  opts: { now?: () => Date } = {},
+): Promise<{ stocks: number }> {
+  const now = (opts.now ?? (() => new Date()))();
+  const today = istDay(now);
+  const last = lastTradingDay(today);
+  const days = tradingDays(last, 320);
+  const at = `${last}T15:30:00+05:30`;
+  const stamp = istText(now);
+  const q = (sql: string, ...v: unknown[]) => d1.prepare(sql).bind(...v);
+  const out: unknown[] = [];
+
+  // Replace every table this seed owns.
+  for (const t of [
+    "stock_history",
+    "quote_cache",
+    "calls",
+    "holdings",
+    "trades",
+    "watchlist",
+    "not_now",
+    "money_budgets",
+    "news_judged",
+  ])
+    out.push(q(`delete from ${t}`));
+  for (const ds of ["universe", "facts", "market", "news_items"]) {
+    out.push(q("delete from dataset_rows where dataset = ?", ds));
+    out.push(q("delete from pointers where dataset = ?", ds));
+  }
+  out.push(q("delete from news_impact where id like 'demo-%'"));
+  const point = (dataset: string, rows: unknown[], asOf: string) => {
+    const run = `demo-${dataset}`;
+    rows.forEach((r, i) =>
+      out.push(
+        q(
+          "insert into dataset_rows (dataset, run_id, seq, body) values (?,?,?,?)",
+          dataset,
+          run,
+          i,
+          JSON.stringify(r),
+        ),
+      ),
+    );
+    out.push(
+      q(
+        "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values (?,?,?,?,?,?,?,?)",
+        dataset,
+        run,
+        null,
+        `${asOf}T15:30:00+05:30`,
+        stamp,
+        rows.length,
+        null,
+        "{}",
+      ),
+    );
+  };
+
+  point(
+    "universe",
+    COMPANIES.map((c, i) => ({
+      id: `NSE:${c.symbol}`,
+      symbol: c.symbol,
+      exchange: "NSE",
+      segment: "NSE",
+      name: c.name,
+      isin: `DEMO${pad(i)}000000`,
+      aliases: `${c.name.toLowerCase()}|${c.symbol.toLowerCase()}`,
+      status: "listed",
+    })),
+    last,
+  );
+
+  COMPANIES.forEach((c, k) => {
+    for (const h of historyOf(c, k, days))
+      out.push(
+        q(
+          "insert into stock_history (symbol, exchange, date, open, high, low, close, prev_close, volume) values (?,?,?,?,?,?,?,?,?)",
+          c.symbol,
+          "NSE",
+          h.date,
+          h.open,
+          h.high,
+          h.low,
+          h.close,
+          h.prev_close,
+          h.volume,
+        ),
+      );
+    if (c.chance !== null) {
+      const base = c.price;
+      out.push(
+        q(
+          `insert into calls (id, symbol, exchange, made_on, verdict, chance, horizon_days, base_cases, base_rate, sell_line, buy_line, could_rise_to, would_buy_at, sell_at_once_at, limited, sentences_json, similar_n, similar_beat, model_version) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          `NSE:${c.symbol}:${last}:63`,
+          c.symbol,
+          "NSE",
+          last,
+          c.verdict,
+          c.chance,
+          63,
+          240,
+          0.5,
+          0.4,
+          0.6,
+          r2(base * 1.12),
+          r2(base * 0.93),
+          r2(base * 0.88),
+          k % 5 === 4 ? 1 : 0,
+          JSON.stringify([
+            {
+              key: "why",
+              en: `${c.name} has been ${c.drift >= 0 ? "rising" : "slipping"} against the market, and its profits are ${c.drift >= 0 ? "growing" : "shrinking"}.`,
+              bn: "এই শেয়ারটি বাজারের তুলনায় নিজের চালে চলছে।",
+            },
+            {
+              key: "risk",
+              en: "A weak quarter or a fall in the whole market could change this.",
+              bn: "একটি দুর্বল ত্রৈমাসিক ফল বা পুরো বাজারের পতন এটি বদলে দিতে পারে।",
+            },
+          ]),
+          60 + k * 7,
+          30 + k * 3,
+          "demo-1",
+        ),
+      );
+    }
+  });
+
+  // The first three stocks have a live price now: a quote a few minutes old.
+  for (const c of COMPANIES.slice(0, 3)) {
+    out.push(
+      q(
+        "insert into quote_cache (symbol, price, prev_close, at, at_ms) values (?,?,?,?,?)",
+        c.symbol,
+        r2(c.price * 1.004),
+        c.price,
+        stamp,
+        now.getTime(),
+      ),
+    );
+  }
+
+  point(
+    "facts",
+    COMPANIES.map((c, k) => ({
+      id: `NSE:${c.symbol}`,
+      symbol: c.symbol,
+      exchange: "NSE",
+      name: c.name,
+      sector: c.sector,
+      as_of: last,
+      pe: 12 + k * 2.3,
+      pe_sector: 18,
+      pb: 1.2 + k * 0.3,
+      dividend_yield_pct: 0.4 + (k % 4) * 0.5,
+      market_cap_cr: 4000 + k * 3100,
+      sales_growth_yoy_pct: -4 + k * 2.1,
+      profit_growth_yoy_pct: -9 + k * 3.2,
+      roe_pct: 8 + k * 1.4,
+      roce_pct: 10 + k * 1.3,
+      debt_to_equity: 0.1 + (k % 5) * 0.2,
+      promoter_pct: 40 + k * 2.5,
+      pledge_pct: k % 4 === 0 ? 6.5 : 0,
+      sentences_json: JSON.stringify([
+        {
+          key: "pe",
+          en: `It trades at ${(12 + k * 2.3).toFixed(1)} times its yearly profit; companies in ${c.sector} trade near 18 times.`,
+          bn: "এর দাম বছরের মুনাফার কয়েক গুণ।",
+        },
+      ]),
+      figures_json: JSON.stringify([
+        { metric: "net_profit_cr", value: 120 + k * 40, period: "2026-09-30", source: "nse" },
+      ]),
+      similar_json: JSON.stringify(
+        COMPANIES.filter((o) => o.sector === c.sector && o.symbol !== c.symbol).map(
+          (o) => o.symbol,
+        ),
+      ),
+      not_available: "",
+    })),
+    last,
+  );
+
+  point(
+    "market",
+    [
+      {
+        id: last,
+        day: last,
+        nifty_close: 24850.35,
+        nifty_trend_pct: 3.2,
+        nifty_trend: "up",
+        breadth_pct: 58,
+        breadth_n: 480,
+        median_pe: 21.4,
+        value_band: "fair",
+        sentences_json: JSON.stringify([
+          {
+            key: "trend",
+            en: "The market is a little above its 10-month average: a calm, rising stretch.",
+            bn: "বাজার গড়ের একটু উপরে: শান্ত, ঊর্ধ্বমুখী সময়।",
+          },
+        ]),
+      },
+    ],
+    last,
+  );
+
+  const items = [
+    {
+      id: "demo-n1",
+      title: "Chandra Pharma wins approval to sell a new tablet abroad",
+      source: "Demo Wire",
+      weight: 2,
+      symbol: "CHPH",
+      direction: "good",
+    },
+    {
+      id: "demo-n2",
+      title: "Aranya Textiles reports a fall in orders for the quarter",
+      source: "Demo Filing",
+      weight: 3,
+      symbol: "ARTX",
+      direction: "bad",
+    },
+    {
+      id: "demo-n3",
+      title: "Cement prices expected to stay firm after the monsoon",
+      source: "Demo Blog",
+      weight: 1,
+      symbol: "BHCM",
+      direction: null,
+    },
+  ] as const;
+  point(
+    "news_items",
+    items.map((n) => ({
+      id: n.id,
+      link: `https://example.invalid/news/${n.id}`,
+      title: n.title,
+      source: n.source,
+      published_at: `${last}T09:30:00+05:30`,
+      source_count: 1 + n.weight,
+      weight: n.weight,
+    })),
+    last,
+  );
+  for (const n of items)
+    out.push(
+      q(
+        "insert or ignore into news_impact (id, item_id, symbol, exchange, relation, direction, size, sector_only, why_en, why_bn, weight, judged_at) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+        `demo-${n.id}:${n.symbol}`,
+        n.id,
+        n.symbol,
+        "NSE",
+        n.direction ? "self" : "sector",
+        n.direction,
+        "medium",
+        n.direction ? 0 : 1,
+        n.direction ? "This is news about the company itself." : "",
+        n.direction ? "এটি কোম্পানির নিজের খবর।" : "",
+        n.weight,
+        stamp,
+      ),
+    );
+
+  const snap = `${last}T15:45:00+05:30`;
+  for (const h of HELD)
+    out.push(
+      q(
+        "insert into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values (?,?,?,?,?,?,?,?)",
+        "demo",
+        h.source,
+        snap,
+        "stock",
+        h.symbol,
+        null,
+        h.qty,
+        h.avg,
+      ),
+    );
+  WATCHED.forEach((s, i) =>
+    out.push(
+      q(
+        "insert into watchlist (id, kind, name, added_at) values (?,?,?,?)",
+        s,
+        "stock",
+        null,
+        `${days[days.length - 20 + i]}T10:00:00+05:30`,
+      ),
+    ),
+  );
+  out.push(
+    q(
+      "insert into money_budgets (month, amount_inr, updated_at) values (?,?,?)",
+      last.slice(0, 7),
+      50000,
+      stamp,
+    ),
+  );
+
+  for (let i = 0; i < out.length; i += 200) await d1.batch(out.slice(i, i + 200) as never[]);
+  return { stocks: COMPANIES.length };
+}

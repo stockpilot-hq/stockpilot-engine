@@ -2,16 +2,17 @@
 // date: the father may skip a Sync, so the page says "as of" and never pretends the snapshot is live.
 import {
   type HoldingsResponse,
-  type Quote,
   type RawHolding,
+  type StockInfoResponse,
   screenRoutes,
   type TodayResponse,
 } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { money, pct } from "../../format";
+import { money, pct, shortDay } from "../../format";
 import { NumberSlot, Pane } from "../../panekit";
 import { useWords } from "../../words";
+import { StockLink } from "../_kit/StockLink";
 import { Seg } from "../_kit/ui";
 
 type Scope = "all" | "kite" | "other";
@@ -41,13 +42,15 @@ const GROUP_WORD: Record<keyof TodayResponse["groups"], string> = {
 export function callWord(today: TodayResponse | undefined, symbol: string): string | null {
   if (!today) return null;
   for (const g of Object.keys(GROUP_WORD) as (keyof TodayResponse["groups"])[])
-    if (today.groups[g].includes(symbol)) return GROUP_WORD[g];
+    if (today.groups[g].some((x) => x.symbol === symbol)) return GROUP_WORD[g];
   return null;
 }
 
 type Line = {
   key: string;
   symbol: string;
+  name: string | null;
+  priceOn: string | null;
   kind: RawHolding["kind"];
   source: string;
   qty: number;
@@ -67,9 +70,9 @@ function Table({ rows }: { rows: RawHolding[] }) {
   const symbols = [...new Set(rows.filter((r) => r.kind === "stock").map((r) => r.symbol))];
   // Prices and calls are extras: if they fail the table still shows what is owned.
   const quotes = useQuery({
-    queryKey: ["holdings", "quotes", symbols.join(",")],
+    queryKey: ["holdings", "info", symbols.join(",")],
     queryFn: () =>
-      get<{ quotes: Quote[] }>(`/api/quotes?symbols=${encodeURIComponent(symbols.join(","))}`),
+      get<StockInfoResponse>(`/api/stocks/info?symbols=${encodeURIComponent(symbols.join(","))}`),
     enabled: symbols.length > 0,
     retry: false,
   });
@@ -78,18 +81,20 @@ function Table({ rows }: { rows: RawHolding[] }) {
     queryFn: () => get<TodayResponse>("/api/today"),
     retry: false,
   });
-  const price = new Map((quotes.data?.quotes ?? []).map((q) => [q.symbol, q]));
+  const info = new Map((quotes.data?.stocks ?? []).map((q) => [q.symbol, q]));
   const lines: Line[] = rows
     .filter((r) => scope === "all" || (scope === "kite") === (r.source === "kite"))
     .map((r) => ({
       key: `${r.source}|${r.account}|${r.kind}|${r.symbol}`,
       symbol: r.symbol,
+      name: info.get(r.symbol)?.name ?? null,
+      priceOn: info.get(r.symbol)?.price_on ?? null,
       kind: r.kind,
       source: r.source,
       qty: r.quantity,
       avg: r.avg_price,
-      price: r.kind === "stock" ? (price.get(r.symbol)?.price ?? null) : null,
-      prev: r.kind === "stock" ? (price.get(r.symbol)?.prev_close ?? null) : null,
+      price: r.kind === "stock" ? (info.get(r.symbol)?.price ?? null) : null,
+      prev: r.kind === "stock" ? (info.get(r.symbol)?.prev_close ?? null) : null,
     }));
   const value = (l: Line) => (l.price === null ? null : l.price * l.qty);
   const sorted = [...lines].sort(
@@ -139,9 +144,17 @@ function Table({ rows }: { rows: RawHolding[] }) {
               return (
                 <tr key={l.key}>
                   <td>
-                    <b>{l.symbol}</b>{" "}
+                    {l.kind === "stock" ? (
+                      <StockLink symbol={l.symbol}>
+                        <b>{l.name ?? l.symbol}</b>
+                      </StockLink>
+                    ) : (
+                      <b>{l.symbol}</b>
+                    )}{" "}
                     <span className="k-note">
-                      {l.kind === "stock" ? l.source : t(`pf.kind.${l.kind}`)}
+                      {l.kind === "stock"
+                        ? `${l.name ? `${l.symbol} · ` : ""}${l.source}`
+                        : t(`pf.kind.${l.kind}`)}
                     </span>
                   </td>
                   <td className="r num">{l.qty}</td>
@@ -154,6 +167,7 @@ function Table({ rows }: { rows: RawHolding[] }) {
                         {day === null ? null : (
                           <span className={`k-note ${day >= 0 ? "up" : "dn"}`}> {pct(day)}</span>
                         )}
+                        {l.priceOn ? <span className="k-note"> {shortDay(l.priceOn)}</span> : null}
                       </>
                     )}
                   </td>

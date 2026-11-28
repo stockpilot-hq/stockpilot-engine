@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CallView } from "../calls/calls";
 import { IstTime } from "../core/time";
+import { StockInfo } from "../stocks/stocks";
 
 /** The lists of Worth following. `you_hold` needs the holdings, which the public Job never sees: the browser builds it
  * from `money`. The other five come from the lists Job. */
@@ -93,10 +94,9 @@ export const StarRequest = z.object({
 });
 export type StarRequest = z.infer<typeof StarRequest>;
 
-export const WatchItem = z.object({
+export const WatchItem = StockInfo.extend({
   id: z.string(),
   kind: z.enum(["stock", "fund"]),
-  name: z.string().nullable(),
   added_at: IstTime,
   /** Our view of a stock (its latest call); null for a fund or a stock with no call. */
   call: CallView.nullable(),

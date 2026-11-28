@@ -1,8 +1,7 @@
 // The top-bar search. `/` focuses it (Shell owns that key); typing lists matches; Enter or a click opens the stock.
 import { useNavigate } from "@tanstack/react-router";
 import { forwardRef, useEffect, useMemo, useState } from "react";
-import { UNIVERSE } from "../panes/_kit/pending";
-import { useWatch, watch } from "../panes/_kit/watch";
+import { useStarsLoaded, useWatch, watch } from "../panes/_kit/watch";
 import { useWords } from "../words";
 import { createSearch, type Entry } from "./core";
 
@@ -16,11 +15,9 @@ export const SearchBox = forwardRef<HTMLInputElement, { entries?: Entry[] }>(fun
   const navigate = useNavigate();
   const [loaded, setLoaded] = useState<Entry[]>([]);
   const [q, setQ] = useState("");
+  useStarsLoaded();
   const w = useWatch();
-  // Preview only: with no search index file, search the made-up universe so every stock can be found and starred.
-  const entries =
-    given ?? (loaded.length ? loaded : UNIVERSE.map((u) => ({ symbol: u.symbol, name: u.name })));
-  const idOf = (symbol: string) => UNIVERSE.find((u) => u.symbol === symbol)?.id;
+  const entries = given ?? loaded;
 
   useEffect(() => {
     if (given) return;
@@ -35,7 +32,30 @@ export const SearchBox = forwardRef<HTMLInputElement, { entries?: Entry[] }>(fun
   }, [given]);
 
   const engine = useMemo(() => createSearch(entries), [entries]);
-  const found = useMemo(() => (q.trim() ? engine.find(q) : []), [engine, q]);
+  // With no index file (a preview, or the file not yet published) the API's own search answers instead.
+  const [remote, setRemote] = useState<Entry[]>([]);
+  useEffect(() => {
+    const text = q.trim();
+    if (given || loaded.length || !text) {
+      setRemote([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      fetch(`/api/stocks/search?q=${encodeURIComponent(text)}`)
+        .then((r) => (r.ok ? r.json() : { hits: [] }))
+        .then((j: { hits?: Entry[] }) => live && setRemote(Array.isArray(j.hits) ? j.hits : []))
+        .catch(() => live && setRemote([]));
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [q, given, loaded.length]);
+  const found = useMemo(
+    () => (q.trim() ? (given || loaded.length ? engine.find(q) : remote) : []),
+    [engine, q, given, loaded.length, remote],
+  );
   const open = (e: Entry) => {
     setQ("");
     navigate({ to: "/stock", search: { s: e.symbol } as never });
@@ -63,20 +83,16 @@ export const SearchBox = forwardRef<HTMLInputElement, { entries?: Entry[] }>(fun
               <button type="button" onClick={() => open(e)}>
                 <b>{e.symbol}</b> <span>{e.name}</span>
               </button>
-              {idOf(e.symbol) ? (
-                <button
-                  type="button"
-                  className="search-star"
-                  aria-pressed={w.star.has(idOf(e.symbol) as string)}
-                  aria-label={t("v2.watchStar")}
-                  title={t("v2.watchStar")}
-                  onClick={() =>
-                    watch.toggleStar(idOf(e.symbol) as string, t("v2.added"), t("v2.removed"))
-                  }
-                >
-                  {w.star.has(idOf(e.symbol) as string) ? "★" : "☆"}
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="search-star"
+                aria-pressed={w.star.has(e.symbol)}
+                aria-label={`${t("v2.watchStar")}: ${e.name}`}
+                title={t("v2.watchStar")}
+                onClick={() => watch.toggleStar(e.symbol, t("v2.added"), t("v2.removed"), e.name)}
+              >
+                {w.star.has(e.symbol) ? "★" : "☆"}
+              </button>
             </li>
           ))}
         </ul>

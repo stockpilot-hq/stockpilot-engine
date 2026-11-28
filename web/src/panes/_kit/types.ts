@@ -1,0 +1,17 @@
+// The one row a list page draws: a stock with its call, price and day. Built from the API's answer by each screen
+// (watchlist/rows.ts). Nothing here is sample data.
+export type Verdict = "sell" | "weak" | "buy" | "keep" | "watch";
+export type StockView = {
+  id: string;
+  name: string;
+  symbol: string;
+  sector: string;
+  exchange: "NSE" | "BSE";
+  verdict: Verdict;
+  /** 0..100 for the Strong / Fair / Weak meter: our chance of beating the Nifty. */
+  strength: number;
+  /** The newest price we hold, the close before it, and the day it is from; null when we hold none. */
+  price: number | null;
+  prev: number | null;
+  priceOn: string | null;
+};

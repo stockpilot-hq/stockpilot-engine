@@ -46,5 +46,7 @@
   "verdict.keep": "Hold",
   "verdict.sell": "Sell",
   "verdict.weak": "Trim",
-  "view": "আমাদের মত"
+  "view": "আমাদের মত",
+  "nav.stock": "শেয়ারের পাতা",
+  "nav.itr": "আয়কর রিটার্ন"
 }

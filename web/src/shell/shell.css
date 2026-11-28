@@ -577,3 +577,15 @@ ul {
 .whatsnew {
   margin-bottom: var(--sp-4);
 }
+
+/* The "Updated …" chip on every pane: quiet grey, amber when the data is older than its window. */
+.chip.fresh {
+  height: auto;
+  padding: 2px 8px;
+  font-weight: 500;
+  background: var(--c2);
+  color: var(--text-2);
+}
+.chip.fresh.stale {
+  color: var(--warn);
+}

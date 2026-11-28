@@ -1,9 +1,10 @@
 // The Stock pane: one stock, chosen by `?s=SYMBOL` (every row on Today, Holdings and Watchlist, and the search box,
 // open it that way). Its sections read the API; see StockDetail.
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { Pane } from "../../areas";
 import { useWords } from "../../words";
-import type { StockView } from "../_kit/pending";
+import type { StockView } from "../_kit/types";
 import { StockDetail } from "./StockDetail";
 import "./stock.css";
 
@@ -17,11 +18,17 @@ export function Detail({ st }: { st: StockView; bars?: unknown; onPick?: (id: st
 export function StockPane() {
   const t = useWords();
   const [symbol, setSymbol] = useState(symbolFromUrl);
+  const router = useRouter({ warn: false });
   useEffect(() => {
     const on = () => setSymbol(symbolFromUrl());
     window.addEventListener("popstate", on);
-    return () => window.removeEventListener("popstate", on);
-  }, []);
+    // A link or the search box moving to another stock changes the address without a popstate.
+    const off = router?.subscribe("onResolved", on);
+    return () => {
+      window.removeEventListener("popstate", on);
+      off?.();
+    };
+  }, [router]);
   return (
     <div className="sk-solo">
       {symbol ? (

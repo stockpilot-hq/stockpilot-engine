@@ -2,10 +2,10 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useWords } from "../../words";
 import { Detail } from "../stock";
-import { barsOf, callCard, growthOf, peOf, quote, type StockView } from "./pending";
 import { Toast } from "./Toast";
+import type { StockView } from "./types";
 import { Seg, StockRow, StockTable } from "./ui";
-import { useWatch, watch } from "./watch";
+import { useStarsLoaded, useWatch, watch } from "./watch";
 
 export type Group = { id: string; label: string; sentence?: string; cls: string };
 export type ChipDef = { id: string; label: string; test: (s: StockView) => boolean };
@@ -35,7 +35,7 @@ export function ListPage({
   groupOrder: string[];
   reasonsOf?: (s: StockView) => string[];
   top?: ReactNode;
-  tableCols?: ("sector" | "pe" | "growth")[];
+  tableCols?: "sector"[];
   empty: string;
   updated?: string;
   rowExtra?: (s: StockView) => ReactNode;
@@ -43,6 +43,7 @@ export function ListPage({
   live?: boolean;
 }) {
   const t = useWords();
+  useStarsLoaded();
   const w = useWatch();
   const [chip, setChip] = useState("all");
   const [q, _setQ] = useState("");
@@ -159,7 +160,6 @@ export function ListPage({
                     st={s}
                     active={cur?.id === s.id}
                     onClick={() => pick(s.id)}
-                    mark={!!callCard(s).changed && !w.seen.has(s.id)}
                     reasons={
                       reasonsOf ? (
                         <span className="k-why">
@@ -192,11 +192,7 @@ export function ListPage({
             <button type="button" className="sk-back" onClick={() => setFull(false)}>
               ← {t("stock.back")}
             </button>
-            {cur ? (
-              <Detail st={cur} bars={barsOf(cur)} onPick={pick} />
-            ) : (
-              <p className="k-note">{t("v3.pickRow")}</p>
-            )}
+            {cur ? <Detail st={cur} /> : <p className="k-note">{t("v3.pickRow")}</p>}
           </aside>
         </div>
       )}
@@ -205,7 +201,6 @@ export function ListPage({
     </section>
   );
 }
-export { quote };
 
 const SCREEN: Record<
   string,
@@ -218,22 +213,6 @@ const SCREEN: Record<
       label: `stock.verdict.${v}`,
       test: (s: StockView) => s.verdict === v,
     })),
-  },
-  pe: {
-    label: "v2.uPe",
-    opts: [
-      { id: "lt", label: "v2.uPeLt15", test: (s) => peOf(s) < 15 },
-      { id: "mid", label: "v2.uPeMid", test: (s) => peOf(s) >= 15 && peOf(s) <= 30 },
-      { id: "gt", label: "v2.uPeGt30", test: (s) => peOf(s) > 30 },
-    ],
-  },
-  growth: {
-    label: "v2.uGrowth",
-    opts: [
-      { id: "up", label: "v2.uGrUp", test: (s) => growthOf(s) > 15 },
-      { id: "slow", label: "v2.uGrSlow", test: (s) => growthOf(s) >= 0 && growthOf(s) <= 15 },
-      { id: "down", label: "v2.uGrDown", test: (s) => growthOf(s) < 0 },
-    ],
   },
   chance: {
     label: "v2.uChance",

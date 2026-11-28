@@ -227,5 +227,15 @@
   "d.profit": "Profit growth, year on year",
   "d.roce": "Return on capital employed",
   "d.mixed": "Mixed",
-  "d.none": "Pick a stock from Today, Holdings or Watchlist, or search for one above."
+  "d.none": "Pick a stock from Today, Holdings or Watchlist, or search for one above.",
+  "d.priceOn": "Price from {day}.",
+  "d.chartLater": "The chart shows the past prices only. Our forecast range and our buys and sells will appear on it later.",
+  "hold.none": "We do not hold this stock.",
+  "hold.sentence": "We hold {q} shares, bought at {avg} each on average.",
+  "hold.qty": "Shares held",
+  "hold.avg": "Average price we paid",
+  "hold.cost": "Total we paid",
+  "hold.value": "Worth now",
+  "hold.gain": "Gain so far",
+  "hold.loss": "Loss so far"
 }

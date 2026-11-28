@@ -1,21 +1,29 @@
-// The stock's page, wired to the API (R6): header and price, chart, our call with its reasoning, facts and
-// news, each a <Pane> with its own read, so one failing read never blanks the rest. Holding, key numbers and
-// similar companies are not wired yet: they stay behind their banner until their own release.
+// The stock's page, wired to the API: header and price with the watch star, chart, our call with its reasoning, what we
+// hold of it, facts, news and similar companies, each a <Pane> with its own read, so one failing read never blanks
+// the rest. Each section sits behind its own banner switch (Admin, Screens). The chart's forecast band and trades are
+// not drawn yet: the chart says so.
 import {
   type CallView,
   type ChartResponse,
   callSentences,
   type FactsResponse,
+  type HoldingsResponse,
+  routePath,
+  type StockInfoResponse,
   type StockNewsResponse,
   type StockResponse,
   screenRoutes,
 } from "@stockpilot/contract";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StockChart } from "../../charts/StockChart";
 import type { Ohlc } from "../../charts/series";
-import { money, pct } from "../../format";
-import { Banner, Pane } from "../../panekit";
+import { dayMove, money, pct, shortDay } from "../../format";
+import { Bannered, Pane } from "../../panekit";
+import { fetchPane } from "../../panekit/fetchPane";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
+import { StockLink } from "../_kit/StockLink";
+import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
 
 const atClose = (day: string) => `${day}T15:30:00+05:30`;
 const dash = "—";
@@ -62,6 +70,41 @@ export function barsOfChart(c: ChartResponse): Ohlc[] {
   });
 }
 
+/** The watch star and "Hide for 30 days": the same writes the lists make. */
+function Actions({ symbol, name }: { symbol: string; name: string }) {
+  const t = useWords();
+  useStarsLoaded();
+  const w = useWatch();
+  const on = w.star.has(symbol);
+  const hidden = w.snooze.has(symbol);
+  return (
+    <div className="sk-acts">
+      <button
+        type="button"
+        className="sk-btn sk-tonal"
+        aria-pressed={on}
+        data-testid="stock-watch"
+        onClick={() => watch.toggleStar(symbol, t("v2.added"), t("v2.removed"), name)}
+      >
+        {on ? `★ ${t("v2.inWl")}` : `＋ ${t("v2.addWl")}`}
+      </button>
+      <button
+        type="button"
+        className="sk-btn"
+        aria-pressed={hidden}
+        data-testid="stock-hide"
+        onClick={() =>
+          hidden
+            ? watch.set("snooze", symbol, false)
+            : watch.set("snooze", symbol, true, t("v2.snoozed"))
+        }
+      >
+        {hidden ? t("v2.backSnooze") : t("v2.snooze")}
+      </button>
+    </div>
+  );
+}
+
 function Head({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
@@ -77,7 +120,8 @@ function Head({ symbol }: { symbol: string }) {
       {(d) => {
         const price = d.quote?.price ?? d.last?.close ?? null;
         const prev = d.quote?.prev_close ?? d.last?.prev_close ?? null;
-        const day = price !== null && prev ? (price / prev - 1) * 100 : null;
+        const day = dayMove(price, prev);
+        const on = d.quote?.at ?? d.last?.date ?? null;
         return (
           <header className="sk-head">
             <div className="sk-hl">
@@ -86,6 +130,7 @@ function Head({ symbol }: { symbol: string }) {
                 {d.symbol}
                 {d.entry ? ` · ${d.entry.exchange}` : ""}
               </p>
+              <Actions symbol={d.symbol} name={d.entry?.name ?? d.symbol} />
             </div>
             <div className="sk-hr">
               {price === null ? (
@@ -100,6 +145,9 @@ function Head({ symbol }: { symbol: string }) {
                       </span>
                     </p>
                   )}
+                  {on ? (
+                    <p className="note">{t("stock.d.priceOn").replace("{day}", shortDay(on))}</p>
+                  ) : null}
                 </>
               )}
             </div>
@@ -128,7 +176,12 @@ function ChartSec({ symbol }: { symbol: string }) {
             <p className="note">{t("stock.d.noChartP")}</p>
           </div>
         ) : (
-          <StockChart bars={barsOfChart(d)} call={null} trades={[]} />
+          <>
+            <StockChart bars={barsOfChart(d)} call={null} trades={[]} />
+            <p className="note" data-testid="stock-chart-later">
+              {t("stock.d.chartLater")}
+            </p>
+          </>
         )
       }
     </Pane>
@@ -359,28 +412,185 @@ function NewsSec({ symbol }: { symbol: string }) {
   );
 }
 
-/** Sections whose data is not wired yet: shown as their banner, with the section's name above. */
-function Pending({ id, title }: { id: string; title: string }) {
+function useStock(symbol: string) {
+  const qc = useQueryClient();
+  const path = routePath(screenRoutes.stock, { symbol });
+  return useQuery({
+    queryKey: ["pane", path],
+    queryFn: async () => {
+      const got = await fetchPane<StockResponse>(path, qc.getQueryData(["pane", path]));
+      return { ...got, data: screenRoutes.stock.response.parse(got.data) };
+    },
+    staleTime: 15_000,
+    retry: false,
+  });
+}
+
+/** What we hold of this stock across every account: shares, the average we paid, what it is worth, the gain. */
+export function holdingOf(rows: HoldingsResponse["holdings"], symbol: string) {
+  const mine = rows.filter((r) => r.kind === "stock" && r.symbol === symbol && r.quantity > 0);
+  const qty = mine.reduce((a, r) => a + r.quantity, 0);
+  if (!qty) return null;
+  const cost = mine.reduce((a, r) => a + r.quantity * r.avg_price, 0);
+  return { qty, avg: cost / qty, cost, sources: [...new Set(mine.map((r) => r.source))] };
+}
+
+function HoldingBody({ symbol, rows }: { symbol: string; rows: HoldingsResponse["holdings"] }) {
+  const t = useWords();
+  const stock = useStock(symbol);
+  const h = holdingOf(rows, symbol);
+  if (!h)
+    return (
+      <p className="pane-state empty" data-testid="stock-holding-none">
+        {t("stock.hold.none")}
+      </p>
+    );
+  const price = stock.data?.data.quote?.price ?? stock.data?.data.last?.close ?? null;
+  const value = price === null ? null : price * h.qty;
+  const gain = value === null ? null : value - h.cost;
+  const gainPct = gain === null ? null : (gain / h.cost) * 100;
+  const cls = gain === null ? "" : gain >= 0 ? "up" : "dn";
   return (
-    <section className="sk-sec k-sec">
-      <h3>{title}</h3>
-      <Banner id={`stock-${id}`} whole={false} />
-    </section>
+    <div data-testid="stock-holding">
+      <p>{t("stock.hold.sentence").replace("{q}", String(h.qty)).replace("{avg}", money(h.avg))}</p>
+      <dl className="k-kv">
+        <div className="k-row">
+          <dt>{t("stock.hold.qty")}</dt>
+          <dd className="num">{h.qty}</dd>
+        </div>
+        <div className="k-row">
+          <dt>{t("stock.hold.avg")}</dt>
+          <dd className="num">{money(h.avg)}</dd>
+        </div>
+        <div className="k-row">
+          <dt>{t("stock.hold.cost")}</dt>
+          <dd className="num">{money(h.cost, 0)}</dd>
+        </div>
+        <div className="k-row">
+          <dt>{t("stock.hold.value")}</dt>
+          <dd className="num">{value === null ? dash : money(value, 0)}</dd>
+        </div>
+        <div className="k-row">
+          <dt>{gain !== null && gain < 0 ? t("stock.hold.loss") : t("stock.hold.gain")}</dt>
+          <dd className={`num ${cls}`}>
+            {gain === null || gainPct === null ? (
+              dash
+            ) : (
+              <>
+                {money(gain, 0)} <span className="k-note">{pct(gainPct)}</span>
+              </>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+function HoldingSec({ symbol }: { symbol: string }) {
+  const t = useWords();
+  return (
+    <Pane<HoldingsResponse>
+      id="stock-holding"
+      title={t("v2.yourHold")}
+      route={screenRoutes.holdings}
+      updatedAt={(d) =>
+        d.holdings.reduce<string | null>(
+          (a, r) => (a === null || r.snapshot_at > a ? r.snapshot_at : a),
+          null,
+        )
+      }
+      windowHours={96}
+    >
+      {(d) => <HoldingBody symbol={symbol} rows={d.holdings} />}
+    </Pane>
+  );
+}
+
+function SimilarList({ symbols }: { symbols: string[] }) {
+  const t = useWords();
+  return (
+    <Pane<StockInfoResponse>
+      id="stock-similar-list"
+      title={t("v3.similar")}
+      path={`${routePath(screenRoutes.stockInfo)}?symbols=${encodeURIComponent(symbols.join(","))}`}
+      route={screenRoutes.stockInfo}
+      updatedAt={(d) =>
+        d.stocks.find((x) => x.price_on)?.price_on?.concat("T15:30:00+05:30") ?? null
+      }
+      windowHours={96}
+      isEmpty={(d) => d.stocks.length === 0}
+    >
+      {(d) => (
+        <ul className="sk-similar k-ul" data-testid="stock-similar">
+          {d.stocks.map((x) => {
+            const day = dayMove(x.price, x.prev_close);
+            return (
+              <li key={x.symbol}>
+                <StockLink symbol={x.symbol}>
+                  <b>{x.name ?? x.symbol}</b> <span className="note">{x.symbol}</span>
+                </StockLink>
+                {x.price === null ? null : (
+                  <span className="num">
+                    {" "}
+                    {money(x.price)}
+                    {day === null ? null : (
+                      <span className={day >= 0 ? "up" : "dn"}> {pct(day)}</span>
+                    )}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Pane>
+  );
+}
+
+/** Companies of the same kind: the symbols come with the facts, their names and prices from the stock list. */
+function SimilarSec({ symbol }: { symbol: string }) {
+  const t = useWords();
+  return (
+    <Pane<FactsResponse>
+      id="stock-similar"
+      title={t("v3.similar")}
+      route={screenRoutes.stockFacts}
+      params={{ symbol }}
+      updatedAt={(d) => d.as_of}
+      windowHours={24 * 40}
+      isEmpty={(d) => !d.facts || d.facts.similar.length === 0}
+    >
+      {(d) => <SimilarList symbols={d.facts?.similar ?? []} />}
+    </Pane>
   );
 }
 
 export function StockDetail({ symbol }: { symbol: string }) {
-  const t = useWords();
   const sym = symbol.toUpperCase();
   return (
     <article className="sk" data-testid="stock-detail">
-      <Head symbol={sym} />
-      <ChartSec symbol={sym} />
-      <CallSec symbol={sym} />
-      <FactsSec symbol={sym} />
-      <NewsSec symbol={sym} />
-      <Pending id="holding" title={t("v2.yourHold")} />
-      <Pending id="similar" title={t("v3.similar")} />
+      <Bannered screen="stock" section="head">
+        <Head symbol={sym} />
+      </Bannered>
+      <Bannered screen="stock" section="chart">
+        <ChartSec symbol={sym} />
+      </Bannered>
+      <Bannered screen="stock" section="call">
+        <CallSec symbol={sym} />
+      </Bannered>
+      <Bannered screen="stock" section="holding">
+        <HoldingSec symbol={sym} />
+      </Bannered>
+      <Bannered screen="stock" section="facts">
+        <FactsSec symbol={sym} />
+      </Bannered>
+      <Bannered screen="stock" section="news">
+        <NewsSec symbol={sym} />
+      </Bannered>
+      <Bannered screen="stock" section="similar">
+        <SimilarSec symbol={sym} />
+      </Bannered>
     </article>
   );
 }

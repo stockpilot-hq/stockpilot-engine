@@ -552,3 +552,16 @@
   align-items: center;
   gap: 12px;
 }
+
+/* A screen's own parts sit under it, indented, one switch each. */
+.ad-screens li {
+  flex-wrap: wrap;
+}
+.ad-screens .ad-sections {
+  flex-basis: 100%;
+  padding-left: 20px;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}

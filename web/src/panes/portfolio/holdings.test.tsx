@@ -27,7 +27,23 @@ const today = {
   call_line: { kind: "nothing", en: "", bn: "", symbols: [] },
   money_left_inr: null,
   market: null,
-  groups: { sell: ["ALFA"], weak: [], fine_keep: [], close_to_buy: [], unusual: [] },
+  line_stocks: [],
+  groups: {
+    sell: [
+      {
+        symbol: "ALFA",
+        name: "Alfa Works",
+        chance: 0.2,
+        price: 120,
+        prev_close: 100,
+        price_on: "2026-11-27",
+      },
+    ],
+    weak: [],
+    fine_keep: [],
+    close_to_buy: [],
+    unusual: [],
+  },
   as_of: null,
   stale_held: [],
 };
@@ -69,19 +85,17 @@ it("shows what is owned with price, gain, call and the as-of date", async () => 
   stub({
     "/api/portfolio/holdings": () =>
       Response.json({ holdings: [holding("ALFA"), holding("BETA", "mf")] }),
-    "/api/quotes": () =>
+    "/api/stocks/info": () =>
       Response.json({
-        quotes: [
+        stocks: [
           {
             symbol: "ALFA",
+            name: "Alfa Works",
             price: 120,
             prev_close: 100,
-            at: "2026-11-27T10:00:00+05:30",
-            age_seconds: 5,
+            price_on: "2026-11-27",
           },
         ],
-        stale: [],
-        max_age_seconds: 600,
       }),
     "/api/today": () => Response.json(today),
   });
@@ -89,6 +103,9 @@ it("shows what is owned with price, gain, call and the as-of date", async () => 
   await waitFor(() => expect(screen.getByTestId("holdings-table")).toBeTruthy());
   expect(screen.getByTestId("holdings-asof").textContent).toContain("Thu 26 Nov");
   expect(screen.getByTestId("holdings-table").textContent).toContain("ALFA");
+  await waitFor(() =>
+    expect(screen.getByText("Alfa Works").closest("a")?.getAttribute("href")).toBe("/stock?s=ALFA"),
+  );
   // (120 - 100) * 10
   await waitFor(() =>
     expect(screen.getByTestId("holdings-table").textContent).toContain(`${RS}200`),
