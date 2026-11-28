@@ -6,6 +6,9 @@ type Param = string | number | bigint | null | Uint8Array;
 const bindable = (v: unknown): Param =>
   v === undefined || v === null ? null : typeof v === "boolean" ? (v ? 1 : 0) : (v as Param);
 
+/** Cloudflare D1 refuses a statement with more than 100 bound values; node:sqlite does not, so tests would pass what production 500s on. */
+export const D1_MAX_BOUND = 100;
+
 export class SqliteStatement {
   constructor(
     private readonly db: DatabaseSync,
@@ -13,6 +16,10 @@ export class SqliteStatement {
     private readonly params: Param[] = [],
   ) {}
   bind(...values: unknown[]) {
+    if (values.length > D1_MAX_BOUND)
+      throw new Error(
+        `D1_ERROR: too many SQL variables (${values.length} bound, D1 allows ${D1_MAX_BOUND})`,
+      );
     return new SqliteStatement(this.db, this.sql, values.map(bindable));
   }
   private meta(changes = 0, lastRowId = 0) {

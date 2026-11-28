@@ -13,6 +13,7 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
+import { inChunks } from "../db/chunk";
 
 type Raw = Omit<CallRow, "limited"> & { limited: number };
 const COLUMNS =
@@ -28,18 +29,27 @@ export default function routes(ctx: Ctx) {
 
   /** The newest call of each stock (the screen reads the latest; older rows stay as the record). */
   const latest = async (symbols?: string[]): Promise<CallView[]> => {
-    const where = symbols?.length ? `where c.symbol in (${symbols.map(() => "?").join(",")})` : "";
-    const r = (await ctx.d1
-      .prepare(
-        `select ${COLUMNS.split(", ")
-          .map((x) => `c.${x}`)
-          .join(
-            ", ",
-          )} from calls c join (select exchange, symbol, max(made_on) as m from calls group by exchange, symbol) l on l.exchange = c.exchange and l.symbol = c.symbol and l.m = c.made_on ${where} order by c.symbol, c.horizon_days`,
-      )
-      .bind(...(symbols ?? []))
-      .all()) as { results: Raw[] };
-    return r.results.map(view);
+    const one = async (part?: string[], marks = ""): Promise<Raw[]> => {
+      const where = part?.length ? `where c.symbol in (${marks})` : "";
+      const r = (await ctx.d1
+        .prepare(
+          `select ${COLUMNS.split(", ")
+            .map((x) => `c.${x}`)
+            .join(
+              ", ",
+            )} from calls c join (select exchange, symbol, max(made_on) as m from calls group by exchange, symbol) l on l.exchange = c.exchange and l.symbol = c.symbol and l.m = c.made_on ${where} order by c.symbol, c.horizon_days`,
+        )
+        .bind(...(part ?? []))
+        .all()) as { results: Raw[] };
+      return r.results;
+    };
+    if (!symbols?.length) return (await one()).map(view);
+    const rows = await inChunks(symbols, one);
+    rows.sort(
+      (a, b) =>
+        (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0) || a.horizon_days - b.horizon_days,
+    );
+    return rows.map(view);
   };
 
   app.post("/api/calls/publish", ctx.guard.ingest, async (c) => {

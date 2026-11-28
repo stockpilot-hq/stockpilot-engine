@@ -8,6 +8,7 @@ import {
 } from "@stockpilot/contract";
 import type { KiteData } from "../../../adapters/src/kite";
 import { type Ctx, istText } from "../app";
+import { inChunks } from "../db/chunk";
 
 export const ACCOUNT = "primary";
 export const SOURCE = "kite";
@@ -124,11 +125,14 @@ export async function storeSync(ctx: Pick<Ctx, "d1" | "now">, data: KiteData): P
   let newTrades = 0;
   if (trades.length) {
     const keys = trades.map((t) => t.trade_key);
-    const r = (await ctx.d1
-      .prepare(`select trade_key from trades where trade_key in (${keys.map(() => "?").join(",")})`)
-      .bind(...keys)
-      .all()) as { results: unknown[] };
-    newTrades = keys.length - r.results.length;
+    const seen = await inChunks(keys, async (part, marks) => {
+      const r = (await ctx.d1
+        .prepare(`select trade_key from trades where trade_key in (${marks})`)
+        .bind(...part)
+        .all()) as { results: unknown[] };
+      return r.results;
+    });
+    newTrades = keys.length - seen.length;
   }
   changes += newTrades;
   stmts.push(

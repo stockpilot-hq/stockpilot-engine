@@ -3,6 +3,7 @@
 // from the last close we hold (with its day). Nothing is guessed: a stock we know nothing about is all nulls.
 import { QUOTE_MAX_AGE_SECONDS, type StockInfo } from "@stockpilot/contract";
 import type { Ctx } from "../app";
+import { inChunks } from "../db/chunk";
 
 export const NO_INFO: StockInfo = { name: null, price: null, prev_close: null, price_on: null };
 
@@ -10,53 +11,61 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
   const out = new Map<string, StockInfo>();
   const want = [...new Set(symbols.map((s) => s.toUpperCase()))];
   if (!want.length) return out;
-  const marks = want.map(() => "?").join(",");
   const names = new Map<string, string>();
   const p = (await ctx.d1
     .prepare("select run_id from pointers where dataset = 'universe'")
     .first()) as { run_id: string } | null;
   if (p) {
-    const rows = (await ctx.d1
-      .prepare(
-        `select json_extract(body, '$.symbol') as symbol, json_extract(body, '$.name') as name, json_extract(body, '$.exchange') as exchange from dataset_rows where dataset = 'universe' and run_id = ? and json_extract(body, '$.symbol') in (${marks})`,
-      )
-      .bind(p.run_id, ...want)
-      .all()) as { results: { symbol: string; name: string; exchange: string }[] };
+    const rows = await inChunks(want, async (part, marks) => {
+      const r = (await ctx.d1
+        .prepare(
+          `select json_extract(body, '$.symbol') as symbol, json_extract(body, '$.name') as name, json_extract(body, '$.exchange') as exchange from dataset_rows where dataset = 'universe' and run_id = ? and json_extract(body, '$.symbol') in (${marks})`,
+        )
+        .bind(p.run_id, ...part)
+        .all()) as { results: { symbol: string; name: string; exchange: string }[] };
+      return r.results;
+    });
     // NSE first when a stock is on both exchanges.
-    for (const r of [...rows.results].sort(
+    for (const r of [...rows].sort(
       (a, b) => (a.exchange === "NSE" ? -1 : 0) - (b.exchange === "NSE" ? -1 : 0),
     ))
       if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
   }
   const closes = new Map<string, { close: number; prev: number | null; date: string }>();
-  const hist = (await ctx.d1
-    .prepare(
-      `select h.symbol, h.close, h.prev_close, h.date from stock_history h join (select symbol, max(date) as d from stock_history where symbol in (${marks}) group by symbol) m on m.symbol = h.symbol and m.d = h.date order by h.exchange desc`,
-    )
-    .bind(...want)
-    .all()) as {
-    results: { symbol: string; close: number; prev_close: number | null; date: string }[];
-  };
-  for (const r of hist.results)
+  const hist = await inChunks(want, async (part, marks) => {
+    const r = (await ctx.d1
+      .prepare(
+        `select h.symbol, h.close, h.prev_close, h.date from stock_history h join (select symbol, max(date) as d from stock_history where symbol in (${marks}) group by symbol) m on m.symbol = h.symbol and m.d = h.date order by h.exchange desc`,
+      )
+      .bind(...part)
+      .all()) as {
+      results: { symbol: string; close: number; prev_close: number | null; date: string }[];
+    };
+    return r.results;
+  });
+  for (const r of hist)
     if (!closes.has(r.symbol))
       closes.set(r.symbol, { close: r.close, prev: r.prev_close, date: r.date });
   const quotes = new Map<string, { price: number; prev: number | null; on: string }>();
-  const q = (await ctx.d1
-    .prepare(
-      `select symbol, price, prev_close, at, at_ms from quote_cache where symbol in (${marks})`,
-    )
-    .bind(...want)
-    .all()) as {
-    results: {
-      symbol: string;
-      price: number;
-      prev_close: number | null;
-      at: string;
-      at_ms: number;
-    }[];
-  };
+  const q = await inChunks(want, async (part, marks) => {
+    const r = (await ctx.d1
+      .prepare(
+        `select symbol, price, prev_close, at, at_ms from quote_cache where symbol in (${marks})`,
+      )
+      .bind(...part)
+      .all()) as {
+      results: {
+        symbol: string;
+        price: number;
+        prev_close: number | null;
+        at: string;
+        at_ms: number;
+      }[];
+    };
+    return r.results;
+  });
   const now = ctx.now().getTime();
-  for (const r of q.results)
+  for (const r of q)
     if ((now - r.at_ms) / 1000 <= QUOTE_MAX_AGE_SECONDS)
       quotes.set(r.symbol, { price: r.price, prev: r.prev_close, on: r.at.slice(0, 10) });
   for (const s of want) {
