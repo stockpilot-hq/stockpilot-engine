@@ -6,7 +6,6 @@ import pytest
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "runtime"))
 from fake_runtime_worker import KEY, FakeRuntimeWorker
-
 from stockpilot.io import Door
 from stockpilot.jobs import usprices as up
 from stockpilot.runtime import run_job
@@ -76,3 +75,34 @@ def test_one_symbol_whose_feed_fails_does_not_stop_the_others():
     run_job("usprices", lambda ctx: up.run(ctx, fetch_json=fetch_json), door=Door("https://x.invalid", KEY, transport),
             day="2026-11-28", out=io.StringIO())
     assert calls == ["BBB"]
+
+
+def test_resilient_retries_a_429_on_the_other_host_and_then_after_a_wait():
+    import urllib.error
+    from datetime import date
+    seen, waits = [], []
+
+    def flaky(url):
+        seen.append(url)
+        if len(seen) < 4:
+            raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)  # type: ignore[arg-type]
+        return {"ok": url}
+
+    got = up.resilient(flaky, waits.append)(up.chart_url("AAA", date(2026, 1, 1), date(2026, 1, 5)))
+    assert "query2" in seen[1] and "query1" in seen[2]
+    assert waits == [10] and got["ok"] == seen[3]
+
+
+def test_resilient_gives_up_with_the_last_error():
+    def down(url):
+        raise OSError("down")
+
+    waits = []
+    with pytest.raises(OSError, match="down"):
+        up.resilient(down, waits.append)("https://query1.finance.yahoo.com/x")
+    assert waits == [10, 20, 40]
+
+
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    monkeypatch.setattr(up, "PAUSE", 0)
