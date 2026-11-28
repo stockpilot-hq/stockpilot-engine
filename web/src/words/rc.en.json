@@ -1,3 +1,13 @@
 {
-  "yourWin": "Your trades that made money"
+  "yourWin": "Your trades that made money",
+  "pendingT": "Being built",
+  "pendingP": "The scoring has not run yet, so there is no track record to show. Each call is scored against the Nifty once its three months are up; this page fills in then.",
+  "noBuys": "No Buy calls scored yet.",
+  "beatP": "of scored Buy calls beat the Nifty after {m} months.",
+  "brier": "How sure we were",
+  "brierP": "Score (lower is better). Always saying the usual rate scores {b}.",
+  "lines": "In words",
+  "addingYes": "Ahead of both. We keep watching it.",
+  "addingNo": "Not ahead of both yet.",
+  "addingEarly": "{n} Buy calls scored so far: too early to say."
 }

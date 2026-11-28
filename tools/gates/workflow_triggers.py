@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-EXEMPT = {"ci.yml", "promote.yml"}
+EXEMPT = {"ci.yml", "promote.yml", "verify.yml"}  # verify.yml follows promote (workflow_run, main only)
 REUSABLE = {"_job.yml"}  # called by the dispatch-only workflows; starts nothing by itself
 MAIN_GUARD = "refs/heads/main"
 

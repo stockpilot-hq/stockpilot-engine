@@ -13,11 +13,24 @@ export type GithubBot = {
   openIssue(a: { repo: string; title: string; body: string; labels?: string[] }): Promise<number>;
   comment(a: { repo: string; issue: number; body: string }): Promise<void>;
   labels(a: { repo: string; issue: number }): Promise<string[]>;
+  /** One ticket: title, open or closed, and the newest pull request that mentions it with its check state. */
+  ticketState(a: { repo: string; issue: number }): Promise<TicketState>;
   /** Open issues carrying a label, newest first. */
   openIssuesWithLabel(a: {
     repo: string;
     label: string;
   }): Promise<{ number: number; title: string; url: string }[]>;
+};
+
+export type TicketState = {
+  title: string;
+  state: "open" | "closed";
+  pr: {
+    number: number;
+    url: string;
+    state: "open" | "merged" | "closed";
+    checks: "passing" | "failing" | "pending" | "none";
+  } | null;
 };
 
 export type BotConfig = {
@@ -130,6 +143,65 @@ export function githubBot(cfg: BotConfig): GithubBot {
       const res = await call("GET", `/repos/${a.repo}/issues/${a.issue}/labels`, "the label list");
       return ((await res.json()) as { name: string }[]).map((l) => l.name);
     },
+    async ticketState(a) {
+      const issue = (await (
+        await call("GET", `/repos/${a.repo}/issues/${a.issue}`, "the ticket")
+      ).json()) as { title: string; state: string };
+      const base: TicketState = {
+        title: issue.title,
+        state: issue.state === "closed" ? "closed" : "open",
+        pr: null,
+      };
+      // The pull request is the newest cross-reference on the ticket's timeline that is itself a pull request.
+      const tl = (await (
+        await call(
+          "GET",
+          `/repos/${a.repo}/issues/${a.issue}/timeline?per_page=100`,
+          "the timeline",
+        )
+      ).json()) as {
+        event?: string;
+        source?: { issue?: { number: number; pull_request?: unknown; repository_url?: string } };
+      }[];
+      const ref = tl
+        .filter((e) => e.event === "cross-referenced" && e.source?.issue?.pull_request)
+        .map((e) => e.source?.issue?.number as number)
+        .at(-1);
+      if (!ref) return base;
+      const pr = (await (
+        await call("GET", `/repos/${a.repo}/pulls/${ref}`, "the pull request")
+      ).json()) as {
+        html_url: string;
+        state: string;
+        merged: boolean;
+        head: { sha: string };
+      };
+      const runs = (await (
+        await call(
+          "GET",
+          `/repos/${a.repo}/commits/${pr.head.sha}/check-runs?per_page=100`,
+          "the checks",
+        )
+      ).json()) as { check_runs: { status: string; conclusion: string | null }[] };
+      const cr = runs.check_runs;
+      const checks: NonNullable<TicketState["pr"]>["checks"] =
+        cr.length === 0
+          ? "none"
+          : cr.some((r) => r.status !== "completed")
+            ? "pending"
+            : cr.every((r) => ["success", "neutral", "skipped"].includes(r.conclusion ?? ""))
+              ? "passing"
+              : "failing";
+      return {
+        ...base,
+        pr: {
+          number: ref,
+          url: pr.html_url,
+          state: pr.merged ? "merged" : pr.state === "closed" ? "closed" : "open",
+          checks,
+        },
+      };
+    },
     async openIssuesWithLabel(a) {
       const res = await call(
         "GET",
@@ -188,6 +260,14 @@ export function fakeGithub(opts: { failDispatch?: () => boolean } = {}) {
     },
     async labels(a) {
       return issues.find((i) => i.number === a.issue && i.repo === a.repo)?.labels ?? [];
+    },
+    async ticketState(a) {
+      const i = issues.find((x) => x.number === a.issue && x.repo === a.repo);
+      return {
+        title: i?.title ?? "",
+        state: i?.labels.includes("status:done") ? "closed" : "open",
+        pr: null,
+      };
     },
     async openIssuesWithLabel(a) {
       return issues
