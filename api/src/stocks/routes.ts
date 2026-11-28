@@ -9,7 +9,14 @@ import { readQuote, watch } from "../quotes/quotes";
 import { dispatchJob, queueJob } from "../schedule/tick";
 import { buildChart } from "./chart";
 import { stockInfo } from "./info";
-import { findStock, loadUniverse, readHistory, searchUniverse, storeHistory } from "./stocks";
+import {
+  findStock,
+  loadUniverse,
+  readHistory,
+  readSeries,
+  searchUniverse,
+  storeHistory,
+} from "./stocks";
 
 const SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}$/;
 /** The load Job is the history Job with the symbol as its subject; history.yml runs it. */
@@ -53,6 +60,53 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     const post = HistoryPost.safeParse(body);
     if (!post.success) return c.json({ error: "bad body" }, 400);
     return c.json({ stored: await storeHistory(ctx.d1, post.data) });
+  });
+
+  // For the history Job's `series` subject: the stocks held or watched, and how far each one's stored series reaches.
+  app.get("/api/stocks/tracked", ctx.guard.ingest, async (c) => {
+    const r = (await ctx.d1
+      .prepare(
+        `select t.symbol, s.as_of, s.exchange from (
+           select distinct h.symbol from holdings h join (select account, source, max(snapshot_at) as at from holdings group by account, source) m on m.account = h.account and m.source = h.source and m.at = h.snapshot_at where h.kind = 'stock'
+           union select upper(id) from watchlist where kind = 'stock') t
+         left join stock_series s on s.symbol = t.symbol order by t.symbol`,
+      )
+      .all()) as { results: { symbol: string; as_of: string | null; exchange: string | null }[] };
+    return c.json({ stocks: r.results });
+  });
+
+  app.post("/api/stocks/series", ctx.guard.ingest, async (c) => {
+    let body: unknown;
+    try {
+      body = JSON.parse(rawBody(c));
+    } catch {
+      return c.json({ error: "bad body" }, 400);
+    }
+    const b = body as { symbol?: string; exchange?: string; rows?: unknown[][] };
+    if (
+      !b.symbol ||
+      !SYMBOL.test(b.symbol) ||
+      !["NSE", "BSE"].includes(b.exchange ?? "") ||
+      !Array.isArray(b.rows) ||
+      b.rows.length < 2 ||
+      b.rows.length > 12000 ||
+      !b.rows.every(
+        (r) =>
+          Array.isArray(r) &&
+          r.length === 7 &&
+          typeof r[0] === "string" &&
+          typeof r[4] === "number",
+      )
+    )
+      return c.json({ error: "bad body" }, 400);
+    const asOf = String(b.rows[b.rows.length - 1]?.[0]);
+    await ctx.d1
+      .prepare(
+        "insert into stock_series (symbol, exchange, as_of, body) values (?, ?, ?, ?) on conflict(symbol, exchange) do update set as_of = excluded.as_of, body = excluded.body",
+      )
+      .bind(b.symbol, b.exchange, asOf, JSON.stringify(b.rows))
+      .run();
+    return c.json({ stored: b.rows.length, as_of: asOf });
   });
 
   // Names and newest prices for a few symbols at once (Holdings). Before `/:symbol`, which would take "info".
@@ -114,7 +168,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   app.get("/api/stocks/:symbol/chart", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
     const entry = await findStock(ctx.d1, symbol);
-    return c.json(buildChart(symbol, await readHistory(ctx.d1, symbol, entry?.exchange ?? "NSE")));
+    return c.json(buildChart(symbol, await readSeries(ctx.d1, symbol, entry?.exchange ?? "NSE")));
   });
 
   // An unknown (or empty) symbol starts one load Job. Pressing again while it runs shows the same Job.

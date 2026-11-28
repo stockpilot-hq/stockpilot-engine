@@ -39,7 +39,8 @@ def value_band(pes: list[float]) -> tuple[float | None, str | None]:
 
 
 def row(day: date, nifty: list[float], series: dict[str, list[float]], pes: list[float]) -> dict:
-    close, pct, direction = trend(nifty)
+    _, pct, direction = trend(nifty)
+    close = nifty[-1] if nifty else None  # the index close shows on the indices pane even before 200 days exist
     b, n = breadth(series)
     pe, band = value_band(pes)
     s = []
@@ -58,6 +59,8 @@ def run(ctx, nifty: list[float] | None = None, series: dict | None = None, pes: 
     day = ctx.range.end
     if nifty is None or series is None or pes is None:
         nifty, series, pes = _live(ctx)
+    if not nifty:  # a run that cannot read the Nifty must fail, not publish a row with no index in it
+        raise RuntimeError("no Nifty closes were read, so the market row would hold no index")
     out = row(day, nifty, series, pes)
     ctx.publish(DATASET, [out], source="nse index, price history, facts", as_of=str(day))
     return f"market health for {day}: trend {out['nifty_trend']}, breadth {out['breadth_pct']}, value {out['value_band']}"

@@ -13,7 +13,7 @@ from stockpilot.runtime import JobContext
 from stockpilot.sources import history as h
 
 KIND = DATASET = "history"
-DAILY_SUBJECTS = ("all", "history")
+DAILY_SUBJECTS = ("all", "history")  # "series" and "backfill" are their own runs
 MOVE_LIMIT = 0.4
 HELD_BACK_LIMIT = 0.02
 LOOKBACK_DAYS = 5
@@ -116,9 +116,59 @@ def backfill_all(ctx: JobContext, stocks: list[dict], fetch_json: Callable[[str]
     return loaded, held
 
 
+SERIES_YEARS = 3          # files of this year and the two before: more than a year of days for any stock still trading
+SERIES_MIN_DAYS = 200     # a held stock with fewer days than this has no real chart; too many of those fail the run
+PRICE_REPO = "stockpilot-hq/stockpilot-engine"
+
+
+def series_rows(con, symbol: str, exchange: str) -> list[list]:
+    """One stock's days from the price files as [date, open, high, low, close, prev_close, volume], one row a day, oldest first."""
+    res = con.execute(
+        "select date, open, high, low, close, prev_close, volume from prices where exchange = ? and coalesce(symbol, code) = ? "
+        "and close is not null and close > 0 order by date", [exchange, symbol]).fetchall()
+    out: dict[str, list] = {}
+    for d, o, hi, lo, c, pc, v in res:
+        out[str(d)] = [str(d), o, hi, lo, c, pc, None if v is None else int(v)]
+    return [out[k] for k in sorted(out)]
+
+
+def refresh_series(ctx: JobContext, today: date, con=None, only_missing: bool = False) -> str:
+    """Store the long price series of every held or watched stock (the Worker keeps it as one row a stock, not a row a day).
+    Fails when nothing is stored, or when most stocks come back with too few days."""
+    tracked = ctx.client._ok("/api/stocks/tracked", None, "GET").get("stocks", [])
+    todo = [t for t in tracked if not (only_missing and t.get("as_of"))]
+    if not todo:
+        return "series are up to date"
+    if con is None:
+        from stockpilot.sources.public_files import release_listing
+        names = release_listing(PRICE_REPO, "history-prices")
+        base = f"https://github.com/{PRICE_REPO}/releases/download/history-prices/"
+        urls = [base + n for n in sorted(names) if n.startswith("prices-") and any(
+            n.endswith(f"-{y}.parquet") for y in range(today.year - SERIES_YEARS + 1, today.year + 1))]
+        if not urls:
+            raise RuntimeError("the price files release holds no recent prices-*.parquet")
+        con = h.open_history(urls)
+    stored, thin = 0, []
+    for t in todo:
+        for exchange in h.EXCHANGES:
+            rows = series_rows(con, t["symbol"], exchange)
+            if len(rows) >= SERIES_MIN_DAYS:
+                ctx.client._ok("/api/stocks/series", {"symbol": t["symbol"], "exchange": exchange, "rows": rows})
+                stored += 1
+                break
+        else:
+            thin.append(t["symbol"])
+    ctx.progress.line(f"series: {stored} stored, {len(thin)} without enough days", "ok" if stored else "fail")
+    if not stored or len(thin) / len(todo) > 0.5:
+        raise RuntimeError(f"price series stored for {stored} of {len(todo)} stocks; without enough days: {', '.join(thin[:10])}")
+    return f"stored {stored} series, {len(thin)} thin"
+
+
 def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None,
         fetch_json: Callable[[str], object] | None = None) -> str:
     today = ctx.range.end
+    if ctx.subject == "series":
+        return refresh_series(ctx, today)
     if ctx.subject == "backfill" or ctx.subject not in DAILY_SUBJECTS:
         if fetch_json is None:
             from stockpilot.sources.http import fetch as raw
@@ -140,10 +190,15 @@ def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None,
     for name, why in sorted(held.items()):
         ctx.progress.line(f"{name} held back: moved {why['from']} to {why['to']} on {why['date']}, no corporate action", "fail")
     if not total:
-        ctx.progress.line("no prices published yet for these days")
-        return "no new prices"
+        # A run that writes nothing must fail: five weekdays with no exchange file at all is a broken source, not a holiday.
+        raise RuntimeError(f"no exchange price files for the {LOOKBACK_DAYS} weekdays up to {today}; nothing was written")
     ctx.publish(DATASET, [{"id": str(today), "day": str(today), "stocks": len(good), "held_back": len(held)}],
                 source="exchange files", as_of=str(today))
     if len(held) / total > HELD_BACK_LIMIT:
         raise RuntimeError(f"{len(held)} of {total} stocks held back for unexplained moves (limit {HELD_BACK_LIMIT:.0%})")
-    return f"posted {len(good)} stocks, held back {len(held)}"
+    posted = f"posted {len(good)} stocks, held back {len(held)}"
+    try:  # a stock held or watched since the last run gets its long series now, not at the next manual run
+        refresh_series(ctx, today, only_missing=True)
+    except Exception as err:  # the day's prices are in; a series problem is reported, and `series` can be run alone
+        ctx.progress.line(f"series not refreshed: {err}", "fail")
+    return posted

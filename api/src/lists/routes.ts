@@ -15,6 +15,7 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
+import { inChunks } from "../db/chunk";
 import { currentPointer } from "../publish/lib";
 import { NO_INFO, stockInfo } from "../stocks/info";
 
@@ -27,13 +28,17 @@ export default function routes(ctx: Ctx) {
   const callsOf = async (symbols: string[]): Promise<Map<string, CallView>> => {
     const out = new Map<string, CallView>();
     if (!symbols.length) return out;
-    const r = (await ctx.d1
-      .prepare(
-        `select c.* from calls c join (select exchange, symbol, max(made_on) as m from calls where symbol in (${symbols.map(() => "?").join(",")}) group by exchange, symbol) l on l.exchange = c.exchange and l.symbol = c.symbol and l.m = c.made_on order by c.horizon_days desc`,
-      )
-      .bind(...symbols)
-      .all()) as { results: RawCall[] };
-    for (const x of r.results)
+    const rows = await inChunks(symbols, async (part, marks) => {
+      const r = (await ctx.d1
+        .prepare(
+          `select c.* from calls c join (select exchange, symbol, max(made_on) as m from calls where symbol in (${marks}) group by exchange, symbol) l on l.exchange = c.exchange and l.symbol = c.symbol and l.m = c.made_on order by c.horizon_days desc`,
+        )
+        .bind(...part)
+        .all()) as { results: RawCall[] };
+      return r.results;
+    });
+    rows.sort((a, b) => b.horizon_days - a.horizon_days);
+    for (const x of rows)
       out.set(x.symbol, {
         ...x,
         limited: x.limited === 1,

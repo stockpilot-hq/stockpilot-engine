@@ -85,3 +85,42 @@ def test_the_daily_run_posts_good_stocks_holds_back_a_jump_and_publishes_its_sum
             subject="history", day="2026-11-27", out=io.StringIO())
     assert posted == ["OK"]
     assert [(r["stocks"], r["held_back"]) for r in w.rows["history"].values()] == [(1, 1)]
+
+
+def test_a_daily_run_that_finds_no_price_files_fails_instead_of_passing_empty(monkeypatch):
+    monkeypatch.setattr(hist, "daily_rows", lambda fetch, today, lookback=5: {})
+    w = FakeRuntimeWorker()
+    with pytest.raises(RuntimeError, match="nothing was written"):
+        run_job("history", lambda ctx: hist.run(ctx, fetch=lambda url: None), door=Door("https://x.invalid", KEY, w.transport),
+                subject="history", day="2026-11-27", out=io.StringIO())
+
+
+def test_the_series_run_stores_a_long_series_for_each_tracked_stock_and_fails_when_none_is_stored():
+    import duckdb
+    con = duckdb.connect()
+    con.execute("create table prices (exchange varchar, symbol varchar, code varchar, date date, open double, high double, low double, "
+                "close double, prev_close double, volume bigint)")
+    for i in range(300):
+        d = date.fromordinal(date(2025, 6, 1).toordinal() + i)
+        con.execute("insert into prices values ('NSE', 'AAA', null, ?, 1, 1, 1, ?, 1, 5)", [d, 10.0 + i])
+    stored = []
+    w = FakeRuntimeWorker()
+    orig = w.transport
+
+    def transport(method, url, headers, body):
+        if url.endswith("/api/stocks/tracked"):
+            return 200, {"stocks": [{"symbol": "AAA", "as_of": None, "exchange": None}]}
+        if url.endswith("/api/stocks/series"):
+            stored.append(json.loads(body))
+            return 200, {"stored": 300}
+        return orig(method, url, headers, body)
+
+    door = Door("https://x.invalid", KEY, transport)
+    run_job("history", lambda ctx: hist.refresh_series(ctx, date(2026, 11, 27), con=con), door=door, subject="series",
+            day="2026-11-27", out=io.StringIO())
+    assert stored[0]["symbol"] == "AAA" and stored[0]["exchange"] == "NSE" and len(stored[0]["rows"]) == 300
+    assert stored[0]["rows"][0][0] == "2025-06-01"
+    con.execute("delete from prices")
+    with pytest.raises(RuntimeError, match="stored for 0"):
+        run_job("history", lambda ctx: hist.refresh_series(ctx, date(2026, 11, 27), con=con), door=door, subject="series",
+                day="2026-11-27", rerun=True, out=io.StringIO())
