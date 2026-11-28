@@ -1,40 +1,16 @@
-// Record: our forecasts against the Nifty, are we adding value, our own trading, Smallcase against our own trades.
+// Record: our forecasts scored against the Nifty, from GET /api/record. Until the scoring Job has scored a call, the
+// screen says it is being built and shows no figure. The owner's own trading and the Smallcase comparison come back
+// when their routes exist; nothing is made up in their place.
+import { type RecordResponse, screenRoutes, type TrackLine } from "@stockpilot/contract";
 import type { Pane } from "../../areas";
-import { money } from "../../format";
+import { Pane as DataPane } from "../../panekit";
+import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { useCountUp } from "../_kit/hooks";
 import { Tile } from "../_kit/ui";
 import "./record.css";
 
-const CAL = [
-  { say: 30, real: 33 },
-  { say: 40, real: 38 },
-  { say: 50, real: 54 },
-  { say: 60, real: 57 },
-  { say: 70, real: 72 },
-];
-const MISSES = [
-  {
-    n: "Delta Power",
-    call: "Buy at 62%",
-    score: -4.1,
-    why: "Results came a quarter late and the price fell before them. We did not weigh the date.",
-  },
-  {
-    n: "Cedar Pharma",
-    call: "Trim at 36%",
-    score: -2.3,
-    why: "The stock rose on a one-off order. Our view had no way to see that order coming.",
-  },
-  {
-    n: "Juno Finance",
-    call: "Buy at 58%",
-    score: -1.2,
-    why: "The whole sector fell together. The call was right on the company and wrong on the market.",
-  },
-];
-const MONTHS = ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
-const BOOKED = [0, 18, 0, 42, 9, 0, 27, 0, 61, 0, 12, 33];
+const pct1 = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
 
 function Ring({ v }: { v: number }) {
   const r = 52;
@@ -55,7 +31,7 @@ function Ring({ v }: { v: number }) {
   );
 }
 
-function Calibration() {
+function Calibration({ line }: { line: TrackLine }) {
   const t = useWords();
   const X = (v: number) => 30 + (v / 100) * 170;
   const Y = (v: number) => 190 - (v / 100) * 170;
@@ -75,16 +51,16 @@ function Calibration() {
           </g>
         ))}
         <line x1={X(0)} y1={Y(0)} x2={X(100)} y2={Y(100)} className="rc-diag" />
-        {CAL.map((c, i) => (
+        {line.calibration.map((c, i) => (
           <circle
-            key={c.say}
-            cx={X(c.say)}
-            cy={Y(c.real)}
+            key={c.said}
+            cx={X(c.said * 100)}
+            cy={Y(c.happened * 100)}
             r="6"
             className="rc-dot"
             style={{ animationDelay: `${i * 90}ms` }}
           >
-            <title>{`${c.say}% → ${c.real}%`}</title>
+            <title>{`${Math.round(c.said * 100)}% → ${Math.round(c.happened * 100)}% (${c.n})`}</title>
           </circle>
         ))}
         <text x="115" y="223" textAnchor="middle" className="rc-ax">
@@ -96,13 +72,14 @@ function Calibration() {
   );
 }
 
-function Compare() {
+function Compare({ value }: { value: NonNullable<RecordResponse["value"]> }) {
   const t = useWords();
   const rows = [
-    { k: "ours", v: 14.8, c: "gain" },
-    { k: "nifty", v: 11.2, c: "" },
-    { k: "equal", v: 12.6, c: "" },
-  ];
+    { k: "ours", v: value.ours_pct, c: "gain" },
+    { k: "nifty", v: value.nifty_pct, c: "" },
+    { k: "equal", v: value.equal_weight_pct, c: "" },
+  ].filter((r): r is { k: string; v: number; c: string } => r.v !== null);
+  const top = Math.max(1, ...rows.map((r) => Math.abs(r.v)));
   return (
     <Tile title={t("v3.addValue")}>
       <p className="k-note">{t("v3.addValueP")}</p>
@@ -110,65 +87,105 @@ function Compare() {
         <div key={r.k} className="k-barrow rc-row">
           <span>{t(`v3.cmp.${r.k}`)}</span>
           <span className={`k-bar-h ${r.c}`} aria-hidden="true">
-            <i className="k-grow" style={{ width: `${r.v * 5}%` }} />
+            <i className="k-grow" style={{ width: `${(Math.abs(r.v) / top) * 100}%` }} />
           </span>
           <b className="num">{r.v.toFixed(1)}%</b>
         </div>
       ))}
-      <p className="rc-verdict">{t("v3.addValueSay")}</p>
-    </Tile>
-  );
-}
-
-function Misses() {
-  const t = useWords();
-  return (
-    <Tile title={t("v3.misses")}>
-      {MISSES.map((m) => (
-        <details key={m.n} className="rc-miss">
-          <summary>
-            <b>{m.n}</b> <span className="k-note">{m.call}</span>
-            <span className="dn num rc-pts">
-              {m.score.toFixed(1)} {t("v3.pts")}
-            </span>
-          </summary>
-          <p>{m.why}</p>
-        </details>
-      ))}
-    </Tile>
-  );
-}
-
-function Booked() {
-  const t = useWords();
-  const hi = Math.max(...BOOKED);
-  return (
-    <Tile title={t("v2.rMonth")}>
-      <div className="rc-months">
-        {MONTHS.map((m, i) => (
-          <div key={m}>
-            <span
-              className="rc-bar"
-              style={{ height: `${Math.max(4, ((BOOKED[i] ?? 0) / hi) * 100)}%` }}
-              title={money((BOOKED[i] ?? 0) * 1000, 0)}
-            />
-            <span className="k-note">{m}</span>
-          </div>
-        ))}
-      </div>
-      <div className="rc-wl" role="img" aria-label="13 of 19 closed trades made money">
-        <i className="k-grow" style={{ width: `${(13 / 19) * 100}%` }} />
-      </div>
-      <p className="k-note">
-        {t("v3.winLossP")} · {t("v2.rEarly")} 4 {t("v3.of")} 11
+      <p className="rc-verdict">
+        {value.adding === null
+          ? t("rc.addingEarly").replace("{n}", String(value.n))
+          : value.adding
+            ? t("rc.addingYes")
+            : t("rc.addingNo")}
       </p>
     </Tile>
   );
 }
 
+function Body({ d }: { d: RecordResponse }) {
+  const t = useWords();
+  const lang = getLang();
+  const scored = d.lines.reduce((a, l) => a + l.n, 0);
+  // The horizon with the most scored calls leads: its Buy hit rate and its calibration dots.
+  const lead = [...d.lines].sort((a, b) => b.n - a.n)[0];
+  const hit = lead?.buy_hit_rate ?? null;
+  const n = useCountUp(hit === null ? 0 : hit * 100);
+  if (scored === 0 || !lead)
+    return (
+      <section className="card pane-banner" data-testid="record-pending">
+        <h1>{t("rc.pendingT")}</h1>
+        <p>{t("rc.pendingP")}</p>
+      </section>
+    );
+  return (
+    <div className="rc-layout">
+      <Tile title={t("v2.rCalls")}>
+        <p className="k-big num">{scored}</p>
+        <p className="k-note">{t("v2.rCallsS")}</p>
+      </Tile>
+      <Tile title={t("v2.rBeat")}>
+        {hit === null ? (
+          <p className="k-note">{t("rc.noBuys")}</p>
+        ) : (
+          <>
+            <div className="rc-beat">
+              <Ring v={n} />
+              <p className="k-big num up">{Math.round(n)}%</p>
+            </div>
+            <p className="k-note">
+              {t("rc.beatP").replace("{m}", String(Math.round(lead.horizon_days / 21)))}
+            </p>
+          </>
+        )}
+      </Tile>
+      <Tile title={t("v3.avgGap")}>
+        {d.value?.edge_vs_nifty_pct == null ? (
+          <p className="k-note">{t("rc.noBuys")}</p>
+        ) : (
+          <>
+            <p className={`k-big num ${d.value.edge_vs_nifty_pct >= 0 ? "up" : "dn"}`}>
+              {pct1(d.value.edge_vs_nifty_pct)}
+            </p>
+            <p className="k-note">{t("v3.avgGapP")}</p>
+          </>
+        )}
+      </Tile>
+      <Tile title={t("rc.brier")}>
+        {lead.brier === null || lead.base_brier === null ? (
+          <p className="k-note">—</p>
+        ) : (
+          <>
+            <p className="k-big num">{lead.brier.toFixed(3)}</p>
+            <p className="k-note">{t("rc.brierP").replace("{b}", lead.base_brier.toFixed(3))}</p>
+          </>
+        )}
+      </Tile>
+      {lead.calibration.length > 0 ? (
+        <div className="rc-cal-wrap">
+          <Calibration line={lead} />
+        </div>
+      ) : null}
+      {d.value && d.value.n > 0 ? (
+        <div className="rc-cmp-wrap">
+          <Compare value={d.value} />
+        </div>
+      ) : null}
+      <div className="rc-half">
+        <Tile title={t("rc.lines")}>
+          {d.lines.map((l) => (
+            <p key={l.horizon_days} className="k-note">
+              {l.line[lang] || l.line.en}
+            </p>
+          ))}
+        </Tile>
+      </div>
+    </div>
+  );
+}
+
 function RecordScreen() {
   const t = useWords();
-  const n = useCountUp(63);
   return (
     <section className="rc">
       <header className="k-head">
@@ -176,52 +193,16 @@ function RecordScreen() {
         <h1>{t("v3.recordH")}</h1>
         <p>{t("v3.recordP")}</p>
       </header>
-      <div className="rc-layout">
-        <Tile title={t("v2.rCalls")}>
-          <p className="k-big num">24</p>
-          <p className="k-note">{t("v2.rCallsS")}</p>
-        </Tile>
-        <Tile title={t("v2.rBeat")}>
-          <div className="rc-beat">
-            <Ring v={n} />
-            <p className="k-big num up">{Math.round(n)}%</p>
-          </div>
-          <p className="k-note">{t("v3.beatP")}</p>
-        </Tile>
-        <Tile title={t("v3.avgGap")}>
-          <p className="k-big num up">+2.4</p>
-          <p className="k-note">{t("v3.avgGapP")}</p>
-        </Tile>
-        <Tile title={t("rc.yourWin")}>
-          <p className="k-big num">
-            13 <span className="k-note">/ 19</span>
-          </p>
-          <p className="k-note">
-            {t("v2.rHeldW")} 5 · {t("v2.rHeldL")} 3
-          </p>
-        </Tile>
-        <div className="rc-cal-wrap">
-          <Calibration />
-        </div>
-        <div className="rc-cmp-wrap">
-          <Compare />
-          <section className="k-tile card rc-sc">
-            <h2 className="k-eyebrow">{t("v2.pSc")}</h2>
-            <p>
-              {t("v3.ourTrades")} <b className="num up">15.9%</b> · {t("v3.scRoute")}{" "}
-              <b className="num">12.4%</b>
-            </p>
-            <p className="k-note">{t("v3.scVerdict")}</p>
-          </section>
-        </div>
-        <div className="rc-half">
-          <Misses />
-        </div>
-        <div className="rc-half">
-          <Booked />
-        </div>
-      </div>
-      <p className="k-sample">{t("v2.proto")}</p>
+      <DataPane<RecordResponse>
+        bare
+        id="record"
+        title={t("v2.record")}
+        route={screenRoutes.record}
+        updatedAt={() => null}
+        windowHours={24 * 365}
+      >
+        {(d) => <Body d={d} />}
+      </DataPane>
     </section>
   );
 }

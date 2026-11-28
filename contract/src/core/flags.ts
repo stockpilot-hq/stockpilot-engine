@@ -33,13 +33,13 @@ const OPEN: readonly string[] = [...LIVE_SCREENS, ...ALWAYS_OPEN_SCREENS];
 
 /** Sections that start bannered inside a live screen (an explicit row still wins): Portfolio's analysis and tax. */
 export const DEFAULT_BANNERED_SECTIONS: Readonly<Record<string, readonly string[]>> = {
-  portfolio: ["analysis", "tax"],
+  portfolio: ["analysis", "tax", "plan"],
 };
 
 /** The parts of a screen the owner can switch off on their own (Admin, Screens): the `section` of `banner.<screen>.<section>`. */
 export const SCREEN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   today: ["calls", "money", "market"],
-  portfolio: ["analysis", "tax"],
+  portfolio: ["analysis", "tax", "plan"],
   market: ["sector", "funds", "exposure"],
   stock: ["head", "chart", "call", "holding", "facts", "news", "similar"],
 };
