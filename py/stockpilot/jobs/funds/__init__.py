@@ -7,6 +7,7 @@ the Worker's /api/funds routes. A fund whose NAV history cannot be read is left 
 """
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from statistics import median
@@ -20,7 +21,10 @@ DATASET = "funds"
 MFAPI_URL = "https://api.mfapi.in/mf/{code}"
 LIMIT = 900                 # contract FUNDS_MAX: the door takes 1,000 rows a day
 YEARS = 5
-PAUSE_S = 0.4               # between mfapi.in calls
+PAUSE_S = 0.2               # each worker waits this long between its mfapi.in calls
+WORKERS = 8                 # NAV histories are read this many at a time: one after another took over an hour
+DEADLINE_S = 35 * 60        # past this the run publishes the funds it has (the Action's timeout is 60 minutes)
+MFAPI_ATTEMPTS, MFAPI_TIMEOUT = 2, 20   # one dead scheme must not hold the run for minutes
 MIN_CATEGORY = fund_stats.MIN_CATEGORY
 # Which kinds of fund come first when the cap bites; inside a kind, the biggest funds first.
 KIND_ORDER = ("Equity Scheme", "Hybrid Scheme", "Other Scheme", "Solution Oriented Scheme", "Debt Scheme")
@@ -122,7 +126,8 @@ def build_row(f: dict, series: list[tuple[str, float]], today: date) -> dict | N
 
 
 def collect(today: date, fetch: Callable[[str], bytes | None], sleep: Callable[[float], None] = time.sleep,
-            progress: Callable[[str], None] = lambda _: None) -> list[dict]:
+            progress: Callable[[str], None] = lambda _: None, *, workers: int = WORKERS,
+            deadline_s: float = DEADLINE_S, clock: Callable[[], float] = time.monotonic) -> list[dict]:
     blob = fetch(fund_universe.NAVALL_URL)
     if not blob:
         raise RuntimeError("AMFI's scheme list did not answer")
@@ -132,18 +137,29 @@ def collect(today: date, fetch: Callable[[str], bytes | None], sleep: Callable[[
         fund_universe.attach_costs(funds, ter, aum)
     except Exception as err:  # noqa: BLE001 - costs are a bonus: no cost is better than no fund
         progress(f"costs not read: {err!r}")
-    rows, failed = [], 0
-    for f in choose(funds):
+    chosen = choose(funds)
+    started = clock()
+    skipped = 0
+
+    def read(f: dict) -> dict | None:
+        nonlocal skipped
+        if clock() - started > deadline_s:
+            skipped += 1
+            return None
         try:
             doc = json.loads(fetch(MFAPI_URL.format(code=f["primary_code"])) or b"{}")
+            return build_row(f, parse_mfapi(doc), today)
         except Exception:  # noqa: BLE001 - one fund failing leaves only that fund out
-            failed += 1
-            continue
+            return None
         finally:
             sleep(PAUSE_S)
-        row = build_row(f, parse_mfapi(doc), today)
-        if row:
-            rows.append(row)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(read, chosen))
+    rows = [r for r in results if r]
+    failed = len(chosen) - len(rows) - skipped
+    if skipped:
+        progress(f"time ran out: {skipped} funds not read")
     progress(f"read {len(rows)} funds, {failed} NAV histories failed")
     with_categories(rows)
     return rows
@@ -151,9 +167,11 @@ def collect(today: date, fetch: Callable[[str], bytes | None], sleep: Callable[[
 
 def run(ctx, fetch: Callable[[str], bytes | None] | None = None) -> str:
     if fetch is None:
+        from functools import partial
+
         from stockpilot.sources.http import fetch as http_fetch
 
-        fetch = http_fetch
+        fetch = partial(http_fetch, attempts=MFAPI_ATTEMPTS, timeout=MFAPI_TIMEOUT)
     day = ctx.range.end
     rows = collect(day, fetch, progress=ctx.progress.line)
     ctx.publish(DATASET, rows, source="amfi+mfapi", as_of=str(day))
