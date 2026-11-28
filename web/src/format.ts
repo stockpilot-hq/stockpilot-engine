@@ -19,3 +19,16 @@ export const shortDay = (day: string | null | undefined): string => {
 /** A price and the one before it as the day's move in percent; null when either is missing. */
 export const dayMove = (price: number | null, prev: number | null): number | null =>
   price === null || prev === null || prev <= 0 ? null : (price / prev - 1) * 100;
+/** "3:30 pm" from an IST time (YYYY-MM-DDTHH:MM...); "" when it has no clock. */
+export const clock = (at: string | null | undefined): string => {
+  const m = /T(\d{2}):(\d{2})/.exec(at ?? "");
+  if (!m) return "";
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "am" : "pm"}`;
+};
+/** "27 Nov, 3:30 pm" from an IST time; just "27 Nov" for a bare day. Never the raw 2026-11-27 15:30. */
+export const stamp = (at: string | null | undefined): string => {
+  const d = shortDay(at);
+  const c = clock(at);
+  return c ? `${d}, ${c}` : d;
+};

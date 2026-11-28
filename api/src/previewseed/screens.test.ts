@@ -63,3 +63,31 @@ it("with an empty database Today, Watchlist and info answer calmly", async () =>
     ((await (await t.app.request("/api/stocks/info?symbols=")).json()) as StockInfoResponse).stocks,
   ).toEqual([]);
 });
+
+it("Today rows carry a sector, a month of closes, and whether we hold them; news names held or watched stocks", async () => {
+  const t = await seeded();
+  const d = (await (await t.app.request("/api/today")).json()) as TodayResponse;
+  const all = Object.values(d.groups).flat();
+  for (const s of all) {
+    expect(s.sector).toBeTruthy();
+    expect(s.spark.length).toBeGreaterThan(10);
+  }
+  expect(all.find((s) => s.symbol === "ARTX")?.held).toBe(true);
+  expect(all.find((s) => s.symbol === "CHPH")?.held).toBe(false);
+  expect(d.news.map((n) => [n.symbol, n.direction])).toEqual(
+    expect.arrayContaining([
+      ["ARTX", "bad"],
+      ["CHPH", "good"],
+    ]),
+  );
+});
+
+it("the large seed has about 75 held and 40 watched", async () => {
+  const t = await makeApp({ now: NOW });
+  await t.app.request("/api/ping");
+  await seedScreens(t.db as never, { now: NOW, large: true });
+  const w = (await (await t.app.request("/api/watchlist")).json()) as WatchlistResponse;
+  expect(w.items.length).toBe(40);
+  const d = (await (await t.app.request("/api/today")).json()) as TodayResponse;
+  expect(Object.values(d.groups).flat().filter((s) => s.held).length).toBeGreaterThan(60);
+});

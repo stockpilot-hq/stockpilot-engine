@@ -95,6 +95,10 @@ export const QuotesResponse = z.object({
  * (a live quote if one is fresh, else the last close) with its day. Each is null when we hold nothing. */
 export const StockInfo = z.object({
   name: z.string().nullable(),
+  /** The company's sector from its facts row; null when we hold none. */
+  sector: z.string().nullable(),
+  /** The last closes, oldest first (about a month), for the row's small chart; empty when we hold none. */
+  spark: z.array(z.number()),
   price: z.number().nullable(),
   prev_close: z.number().nullable(),
   price_on: IsoDate.nullable(),

@@ -89,7 +89,10 @@ export default function routes(ctx: Ctx) {
     const stock = (symbol: string): TodayStock => ({
       symbol,
       chance: chanceOf.get(symbol) ?? null,
+      held: held.has(symbol),
       name: null,
+      sector: null,
+      spark: [],
       price: null,
       prev_close: null,
       price_on: null,
@@ -119,6 +122,25 @@ export default function routes(ctx: Ctx) {
     }
     for (const g of Object.values(groups)) g.sort((a, b) => a.symbol.localeCompare(b.symbol));
 
+    // News about the company itself, on stocks we hold or watch, from the last three days (a stock once, newest first).
+    const newsRows = (
+      (await ctx.d1
+        .prepare(
+          "select symbol, direction from news_impact where relation = 'self' and sector_only = 0 and direction in ('good', 'bad') and judged_at >= ? order by judged_at desc, weight desc limit 200",
+        )
+        .bind(istText(new Date(ctx.now().getTime() - 3 * 86400000)))
+        .all()) as { results: { symbol: string; direction: "good" | "bad" }[] }
+    ).results;
+    const newsSeen = new Set<string>();
+    const news = newsRows
+      .filter((r) => mine(r.symbol) && !newsSeen.has(r.symbol) && newsSeen.add(r.symbol))
+      .slice(0, 8);
+    const newsInfo = await stockInfo(
+      ctx,
+      news.map((r) => r.symbol),
+    );
+    const verdictOf = new Map(calls.map((x) => [x.symbol, x.verdict]));
+
     const m = await currentPointer(ctx, "market");
     const mrow = m
       ? ((await ctx.d1
@@ -141,6 +163,12 @@ export default function routes(ctx: Ctx) {
           }
         : null,
       groups,
+      news: news.map((r) => ({
+        symbol: r.symbol,
+        name: newsInfo.get(r.symbol)?.name ?? null,
+        verdict: verdictOf.get(r.symbol) ?? null,
+        direction: r.direction,
+      })),
       line_stocks: line.symbols.map(stock),
       as_of: asOf,
       stale_held: [...held]

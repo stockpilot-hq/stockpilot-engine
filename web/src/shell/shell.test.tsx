@@ -141,6 +141,40 @@ describe("the top bar shows when Kite last synced", () => {
       ),
     );
     await open();
-    expect(await screen.findByText("Kite synced at 28 Nov, 09:15")).toBeTruthy();
+    expect(await screen.findByText("Kite synced at 28 Nov, 9:15 am")).toBeTruthy();
+  });
+  it("shows a Sync button that opens Kite sync when the Worker says a sync is needed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/sync"
+          ? new Response(JSON.stringify({ synced_at: null, changes: 0, steps: [], sync_dot: true }))
+          : new Response("{}", { status: 404 }),
+      ),
+    );
+    await open();
+    const b = await screen.findByTestId("top-sync");
+    expect(b.textContent).toBe("Sync");
+    expect(b.getAttribute("href")).toBe("/kite/login");
+  });
+  it("shows no Sync button once synced", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/sync"
+          ? new Response(
+              JSON.stringify({
+                synced_at: "2026-11-28T09:15:00+05:30",
+                changes: 0,
+                steps: [],
+                sync_dot: false,
+              }),
+            )
+          : new Response("{}", { status: 404 }),
+      ),
+    );
+    await open();
+    await screen.findByText("Kite synced at 28 Nov, 9:15 am");
+    expect(screen.queryByTestId("top-sync")).toBeNull();
   });
 });

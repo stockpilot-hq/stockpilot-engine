@@ -17,7 +17,8 @@ const api = createApp({
   version: "local",
 });
 await api.request("/api/ping"); // the first request applies the migrations
-if (process.env.SEED !== "none") console.log("seeded", await seedScreens(db as never));
+if (process.env.SEED !== "none")
+  console.log("seeded", await seedScreens(db as never, { large: process.env.SEED === "large" }));
 const server = new Hono();
 server.route("/", api);
 if (existsSync(`${repoRoot}/web/dist`)) {

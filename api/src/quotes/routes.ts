@@ -15,7 +15,7 @@ export default function routes(ctx: Ctx) {
     const quotes = [];
     const stale: string[] = [];
     for (const s of symbols) {
-      await watch(ctx, s);
+      await watch(ctx, s).catch(() => undefined); // a refused write never fails the read
       const q = await readQuote(ctx, s);
       if (q) quotes.push(q);
       else stale.push(s);

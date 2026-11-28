@@ -109,6 +109,7 @@ function Watchlist() {
   const t = useWords();
   return (
     <Pane<WatchlistResponse>
+      bare="titled"
       id="watchlist"
       title={t("v2.watchlist")}
       route={screenRoutes.watchlist}

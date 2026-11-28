@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { useWords } from "../words";
 import { Boundary } from "./Boundary";
 import { fetchPane, type Held, type PaneFetcher, PaneUpdating } from "./fetchPane";
+import { isStale } from "./freshness";
 import { FreshnessChip } from "./parts";
 
 export type PaneProps<T> = {
@@ -25,6 +26,9 @@ export type PaneProps<T> = {
   isEmpty?: (data: T) => boolean;
   children: (data: T) => ReactNode;
   fetcher?: PaneFetcher;
+  /** Sits inside a screen that has its own heading and card (the Stock pane's header and chart): no title when it
+   * has data, no wrapper box, and the freshness chip only when the data is past its window. Loading, empty and failed states stay. */
+  bare?: boolean | "titled";
 };
 
 function Failed({ id, retry }: { id: string; retry: () => void }) {
@@ -54,40 +58,49 @@ function Inner<T>(p: PaneProps<T>) {
     retryDelay: 300,
     staleTime: 15_000,
   });
-  const title = <h2>{p.title}</h2>;
+  // "titled" (a whole screen): loading, updating and failed states keep the title, so a screen that fails says which one.
+  const title = p.bare === true ? null : <h2>{p.title}</h2>;
+  const Wrap = p.bare ? "div" : "section";
+  const cls = p.bare ? "pane-bare" : "pane";
   if (q.error instanceof PaneUpdating)
     return (
-      <section className="pane" data-pane={p.id}>
+      <Wrap className={cls} data-pane={p.id}>
         {title}
         <p className="pane-state updating" data-testid="updating">
           {t("panes.updating")}
         </p>
-      </section>
+      </Wrap>
     );
   if (!q.data) {
     if (q.isError)
       return (
-        <section className="pane" data-pane={p.id}>
+        <Wrap className={cls} data-pane={p.id}>
           {title}
           <Failed id={p.id} retry={() => void q.refetch()} />
-        </section>
+        </Wrap>
       );
     return (
-      <section className="pane" data-pane={p.id} aria-busy="true">
+      <Wrap className={cls} data-pane={p.id} aria-busy="true">
         {title}
         <p className="pane-state loading" data-testid={`${p.id}-loading`}>
           {t("panes.loading")}
         </p>
-      </section>
+      </Wrap>
     );
   }
   const data = q.data.data;
   return (
-    <section className="pane" data-pane={p.id}>
-      <header className="pane-head">
-        {title}
-        <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
-      </header>
+    <Wrap className={cls} data-pane={p.id}>
+      {p.bare ? (
+        isStale(p.updatedAt(data), p.windowHours) ? (
+          <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
+        ) : null
+      ) : (
+        <header className="pane-head">
+          {title}
+          <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
+        </header>
+      )}
       {q.isError ? (
         <output className="pane-state stale" data-testid={`${p.id}-stale`}>
           {t("panes.stale")}
@@ -100,7 +113,7 @@ function Inner<T>(p: PaneProps<T>) {
       ) : (
         p.children(data)
       )}
-    </section>
+    </Wrap>
   );
 }
 

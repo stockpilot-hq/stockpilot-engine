@@ -4,7 +4,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Pane } from "../areas";
 import { WhatsNew } from "../i18n/WhatsNew";
-import { useSyncedAt } from "../panes/sync/useSynced";
+import { useSyncedAt, useSyncNeeded } from "../panes/sync/useSynced";
 import { SearchBox } from "../search";
 import {
   getLang,
@@ -50,6 +50,7 @@ export function Shell({ panes, syncedAt }: { panes: Pane[]; syncedAt?: string })
   const t = useWords();
   const syncedNow = useSyncedAt();
   const synced = syncedAt ?? syncedNow;
+  const syncNeeded = useSyncNeeded();
   const [row, setRow] = useState<LayoutRow | null>(null);
   const [theme, setThemeState] = useState<ThemeChoice>(getTheme);
   const [size, setSizeState] = useState<SizeChoice>(getSize);
@@ -115,9 +116,16 @@ export function Shell({ panes, syncedAt }: { panes: Pane[]; syncedAt?: string })
       </nav>
       <header className="top">
         <SearchBox ref={search} />
-        <span className="sync note">
-          {synced ? `${t("shell.synced")} ${synced}` : t("shell.synced.none")}
-        </span>
+        {syncNeeded ? (
+          // A sync is due (the Worker says so): a button at every width, never the hidden text.
+          <a className="sync-now sk-btn sk-tonal" href="/kite/login" data-testid="top-sync">
+            {t("shell.syncNow")}
+          </a>
+        ) : (
+          <span className="sync note">
+            {synced ? `${t("shell.synced")} ${synced}` : t("shell.synced.none")}
+          </span>
+        )}
         <div className="controls">
           <Segmented
             label={t("shell.lang")}

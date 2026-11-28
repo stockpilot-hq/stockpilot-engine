@@ -51,8 +51,23 @@ export const TodayCall = z.object({
 export const TODAY_GROUPS = ["sell", "weak", "fine_keep", "close_to_buy", "unusual"] as const;
 
 /** One stock on Today: its name and price with its call (the chance of beating the Nifty; null with no view). */
-export const TodayStock = StockInfo.extend({ symbol: z.string(), chance: num });
+export const TodayStock = StockInfo.extend({
+  symbol: z.string(),
+  chance: num,
+  /** True when we own it (the row says "You hold it"); false for a stock we only watch. */
+  held: z.boolean(),
+});
 export type TodayStock = z.infer<typeof TodayStock>;
+
+/** A stock we hold or watch that the news is about, with which way it pushes the price (not a forecast). */
+export const TodayNews = z.object({
+  symbol: z.string(),
+  name: z.string().nullable(),
+  /** Our call's word for it (Sell, Weak, Trim, Hold, Watch, Buy), or null with no call. */
+  verdict: z.string().nullable(),
+  direction: z.enum(["good", "bad"]),
+});
+export type TodayNews = z.infer<typeof TodayNews>;
 
 export const TodayResponse = z.object({
   /** The one call line for the day; the morning email carries the same text. */
@@ -74,6 +89,8 @@ export const TodayResponse = z.object({
     close_to_buy: z.array(TodayStock),
     unusual: z.array(TodayStock),
   }),
+  /** Held and watched stocks with news about the company itself in the last three days, newest first. */
+  news: z.array(TodayNews),
   /** The stocks the call line names, so the page can show their names and open them. */
   line_stocks: z.array(TodayStock),
   /** Newest call day; stocks held with no call dated after the last trading day show in `stale_held`. */

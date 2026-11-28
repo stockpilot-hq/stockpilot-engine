@@ -1,5 +1,6 @@
 import type { SyncStatus } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
+import { stamp } from "../../format";
 
 export const syncQuery = {
   queryKey: ["sync"],
@@ -10,16 +11,18 @@ export const syncQuery = {
   },
 };
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "28 Nov, 09:15" from an IST time text; the owners read IST, so no zone maths. */
-export function shortTime(ist: string | null | undefined): string | undefined {
-  const m = /^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(ist ?? "");
-  if (!m) return undefined;
-  return `${Number(m[2])} ${MONTHS[Number(m[1]) - 1]}, ${m[3]}:${m[4]}`;
-}
+/** "28 Nov, 9:15 am" from an IST time text; the owners read IST, so no zone maths. */
+export const shortTime = (ist: string | null | undefined): string | undefined =>
+  stamp(ist) || undefined;
 
 /** The shell's "Kite synced at" time, or undefined before the first Sync. */
 export function useSyncedAt(): string | undefined {
   const q = useQuery({ ...syncQuery, staleTime: 60_000 });
   return shortTime(q.data?.synced_at);
+}
+
+/** The top bar's Sync button shows only when the Worker says a sync is needed (`sync_dot`). */
+export function useSyncNeeded(): boolean {
+  const q = useQuery({ ...syncQuery, staleTime: 60_000 });
+  return q.data?.sync_dot === true;
 }

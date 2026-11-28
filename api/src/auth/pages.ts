@@ -69,3 +69,9 @@ export const confirmPage = (token: string) =>
 export const expiredPage = () =>
   page(`  <p class="msg" role="alert">This link has expired or was used. Ask for a new one.</p>
   <p><a href="/login">Get a new link</a></p>`);
+
+/** The database refused a write (the free daily limit): a plain page, not a bare 500. It resets at 5:30 am IST. */
+export const unavailablePage = () =>
+  page(`  <p class="msg" role="alert">Sign-in is unavailable until 5:30 am. Please try again then.</p>
+  <p class="bn" lang="bn">সকাল ৫:৩০ পর্যন্ত সাইন-ইন বন্ধ আছে। তখন আবার চেষ্টা করুন।</p>
+  <p><a href="/login">Try again</a></p>`);

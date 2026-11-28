@@ -29,5 +29,5 @@ export function todayLine(lang: "en" | "bn" = "en") {
     month: "long",
     year: "numeric",
     timeZone: "Asia/Kolkata",
-  }).format(new Date("2026-11-28T09:30:00+05:30"));
+  }).format(new Date());
 }
