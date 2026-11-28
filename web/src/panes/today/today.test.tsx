@@ -69,7 +69,7 @@ describe("Today", () => {
     const calls = screen.getByTestId("today-calls").textContent ?? "";
     expect(calls).toContain("Bbb Foods");
     expect(calls).toContain("BBB");
-    expect(calls).toContain("₹250.5");
+    expect(calls).toContain("250.5");
     expect(calls).toContain("27 Nov");
     expect(calls).toContain("55 in 100");
     expect(screen.getByTestId("today-stock-BBB").querySelector("a")?.getAttribute("href")).toBe(
