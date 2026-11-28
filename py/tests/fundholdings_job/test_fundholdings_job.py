@@ -53,3 +53,25 @@ def test_houses_after_the_deadline_are_left_out(monkeypatch):
     ticks = itertools.count(0, 100)
     job.collect(lambda u: b"x", {}, progress=lines.append, deadline_s=150, clock=lambda: next(ticks))
     assert any("time ran out" in l for l in lines) and len(lines) == len(job.fh.HOUSES)
+
+
+def test_too_few_funds_fail_the_run_before_publishing_and_name_the_houses(monkeypatch):
+    import pytest
+
+    published = []
+
+    class Ctx:
+        class progress:  # noqa: N801
+            line = staticmethod(lambda *_: None)
+
+        class range:  # noqa: N801
+            end = date(2026, 11, 28)
+
+        publish = staticmethod(lambda *a, **k: published.append(a))
+
+    monkeypatch.setattr(job.fund_universe, "parse_navall", lambda b: [])
+    monkeypatch.setattr(job.fund_universe, "group_funds", lambda s: [])
+    monkeypatch.setattr(job.fh, "resolve_urls", lambda f, e: (_ for _ in ()).throw(OSError("403 blocked")))
+    with pytest.raises(RuntimeError, match=r"only 0 funds.*SBI Mutual Fund.*403 blocked"):
+        job.run(Ctx, fetch=lambda u: b"x")
+    assert published == []

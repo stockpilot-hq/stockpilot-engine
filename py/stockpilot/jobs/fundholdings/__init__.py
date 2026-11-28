@@ -14,6 +14,7 @@ from stockpilot.sources import fund_universe
 KIND = "fundholdings"
 DATASET = "fund_holdings"
 DEADLINE_S = 40 * 60        # past this the houses not yet read are left out (the Action stops at 60 minutes)
+MIN_FUNDS = 20             # contract FUND_HOLDINGS_MIN: fewer and the Worker fails the run at finish
 LIMIT = 900                 # contract FUND_HOLDINGS_MAX
 SOURCES = Path(__file__).resolve().parents[4] / "config" / "fund_house_sources.json"
 
@@ -58,7 +59,7 @@ def collect(fetch: Callable[[str], bytes | None], sources: dict,
             houses[h] = {"matched": [], "unmatched": [], "failed": [repr(err)]}
         g = houses[h]
         progress(f"{h}: {len(g['matched'])} funds, {len(g['failed'])} files unreadable"
-                 if g["matched"] else f"{h}: cannot be fetched ({len(g['failed'])} problems)")
+                 if g["matched"] else f"{h}: cannot be fetched ({len(g['failed'])} problems, first: {(g['failed'] or ['none'])[0][:120]})")
     return rows_from(houses)
 
 
@@ -69,6 +70,16 @@ def run(ctx, fetch: Callable[[str], bytes | None] | None = None) -> str:
         def fetch(u):  # noqa: E306
             return http_fetch(u, attempts=3, timeout=120)
     sources = json.loads(SOURCES.read_text())
-    rows = collect(fetch, sources, progress=ctx.progress.line)
+    lines: list[str] = []
+
+    def progress(line: str) -> None:
+        lines.append(line)
+        ctx.progress.line(line)
+
+    rows = collect(fetch, sources, progress=progress)
+    if len(rows) < MIN_FUNDS:
+        # Fail here, not at the door's finish (an opaque 422): the error names each house and why it gave nothing, and
+        # the last good run stays served.
+        raise RuntimeError(f"only {len(rows)} funds have holdings (need {MIN_FUNDS}); " + "; ".join(lines))
     ctx.publish(DATASET, rows, source="fund houses", as_of=str(ctx.range.end))
     return f"published holdings of {len(rows)} funds"
