@@ -89,5 +89,9 @@ it("the large seed has about 75 held and 40 watched", async () => {
   const w = (await (await t.app.request("/api/watchlist")).json()) as WatchlistResponse;
   expect(w.items.length).toBe(40);
   const d = (await (await t.app.request("/api/today")).json()) as TodayResponse;
-  expect(Object.values(d.groups).flat().filter((s) => s.held).length).toBeGreaterThan(60);
+  expect(
+    Object.values(d.groups)
+      .flat()
+      .filter((s) => s.held).length,
+  ).toBeGreaterThan(60);
 });

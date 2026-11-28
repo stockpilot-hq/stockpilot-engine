@@ -588,3 +588,8 @@ svg.sp.dn path.a {
 .sk-solo .pane {
   margin-block-end: var(--sp-4);
 }
+
+/* Three buttons wrap on a phone rather than run off the card. */
+.sk-acts {
+  flex-wrap: wrap;
+}

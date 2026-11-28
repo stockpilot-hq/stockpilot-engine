@@ -13,7 +13,7 @@ export function IndicesStrip() {
       title={t("panes.indices.title")}
       route={screenRoutes.indices}
       updatedAt={(d) => d.as_of}
-      windowHours={30}
+      windowHours={72}
       isEmpty={(d) => d.indices.length === 0}
     >
       {(d) => (

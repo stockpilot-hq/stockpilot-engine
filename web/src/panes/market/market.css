@@ -300,3 +300,24 @@
     animation: none;
   }
 }
+
+/* The story cards, one under another. A story title is a link that reads as its words. */
+.mk-stories {
+  display: grid;
+  gap: var(--sp-3);
+}
+.mk-top h3 a {
+  color: var(--text);
+  text-decoration: none;
+}
+.mk-top h3 a:hover {
+  text-decoration: underline;
+}
+
+/* The side column: each part is a card, as the other screens. */
+.mk-side .pane {
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  padding: var(--sp-4);
+}

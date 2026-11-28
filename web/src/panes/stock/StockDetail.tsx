@@ -375,7 +375,8 @@ function FactsBody({ f }: { f: Facts }) {
           <ul className="k-ul">
             {f.figures.map((g) => (
               <li key={`${g.metric}:${g.period}`}>
-                {g.metric}: <span className="num">{g.value}</span> · {g.period} · {g.source}
+                {g.metric}: <span className="num">{g.value}</span> ·{" "}
+                {shortDay(g.period) || g.period} · {g.source}
               </li>
             ))}
           </ul>
