@@ -31,6 +31,25 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
     ))
       if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
   }
+  // A stock the universe does not hold (or an empty universe) takes the name its facts row carries.
+  const unnamed = want.filter((s) => !names.has(s));
+  if (unnamed.length) {
+    const f = (await ctx.d1
+      .prepare("select run_id from pointers where dataset = 'facts'")
+      .first()) as { run_id: string } | null;
+    if (f) {
+      const rows = await inChunks(unnamed, async (part, marks) => {
+        const r = (await ctx.d1
+          .prepare(
+            `select json_extract(body, '$.symbol') as symbol, json_extract(body, '$.name') as name from dataset_rows where dataset = 'facts' and run_id = ? and json_extract(body, '$.symbol') in (${marks})`,
+          )
+          .bind(f.run_id, ...part)
+          .all()) as { results: { symbol: string; name: string }[] };
+        return r.results;
+      });
+      for (const r of rows) if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
+    }
+  }
   const closes = new Map<string, { close: number; prev: number | null; date: string }>();
   const hist = await inChunks(want, async (part, marks) => {
     const r = (await ctx.d1

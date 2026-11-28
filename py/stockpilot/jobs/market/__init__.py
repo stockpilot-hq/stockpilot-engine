@@ -14,9 +14,12 @@ EDGES = (18.0, 24.0)       # median P/E: under the first is cheap, over the seco
 
 
 def trend(closes: list[float]) -> tuple[float | None, float | None, str | None]:
-    """(last close, percent above the 200-day average, up or down); all None under 200 days."""
-    if len(closes) < DMA:
+    """(last close, percent above the 200-day average, up or down). Under 200 days the close is still the last close; the
+    trend is None (the indices pane needs the close, and an empty list of closes is the Job's failure, not a null)."""
+    if not closes:
         return None, None, None
+    if len(closes) < DMA:
+        return closes[-1], None, None
     avg = sum(closes[-DMA:]) / DMA
     pct = (closes[-1] / avg - 1) * 100
     return closes[-1], round(pct, 2), "up" if pct >= 0 else "down"
@@ -58,6 +61,8 @@ def run(ctx, nifty: list[float] | None = None, series: dict | None = None, pes: 
     day = ctx.range.end
     if nifty is None or series is None or pes is None:
         nifty, series, pes = _live(ctx)
+    if not nifty:  # a run that cannot read the Nifty must fail, not publish a row with no index in it
+        raise RuntimeError("no Nifty closes were read, so the market row would hold no index")
     out = row(day, nifty, series, pes)
     ctx.publish(DATASET, [out], source="nse index, price history, facts", as_of=str(day))
     return f"market health for {day}: trend {out['nifty_trend']}, breadth {out['breadth_pct']}, value {out['value_band']}"

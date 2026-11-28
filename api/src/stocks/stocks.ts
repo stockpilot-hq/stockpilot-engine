@@ -96,3 +96,33 @@ export async function readHistory(
     .all()) as { results: CloseRow[] };
   return r.results;
 }
+
+/** The long series for a tracked stock (the blob the Job stored) followed by the newer days stock_history holds. Falls back to stock_history alone. */
+export async function readSeries(
+  d1: D1Like,
+  symbol: string,
+  exchange: string,
+): Promise<CloseRow[]> {
+  const b = (await d1
+    .prepare("select as_of, body from stock_series where symbol = ? and exchange = ?")
+    .bind(symbol, exchange)
+    .first()) as { as_of: string; body: string } | null;
+  if (!b) return readHistory(d1, symbol, exchange);
+  const old = (
+    JSON.parse(b.body) as [
+      string,
+      number | null,
+      number | null,
+      number | null,
+      number,
+      number | null,
+      number | null,
+    ][]
+  ).map(
+    ([date, open, high, low, close, prev_close, volume]) =>
+      ({ date, open, high, low, close, prev_close, volume }) as CloseRow,
+  );
+  const next = new Date(`${b.as_of}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return [...old, ...(await readHistory(d1, symbol, exchange, next.toISOString().slice(0, 10)))];
+}

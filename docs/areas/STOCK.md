@@ -28,7 +28,7 @@ Status: building
 - Facts rows use flat columns plus JSON text for sentences and figures (a row's fields are table columns), like funds; no drizzle file needed (dataset_rows holds the rows).
 - Added `facts.yml` to the allowed list in `checks/MOVE-2.py` and `facts` to the job kinds in `contract/src/core/jobs.ts` (shared files, one line each).
 
-- Chart files are built by the Worker from stored days on request, not as static files, so they need no extra Job output or release.
+- Charts: the Worker builds them on request from `stock_series` (one JSON row per held or watched stock, filled from the price-file release by the history Job's `series` subject, also run by the daily run for stocks with none) plus the newer days in `stock_history`. A row a day for the long history would spend the daily D1 write limit.
 
 - `similar_json` is optional in the contract (default empty) so older rows still pass; migration `20261129100000_facts_similar.sql` adds the column.
 
