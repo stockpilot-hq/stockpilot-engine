@@ -20,6 +20,8 @@ migrations_dir = "api/.generated/migrations"
 
 [vars]
 CF_WORKER_NAME = "stockpilot-app"
+# Public OAuth client id for "Continue with Google" (no client secret exists; the ID token comes back by form post).
+GOOGLE_CLIENT_ID = "310506800177-dh3o0m5dtgbfiv7659hdqvhra0hfid35.apps.googleusercontent.com"
 # The preview Worker's address: the scheduler asks it to reseed its database each night (docs/adr/0009).
 PREVIEW_URL = "https://stockpilot-preview.stockpilotgn.workers.dev"
 

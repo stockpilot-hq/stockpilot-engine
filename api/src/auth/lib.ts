@@ -15,6 +15,10 @@ export type AuthEnv = {
   SP_PREVIEW_COOKIE_KEY?: string;
   SP_ENV?: string;
   SITE_URL?: string;
+  /** The checking robot's key (a Worker secret). Unset or under 32 characters: no bot sign-in. */
+  SP_BOT_KEY?: string;
+  /** Google OAuth client id (public, a plain Worker variable). Unset: no Google button. */
+  GOOGLE_CLIENT_ID?: string;
   GOOGLE_BRIDGE_URL?: string;
   GOOGLE_BRIDGE_KEY?: string;
   ASSETS?: { fetch(req: Request): Promise<Response> };
@@ -27,6 +31,8 @@ export const IP_LIMIT = 5;
 export const IP_WINDOW_SECONDS = 60;
 export const ADDRESS_LIMIT = 3;
 export const ADDRESS_WINDOW_SECONDS = 15 * 60;
+export const BOT_SECONDS = 60 * 60;
+export const BOT = "bot";
 const MIN_KEY = 32;
 const PERSON = /^[a-z0-9_]{1,32}$/;
 const EMAIL = /^[^\s@,&?=<>"'#%+]+@[^\s@,&?=<>"'#%+]+\.[^\s@,&?=<>"'#%+]+$/;
@@ -179,12 +185,46 @@ export function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
-/** Who this request is, or null. A person no longer in SP_PEOPLE is signed out. */
+/** Is this the bot's key? Needs SP_BOT_KEY set and at least 32 characters. */
+export const botKeyOk = (env: AuthEnv, given: string) =>
+  typeof env.SP_BOT_KEY === "string" && env.SP_BOT_KEY.length >= MIN_KEY
+    ? sameSecret(given, env.SP_BOT_KEY)
+    : Promise.resolve(false);
+
+/** A short session for the bot: same signature, one hour, no database. */
+export async function signBotSession(env: AuthEnv, nowMs: number): Promise<string> {
+  const key = cookieKey(env);
+  if (!key) throw new Error("the cookie key is missing or too short");
+  const body = `v1.${audienceOf(env)}.${BOT}.${Math.floor(nowMs / 1000) + BOT_SECONDS}`;
+  return `${body}.${b64url(await crypto.subtle.sign("HMAC", await hmacKey(key), enc.encode(body)))}`;
+}
+
+/**
+ * Where the bot may not go, even with a valid session: Kite login, the sync trigger (refresh), sign-in, people and
+ * secrets. GET /api/sync is only the status the shell and the Sync button read, so it stays open.
+ * Its writes elsewhere (watchlist, flags, seen marks, Job re-runs) are the normal app writes.
+ */
+export function botBlocked(path: string): boolean {
+  return /^\/(kite(\/|$)|login(\/|$)|logout$|api\/(refresh|secrets|email\/secrets|people|auth|me\/)(\/|$)?)/i.test(
+    path,
+  );
+}
+
+/** Who this request is, or null. A person no longer in SP_PEOPLE is signed out. The bot lives while SP_BOT_KEY is set. */
 export async function sessionPerson(ctx: Ctx, request: Request): Promise<string | null> {
   const env = authEnv(ctx);
   const value = readCookie(request, cookieName(env));
   if (!value) return null;
-  const person = await verifySession(env, value, ctx.now().getTime());
+  const now = ctx.now().getTime();
+  const person = await verifySession(env, value, now);
+  if (person === BOT) {
+    const expires = Number(value.split(".")[3]);
+    const live =
+      typeof env.SP_BOT_KEY === "string" &&
+      env.SP_BOT_KEY.length >= MIN_KEY &&
+      expires <= Math.floor(now / 1000) + BOT_SECONDS + 60;
+    return live && !botBlocked(new URL(request.url).pathname) ? BOT : null;
+  }
   return person && knownPerson(env, person) ? person : null;
 }
 
@@ -213,6 +253,11 @@ export const ownerOnly =
     if (devMode(authEnv(ctx))) return void (await next());
     const person = await sessionPerson(ctx, c.req.raw);
     if (!person) return c.json({ error: "login_needed" }, 401);
+    // The bot reads what the owner reads; owner-only writes (settings, reviews) stay the owner's.
+    if (person === BOT && ["GET", "HEAD"].includes(c.req.method)) {
+      c.set("person", person);
+      return void (await next());
+    }
     if (person !== "owner") return c.json({ error: "owner_only" }, 403);
     c.set("person", person);
     await next();

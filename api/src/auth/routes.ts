@@ -7,10 +7,13 @@ import { eq } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { authLimits, authLinks } from "../../drizzle/auth";
 import { type Ctx, istText } from "../app";
+import { GOOGLE_AUTH_URL, verifyIdToken } from "./google";
 import {
   ADDRESS_LIMIT,
   ADDRESS_WINDOW_SECONDS,
   authEnv,
+  BOT_SECONDS,
+  botKeyOk,
   clearedCookie,
   cookieKey,
   cookieName,
@@ -25,10 +28,12 @@ import {
   personForEmail,
   publicOrigin,
   readCookie,
+  SESSION_SECONDS,
   safeNext,
   sessionCookie,
   sessionPerson,
   sha256hex,
+  signBotSession,
   signSession,
   TOKEN,
 } from "./lib";
@@ -121,7 +126,113 @@ export default function routes(ctx: Ctx) {
   app.get("/login", async (c) => {
     const next = safeNext(c.req.query("next"));
     if (await sessionPerson(ctx, c.req.raw)) return c.redirect(next, 303);
-    return html(loginPage({ next }));
+    return html(loginPage({ next, google: googleReady() }));
+  });
+
+  // ---- the checking robot: its key buys a one-hour session, no database write ----
+  app.post("/login/bot", async (c) => {
+    const given = (c.req.header("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (cookieKey(env) === null || !(await botKeyOk(env, given)))
+      return c.json({ error: "no" }, 401);
+    const value = await signBotSession(env, ctx.now().getTime());
+    return new Response(JSON.stringify({ person: "bot", expiresIn: BOT_SECONDS }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "Set-Cookie": sessionCookie(env, value).replace(
+          `Max-Age=${SESSION_SECONDS}`,
+          `Max-Age=${BOT_SECONDS}`,
+        ),
+      },
+    });
+  });
+
+  // ---- Continue with Google: implicit flow, ID token by form post, no client secret ----
+  const googleReady = () =>
+    cookieKey(env) !== null && Object.keys(people(env)).length > 0 && !!env.GOOGLE_CLIENT_ID;
+  const originOf = (c: { req: { url: string } }) => publicOrigin(env) ?? new URL(c.req.url).origin;
+  // SameSite=None so the cookie rides Google's cross-site POST back to us; HttpOnly, Secure, host-only.
+  const nonceCookieName = `${cookieName(env)}_g`;
+  const nonceCookie = (value: string, maxAge: number) =>
+    `${nonceCookieName}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=None`;
+  const nb64 = (text: string) =>
+    btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const unnb64 = (text: string) => {
+    try {
+      return atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+    } catch {
+      return "/";
+    }
+  };
+
+  app.get("/login/google/start", (c) => {
+    if (!googleReady())
+      return html(loginPage({ message: "Google sign-in is not set up yet." }), 503);
+    const next = safeNext(c.req.query("next"));
+    const nonce = newToken();
+    const state = newToken();
+    const url = new URL(GOOGLE_AUTH_URL);
+    url.searchParams.set("client_id", env.GOOGLE_CLIENT_ID as string);
+    url.searchParams.set("redirect_uri", `${originOf(c)}/login/google/callback`);
+    url.searchParams.set("response_type", "id_token");
+    url.searchParams.set("response_mode", "form_post");
+    url.searchParams.set("scope", "openid email");
+    url.searchParams.set("nonce", nonce);
+    url.searchParams.set("state", state);
+    url.searchParams.set("prompt", "select_account");
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: url.toString(),
+        "Cache-Control": "no-store",
+        "Set-Cookie": nonceCookie(`${nonce}.${state}.${nb64(next)}`, 600),
+      },
+    });
+  });
+
+  app.post("/login/google/callback", async (c) => {
+    if (!googleReady())
+      return html(loginPage({ message: "Google sign-in is not set up yet." }), 503);
+    const fail = (message = "That Google account cannot sign in here.") =>
+      new Response(loginPage({ message, google: true }), {
+        status: 403,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Set-Cookie": nonceCookie("", 0),
+        },
+      });
+    let fields: FormData;
+    try {
+      fields = await c.req.raw.formData();
+    } catch {
+      return fail("Google sign-in did not finish. Try again.");
+    }
+    const pending = (readCookie(c.req.raw, nonceCookieName) ?? "").split(".");
+    const [nonce, state, nextB] = pending;
+    if (pending.length !== 3 || !nonce || !state || fields.get("state") !== state)
+      return fail("Google sign-in did not finish. Try again.");
+    let who: string | null = null;
+    try {
+      const id = await verifyIdToken(fields.get("id_token"), {
+        clientId: env.GOOGLE_CLIENT_ID as string,
+        nonce,
+        nowMs: ctx.now().getTime(),
+      });
+      who = id ? await personForEmail(env, id.email) : null;
+    } catch {
+      return fail("Google sign-in is not available right now. Use the emailed link.");
+    }
+    if (!who) return fail();
+    const value = await signSession(env, who, ctx.now().getTime());
+    const headers = new Headers({
+      Location: safeNext(unnb64(nextB as string)),
+      "Cache-Control": "no-store",
+    });
+    headers.append("Set-Cookie", sessionCookie(env, value));
+    headers.append("Set-Cookie", nonceCookie("", 0));
+    return new Response(null, { status: 303, headers });
   });
 
   async function issueLink(who: string, to: string, next: string, base: string) {
