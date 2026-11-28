@@ -187,3 +187,24 @@
     grid-template-columns: 1fr;
   }
 }
+
+.pf-hold {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.pf-share {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.pf-share .k-bar-h {
+  width: 4rem;
+}
+.pf-head .k-note {
+  margin: 0;
+}
+.pf-head h1 {
+  margin-bottom: 0;
+}

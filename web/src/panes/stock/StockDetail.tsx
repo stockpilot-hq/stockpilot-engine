@@ -23,6 +23,7 @@ import { fetchPane } from "../../panekit/fetchPane";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { StockLink } from "../_kit/StockLink";
+import { Sec, VChip } from "../_kit/ui";
 import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
 
 const atClose = (day: string) => `${day}T15:30:00+05:30`;
@@ -77,6 +78,7 @@ function Actions({ symbol, name }: { symbol: string; name: string }) {
   const w = useWatch();
   const on = w.star.has(symbol);
   const hidden = w.snooze.has(symbol);
+  const never = w.never.has(symbol);
   return (
     <div className="sk-acts">
       <button
@@ -101,20 +103,53 @@ function Actions({ symbol, name }: { symbol: string; name: string }) {
       >
         {hidden ? t("v2.backSnooze") : t("v2.snooze")}
       </button>
+      <button
+        type="button"
+        className="sk-btn"
+        aria-pressed={never}
+        data-testid="stock-never"
+        onClick={() =>
+          never
+            ? watch.set("never", symbol, false)
+            : watch.set("never", symbol, true, t("v2.dismissed"))
+        }
+      >
+        {never ? t("v2.backSnooze") : t("v2.dismiss")}
+      </button>
     </div>
   );
 }
 
+/** One pane's answer through the same cache key the <Pane> uses, so a second reader costs no second request. */
+function usePaneRead<T>(route: (typeof screenRoutes)[keyof typeof screenRoutes], symbol: string) {
+  const qc = useQueryClient();
+  const path = routePath(route, { symbol });
+  return useQuery({
+    queryKey: ["pane", path],
+    queryFn: async () => {
+      const got = await fetchPane<T>(path, qc.getQueryData(["pane", path]));
+      return { ...got, data: route.response.parse(got.data) as T };
+    },
+    staleTime: 15_000,
+    retry: false,
+  }).data?.data;
+}
+
 function Head({ symbol }: { symbol: string }) {
   const t = useWords();
+  const calls = usePaneRead<{ calls: CallView[] }>(screenRoutes.stockCalls, symbol);
+  const facts = usePaneRead<FactsResponse>(screenRoutes.stockFacts, symbol);
+  const verdict = calls ? verdictKey(pickCall(calls.calls)?.verdict ?? "") : null;
+  const sector = facts?.facts?.sector ?? null;
   return (
     <Pane<StockResponse>
+      bare
       id="stock-head"
       title={symbol}
       route={screenRoutes.stock}
       params={{ symbol }}
       updatedAt={(d) => d.quote?.at ?? (d.last ? atClose(d.last.date) : null)}
-      windowHours={30}
+      windowHours={72}
       isEmpty={(d) => !d.known}
     >
       {(d) => {
@@ -123,35 +158,40 @@ function Head({ symbol }: { symbol: string }) {
         const day = dayMove(price, prev);
         const on = d.quote?.at ?? d.last?.date ?? null;
         return (
-          <header className="sk-head">
-            <div className="sk-hl">
-              <h3>{d.entry?.name ?? d.symbol}</h3>
-              <p className="note">
-                {d.symbol}
-                {d.entry ? ` · ${d.entry.exchange}` : ""}
-              </p>
-              <Actions symbol={d.symbol} name={d.entry?.name ?? d.symbol} />
-            </div>
-            <div className="sk-hr">
-              {price === null ? (
-                <p className="note">{t("stock.d.noPrice")}</p>
-              ) : (
-                <>
-                  <p className="px num">{money(price)}</p>
-                  {day === null ? null : (
+          <>
+            <header className="sk-head">
+              <div className="sk-hl">
+                {verdict ? <VChip v={verdict} /> : null}
+                <h2>{d.entry?.name ?? d.symbol}</h2>
+                <p className="note">
+                  {[d.symbol, sector, d.entry?.exchange].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              <div className="sk-hr">
+                {price === null ? (
+                  <p className="note">{t("stock.d.noPrice")}</p>
+                ) : (
+                  <>
+                    <p className="px num">{money(price)}</p>
                     <p className="sk-pl">
-                      <span className={day >= 0 ? "up" : "dn"}>
-                        {pct(day)} {t("stock.today")}
-                      </span>
+                      {day === null ? null : (
+                        <span className={day >= 0 ? "up" : "dn"}>
+                          {pct(day)} {t("stock.today")}
+                        </span>
+                      )}
+                      {on ? (
+                        <>
+                          {day === null ? "" : " · "}
+                          {t("stock.d.priceOn").replace("{day}", shortDay(on))}
+                        </>
+                      ) : null}
                     </p>
-                  )}
-                  {on ? (
-                    <p className="note">{t("stock.d.priceOn").replace("{day}", shortDay(on))}</p>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </header>
+                  </>
+                )}
+              </div>
+            </header>
+            <Actions symbol={d.symbol} name={d.entry?.name ?? d.symbol} />
+          </>
         );
       }}
     </Pane>
@@ -162,12 +202,13 @@ function ChartSec({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
     <Pane<ChartResponse>
+      bare
       id="stock-chart"
       title={t("stock.chartH")}
       route={screenRoutes.stockChart}
       params={{ symbol }}
       updatedAt={(d) => (d.d.length ? atClose(d.d[d.d.length - 1] as string) : null)}
-      windowHours={30}
+      windowHours={72}
     >
       {(d) =>
         d.c.length === 0 ? (
@@ -250,7 +291,7 @@ function CallBody({ calls }: { calls: CallView[] }) {
         </ul>
       ) : null}
       <Levels c={c} />
-      <p className="note">{t("stock.d.madeOn").replace("{day}", c.made_on)}</p>
+      <p className="note">{t("stock.d.madeOn").replace("{day}", shortDay(c.made_on))}</p>
     </div>
   );
 }
@@ -259,6 +300,7 @@ function CallSec({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
     <Pane
+      bare
       id="stock-call"
       title={t("v2.ourView")}
       route={screenRoutes.stockCalls}
@@ -333,7 +375,8 @@ function FactsBody({ f }: { f: Facts }) {
           <ul className="k-ul">
             {f.figures.map((g) => (
               <li key={`${g.metric}:${g.period}`}>
-                {g.metric}: <span className="num">{g.value}</span> · {g.period} · {g.source}
+                {g.metric}: <span className="num">{g.value}</span> ·{" "}
+                {shortDay(g.period) || g.period} · {g.source}
               </li>
             ))}
           </ul>
@@ -347,6 +390,7 @@ function FactsSec({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
     <Pane<FactsResponse>
+      bare
       id="stock-facts"
       title={t("v2.facts")}
       route={screenRoutes.stockFacts}
@@ -365,6 +409,7 @@ function NewsSec({ symbol }: { symbol: string }) {
   const lang = getLang();
   return (
     <Pane<StockNewsResponse>
+      bare
       id="stock-news"
       title={t("v2.newsL")}
       route={screenRoutes.stockNews}
@@ -491,6 +536,7 @@ function HoldingSec({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
     <Pane<HoldingsResponse>
+      bare
       id="stock-holding"
       title={t("v2.yourHold")}
       route={screenRoutes.holdings}
@@ -511,6 +557,7 @@ function SimilarList({ symbols }: { symbols: string[] }) {
   const t = useWords();
   return (
     <Pane<StockInfoResponse>
+      bare
       id="stock-similar-list"
       title={t("v3.similar")}
       path={`${routePath(screenRoutes.stockInfo)}?symbols=${encodeURIComponent(symbols.join(","))}`}
@@ -553,6 +600,7 @@ function SimilarSec({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
     <Pane<FactsResponse>
+      bare
       id="stock-similar"
       title={t("v3.similar")}
       route={screenRoutes.stockFacts}
@@ -567,29 +615,44 @@ function SimilarSec({ symbol }: { symbol: string }) {
 }
 
 export function StockDetail({ symbol }: { symbol: string }) {
+  const t = useWords();
   const sym = symbol.toUpperCase();
   return (
     <article className="sk" data-testid="stock-detail">
       <Bannered screen="stock" section="head">
-        <Head symbol={sym} />
+        <div className="sk-top">
+          <Head symbol={sym} />
+        </div>
       </Bannered>
       <Bannered screen="stock" section="chart">
-        <ChartSec symbol={sym} />
+        <Sec icon="chart" title={t("stock.chartH")} sub={t("stock.chartP")}>
+          <ChartSec symbol={sym} />
+        </Sec>
       </Bannered>
       <Bannered screen="stock" section="call">
-        <CallSec symbol={sym} />
+        <Sec icon="call" title={t("v2.ourView")}>
+          <CallSec symbol={sym} />
+        </Sec>
       </Bannered>
       <Bannered screen="stock" section="holding">
-        <HoldingSec symbol={sym} />
+        <Sec icon="hold" title={t("v2.yourHold")}>
+          <HoldingSec symbol={sym} />
+        </Sec>
       </Bannered>
       <Bannered screen="stock" section="facts">
-        <FactsSec symbol={sym} />
+        <Sec icon="facts" title={t("v2.facts")} sub={t("v2.compare")}>
+          <FactsSec symbol={sym} />
+        </Sec>
       </Bannered>
       <Bannered screen="stock" section="news">
-        <NewsSec symbol={sym} />
+        <Sec icon="news" title={t("v2.newsL")}>
+          <NewsSec symbol={sym} />
+        </Sec>
       </Bannered>
       <Bannered screen="stock" section="similar">
-        <SimilarSec symbol={sym} />
+        <Sec icon="peers" title={t("v3.similar")}>
+          <SimilarSec symbol={sym} />
+        </Sec>
       </Bannered>
     </article>
   );

@@ -14,4 +14,6 @@ export type StockView = {
   price: number | null;
   prev: number | null;
   priceOn: string | null;
+  /** The last month's closes, oldest first, for the row's small chart; empty when none. */
+  spark: number[];
 };

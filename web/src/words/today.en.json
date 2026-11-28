@@ -33,6 +33,7 @@
   "band.dear": "dear",
   "noFigure": "not given",
   "groupsNote": "Only stocks we hold or watch are listed.",
+  "noFreshN": "{n} have no fresh call yet.",
   "staleHeld": "No fresh call yet for: {list}.",
   "open": "Open",
   "callsAsOf": "Calls made on {day}.",

@@ -74,34 +74,41 @@ async function full(base, browser, [size, width, height]) {
   const snap = (n) =>
     shots && page.screenshot({ path: `${shots}/${size}-${n}.png`, fullPage: true });
 
-  // Today: every row names its stock, shows a price and a day, and opens the Stock pane.
+  // Today: every row names its stock, shows a price, and selects it in the stock pane beside the list.
   await at("/today");
-  const hrefs = await page.$$eval(".td-stock a", (a) => a.map((x) => x.getAttribute("href")));
-  check(hrefs.length >= 5, tag("today lists stocks"));
+  const rows = await page.$$(".lrow");
+  check(rows.length >= 5, tag("today lists stocks"));
   check(
-    (await page.textContent("[data-testid=today-calls]")).includes("Aranya Textiles"),
+    (await page.textContent(".sk-list")).includes("Aranya Textiles"),
     tag("today shows a name"),
   );
-  check(/₹\d/.test(await page.textContent(".td-stock")), tag("today shows a price"));
+  check(/₹\d/.test(await page.textContent(".lrow")), tag("today shows a price"));
+  const text = await page.textContent("main");
+  check(!/\d{4}-\d{2}-\d{2}/.test(text), tag("today shows no raw 2026-11-27 date"));
+  check(!/No fresh call yet for/.test(text), tag("today has no paragraph of symbols"));
   await sound(page, tag("today"));
   await snap("today");
-  for (const href of hrefs) {
-    await at("/today");
-    await page.click(`a[href="${href}"]`);
-    await page.waitForSelector("[data-testid=stock-detail] h3");
-    check(page.url().endsWith(href), tag(`today row opens ${href}`));
+  await page.waitForSelector("[data-testid=stock-detail] h2", { state: "attached" });
+  for (const name of ["Chandra Pharma", "Aranya Textiles"]) {
+    await at("/today"); // on a phone the list gives way to the pane, so start from the list each time
+    await page.click(`.lrow:has-text("${name}")`);
+    await page.waitForFunction(
+      (n) => document.querySelector("[data-testid=stock-detail] h2")?.textContent === n,
+      name,
+    );
+    check(true, tag(`today row selects ${name} in the pane`));
   }
   // A star on Today is saved and is still on after a reload (stars load without opening Watchlist).
   await at("/today");
-  const star = page.locator(".td-stock .k-star").first();
+  const star = page.locator(".k-lrowwrap .k-star").first();
   const was = await star.getAttribute("aria-pressed");
   await star.click();
   await page.waitForTimeout(400);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(300);
-  const now = await page.locator(".td-stock .k-star").first().getAttribute("aria-pressed");
+  const now = await page.locator(".k-lrowwrap .k-star").first().getAttribute("aria-pressed");
   check(now !== was, tag("today star survives a reload"));
-  await page.locator(".td-stock .k-star").first().click();
+  await page.locator(".k-lrowwrap .k-star").first().click();
   await page.waitForTimeout(300);
 
   // Stock pane: name, price, holding, watch star and hide both work.
@@ -143,7 +150,7 @@ async function full(base, browser, [size, width, height]) {
   await page.click(".search-row button >> nth=0");
   await page.waitForTimeout(500);
   check(
-    (await page.textContent("[data-testid=stock-detail] h3")) === "Aranya Textiles",
+    (await page.textContent("[data-testid=stock-detail] h2")) === "Aranya Textiles",
     tag("search opens a stock"),
   );
   await page.fill(".search input", "gagan");
@@ -151,7 +158,7 @@ async function full(base, browser, [size, width, height]) {
   await page.press(".search input", "Enter");
   await page.waitForTimeout(600);
   check(
-    (await page.textContent("[data-testid=stock-detail] h3")) === "Gagan Power",
+    (await page.textContent("[data-testid=stock-detail] h2")) === "Gagan Power",
     tag("search from a stock page moves to the next"),
   );
 
@@ -160,19 +167,15 @@ async function full(base, browser, [size, width, height]) {
   await snap("watchlist");
   const rowCount = await page.locator(".lrow").count();
   check(rowCount >= 3, tag("watchlist has rows"));
-  check(
-    /₹\d[\d,.]*\s*[+−]?[\d.]*%?\s*\d+ [A-Z][a-z]{2}/.test(
-      (await page.textContent(".lrow")).replace(/\s+/g, " "),
-    ) || /\d+ [A-Z][a-z]{2}/.test(await page.textContent(".lrow")),
-    tag("watchlist row shows price and date"),
-  );
+  check(/₹\d/.test(await page.textContent(".lrow")), tag("watchlist row shows a price"));
+  check((await page.locator(".lrow svg.sp").count()) > 0, tag("watchlist rows draw a small chart"));
   await sound(page, tag("watchlist"));
   for (let i = 0; i < rowCount; i++) {
     await at("/watchlist");
     await page.locator(".lrow").nth(i).click();
     await page.waitForTimeout(250);
     check(
-      (await page.locator(".sk-pane h3").first().textContent()).length > 0,
+      (await page.locator(".sk-pane h2").first().textContent()).length > 0,
       tag(`watchlist row ${i} opens the pane`),
     );
   }
@@ -187,7 +190,7 @@ async function full(base, browser, [size, width, height]) {
   );
   await page.locator(".k-table tbody tr button").first().click();
   await page.waitForTimeout(250);
-  check((await page.locator(".sk-pane h3").count()) > 0, tag("watchlist table row opens the pane"));
+  check((await page.locator(".sk-pane h2").count()) > 0, tag("watchlist table row opens the pane"));
 
   // Holdings: names, links, tabs.
   await at("/portfolio");
@@ -209,7 +212,7 @@ async function full(base, browser, [size, width, height]) {
     );
   }
   await page.click("[data-testid=holdings-table] a >> nth=0");
-  await page.waitForSelector("[data-testid=stock-detail] h3");
+  await page.waitForSelector("[data-testid=stock-detail] h2");
   check(page.url().includes("/stock?s="), tag("holdings row opens the stock"));
 
   // Market and news.

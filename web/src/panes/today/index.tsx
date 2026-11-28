@@ -1,213 +1,181 @@
-// Today: the day's call line, calls on held and watched stocks, money left this month, how the market looks.
-// Reads GET /api/today through the contract (see web/src/panes/README.md). Sections without data are
-// bannered sections (Admin, Screens), not hand-made states.
-import { screenRoutes, type TodayResponse, type TodayStock } from "@stockpilot/contract";
+// Today: the approved layout, fed by GET /api/today. A headline and one line under it, "In the news" tiles for stocks we
+// hold or watch, filter chips with List / Table, the grouped list on the left and the stock pane (header card and price
+// chart) on the right. A row selects the stock in that pane. Nothing here is sample data: a part with no data is left out.
+import {
+  screenRoutes,
+  type TodayNews,
+  type TodayResponse,
+  type TodayStock,
+} from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
-import { dayMove, money, pct, shortDay } from "../../format";
-import { Bannered, NumberSlot, Pane } from "../../panekit";
+import { dayMove, pct, shortDay } from "../../format";
+import { Bannered, Pane } from "../../panekit";
 import { fill } from "../../panekit/freshness";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
-import { StockLink } from "../_kit/StockLink";
+import { todayLine } from "../_kit/hooks";
+import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
+import type { StockView, Verdict } from "../_kit/types";
 import { VChip } from "../_kit/ui";
-import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
+import { verdictKey } from "../stock/StockDetail";
 import "./today.css";
 
 const GROUPS = [
-  { id: "sell", key: "today.groupSell", cls: "r-sell", chip: "sell" },
-  { id: "weak", key: "today.groupWeak", cls: "r-weak", chip: "weak" },
-  { id: "fine_keep", key: "today.groupKeep", cls: "r-keep", chip: "keep" },
-  { id: "close_to_buy", key: "today.groupBuy", cls: "r-buy", chip: "buy" },
-  { id: "unusual", key: "today.groupUnusual", cls: "r-watch", chip: "watch" },
-] as const;
+  { id: "sell", key: "v2.secSell", sentence: "v2.secSellP", cls: "r-sell", chip: "sell" },
+  { id: "weak", key: "v2.secWeak", sentence: "v2.secWeakP", cls: "r-weak", chip: "weak" },
+  { id: "fine_keep", key: "v2.secKeep", sentence: "v2.secKeepP", cls: "r-keep", chip: "keep" },
+  { id: "close_to_buy", key: "v2.secNear", sentence: "v2.secNearP", cls: "r-buy", chip: "buy" },
+  { id: "unusual", key: "v2.secOdd", sentence: "v2.secOddP", cls: "r-watch", chip: "watch" },
+] as const satisfies readonly {
+  id: keyof TodayResponse["groups"];
+  key: string;
+  sentence: string;
+  cls: string;
+  chip: Verdict;
+}[];
+type GroupId = (typeof GROUPS)[number]["id"];
 
-/** One stock: its name and symbol, the call, our chance, today's price and move, and a star. The whole name opens it. */
-function StockLine({ s, chip }: { s: TodayStock; chip: (typeof GROUPS)[number]["chip"] }) {
+/** One stock on the list: the group it sits in sets its chip, its chance sets the meter. */
+const viewOf = (s: TodayStock, chip: Verdict): StockView => ({
+  id: s.symbol,
+  name: s.name ?? s.symbol,
+  symbol: s.symbol,
+  sector: s.sector ?? "",
+  exchange: "NSE",
+  verdict: chip,
+  strength: s.chance === null ? 0 : Math.round(s.chance * 100),
+  price: s.price,
+  prev: s.prev_close,
+  priceOn: s.price_on,
+  spark: s.spark,
+});
+
+function InNews({ news, onPick }: { news: TodayNews[]; onPick: (symbol: string) => void }) {
   const t = useWords();
-  const w = useWatch();
-  const day = dayMove(s.price, s.prev_close);
-  const name = s.name ?? s.symbol;
-  const on = w.star.has(s.symbol);
+  if (!news.length) return null;
   return (
-    <li className="td-stock" data-testid={`today-stock-${s.symbol}`}>
-      <VChip v={chip} />
-      <StockLink symbol={s.symbol} className="td-name">
-        <b>{name}</b>
-        <span className="k-note">{s.name ? s.symbol : t("today.open")}</span>
-      </StockLink>
-      <span className="td-chance k-note">
-        {s.chance === null
-          ? t("today.noView")
-          : fill(t("today.chance"), { n: String(Math.round(s.chance * 100)) })}
-      </span>
-      <span className="td-px num">
-        {s.price === null ? (
-          <span className="k-note">{t("v3.noPrice")}</span>
-        ) : (
-          <>
-            {money(s.price)}
-            <span className="k-note">
-              {day === null ? null : <span className={day >= 0 ? "up" : "dn"}>{pct(day)} </span>}
-              {shortDay(s.price_on)}
-            </span>
-          </>
-        )}
-      </span>
-      <button
-        type="button"
-        className="k-star"
-        aria-pressed={on}
-        aria-label={`${t("v2.watchStar")}: ${name}`}
-        onClick={() =>
-          watch.toggleStar(s.symbol, t("v2.added"), t("v2.removed"), s.name ?? undefined)
+    <section className="td-news" data-testid="today-news">
+      <h2 className="k-eyebrow">{t("v3.inNews")}</h2>
+      <div className="td-newsgrid">
+        {news.map((n) => {
+          const v = n.verdict ? verdictKey(n.verdict) : null;
+          return (
+            <button
+              key={n.symbol}
+              type="button"
+              className="td-ntile"
+              onClick={() => onPick(n.symbol)}
+            >
+              <b>{n.name ?? n.symbol}</b>
+              {v ? <VChip v={v} /> : null}
+              <span className={n.direction === "good" ? "up" : "dn"}>
+                {n.direction === "good" ? `▲ ${t("v3.helps")}` : `▼ ${t("v3.hurts")}`}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Body({ d }: { d: TodayResponse }) {
+  const t = useWords();
+  const lang = getLang() === "bn" ? "bn" : "en";
+  // The call line's own stocks that no group lists (a buy we do not yet watch) sit under Close to a buy.
+  const groupOfSymbol = new Map<string, GroupId>();
+  const rows: StockView[] = [];
+  const stockOf = new Map<string, TodayStock>();
+  // Sells worst chance first (the call line's order); every other group strongest first.
+  const sorted = (id: GroupId) =>
+    [...d.groups[id]].sort((a, b) =>
+      id === "sell"
+        ? (a.chance ?? 1) - (b.chance ?? 1) || a.symbol.localeCompare(b.symbol)
+        : (b.chance ?? 0) - (a.chance ?? 0) || a.symbol.localeCompare(b.symbol),
+    );
+  for (const g of GROUPS)
+    for (const s of sorted(g.id)) {
+      if (groupOfSymbol.has(s.symbol)) continue;
+      groupOfSymbol.set(s.symbol, g.id);
+      stockOf.set(s.symbol, s);
+      rows.push(viewOf(s, g.chip));
+    }
+  for (const s of d.line_stocks)
+    if (!groupOfSymbol.has(s.symbol)) {
+      const g = d.call_line.kind === "sell" ? "sell" : "close_to_buy";
+      groupOfSymbol.set(s.symbol, g);
+      stockOf.set(s.symbol, s);
+      rows.push(viewOf(s, d.call_line.kind === "sell" ? "sell" : "buy"));
+    }
+  const gid = (s: StockView) => groupOfSymbol.get(s.id) ?? "fine_keep";
+  const group = (id: GroupId): ListGroup => {
+    const g = GROUPS.find((x) => x.id === id) ?? GROUPS[2];
+    return { id: g.id, label: t(g.key), sentence: t(g.sentence), cls: g.cls };
+  };
+  const noCall = d.stale_held.length;
+  const sub = [
+    d.as_of ? fill(t("today.callsAsOf"), { day: shortDay(d.as_of) }) : "",
+    noCall > 0 ? fill(t("today.noFreshN"), { n: String(noCall) }) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const reasons = (s: StockView) => {
+    const x = stockOf.get(s.id);
+    const out: string[] = [];
+    if (x?.held) out.push(t("v2.youHoldT"));
+    if (groupOfSymbol.get(s.id) === "unusual") {
+      const m = dayMove(s.price, s.prev);
+      if (m !== null) out.push(`${pct(m)} ${t("stock.today")}`);
+    }
+    return out;
+  };
+  return (
+    <Bannered screen="today" section="calls">
+      <ListPage
+        live
+        keepOrder
+        className="td"
+        actions={
+          <button type="button" className="td-print" onClick={() => window.print()}>
+            {t("v3.print")}
+          </button>
         }
-      >
-        {on ? "★" : "☆"}
-      </button>
-    </li>
-  );
-}
-
-function MoneyLeft({ left }: { left: number | null }) {
-  const t = useWords();
-  return (
-    <section className="td-money" data-testid="today-money">
-      <h2 className="k-eyebrow">{t("today.moneyLeft")}</h2>
-      {left === null ? (
-        <p className="k-note">{t("today.moneyLeftNone")}</p>
-      ) : (
-        <NumberSlot
-          value={money(left)}
-          sentence={t("today.moneyLeftSentence")}
-          how={t("today.moneyLeftHow")}
-        />
-      )}
-    </section>
-  );
-}
-
-function Market({ m, lang }: { m: NonNullable<TodayResponse["market"]>; lang: "en" | "bn" }) {
-  const t = useWords();
-  return (
-    <section className="td-health" data-testid="today-market">
-      <h2 className="k-eyebrow">{t("today.market")}</h2>
-      {m.sentences.map((s) => (
-        <p key={s.key}>{s[lang]}</p>
-      ))}
-      {m.breadth_pct !== null && (
-        <NumberSlot
-          value={`${m.breadth_pct.toFixed(0)}%`}
-          sentence={fill(t("today.breadthSentence"), { n: String(m.breadth_n) })}
-          how={t("today.breadthHow")}
-        />
-      )}
-      {m.nifty_trend !== null && m.nifty_trend_pct !== null && (
-        <NumberSlot
-          value={pct(m.nifty_trend_pct)}
-          sentence={t(m.nifty_trend === "up" ? "today.trendUp" : "today.trendDown")}
-          how={t("today.trendHow")}
-        />
-      )}
-      {m.median_pe !== null && m.value_band !== null && (
-        <NumberSlot
-          value={m.median_pe.toFixed(1)}
-          sentence={fill(t("today.valueSentence"), { band: t(`today.band.${m.value_band}`) })}
-          how={t("today.valueHow")}
-        />
-      )}
-    </section>
-  );
-}
-
-function Calls({ d }: { d: TodayResponse }) {
-  const t = useWords();
-  useStarsLoaded();
-  const total = GROUPS.reduce((n, g) => n + d.groups[g.id].length, 0);
-  // The call line's stocks that the groups below do not already list (a buy we do not yet watch).
-  const listed = new Set(GROUPS.flatMap((g) => d.groups[g.id].map((x) => x.symbol)));
-  const extra = d.line_stocks.filter((x) => !listed.has(x.symbol));
-  return (
-    <section className="td-calls" data-testid="today-calls">
-      {extra.length > 0 && (
-        <div className="td-group" data-testid="today-line-stocks">
-          <ul className="td-syms">
-            {extra.map((s) => (
-              <StockLine key={s.symbol} s={s} chip={d.call_line.kind === "sell" ? "sell" : "buy"} />
-            ))}
-          </ul>
-        </div>
-      )}
-      <p className="k-note">
-        {t("today.groupsNote")}
-        {d.as_of ? ` ${fill(t("today.callsAsOf"), { day: d.as_of })}` : ""}
-      </p>
-      {d.stale_held.length > 0 && (
-        <p className="k-note" data-testid="today-stale">
-          {fill(t("today.staleHeld"), { list: d.stale_held.join(", ") })}
-        </p>
-      )}
-      {total === 0 && <p className="k-note td-empty">{t("today.empty")}</p>}
-      {GROUPS.map((g) => {
-        const rows = d.groups[g.id];
-        if (!rows.length) return null;
-        return (
-          <div key={g.id} className="td-group">
-            <div className={`lgh ${g.cls}`}>
-              <b>{t(g.key)}</b>
-              <span className="n num">{rows.length}</span>
-            </div>
-            <ul className="td-syms">
-              {rows.map((s) => (
-                <StockLine key={s.symbol} s={s} chip={g.chip} />
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-    </section>
+        eyebrow={todayLine(lang)}
+        title={d.call_line[lang]}
+        sub={sub}
+        top={<InNews news={d.news} onPick={() => undefined} />}
+        rows={rows}
+        chips={[
+          { id: "all", label: t("v2.all"), test: () => true },
+          ...GROUPS.map((g) => ({
+            id: g.id,
+            label: t(g.key),
+            test: (s: StockView) => gid(s) === g.id,
+          })),
+        ]}
+        groupOf={(s) => group(gid(s))}
+        groupOrder={GROUPS.map((g) => g.id)}
+        reasonsOf={reasons}
+        empty={t("today.empty")}
+        tableCols={["sector"]}
+      />
+    </Bannered>
   );
 }
 
 export function TodayScreen() {
   const t = useWords();
-  const lang = getLang() === "bn" ? "bn" : "en";
   return (
-    <section className="td">
+    <section className="td-wrap">
       <Pane<TodayResponse>
+        bare="titled"
         id="today"
         title={t("today.heading")}
         route={screenRoutes.today}
         updatedAt={(d) => (d.as_of ? `${d.as_of}T15:30:00+05:30` : null)}
         windowHours={72}
       >
-        {(d) => (
-          <>
-            <header className="k-head td-head">
-              <p className="td-line" data-testid="today-line">
-                {d.call_line[lang]}
-              </p>
-              <button type="button" className="td-print" onClick={() => window.print()}>
-                {t("today.print")}
-              </button>
-            </header>
-            <Bannered screen="today" section="calls">
-              <Calls d={d} />
-            </Bannered>
-            <Bannered screen="today" section="money">
-              <MoneyLeft left={d.money_left_inr} />
-            </Bannered>
-            <Bannered screen="today" section="market">
-              {d.market ? (
-                <Market m={d.market} lang={lang} />
-              ) : (
-                <section className="td-health">
-                  <h2 className="k-eyebrow">{t("today.market")}</h2>
-                  <p className="k-note">{t("today.noFigure")}</p>
-                </section>
-              )}
-            </Bannered>
-          </>
-        )}
+        {(d) => <Body d={d} />}
       </Pane>
     </section>
   );

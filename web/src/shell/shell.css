@@ -175,6 +175,23 @@ ul {
 .sync {
   white-space: nowrap;
 }
+.sync-now {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-chip);
+  background: var(--tonal);
+  color: var(--on-tonal);
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.sync-now:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
 .controls {
   margin-left: auto;
   display: flex;

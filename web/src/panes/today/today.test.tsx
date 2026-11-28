@@ -1,10 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
 import { TodayScreen } from "./index";
 
+vi.mock("../../charts/StockChart", () => ({ StockChart: () => <div data-testid="chart" /> }));
+window.matchMedia ??= (() => ({
+  matches: false,
+  addEventListener() {},
+  removeEventListener() {},
+})) as never;
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -17,6 +23,9 @@ const stock = (symbol: string, name: string | null, chance: number | null) => ({
   price: 250.5,
   prev_close: 245,
   price_on: "2026-11-27",
+  sector: null,
+  spark: [1, 2, 3],
+  held: symbol === "AAA",
 });
 const base = {
   call_line: { kind: "sell", en: "Sell AAA first.", bn: "আগে AAA বিক্রি করুন।", symbols: ["AAA"] },
@@ -32,18 +41,22 @@ const base = {
   },
   as_of: "2026-11-27",
   stale_held: ["CCC"],
+  news: [{ symbol: "AAA", name: "Aaa Mills", verdict: "Sell", direction: "bad" }],
 };
 
+const fetched: string[] = [];
 function show(today: unknown, flags: Record<string, boolean> = {}) {
+  fetched.length = 0;
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (u: string) =>
-      String(u).includes("/api/flags")
+    vi.fn(async (u: string) => {
+      fetched.push(String(u));
+      return String(u).includes("/api/flags")
         ? Response.json({ flags })
         : String(u).includes("/api/today")
           ? Response.json(today)
-          : Response.json({}, { status: 404 }),
-    ),
+          : Response.json({}, { status: 404 });
+    }),
   );
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
@@ -61,31 +74,29 @@ function show(today: unknown, flags: Record<string, boolean> = {}) {
 }
 
 describe("Today", () => {
-  it("draws the call line, calls, money left and stale holdings from the API", async () => {
+  it("draws the headline, news tiles, grouped list and the stock pane from the API", async () => {
     show(base);
     await waitFor(() =>
-      expect(screen.getByTestId("today-line").textContent).toBe("Sell AAA first."),
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sell AAA first."),
     );
-    const calls = screen.getByTestId("today-calls").textContent ?? "";
-    expect(calls).toContain("Bbb Foods");
-    expect(calls).toContain("BBB");
-    expect(calls).toContain("250.5");
-    expect(calls).toContain("27 Nov");
-    expect(calls).toContain("55 in 100");
-    expect(screen.getByTestId("today-stock-BBB").querySelector("a")?.getAttribute("href")).toBe(
-      "/stock?s=BBB",
-    );
-    expect(screen.getByTestId("today-stale").textContent).toContain("CCC");
-    expect(screen.getByTestId("today-money").textContent).toContain("12,000");
+    const page = document.body.textContent ?? "";
+    expect(page).toContain("Aaa Mills");
+    expect(page).toContain("Bbb Foods");
+    expect(page).toContain("You hold it");
+    // The news tile, with its call chip and which way it pushes.
+    expect(screen.getByTestId("today-news").textContent).toMatch(/Aaa Mills.*hurts/);
+    // One short count, never the paragraph of symbols; dates read 27 Nov, never 2026-11-27.
+    expect(page).toContain("1 have no fresh call yet");
+    expect(page).not.toContain("CCC");
+    expect(page).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(page).toContain("Calls made on 27 Nov");
+    // The right-hand pane shows the first stock; a row selects another.
+    await waitFor(() => expect(screen.getByTestId("stock-detail")).toBeTruthy());
+    expect(fetched.some((u) => u.endsWith("/api/stocks/AAA"))).toBe(true);
+    fireEvent.click(screen.getByText("Bbb Foods"));
+    await waitFor(() => expect(fetched.some((u) => u.endsWith("/api/stocks/BBB"))).toBe(true));
   });
-  it("says so when there is no budget and puts a bannered section behind its banner", async () => {
-    show({ ...base, money_left_inr: null }, { "banner.today.market": true });
-    await waitFor(() =>
-      expect(screen.getByTestId("today-money").textContent).toContain("No budget"),
-    );
-    await waitFor(() => expect(screen.getByTestId("banner-today-market")).toBeTruthy());
-  });
-  it("shows the empty state when nothing came back from the API", async () => {
+  it("shows the failed state when the API does not answer", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ error: "x" }, { status: 500 })),

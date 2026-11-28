@@ -1,10 +1,20 @@
 // Market & news: the indices, then news cards by time with the stocks each story touches (/api/news).
 // Sector mood, big-fund money and exposure per holding sit behind their own banners (`banner.market.<section>`)
 // and say so plainly until their data lands. News is ordered by time; ranking by impact comes with the model.
-import { type NewsCard, type NewsResponse, screenRoutes } from "@stockpilot/contract";
+import {
+  type NewsCard,
+  type NewsResponse,
+  type StockInfoResponse,
+  screenRoutes,
+  type TodayResponse,
+} from "@stockpilot/contract";
+import { useQuery } from "@tanstack/react-query";
 import type { Pane as PaneDef } from "../../areas";
+import { dayMove, pct, stamp } from "../../format";
 import { Bannered, IndicesStrip, Pane } from "../../panekit";
 import { useWords } from "../../words";
+import { Spark, VChip } from "../_kit/ui";
+import { callOf } from "../portfolio/Holdings";
 import "./market.css";
 
 const IST_MS = 5.5 * 3600_000;
@@ -32,84 +42,123 @@ export function byTime(items: NewsCard[]): NewsCard[] {
 
 const KIND: Record<number, string> = { 3: "filing", 2: "wire", 1: "blog" };
 
-function Impact({ i }: { i: NewsCard["impacts"][number] }) {
-  const t = useWords();
-  const bn = t("mk.lang") === "bn";
-  if (i.sector_only)
-    return (
-      <li className="mk-hit">
-        <span className="k-pill">{t("v3.sectorNews")}</span> {i.symbol}
-      </li>
-    );
-  const dir = i.direction;
-  const why = (bn ? i.why_bn : i.why_en) || (bn ? i.why_en : i.why_bn);
-  return (
-    <li className={`mk-hit ${dir === "good" ? "up" : dir === "bad" ? "dn" : ""}`}>
-      <b>
-        {dir === "good" ? "▲" : dir === "bad" ? "▼" : "◆"} {i.symbol}
-      </b>{" "}
-      <span className="k-note">
-        {t(`mk.dir.${dir ?? "mixed"}`)} · {t(`mk.size.${i.size}`)}
-        {why ? ` · ${why}` : ""}
-      </span>
-    </li>
-  );
+/** What each stock a story touches looks like: name, call chip (when we have a call), small chart, today's move. */
+type Look = { name: string | null; spark: number[]; day: number | null; chip: string | null };
+function useLooks(symbols: string[]): Map<string, Look> {
+  const key = [...new Set(symbols)].sort().join(",");
+  const info = useQuery({
+    queryKey: ["market", "info", key],
+    queryFn: async () => {
+      const r = await fetch(`/api/stocks/info?symbols=${encodeURIComponent(key)}`);
+      if (!r.ok) throw new Error(String(r.status));
+      return (await r.json()) as StockInfoResponse;
+    },
+    enabled: key !== "",
+    retry: false,
+  });
+  const today = useQuery({
+    queryKey: ["holdings", "today"],
+    queryFn: async () => {
+      const r = await fetch("/api/today");
+      if (!r.ok) throw new Error(String(r.status));
+      return (await r.json()) as TodayResponse;
+    },
+    retry: false,
+  });
+  const out = new Map<string, Look>();
+  for (const x of info.data?.stocks ?? [])
+    out.set(x.symbol, {
+      name: x.name,
+      spark: x.spark,
+      day: dayMove(x.price, x.prev_close),
+      chip: callOf(today.data, x.symbol)?.chip ?? null,
+    });
+  return out;
 }
 
-function Card({ c }: { c: NewsCard }) {
+function Tile({ i, look }: { i: NewsCard["impacts"][number]; look: Look | undefined }) {
   const t = useWords();
-  const when = istParts(c.published_at);
+  const dir = i.direction;
   return (
-    <li className="mk-row" data-testid="news-card">
-      <span className={`mk-kind kind-${KIND[c.weight]}`}>{t(`v3.kind.${KIND[c.weight]}`)}</span>
-      <span className="mk-rt">
-        <a href={c.link} target="_blank" rel="noopener noreferrer">
-          <b>{c.title}</b>
-        </a>
+    <div className="mk-tile" data-testid="news-tile">
+      <div className="mk-tt">
+        <b>{look?.name ?? i.symbol}</b>
+        {look?.chip ? <VChip v={look.chip} /> : null}
+      </div>
+      {look && look.spark.length > 1 ? <Spark closes={look.spark} /> : null}
+      <div className="mk-tb">
+        {i.sector_only || dir === null ? (
+          <span className="k-pill">{t("v3.sectorNews")}</span>
+        ) : (
+          <span className={dir === "good" ? "up" : dir === "bad" ? "dn" : ""}>
+            {dir === "good"
+              ? `▲ ${t("v3.helps")}`
+              : dir === "bad"
+                ? `▼ ${t("v3.hurts")}`
+                : `◆ ${t("stock.d.mixed")}`}
+          </span>
+        )}
+        {look?.day == null ? null : (
+          <span className={`num ${look.day >= 0 ? "up" : "dn"}`}>{pct(look.day)}</span>
+        )}
+        {i.sector_only ? null : <span className="k-note">{DOTS[i.size]}</span>}
+      </div>
+    </div>
+  );
+}
+const DOTS = { small: "●", medium: "●●", large: "●●●" } as const;
+
+/** "42 min ago", "2h ago", else "27 Nov, 9:30 am". */
+function ago(at: string, now = Date.now()): string {
+  const ms = Date.parse(at);
+  if (Number.isNaN(ms)) return "";
+  const mins = Math.max(0, Math.round((now - ms) / 60000));
+  if (mins < 60) return `${Math.max(1, mins)} min ago`;
+  if (mins < 24 * 60) return `${Math.floor(mins / 60)}h ago`;
+  return stamp(istParts(at)?.stamp);
+}
+
+function Card({ c, looks }: { c: NewsCard; looks: Map<string, Look> }) {
+  const t = useWords();
+  const bn = t("mk.lang") === "bn";
+  const why = c.impacts
+    .filter((i) => !i.sector_only)
+    .map((i) => (bn ? i.why_bn || i.why_en : i.why_en || i.why_bn))
+    .find(Boolean);
+  return (
+    <article className="mk-top card" data-testid="news-card">
+      <div className="mk-meta">
+        <span className={`mk-kind kind-${KIND[c.weight]}`}>{t(`v3.kind.${KIND[c.weight]}`)}</span>
         <span className="k-note">
-          {c.source}
-          {when ? ` · ${when.stamp.slice(11, 16)}` : ""}
+          {c.source} · {ago(c.published_at)}
           {c.source_count > 1 ? ` · ${t("mk.sources").replace("{n}", String(c.source_count))}` : ""}
         </span>
-        {c.impacts.length ? (
-          <ul className="k-ul mk-hits">
-            {c.impacts.map((i) => (
-              <Impact key={i.id} i={i} />
-            ))}
-          </ul>
-        ) : null}
-      </span>
-    </li>
+      </div>
+      <h3>
+        <a href={c.link} target="_blank" rel="noopener noreferrer">
+          {c.title}
+        </a>
+      </h3>
+      {why ? <p className="k-note">{why}</p> : null}
+      {c.impacts.length ? (
+        <div className="mk-tiles">
+          {c.impacts.map((i) => (
+            <Tile key={i.id} i={i} look={looks.get(i.symbol)} />
+          ))}
+        </div>
+      ) : null}
+    </article>
   );
 }
 
 function Latest({ items }: { items: NewsCard[] }) {
-  const t = useWords();
   const rows = byTime(items);
-  const groups: { key: string; day: string; hour: string; cards: NewsCard[] }[] = [];
-  for (const c of rows) {
-    const p = istParts(c.published_at);
-    const key = p ? `${p.day} ${p.hour}` : "unknown";
-    const last = groups[groups.length - 1];
-    if (last && last.key === key) last.cards.push(c);
-    else groups.push({ key, day: p?.day ?? "", hour: p?.hour ?? "–", cards: [c] });
-  }
+  const looks = useLooks(rows.flatMap((c) => c.impacts.map((i) => i.symbol)));
   return (
-    <section className="mk-latest">
-      {groups.map((g) => (
-        <div key={g.key} className="mk-hour">
-          <span className="mk-hh num">
-            {g.day ? `${g.day.slice(8)}/${g.day.slice(5, 7)} ` : ""}
-            {g.hour}
-          </span>
-          <ul>
-            {g.cards.map((c) => (
-              <Card key={c.id} c={c} />
-            ))}
-          </ul>
-        </div>
+    <section className="mk-latest mk-stories">
+      {rows.map((c) => (
+        <Card key={c.id} c={c} looks={looks} />
       ))}
-      <p className="k-note">{t("v3.every15")}</p>
     </section>
   );
 }
@@ -118,6 +167,7 @@ function News() {
   const t = useWords();
   return (
     <Pane<NewsResponse>
+      bare
       id="news"
       title={t("mk.latest")}
       route={screenRoutes.news}
@@ -125,7 +175,7 @@ function News() {
         const ms = Math.max(...d.items.map((c) => Date.parse(c.published_at)));
         return Number.isFinite(ms) ? istParts(new Date(ms).toISOString())?.stamp : null;
       }}
-      windowHours={24}
+      windowHours={72}
       isEmpty={(d) => d.items.length === 0}
     >
       {(d) => <Latest items={d.items} />}
@@ -154,7 +204,7 @@ function MarketScreen() {
       <header className="k-head">
         <p className="k-eyebrow">{t("v2.market")}</p>
         <h1>{t("mk.title")}</h1>
-        <p className="k-note">{t("mk.sub")}</p>
+        <p>{t("v3.every15")}</p>
       </header>
       <div className="mk-grid">
         <div className="mk-main">

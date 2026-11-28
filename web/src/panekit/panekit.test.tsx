@@ -208,6 +208,10 @@ describe("freshness", () => {
       stale: true,
       label: { key: "panes.fresh.on" },
     });
+    expect(freshness("2026-11-25T15:30:00+05:30", 24, now).label.vars).toEqual({
+      day: "25 Nov",
+      time: "3:30 pm",
+    });
     expect(freshness(null, 24, now).stale).toBe(true);
     expect(freshness("2026-11-27T11:59:30+05:30", 1, now).label.key).toBe("panes.fresh.now");
   });

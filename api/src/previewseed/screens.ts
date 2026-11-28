@@ -131,6 +131,93 @@ export const COMPANIES: Co[] = [
   },
 ];
 
+const FIRST = [
+  "Alder",
+  "Birch",
+  "Cobalt",
+  "Dune",
+  "Ember",
+  "Fjord",
+  "Glade",
+  "Harbor",
+  "Iris",
+  "Juniper",
+  "Kestrel",
+  "Larch",
+  "Maple",
+  "Nimbus",
+  "Onyx",
+  "Pebble",
+  "Quartz",
+  "Reed",
+  "Sable",
+  "Tundra",
+];
+const LAST = [
+  ["Steel", "Metals"],
+  ["Motors", "Autos"],
+  ["Pharma", "Pharma"],
+  ["Power", "Power"],
+  ["Foods", "Food"],
+  ["Cement", "Cement"],
+  ["Bank", "Banks"],
+  ["Telecom", "Telecom"],
+  ["Textiles", "Textiles"],
+  ["Retail", "Retail"],
+] as const;
+const VERDICTS = [
+  "Hold",
+  "Hold",
+  "Hold",
+  "Weak",
+  "Watch",
+  "Buy",
+  "Sell",
+  "Trim",
+  "Hold",
+  "No view yet",
+  "Watch",
+  "Weak",
+] as const;
+
+const CHANCE: Record<string, [number, number]> = {
+  Sell: [0.2, 0],
+  Weak: [0.34, 0],
+  Trim: [0.37, 0],
+  Hold: [0.47, 0],
+  Watch: [0.52, 0],
+  Buy: [0.64, 0],
+};
+
+/** A real-size invented set: the twelve above plus made-up companies, so a list has about 75 held and 40 watched. */
+export function bulkCompanies(extra: number): Co[] {
+  const out: Co[] = [];
+  for (let i = 0; i < extra; i++) {
+    const [word, sector] = LAST[(i * 7 + Math.floor(i / 20)) % LAST.length] as readonly [
+      string,
+      string,
+    ];
+    const name = `${FIRST[i % FIRST.length]} ${word}`;
+    const verdict = VERDICTS[i % VERDICTS.length] as Co["verdict"];
+    out.push({
+      symbol: `${(FIRST[i % FIRST.length] as string).slice(0, 3).toUpperCase()}${word.slice(0, 1).toUpperCase()}${String.fromCharCode(65 + Math.floor(i / 20))}`,
+      name:
+        i >= 20
+          ? `${name} ${["Ltd", "Co", "India", "Group", "Works"][Math.floor(i / 20) % 5]}`
+          : name,
+      sector,
+      price: r2(80 + ((i * 137) % 2400) + (i % 7) * 0.35),
+      drift: ((i % 9) - 4) * 0.0004,
+      verdict,
+      chance:
+        verdict === "No view yet"
+          ? null
+          : r2((CHANCE[verdict]?.[0] ?? 0.5) + ((i * 11) % 10) / 100),
+    });
+  }
+  return out;
+}
+
 /** Held, watched and the broker lists, by symbol. */
 const HELD: { symbol: string; source: "kite" | "other"; qty: number; avg: number }[] = [
   { symbol: "ARTX", source: "kite", qty: 120, avg: 468.2 },
@@ -188,7 +275,7 @@ export function historyOf(c: Co, k: number, days: string[]) {
 
 export async function seedScreens(
   d1: D1,
-  opts: { now?: () => Date } = {},
+  opts: { now?: () => Date; large?: boolean } = {},
 ): Promise<{ stocks: number }> {
   const now = (opts.now ?? (() => new Date()))();
   const today = istDay(now);
@@ -198,6 +285,20 @@ export async function seedScreens(
   const stamp = istText(now);
   const q = (sql: string, ...v: unknown[]) => d1.prepare(sql).bind(...v);
   const out: unknown[] = [];
+  // `large`: about 75 held and 40 watched, to see a list at the size of a real portfolio.
+  const cos = opts.large ? [...COMPANIES, ...bulkCompanies(88)] : COMPANIES;
+  const held = opts.large
+    ? [
+        ...HELD,
+        ...cos.slice(12, 82).map((c, i) => ({
+          symbol: c.symbol,
+          source: (i % 4 === 3 ? "other" : "kite") as "kite" | "other",
+          qty: 5 + ((i * 13) % 200),
+          avg: r2(c.price * (0.8 + ((i * 7) % 40) / 100)),
+        })),
+      ]
+    : HELD;
+  const watched = opts.large ? [...WATCHED, ...cos.slice(60, 95).map((c) => c.symbol)] : WATCHED;
 
   // Replace every table this seed owns.
   for (const t of [
@@ -247,7 +348,7 @@ export async function seedScreens(
 
   point(
     "universe",
-    COMPANIES.map((c, i) => ({
+    cos.map((c, i) => ({
       id: `NSE:${c.symbol}`,
       symbol: c.symbol,
       exchange: "NSE",
@@ -260,7 +361,7 @@ export async function seedScreens(
     last,
   );
 
-  COMPANIES.forEach((c, k) => {
+  cos.forEach((c, k) => {
     for (const h of historyOf(c, k, days))
       out.push(
         q(
@@ -317,7 +418,7 @@ export async function seedScreens(
   });
 
   // The first three stocks have a live price now: a quote a few minutes old.
-  for (const c of COMPANIES.slice(0, 3)) {
+  for (const c of cos.slice(0, 3)) {
     out.push(
       q(
         "insert into quote_cache (symbol, price, prev_close, at, at_ms) values (?,?,?,?,?)",
@@ -332,7 +433,7 @@ export async function seedScreens(
 
   point(
     "facts",
-    COMPANIES.map((c, k) => ({
+    cos.map((c, k) => ({
       id: `NSE:${c.symbol}`,
       symbol: c.symbol,
       exchange: "NSE",
@@ -362,9 +463,7 @@ export async function seedScreens(
         { metric: "net_profit_cr", value: 120 + k * 40, period: "2026-09-30", source: "nse" },
       ]),
       similar_json: JSON.stringify(
-        COMPANIES.filter((o) => o.sector === c.sector && o.symbol !== c.symbol).map(
-          (o) => o.symbol,
-        ),
+        cos.filter((o) => o.sector === c.sector && o.symbol !== c.symbol).map((o) => o.symbol),
       ),
       not_available: "",
     })),
@@ -455,7 +554,7 @@ export async function seedScreens(
     );
 
   const snap = `${last}T15:45:00+05:30`;
-  for (const h of HELD)
+  for (const h of held)
     out.push(
       q(
         "insert into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values (?,?,?,?,?,?,?,?)",
@@ -469,14 +568,14 @@ export async function seedScreens(
         h.avg,
       ),
     );
-  WATCHED.forEach((s, i) =>
+  watched.forEach((s, i) =>
     out.push(
       q(
         "insert into watchlist (id, kind, name, added_at) values (?,?,?,?)",
         s,
         "stock",
         null,
-        `${days[days.length - 20 + i]}T10:00:00+05:30`,
+        `${days[Math.max(0, days.length - 60 + i)]}T10:00:00+05:30`,
       ),
     ),
   );
@@ -490,5 +589,5 @@ export async function seedScreens(
   );
 
   for (let i = 0; i < out.length; i += 200) await d1.batch(out.slice(i, i + 200) as never[]);
-  return { stocks: COMPANIES.length };
+  return { stocks: cos.length };
 }

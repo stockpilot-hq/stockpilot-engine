@@ -51,6 +51,8 @@ const item = (id: string, kind: "stock" | "fund", c: never | null = null) => ({
   price: kind === "stock" ? 123.4 : null,
   prev_close: kind === "stock" ? 120 : null,
   price_on: kind === "stock" ? "2026-11-27" : null,
+  sector: null,
+  spark: [],
   call: c,
 });
 

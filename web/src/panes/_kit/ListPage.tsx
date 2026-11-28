@@ -25,6 +25,9 @@ export function ListPage({
   updated,
   rowExtra,
   live,
+  actions,
+  className,
+  keepOrder,
 }: {
   eyebrow: string;
   title: string;
@@ -41,6 +44,12 @@ export function ListPage({
   rowExtra?: (s: StockView) => ReactNode;
   /** True when the rows come from the API: the prototype note is not shown. */
   live?: boolean;
+  /** Sits at the right of the heading (Today's Print button). */
+  actions?: ReactNode;
+  /** Extra class on the page, for a screen's own spacing. */
+  className?: string;
+  /** Rows are already in the order to show inside each group: do not re-sort them by strength. */
+  keepOrder?: boolean;
 }) {
   const t = useWords();
   useStarsLoaded();
@@ -59,15 +68,21 @@ export function ListPage({
       (s.name + s.symbol).toLowerCase().includes(q.toLowerCase()) &&
       (!def || chip === "all" || def.test(s)),
   );
-  const cur = vis.find((s) => s.id === sel) ?? vis[0];
+  const ordered = [...vis].sort(
+    (a, b) =>
+      groupOrder.indexOf(groupOf(a).id) - groupOrder.indexOf(groupOf(b).id) ||
+      (keepOrder ? 0 : b.strength - a.strength),
+  );
+  const cur = ordered.find((s) => s.id === sel) ?? ordered[0];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
       if (e.key === "Escape") setFull(false);
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      const i = vis.findIndex((x) => x.id === cur?.id);
-      const n = vis[Math.max(0, Math.min(vis.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+      const i = ordered.findIndex((x) => x.id === cur?.id);
+      const n =
+        ordered[Math.max(0, Math.min(ordered.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
       if (n) {
         e.preventDefault();
         setSel(n.id);
@@ -76,23 +91,21 @@ export function ListPage({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const ordered = [...vis].sort(
-    (a, b) =>
-      groupOrder.indexOf(groupOf(a).id) - groupOrder.indexOf(groupOf(b).id) ||
-      b.strength - a.strength,
-  );
   const pick = (id: string, open = true) => {
     setSel(id);
     if (open) setFull(true);
   };
   let last = "";
   return (
-    <section className="lp-page">
-      <header className="k-head">
-        <p className="k-eyebrow">{eyebrow}</p>
-        <h1>{title}</h1>
-        <p>{sub}</p>
-        {updated ? <p className="k-note">{updated}</p> : null}
+    <section className={`lp-page${className ? ` ${className}` : ""}`}>
+      <header className={`k-head${actions ? " td-head" : ""}`}>
+        <div>
+          <p className="k-eyebrow">{eyebrow}</p>
+          <h1>{title}</h1>
+          {sub ? <p>{sub}</p> : null}
+          {updated ? <p className="k-note">{updated}</p> : null}
+        </div>
+        {actions}
       </header>
       {top}
       <div className="k-bar">

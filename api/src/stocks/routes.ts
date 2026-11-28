@@ -124,7 +124,8 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     const symbol = c.req.param("symbol").toUpperCase();
     const entry = await findStock(ctx.d1, symbol);
     const exchange = entry?.exchange ?? "NSE";
-    if (entry) await watch(ctx, symbol, exchange);
+    // Opening a stock records a watch, but a read never fails because that write did (the free daily write limit).
+    if (entry) await watch(ctx, symbol, exchange).catch(() => undefined);
     const stats = (await ctx.d1
       .prepare(
         "select count(*) as days, min(date) as first, max(date) as last from stock_history where symbol = ? and exchange = ?",

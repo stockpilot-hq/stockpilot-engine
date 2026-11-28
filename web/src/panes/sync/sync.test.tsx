@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 it("shortTime words an IST time", () => {
-  expect(shortTime("2026-11-28T09:15:00+05:30")).toBe("28 Nov, 09:15");
+  expect(shortTime("2026-11-28T09:15:00+05:30")).toBe("28 Nov, 9:15 am");
   expect(shortTime(null)).toBeUndefined();
 });
 
@@ -45,6 +45,6 @@ it("the pane shows the synced time and the steps to done", async () => {
       </WordsProvider>
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(screen.getByTestId("synced-at").textContent).toBe("28 Nov, 09:15"));
+  await waitFor(() => expect(screen.getByTestId("synced-at").textContent).toBe("28 Nov, 9:15 am"));
   expect(screen.getByTestId("steps").textContent).toContain("Done, 3 changes");
 });

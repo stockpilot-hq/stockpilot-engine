@@ -5,7 +5,14 @@ import { QUOTE_MAX_AGE_SECONDS, type StockInfo } from "@stockpilot/contract";
 import type { Ctx } from "../app";
 import { inChunks } from "../db/chunk";
 
-export const NO_INFO: StockInfo = { name: null, price: null, prev_close: null, price_on: null };
+export const NO_INFO: StockInfo = {
+  name: null,
+  sector: null,
+  spark: [],
+  price: null,
+  prev_close: null,
+  price_on: null,
+};
 
 export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string, StockInfo>> {
   const out = new Map<string, StockInfo>();
@@ -50,6 +57,39 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
       for (const r of rows) if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
     }
   }
+  // Sector and the last month's closes, for the row's label and small chart.
+  const sectors = new Map<string, string>();
+  const fp = (await ctx.d1
+    .prepare("select run_id from pointers where dataset = 'facts'")
+    .first()) as { run_id: string } | null;
+  if (fp) {
+    const rows = await inChunks(want, async (part, marks) => {
+      const r = (await ctx.d1
+        .prepare(
+          `select json_extract(body, '$.symbol') as symbol, json_extract(body, '$.sector') as sector from dataset_rows where dataset = 'facts' and run_id = ? and json_extract(body, '$.symbol') in (${marks})`,
+        )
+        .bind(fp.run_id, ...part)
+        .all()) as { results: { symbol: string; sector: string | null }[] };
+      return r.results;
+    });
+    for (const r of rows) if (r.sector && !sectors.has(r.symbol)) sectors.set(r.symbol, r.sector);
+  }
+  const sparks = new Map<string, Map<string, number>>();
+  const since = new Date(ctx.now().getTime() - 50 * 86400000).toISOString().slice(0, 10);
+  const recent = await inChunks(want, async (part, marks) => {
+    const r = (await ctx.d1
+      .prepare(
+        `select symbol, date, close from stock_history where symbol in (${marks}) and date >= ? order by date, exchange desc`,
+      )
+      .bind(...part, since)
+      .all()) as { results: { symbol: string; date: string; close: number }[] };
+    return r.results;
+  });
+  for (const r of recent) {
+    const m = sparks.get(r.symbol) ?? new Map<string, number>();
+    if (!m.has(r.date)) m.set(r.date, r.close);
+    sparks.set(r.symbol, m);
+  }
   const closes = new Map<string, { close: number; prev: number | null; date: string }>();
   const hist = await inChunks(want, async (part, marks) => {
     const r = (await ctx.d1
@@ -92,6 +132,8 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
     const last = closes.get(s);
     out.set(s, {
       name: names.get(s) ?? null,
+      sector: sectors.get(s) ?? null,
+      spark: [...(sparks.get(s)?.values() ?? [])].slice(-30),
       price: live?.price ?? last?.close ?? null,
       prev_close: live ? live.prev : (last?.prev ?? null),
       price_on: live?.on ?? last?.date ?? null,

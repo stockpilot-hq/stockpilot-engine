@@ -148,7 +148,6 @@ export function StockRow({
   star?: ReactNode;
 }) {
   const t = useWords();
-  const day = dayMove(st.price, st.prev);
   return (
     <div className="k-lrowwrap">
       <button
@@ -166,18 +165,9 @@ export function StockRow({
           </span>
           {reasons}
         </span>
+        <span className="lspc">{st.spark.length > 1 ? <Spark closes={st.spark} /> : null}</span>
         <span className="lr num">
-          {st.price === null ? (
-            <span className="k-note">{t("v3.noPrice")}</span>
-          ) : (
-            <>
-              {money(st.price)}
-              <span className="k-note k-pday">
-                {day === null ? null : <span className={day >= 0 ? "up" : "dn"}>{pct(day)} </span>}
-                {shortDay(st.priceOn)}
-              </span>
-            </>
-          )}
+          {st.price === null ? <span className="k-note">{t("v3.noPrice")}</span> : money(st.price)}
           <Meter v={st.strength} />
         </span>
       </button>

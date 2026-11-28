@@ -33,7 +33,7 @@ import {
   TOKEN,
 } from "./lib";
 import { sendLink } from "./mail";
-import { confirmPage, expiredPage, loginPage, sentPage } from "./pages";
+import { confirmPage, expiredPage, loginPage, sentPage, unavailablePage } from "./pages";
 
 const MAX_EMAIL = 254;
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -149,31 +149,36 @@ export default function routes(ctx: Ctx) {
     const email = (typeof fields.email === "string" ? fields.email : "").trim().toLowerCase();
     const wellFormed = email.length > 0 && email.length <= MAX_EMAIL && email.includes("@");
 
-    // Every address is counted, known or not, with the same work, so limits and timing tell nothing.
-    const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
-    const ipOk = await hit(`rl:ip:${ip}`, IP_LIMIT, IP_WINDOW_SECONDS);
-    if (!ipOk)
-      return html(loginPage({ next, message: "Too many tries. Wait a minute." }), 429, {
-        "Retry-After": String(IP_WINDOW_SECONDS),
-      });
-    const addrOk = await hit(
-      `rl:addr:${await sha256hex(email.slice(0, MAX_EMAIL + 1))}`,
-      ADDRESS_LIMIT,
-      ADDRESS_WINDOW_SECONDS,
-    );
-    const who = wellFormed ? await personForEmail(env, email) : null;
-    if (who && addrOk) {
-      const work = issueLink(
-        who,
-        people(env)[who] as string,
-        next,
-        publicOrigin(env) ?? new URL(c.req.url).origin,
+    try {
+      // Every address is counted, known or not, with the same work, so limits and timing tell nothing.
+      const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
+      const ipOk = await hit(`rl:ip:${ip}`, IP_LIMIT, IP_WINDOW_SECONDS);
+      if (!ipOk)
+        return html(loginPage({ next, message: "Too many tries. Wait a minute." }), 429, {
+          "Retry-After": String(IP_WINDOW_SECONDS),
+        });
+      const addrOk = await hit(
+        `rl:addr:${await sha256hex(email.slice(0, MAX_EMAIL + 1))}`,
+        ADDRESS_LIMIT,
+        ADDRESS_WINDOW_SECONDS,
       );
-      try {
-        c.executionCtx.waitUntil(work);
-      } catch {
-        await work;
+      const who = wellFormed ? await personForEmail(env, email) : null;
+      if (who && addrOk) {
+        const work = issueLink(
+          who,
+          people(env)[who] as string,
+          next,
+          publicOrigin(env) ?? new URL(c.req.url).origin,
+        );
+        try {
+          c.executionCtx.waitUntil(work);
+        } catch {
+          await work;
+        }
       }
+    } catch {
+      // The database refused a write (the free daily limit): say so plainly instead of a bare 500.
+      return html(unavailablePage(), 503, { "Retry-After": "3600" });
     }
     return html(sentPage());
   });
@@ -199,7 +204,11 @@ export default function routes(ctx: Ctx) {
     const { t } = await readFields(c);
     const link = await linkFor(t);
     if (!link) return html(expiredPage(), 400);
-    await ctx.db.delete(authLinks).where(eq(authLinks.hash, link.hash)); // single use, even if the person left
+    try {
+      await ctx.db.delete(authLinks).where(eq(authLinks.hash, link.hash)); // single use, even if the person left
+    } catch {
+      return html(unavailablePage(), 503, { "Retry-After": "3600" });
+    }
     if (!knownPerson(env, link.person)) return html(expiredPage(), 400);
     const value = await signSession(env, link.person, ctx.now().getTime());
     return new Response(null, {

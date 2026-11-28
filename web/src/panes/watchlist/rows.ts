@@ -26,13 +26,14 @@ export function rowOf(i: WatchlistResponse["items"][number]): StockView {
     id: i.id,
     name: i.name ?? i.id,
     symbol: i.id,
-    sector: "",
+    sector: i.sector ?? "",
     exchange: call?.exchange ?? "NSE",
     verdict: verdictOf(call),
     strength: call?.chance == null ? 0 : Math.round(call.chance * 100),
     price: i.price,
     prev: i.prev_close,
     priceOn: i.price_on,
+    spark: i.spark,
   };
 }
 
