@@ -14,5 +14,12 @@
   "wfRetry": "Try again",
   "wfAnalyseStarted": "Started. The forecast will appear here.",
   "wfTipStrong": "Out of 100 times, this many stocks like it beat the Nifty. 57 or more is strong.",
-  "wfTipWeak": "Below 40 is weak."
+  "wfTipWeak": "Below 40 is weak.",
+  "title": "Top 10 from our analysis",
+  "funnel": "{analysed} stocks analysed, {passed} passed our checks, the best {shown} shown.",
+  "empty": "Nothing to follow right now.",
+  "g.buy": "Closest to a buy",
+  "g.buyP": "Our call on these is Buy.",
+  "g.watch": "Worth watching",
+  "g.watchP": "High on our ranking, not at the buy line yet."
 }

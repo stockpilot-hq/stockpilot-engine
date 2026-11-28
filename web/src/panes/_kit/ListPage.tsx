@@ -28,6 +28,7 @@ export function ListPage({
   actions,
   className,
   keepOrder,
+  plain,
 }: {
   eyebrow: string;
   title: string;
@@ -50,6 +51,8 @@ export function ListPage({
   className?: string;
   /** Rows are already in the order to show inside each group: do not re-sort them by strength. */
   keepOrder?: boolean;
+  /** No filter chips, no List / Table switch, no screener (Worth following). */
+  plain?: boolean;
 }) {
   const t = useWords();
   useStarsLoaded();
@@ -108,36 +111,38 @@ export function ListPage({
         {actions}
       </header>
       {top}
-      <div className="k-bar">
-        <div className="k-chips">
-          {chips.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className="k-chipbtn"
-              aria-pressed={chip === c.id}
-              onClick={() => setChip(c.id)}
-            >
-              {c.label}
-              <span className="num">
-                {c.id === "all" ? rows.length : rows.filter(c.test).length}
-              </span>
-            </button>
-          ))}
+      {plain ? null : (
+        <div className="k-bar">
+          <div className="k-chips">
+            {chips.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className="k-chipbtn"
+                aria-pressed={chip === c.id}
+                onClick={() => setChip(c.id)}
+              >
+                {c.label}
+                <span className="num">
+                  {c.id === "all" ? rows.length : rows.filter(c.test).length}
+                </span>
+              </button>
+            ))}
+          </div>
+          <Seg
+            label={t("v3.listView")}
+            value={view}
+            onChange={setView}
+            options={[
+              { id: "list", label: t("v3.listView") },
+              { id: "table", label: t("v3.tableView") },
+            ]}
+          />
         </div>
-        <Seg
-          label={t("v3.listView")}
-          value={view}
-          onChange={setView}
-          options={[
-            { id: "list", label: t("v3.listView") },
-            { id: "table", label: t("v3.tableView") },
-          ]}
-        />
-      </div>
+      )}
       {vis.length === 0 ? (
         <p className="k-note k-tile card">{empty}</p>
-      ) : view === "table" ? (
+      ) : view === "table" && !plain ? (
         <>
           <Screener sf={sf} setSf={setSf} total={vis.length} />
           <StockTable

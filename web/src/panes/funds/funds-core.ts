@@ -128,7 +128,8 @@ export function falls(fund: Series, bench: Series | null | undefined): Fall[] {
   return out;
 }
 
-export const RANGES = ["1Y", "3Y", "5Y", "10Y", "All"] as const;
+/** The feed keeps five years of weekly NAVs, so 5Y is all of it. */
+export const RANGES = ["1Y", "3Y", "5Y"] as const;
 export type Range = (typeof RANGES)[number];
 const RANGE_YEARS: Record<string, number> = { "1Y": 1, "3Y": 3, "5Y": 5, "10Y": 10 };
 export function slice(s: Series, range: Range): Series {
@@ -154,3 +155,80 @@ export function vs(a: number | null, b: number | null): Verdict | null {
   if (a == null || b == null) return null;
   return a - b > 1 ? "ahead" : a - b < -1 ? "behind" : "level";
 }
+
+/** A fund's weekly NAVs as the series the chart reads. */
+export const seriesOf = (navs: [string, number][]): Series => ({
+  dates: navs.map((n) => n[0]),
+  nav: navs.map((n) => n[1]),
+});
+
+/** What the held-fund matching needs from a holding (Kite names a fund by its ISIN and gives no name). */
+export type HeldFund = { symbol: string; isin: string | null; quantity: number; avg_price: number };
+export type FundIds = { id: string; name: string; isins: string[] };
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/** The funds-feed fund a holding is: by ISIN (any plan or option of the fund), else by the holding's own name when it
+ * is one. Null when the feed does not know it. This is also the free name source: the feed's name for the ISIN. */
+export function matchFund<F extends FundIds>(
+  h: Pick<HeldFund, "symbol" | "isin">,
+  funds: F[],
+): F | null {
+  const key = (h.isin ?? h.symbol).toUpperCase();
+  const byIsin = funds.find((f) => f.isins.some((i) => i.toUpperCase() === key));
+  if (byIsin) return byIsin;
+  const n = norm(h.symbol);
+  return n.includes(" ") ? (funds.find((f) => norm(f.name) === n) ?? null) : null;
+}
+
+/** The ISIN or code Kite shows, cut to its last six characters, for a fund the feed cannot name. */
+export const idTail = (id: string) => (id.length > 8 ? `…${id.slice(-6)}` : id);
+
+/** Our buys of a fund from the trades list: each buy's day, units and what it cost. */
+export function lotsOf(
+  trades: {
+    kind: string;
+    side: string;
+    isin: string | null;
+    symbol: string;
+    trade_date: string;
+    quantity: number;
+    price: number | null;
+  }[],
+  isins: string[],
+  symbol: string,
+): Lot[] {
+  const mine = new Set([...isins, symbol].map((x) => x.toUpperCase()));
+  return trades
+    .filter(
+      (t) =>
+        t.kind === "mf" &&
+        t.side === "buy" &&
+        (mine.has((t.isin ?? "").toUpperCase()) || mine.has(t.symbol.toUpperCase())),
+    )
+    .map((t) => ({
+      acquired_on: t.trade_date,
+      quantity: t.quantity,
+      cost: t.quantity * (t.price ?? 0),
+    }))
+    .sort((a, b) => b.acquired_on.localeCompare(a.acquired_on));
+}
+
+export type Band = { low: number; mid: number; high: number };
+/** The shaded forecast range from the feed's three NAVs; null unless all three are there and in order. */
+export function bandOf(f: {
+  fc_low?: number | null;
+  fc_mid?: number | null;
+  fc_high?: number | null;
+}): Band | null {
+  const { fc_low: low, fc_mid: mid, fc_high: high } = f;
+  if (low == null || mid == null || high == null) return null;
+  return low <= mid && mid <= high && low > 0 ? { low, mid, high } : null;
+}
+
+/** The chart's geometry: history takes 70% of the width and the forecast 30% (one rule for every chart). */
+export const HISTORY_SHARE = 0.7;

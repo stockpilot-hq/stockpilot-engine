@@ -74,7 +74,7 @@ export const ListsResponse = z.object({
     z.object({
       list: ListId,
       updated_at: IstTime.nullable(),
-      rows: z.array(ListRow.extend({ call: CallView.nullable() })),
+      rows: z.array(ListRow.extend({ call: CallView.nullable() }).extend(StockInfo.shape)),
     }),
   ),
 });
@@ -100,6 +100,8 @@ export const WatchItem = StockInfo.extend({
   added_at: IstTime,
   /** Our view of a stock (its latest call); null for a fund or a stock with no call. */
   call: CallView.nullable(),
+  /** The close on the day it was added (or the last one before); null when we hold no history that far back. */
+  added_close: z.number().nullable().optional(),
 });
 export const WatchlistResponse = z.object({
   items: z.array(WatchItem),
