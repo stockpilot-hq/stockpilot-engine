@@ -48,6 +48,8 @@ def test_houses_after_the_deadline_are_left_out(monkeypatch):
     monkeypatch.setattr(job.fund_universe, "parse_navall", lambda b: [])
     monkeypatch.setattr(job.fund_universe, "group_funds", lambda s: [])
     monkeypatch.setattr(job.fh, "resolve_urls", lambda f, e: ([], []))
-    ticks = iter(range(0, 1000, 100))
+    import itertools
+
+    ticks = itertools.count(0, 100)
     job.collect(lambda u: b"x", {}, progress=lines.append, deadline_s=150, clock=lambda: next(ticks))
     assert any("time ran out" in l for l in lines) and len(lines) == len(job.fh.HOUSES)
