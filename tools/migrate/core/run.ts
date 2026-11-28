@@ -11,7 +11,11 @@ export type TableReport = {
   reason: string;
   v2: { rows: number; sha: string };
   v3: Record<string, { rows: number; sha: string; accepted: number; held_back: number }>;
+  /** Field paths that failed the v3 row check, with how many rows each (never values). */
+  failing_fields?: Record<string, Record<string, number>>;
 };
+/** Names the field paths a row fails in a dataset (empty when it fits). Paths only, never values. */
+export type RowCheck = (dataset: string, row: Row) => string[];
 /** Counts and checksums only: never row content. */
 export type Report = { ok: boolean; problems: string[]; tables: TableReport[] };
 
@@ -22,6 +26,8 @@ async function copyTable(
   map: TableMap,
   source: Source,
   sink: Sink,
+  check?: RowCheck,
+  failing?: Record<string, Record<string, number>>,
 ): Promise<{ v2: Fingerprint; v3: TableReport["v3"] }> {
   const v2 = new Fingerprint();
   const out = new Map<string, Fingerprint>();
@@ -45,6 +51,12 @@ async function copyTable(
     const made = map.map(row);
     for (const m of made === null ? [] : Array.isArray(made) ? made : [made]) {
       out.get(m.dataset)?.add(m.row);
+      if (check && failing)
+        for (const path of new Set(check(m.dataset, m.row))) {
+          const f = failing[m.dataset] ?? {};
+          failing[m.dataset] = f;
+          f[path] = (f[path] ?? 0) + 1;
+        }
       const b = buf.get(m.dataset);
       if (!b)
         throw new Error(
@@ -71,6 +83,7 @@ export async function migrate(opts: {
   sink: Sink;
   maps: AreaMap[];
   list?: Entry[];
+  check?: RowCheck;
 }): Promise<Report> {
   const list = opts.list ?? LIST;
   const maps = new Map<string, TableMap>();
@@ -135,15 +148,23 @@ export async function migrate(opts: {
       problems.push(`${key}: v3 has no dataset ${missing.join(", ")}`);
       continue;
     }
-    const { v2, v3 } = await copyTable(entry, map, opts.source, opts.sink);
+    const failing: Record<string, Record<string, number>> = {};
+    const { v2, v3 } = await copyTable(entry, map, opts.source, opts.sink, opts.check, failing);
     const bad = Object.entries(v3).filter(([, w]) => w.accepted !== w.rows || w.held_back > 0);
-    for (const [ds, w] of bad)
-      problems.push(`${key} -> ${ds}: wrote ${w.accepted} of ${w.rows}, held back ${w.held_back}`);
+    for (const [ds, w] of bad) {
+      const f = Object.entries(failing[ds] ?? {})
+        .map(([p, n]) => `${p} (${n})`)
+        .join(", ");
+      problems.push(
+        `${key} -> ${ds}: wrote ${w.accepted} of ${w.rows}, held back ${w.held_back}${f ? `; failing fields: ${f}` : ""}`,
+      );
+    }
     tables.push({
       ...base,
       status: bad.length ? "problem" : "copied",
       v2: { rows: v2.count, sha: v2.sha },
       v3,
+      ...(Object.keys(failing).length ? { failing_fields: failing } : {}),
     });
   }
 

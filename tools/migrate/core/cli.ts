@@ -14,7 +14,20 @@ if (!from || !to || !key) {
   console.error("usage: INGEST_HMAC_KEY=... tsx tools/migrate/core/cli.ts --from <dir> --to <url>");
   process.exit(2);
 }
+type Parsed = { success: boolean; error?: { issues: { path: PropertyKey[] }[] } };
+const schemas = { ...datasets, ...migrationDatasets } as Record<
+  string,
+  { row: { safeParse(v: unknown): Parsed } }
+>;
+// Field paths only, never values (zod messages can quote a value).
+const check = (dataset: string, row: Record<string, unknown>) => {
+  const r = schemas[dataset]?.row.safeParse(row);
+  return r && !r.success
+    ? (r.error?.issues ?? []).map((i) => i.path.map(String).join(".") || "(row)")
+    : [];
+};
 const report = await migrate({
+  check,
   source: jsonDirSource(from),
   sink: ingestSink({
     baseUrl: to.replace(/\/$/, ""),
