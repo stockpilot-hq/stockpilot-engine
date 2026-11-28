@@ -26,5 +26,18 @@
   "call.buy": "কেনার কাছাকাছি",
   "call.unusual": "আজ অস্বাভাবিক",
   "kind.mf": "ফান্ড",
-  "kind.rsu": "আরএসইউ"
+  "kind.rsu": "আরএসইউ",
+  "planTitle": "এই মাসের পরিকল্পনা",
+  "mixTarget": "যা আছে, লক্ষ্যের তুলনায়",
+  "mixSum": "ভাগের যোগফল {n}% (১০০% হতে হবে)।",
+  "mixFail": "মিশ্রণ সেভ করা যায়নি। আবার চেষ্টা করুন।",
+  "mixNoValue": "এখনও দাম আছে এমন কিছু নেই।",
+  "mixNoTarget": "লক্ষ্যের মিশ্রণ এখনও ঠিক হয়নি। \"Edit target mix\" ব্যবহার করুন।",
+  "unpriced": "{n}টির এখনও দাম নেই, তাই বাদ।",
+  "class.stocks": "ভারতীয় শেয়ার",
+  "class.equity_funds": "ইকুইটি ফান্ড",
+  "class.debt_funds": "ডেট ফান্ড",
+  "class.gold": "সোনা",
+  "class.foreign": "মার্কিন শেয়ার (RSU)",
+  "class.other_funds": "অন্য ফান্ড"
 }

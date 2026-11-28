@@ -5,16 +5,26 @@ import {
   BudgetBody,
   HoldingsResponse,
   MixBody,
+  PlanResponse,
   TradesResponse,
 } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { type Ctx, istText } from "../app";
+import { compare } from "../../../money/src/budget/allocation";
+import { type Ctx, istDay, istText } from "../app";
 import { ownerOnly } from "../auth/lib";
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows are untyped; each column is read once, below.
 type Row = Record<string, any>;
 const all = async (ctx: Ctx, sql: string): Promise<Row[]> =>
   ((await ctx.d1.prepare(sql).all()) as { results?: Row[] }).results ?? [];
+
+const first = async (ctx: Ctx, sql: string, ...args: unknown[]): Promise<Row | undefined> =>
+  (
+    (await ctx.d1
+      .prepare(sql)
+      .bind(...args)
+      .all()) as { results?: Row[] }
+  ).results?.[0];
 
 export default function routes(ctx: Ctx) {
   const app = new Hono();
@@ -92,6 +102,99 @@ export default function routes(ctx: Ctx) {
         : null,
       mix: m.length ? Object.fromEntries(m.map((r) => [r.asset_class, r.share])) : null,
     });
+  });
+  // This month's money and the mix against target, from rows already stored (no broker call). Funds are priced by
+  // matching the held name or scheme code to the funds feed; RSUs by the latest US close times the stored rate.
+  app.get("/api/portfolio/plan", ownerOnly(ctx), async (c) => {
+    const month = istDay(ctx.now()).slice(0, 7);
+    const b = await all(ctx, "select month, amount_inr from money_budgets");
+    const own = b.find((r) => r.month === month) ?? b.find((r) => r.month === "default");
+    const budget: number | null = own ? own.amount_inr : null;
+    const spent: number =
+      (
+        await first(
+          ctx,
+          "select coalesce(sum(quantity * coalesce(price, 0)), 0) as s from trades where side = 'buy' and kind != 'rsu' and trade_date like ?",
+          `${month}-%`,
+        )
+      )?.s ?? 0;
+    const m = await all(ctx, "select asset_class, share from money_mix");
+    const target = m.length ? Object.fromEntries(m.map((r) => [r.asset_class, r.share])) : null;
+    const held = await all(
+      ctx,
+      `select h.kind, h.symbol, sum(h.quantity) as quantity from holdings h
+       join (select account, source, max(snapshot_at) as at from holdings group by account, source) x
+         on x.account = h.account and x.source = h.source and x.at = h.snapshot_at
+       group by h.kind, h.symbol`,
+    );
+    const funds = await all(ctx, "select id, code, name, category, nav from funds");
+    const fx = (await all(ctx, "select usd_inr from fx_rates order by day desc limit 1"))[0];
+    const positions = [];
+    for (const h of held) {
+      if (h.kind === "stock") {
+        const p = await first(
+          ctx,
+          "select close from stock_history where symbol = ? order by date desc limit 1",
+          h.symbol,
+        );
+        positions.push({
+          symbol: h.symbol,
+          kind: "equity",
+          category: null,
+          quantity: h.quantity,
+          price: p?.close ?? null,
+        });
+      } else if (h.kind === "rsu") {
+        const p = await first(
+          ctx,
+          "select close from us_prices where symbol = ? order by date desc limit 1",
+          h.symbol,
+        );
+        positions.push({
+          symbol: h.symbol,
+          kind: "foreign",
+          category: null,
+          quantity: h.quantity,
+          price: p && fx ? p.close * fx.usd_inr : null,
+        });
+      } else {
+        const key = String(h.symbol).toLowerCase();
+        const f = funds.find(
+          (x) =>
+            x.id === h.symbol ||
+            String(x.code) === h.symbol ||
+            String(x.name).toLowerCase() === key,
+        );
+        positions.push({
+          symbol: h.symbol,
+          kind: "fund",
+          category: f?.category ?? null,
+          quantity: h.quantity,
+          price: f?.nav ?? null,
+        });
+      }
+    }
+    const a = compare(positions, target);
+    return c.json(
+      PlanResponse.parse({
+        month,
+        budget,
+        spent,
+        left: budget === null ? null : Math.max(0, budget - spent),
+        mix: {
+          target_set: a.targetSet,
+          total: a.total,
+          rows: a.rows.map((r) => ({
+            class: r.class,
+            label: r.label,
+            value: r.value,
+            share: r.share,
+            target: r.target,
+          })),
+          unpriced: a.unpriced.length,
+        },
+      }),
+    );
   });
   // A write replaces the whole setting, in one batch, so a half-saved budget or mix cannot be read.
   app.put("/api/portfolio/budget", ownerOnly(ctx), async (c) => {

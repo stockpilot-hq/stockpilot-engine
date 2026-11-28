@@ -1,0 +1,45 @@
+# Working in this repo
+
+## What a cloud session can do
+
+A claude.ai cloud session on this repo. Each line below was tried in such a session (Nov 2026); a line that says
+"does not work" names what was seen. Re-try one before you rely on it for something new.
+
+**Works**
+- `pnpm install --frozen-lockfile`, then `pnpm gen` (needed before vitest: without it `@stockpilot/contract` has no
+  entry), `pnpm lint`, `pnpm typecheck`, and `pnpm --filter @stockpilot/api exec vitest run <path>`.
+- Python: `uv sync --frozen --project py`, then `uv run --frozen --project py pytest -c py/pyproject.toml -q <paths>`
+  (a `checks/*.py` file works the same way).
+- Chromium and Playwright: `require('playwright')` then `chromium.launch()` with no options opens a page and reads it.
+  This reaches pages served from the container (the web dev server, a local file), not the production app (below).
+- Public GitHub reads without a key: `curl https://api.github.com/repos/stockpilot-hq/stockpilot-engine/...` and
+  `git fetch`/`git ls-remote`. Unauthenticated calls are capped at 60 an hour.
+- The CI gates that need no secret run locally: `uv run --frozen --project py python tools/gates/run.py never-order`
+  and `... workflow-triggers`.
+
+**Needs a key**
+- `gh` is installed, but the session's own `GH_TOKEN` is rejected (`gh auth status`: "Failed to log in"). Use
+  `GH_TOKEN=<key> gh ... -R stockpilot-hq/stockpilot-engine`, with the key from the launcher's message (valid a few hours,
+  never write it to a file or a commit). With a key, `gh api repos/.../actions/workflows` and
+  `gh run list -R ... -w promote.yml` answer; to dispatch a Job, `gh workflow run <job>.yml`. Pass an empty
+  `GH_TOKEN=` to use `gh` unauthenticated on public data.
+
+**Does not work**
+- The production app: `curl https://stockpilot-app.stockpilotgn.workers.dev/api/status` fails with
+  `CONNECT tunnel failed, response 403`. The proxy allows `api.github.com` and package registries, not `workers.dev`.
+  So no check against production can be run from here, nor any sign-in. Read results from CI (the `verify` status on the
+  commit, run logs through the GitHub API) instead.
+- The privacy gate: `python tools/gates/run.py privacy` answers "PRIVACY_DENY_LIST is empty or missing" here. The deny
+  list of names is a CI secret; run no local stand-in, push and read CI. Keep names, amounts, ISINs, PANs and held
+  symbols out of every file and commit message from the start.
+
+**Not tried here (do not rely on until someone does)**
+- Signing in to production as the bot: `docs/worker-config.md` says `SP_BOT_KEY` posted as `Authorization: Bearer` to
+  `/login/bot` gives a one-hour session as person `bot`. It needs the production host, which this session cannot reach.
+
+**Facts read from the repo**
+- Jobs run the code on the `production` branch, not the branch you dispatch (`.github/workflows/_job.yml` checks out
+  `production`), so a Job change is live only after the merge is promoted.
+- `main` runs `promote`, which moves `production`; `verify` then runs the Jobs named by a `Checks: history funds`
+  trailer on the merged PR and posts the `verify` commit status.
+- While the database refuses writes (until 5:30 am IST), `verify` runs no Job and the status stays pending.

@@ -3,12 +3,14 @@
 import type { Pane } from "../../areas";
 import { Toast } from "../_kit/Toast";
 import { Holdings } from "./Holdings";
+import { Plan } from "./Plan";
 import "./portfolio.css";
 
 function PortfolioScreen() {
   return (
     <section className="pf">
       <Holdings />
+      <Plan />
       <Toast />
     </section>
   );
