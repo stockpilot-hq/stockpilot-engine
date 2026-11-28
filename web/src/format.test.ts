@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lakh, money, pct, RS } from "./format";
+import { lakh, money, pct, plainText, RS } from "./format";
 
 describe("format", () => {
   it("writes rupees the Indian way", () => {
@@ -14,5 +14,11 @@ describe("format", () => {
   it("signs percents", () => {
     expect(pct(1.25)).toBe("+1.3%");
     expect(pct(-2, 0)).toBe("−2%");
+  });
+});
+
+describe("plainText", () => {
+  it("turns feed entities into characters and leaves unknown ones alone", () => {
+    expect(plainText("A &amp; B &#39;x&#39; &lt;y&gt; &unknown;")).toBe("A & B 'x' <y> &unknown;");
   });
 });

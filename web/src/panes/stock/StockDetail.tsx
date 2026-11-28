@@ -17,7 +17,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StockChart } from "../../charts/StockChart";
 import type { Ohlc } from "../../charts/series";
-import { dayMove, money, pct, shortDay } from "../../format";
+import { dayMove, money, pct, plainText, shortDay } from "../../format";
 import { Bannered, Pane } from "../../panekit";
 import { fetchPane } from "../../panekit/fetchPane";
 import { getLang } from "../../theme/theme";
@@ -439,7 +439,7 @@ function NewsSec({ symbol }: { symbol: string }) {
               </span>
               <span>
                 <a href={n.link} target="_blank" rel="noreferrer noopener">
-                  <b>{n.title}</b>
+                  <b>{plainText(n.title)}</b>
                 </a>
                 <span className="k-note"> {n.source}</span>
                 {!n.impact.sector_only && (lang === "bn" ? n.impact.why_bn : n.impact.why_en) ? (
