@@ -10,7 +10,7 @@ import {
 } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
 import type { Pane as PaneDef } from "../../areas";
-import { dayMove, pct, stamp } from "../../format";
+import { dayMove, pct, plainText, stamp } from "../../format";
 import { Bannered, IndicesStrip, Pane } from "../../panekit";
 import { useWords } from "../../words";
 import { Spark, VChip } from "../_kit/ui";
@@ -136,7 +136,7 @@ function Card({ c, looks }: { c: NewsCard; looks: Map<string, Look> }) {
       </div>
       <h3>
         <a href={c.link} target="_blank" rel="noopener noreferrer">
-          {c.title}
+          {plainText(c.title)}
         </a>
       </h3>
       {why ? <p className="k-note">{why}</p> : null}
