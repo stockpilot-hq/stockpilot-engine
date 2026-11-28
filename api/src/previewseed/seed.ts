@@ -11,6 +11,8 @@ export type PublicSource = (dataset: string) => Promise<unknown[] | null>;
 export type Seeded = { dataset: string; from: "production" | "made-up"; rows: number };
 
 export const MADE_UP_ROWS = 20;
+/** The most rows copied from production for one dataset: a preview needs a small set, and its writes share the account's daily allowance. */
+export const PREVIEW_ROWS_CAP = 300;
 
 export const publicFileUrl = (base: string, dataset: string) =>
   `${base.replace(/\/+$/, "")}/data/${dataset}.json`;
@@ -42,9 +44,15 @@ type D1 = {
 
 export async function seedPreview(
   d1: D1,
-  opts: { datasets: Registry; publicSource: PublicSource; seed?: number; now?: () => Date },
+  opts: {
+    datasets: Registry;
+    publicSource: PublicSource;
+    seed?: number;
+    now?: () => Date;
+    cap?: number;
+  },
 ): Promise<Seeded[]> {
-  // The seed is the IST day unless given, so the nightly run changes the made-up rows each night.
+  // The seed is the IST day unless given, so a reseed changes the made-up rows.
   const day = Number(istDay((opts.now ?? (() => new Date()))()).replaceAll("-", ""));
   const seed = opts.seed ?? day;
   const out: Seeded[] = [];
@@ -54,7 +62,9 @@ export async function seedPreview(
     // Private datasets never ask production for anything.
     const fromProd =
       (ds.visibility ?? "public") === "public"
-        ? ((await opts.publicSource(ds.name)) ?? []).filter((r) => schema.safeParse(r).success)
+        ? ((await opts.publicSource(ds.name)) ?? [])
+            .filter((r) => schema.safeParse(r).success)
+            .slice(0, opts.cap ?? PREVIEW_ROWS_CAP)
         : [];
     const from = fromProd.length > 0 ? "production" : "made-up";
     const rows = (

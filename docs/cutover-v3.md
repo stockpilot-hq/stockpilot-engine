@@ -47,6 +47,19 @@ Backup workflow: `CF_ACCOUNT_ID`, `D1_PRODUCTION_ID` (the `stockpilot-v3` databa
 8. **Turn on the nightly backup** workflow (private repo, added by the planning agent) and check the next morning's `/api/backup`.
 9. **After a quiet week**, remove the old Kite redirect.
 
+## Switch-day write estimate
+
+Cloudflare allows 100,000 written rows a day for the whole account; preview and production share it. The Worker counts every row the database reports written (`/api/health` and Admin show `writes`, per IST day) and past 80,000 refuses non-urgent writes: Job re-runs, the preview reseed, series refills. Sign-in, Sync, publishing and the morning Jobs keep working until the database's own limit.
+
+The switch day writes the final v2 copy plus one normal day:
+
+    switch-day writes = sum over copied tables of (rows x (1 + indexes on the table)) + one normal day
+
+1. Read v2's table sizes. Reading costs no written rows. `pnpm tsx tools/switch-estimate/index.ts --sql` prints one `select count(*)` per table of the copy (`contract/src/migrate/migrate.ts`); run it on v2's database and save the answer as `{"table": rows}` JSON.
+2. `pnpm tsx tools/switch-estimate/index.ts counts.json [normal-day-rows]` prints each table's writes, the copy total, and the verdict against the 80,000 guard line and the 100,000 limit. The normal day defaults to the sum of the datasets' day budgets (a ceiling); pass the day's real count from `/api/health` for a closer figure. After the write diet a normal day is the new history day (about one row a stock), the other Jobs' changed rows, heartbeats and people's own writes.
+3. If the verdict is not "fits", split the copy over the days it names (the door has no day budget, so the split is by table), and that day skip the preview reseed (it already runs once a week, `POST /api/previewseed/reseed` with `{"force": true}` is the only other way it runs) and any series refill.
+4. A rerun of the copy writes nothing for a row that is already there with the same values, so retrying a half-finished copy is cheap.
+
 ## Rollback (one step)
 
 Point the front door back at v2's last deployment, id noted in step 2:

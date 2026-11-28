@@ -175,6 +175,7 @@ function wrap(d1: D1Like, opts: Options) {
       return new Stmt(d1.prepare(sql));
     },
     async batch(statements: unknown[]) {
+      if (statements.length === 0) return [];
       const out = (await d1.batch(statements.map(unwrap))) as Meta[];
       await add(out.reduce((n: number, r) => n + written(r), 0));
       return out;
