@@ -45,7 +45,7 @@ export default function routes(ctx: Ctx) {
     const q = c.req.query("q") ?? "";
     const category = c.req.query("category");
     const asked = Number(c.req.query("limit"));
-    const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 500) : LIST_LIMIT;
+    const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 1000) : LIST_LIMIT;
     const hits = funds
       .filter((f) => (category ? f.category === category : true) && matches(f, q))
       .sort((a, b) => a.name.localeCompare(b.name));

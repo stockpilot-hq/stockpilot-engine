@@ -136,6 +136,7 @@ export default function routes(ctx: Ctx) {
       promises,
       dependencies,
       backup,
+      writes: await ctx.writes.status(),
     });
   });
 

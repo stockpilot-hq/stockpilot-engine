@@ -278,3 +278,28 @@
 .fd-cw .chip {
   justify-self: start;
 }
+
+/* the shaded forecast: the range a year ahead, drawn after the history */
+.fund-chart .fcband {
+  fill: var(--primary);
+  fill-opacity: 0.16;
+  stroke: none;
+}
+.fund-chart .fcmid {
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.fund-legend .fcbandk::before {
+  background: var(--primary);
+  opacity: 0.4;
+}
+.fd-tag.fd-watch,
+.chip.fd-watch {
+  background: var(--c2);
+  color: var(--watch);
+}
+.chip.fd-buy {
+  background: var(--gain);
+  color: var(--on-verdict);
+}

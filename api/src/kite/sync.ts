@@ -66,14 +66,26 @@ export async function storeSync(ctx: Pick<Ctx, "d1" | "now">, data: KiteData): P
       .first()) as { at: string | null } | null
   )?.at;
   const before = new Map<string, number>();
+  const beforeFull = new Map<string, string>();
   if (prevAt) {
     const r = (await ctx.d1
       .prepare(
-        "select kind, symbol, quantity from holdings where account = ? and source = ? and snapshot_at = ?",
+        "select kind, symbol, quantity, isin, avg_price from holdings where account = ? and source = ? and snapshot_at = ?",
       )
       .bind(ACCOUNT, SOURCE, prevAt)
-      .all()) as { results: { kind: string; symbol: string; quantity: number }[] };
-    for (const x of r.results) before.set(`${x.kind}|${x.symbol}`, x.quantity);
+      .all()) as {
+      results: {
+        kind: string;
+        symbol: string;
+        quantity: number;
+        isin: string | null;
+        avg_price: number;
+      }[];
+    };
+    for (const x of r.results) {
+      before.set(`${x.kind}|${x.symbol}`, x.quantity);
+      beforeFull.set(`${x.kind}|${x.symbol}`, `${x.quantity}|${x.avg_price}|${x.isin ?? ""}`);
+    }
   }
   let changes = 0;
   const seen = new Set<string>();
@@ -84,8 +96,17 @@ export async function storeSync(ctx: Pick<Ctx, "d1" | "now">, data: KiteData): P
   }
   for (const k of before.keys()) if (!seen.has(k)) changes++;
 
+  // The same holdings as the last snapshot (every value): that snapshot stays the latest, nothing is rewritten.
+  const sameHoldings =
+    prevAt !== undefined &&
+    prevAt !== null &&
+    beforeFull.size === holdings.length &&
+    holdings.every(
+      (h) =>
+        beforeFull.get(`${h.kind}|${h.symbol}`) === `${h.quantity}|${h.avg_price}|${h.isin ?? ""}`,
+    );
   const stmts = [
-    ...holdings.map((h) =>
+    ...(sameHoldings ? [] : holdings).map((h) =>
       ctx.d1
         .prepare(
           "insert or replace into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -150,13 +171,16 @@ export async function storeSync(ctx: Pick<Ctx, "d1" | "now">, data: KiteData): P
         JSON.stringify(data.gtts),
         changes,
       ),
-    // Keep this snapshot and the one before it; older ones are history the lots maths does not read.
-    ctx.d1
-      .prepare(
-        "delete from holdings where account = ? and source = ? and snapshot_at not in (select snapshot_at from (select distinct snapshot_at from holdings where account = ? and source = ? order by snapshot_at desc limit 2))",
-      )
-      .bind(ACCOUNT, SOURCE, ACCOUNT, SOURCE),
   );
+  // Keep this snapshot and the one before it; older ones are history the lots maths does not read.
+  if (!sameHoldings)
+    stmts.push(
+      ctx.d1
+        .prepare(
+          "delete from holdings where account = ? and source = ? and snapshot_at not in (select snapshot_at from (select distinct snapshot_at from holdings where account = ? and source = ? order by snapshot_at desc limit 2))",
+        )
+        .bind(ACCOUNT, SOURCE, ACCOUNT, SOURCE),
+    );
   await ctx.d1.batch(stmts);
   return { fetchedAt: at, holdings: holdings.length, trades: trades.length, changes };
 }
@@ -178,9 +202,9 @@ export async function lastSync(ctx: Pick<Ctx, "d1">): Promise<LastSync | null> {
   if (!row) return null;
   const h = (await ctx.d1
     .prepare(
-      "select count(*) as n from holdings where account = ? and source = ? and snapshot_at = ?",
+      "select count(*) as n from holdings where account = ? and source = ? and snapshot_at = (select max(snapshot_at) from holdings where account = ? and source = ?)",
     )
-    .bind(ACCOUNT, SOURCE, row.fetched_at)
+    .bind(ACCOUNT, SOURCE, ACCOUNT, SOURCE)
     .first()) as { n: number };
   let trades = 0;
   try {

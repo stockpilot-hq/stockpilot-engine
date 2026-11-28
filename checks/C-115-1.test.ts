@@ -37,7 +37,8 @@ it("C-115-1 a Job takes a date range and a rerun of the range is allowed and lea
   // Without rerun the same day's Job is refused; Admin's Recompute reruns it.
   expect((await t.begin({ kind: "calendar", run_id: "a2" })).status).toBe(409);
   const second = await runOnce("a2", true);
-  expect(second.run_id).toBe("a2");
+  // A rerun that changes nothing keeps serving the same stored rows (R23: no row is rewritten), so the run id stays a1.
+  expect(second.run_id).toBe("a1");
   expect(second.rows).toEqual(first.rows);
   expect(second.rows).toHaveLength(2);
   expect(await t.count("job_runs")).toBe(1);

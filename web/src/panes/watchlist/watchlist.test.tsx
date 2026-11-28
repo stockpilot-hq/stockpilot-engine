@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
 import pane from "./index";
-import { stockRows, verdictOf } from "./rows";
+import { addedLine, stockRows, verdictOf } from "./rows";
 
 window.matchMedia ??= ((q: string) =>
   ({
@@ -134,5 +134,50 @@ describe("Watchlist pane", () => {
   it("shows the failed state with Try again", async () => {
     mount(null, 500);
     expect(await screen.findByText("Try again")).toBeTruthy();
+  });
+});
+
+describe("date added and move since", () => {
+  const withClose = (close: number | null) => ({
+    ...item("AAA", "stock", call("Buy", 0.62)),
+    added_close: close,
+  });
+  it("works the move from the close on the day it was added", () => {
+    expect(addedLine(withClose(100) as never)).toEqual({ day: "2026-11-01", move: 23.4 });
+    expect(addedLine(withClose(null) as never).move).toBeNull();
+    expect(addedLine({ ...withClose(100), price: null } as never).move).toBeNull();
+  });
+
+  const run = (flags: Record<string, boolean>) => {
+    const answer = { items: [withClose(100)], not_now: [] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: string) => Response.json(u.startsWith("/api/flags") ? { flags } : answer)),
+    );
+    const words = discoverWords(
+      import.meta.glob("../../words/*.json", { eager: true }) as never,
+      "en",
+    );
+    const C = pane.Component;
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <WordsProvider value={words}>
+          <C />
+        </WordsProvider>
+      </QueryClientProvider>,
+    );
+  };
+  it("is hidden until the owner switches the section on", async () => {
+    run({});
+    expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("wl-added")).toBeNull();
+  });
+  it("shows the date and the move once switched on", async () => {
+    run({ "banner.watchlist.added": false });
+    const line = await screen.findByTestId("wl-added");
+    expect(line.textContent).toContain("Added 1 Nov");
+    expect(line.textContent).toContain("+23.4% since added");
   });
 });

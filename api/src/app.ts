@@ -6,6 +6,8 @@ import { drizzle } from "drizzle-orm/d1";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import * as core from "../drizzle/core";
 import { applyPending, type Migration } from "../migrate/run";
+import { countedD1, type WriteCounter } from "./writes/count";
+import { nonUrgent } from "./writes/guard";
 
 export type Env = {
   INGEST_HMAC_KEY?: string;
@@ -41,6 +43,8 @@ export type Ctx = {
   now: () => Date;
   /** The app's own door, for checks that call routes as a client would. */
   call: (path: string, init?: RequestInit) => Promise<Response>;
+  /** Rows written today, counted by the one D1 wrapper (api/src/writes). */
+  writes: WriteCounter;
   guard: { ingest: MiddlewareHandler; secret: MiddlewareHandler; person: MiddlewareHandler };
   /** Sign-in installs the real person guard here. Guards already handed to areas pick it up at once. */
   setPersonGuard: (guard: MiddlewareHandler) => void;
@@ -99,7 +103,10 @@ export function createApp(deps: {
   const now = deps.now ?? (() => new Date());
   const version = deps.version ?? deps.env.APP_VERSION ?? "dev";
   const app = new Hono();
-  const db = drizzle(deps.d1, { schema: core });
+  // Every write below goes through this wrapper, which counts the rows the database reports written.
+  const counted = countedD1(deps.d1, { now });
+  deps.d1 = counted;
+  const db = drizzle(counted, { schema: core });
 
   const ingest: MiddlewareHandler = async (c, next) => {
     const raw = await c.req.raw.clone().text();
@@ -127,6 +134,7 @@ export function createApp(deps: {
     registry: deps.registry,
     now,
     call: async (path, init) => app.request(path, init),
+    writes: counted.counter,
     guard: { ingest, secret, person },
     setPersonGuard: (guard) => {
       personImpl = guard;
@@ -154,6 +162,18 @@ export function createApp(deps: {
     } catch {
       ready = undefined;
       return c.json({ error: "updating" }, 503);
+    }
+    await next();
+  });
+
+  // Past the guard line, non-urgent writes (Job re-runs, rehearsals, refills) are refused; sign-in, Sync and the morning Jobs go on.
+  app.use("*", async (c, next) => {
+    if (await nonUrgent(c.req.raw)) {
+      if (await counted.counter.guarding())
+        return c.json(
+          { error: "write guard: today's database writes are nearly spent, try tomorrow" },
+          503,
+        );
     }
     await next();
   });

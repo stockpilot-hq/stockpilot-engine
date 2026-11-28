@@ -114,3 +114,26 @@ def test_collect_publishes_what_it_has_when_the_deadline_passes():
                        clock=lambda: next(ticks))
     assert 0 < len(rows) < 30
     assert any("time ran out" in n for n in notes)
+
+
+def test_forecast_range_is_the_fund_own_past_tenth_middle_and_best_tenth_a_year_on():
+    navs = job.weekly(series(10, 0.10), TODAY)
+    f = job.forecast(navs, 100.0)
+    assert f["fc_low"] <= f["fc_mid"] <= f["fc_high"]
+    assert abs(f["fc_mid"] - 110) < 1.5     # a steady ten percent fund: the range is narrow around +10%
+
+
+def test_forecast_is_none_without_enough_rolling_years():
+    short = job.weekly(series(10, 0.10, years=1), TODAY)
+    assert job.forecast(short, 100.0) == {"fc_low": None, "fc_mid": None, "fc_high": None}
+    assert job.forecast(job.weekly(series(10, 0.10), TODAY), None)["fc_mid"] is None
+
+
+def test_the_fund_row_carries_its_isins_and_the_call_from_fund_calls():
+    f = {"variants": [{"isin": "INF000A01XYZ"}, {"isin": "-"}, {"isin": "INF000A01ABC"}, {"isin": None}]}
+    assert job.isins(f) == ["INF000A01ABC", "INF000A01XYZ"]
+    rows = [{"id": "a"}, {"id": "b"}]
+    job.with_calls(rows, [{"id": "a", "kind": "call", "call": "buy", "chance": 0.6, "cases": 90, "reasons": ""},
+                          {"id": "track:x:1", "kind": "track", "call": None, "chance": 0.5, "cases": 5, "reasons": ""}])
+    assert rows[0]["call"] == "buy" and rows[0]["call_chance"] == 0.6 and rows[0]["call_cases"] == 90
+    assert rows[1]["call"] is None and rows[1]["call_chance"] is None and rows[1]["call_reasons"] == ""

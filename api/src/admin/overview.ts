@@ -194,6 +194,7 @@ export function adminRoutes(
       usage,
       keys,
       next_runs,
+      writes: await ctx.writes.status(),
     });
   });
 

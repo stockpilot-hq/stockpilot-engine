@@ -59,7 +59,8 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     }
     const post = HistoryPost.safeParse(body);
     if (!post.success) return c.json({ error: "bad body" }, 400);
-    return c.json({ stored: await storeHistory(ctx.d1, post.data) });
+    const r = await storeHistory(ctx.d1, post.data);
+    return c.json({ stored: r.received, written: r.written });
   });
 
   // For the history Job's `series` subject: the stocks held or watched, and how far each one's stored series reaches.

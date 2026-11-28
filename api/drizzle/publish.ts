@@ -16,6 +16,7 @@ export const runs = sqliteTable(
     startedAt: text("started_at").notNull(),
     finishedAt: text("finished_at"),
     error: text("error"),
+    baseRunId: text("base_run_id"),
   },
   (t) => [primaryKey({ columns: [t.dataset, t.runId] })],
 );

@@ -35,6 +35,7 @@ const OPEN: readonly string[] = [...LIVE_SCREENS, ...ALWAYS_OPEN_SCREENS];
 export const DEFAULT_BANNERED_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["analysis", "tax", "plan"],
   stock: ["changed"],
+  watchlist: ["added"],
 };
 
 /** The parts of a screen the owner can switch off on their own (Admin, Screens): the `section` of `banner.<screen>.<section>`. */
@@ -42,6 +43,7 @@ export const SCREEN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   today: ["calls", "money", "market"],
   portfolio: ["analysis", "tax", "plan"],
   market: ["sector", "funds", "exposure"],
+  watchlist: ["added"],
   stock: ["head", "chart", "call", "changed", "holding", "facts", "news", "similar"],
 };
 

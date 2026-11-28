@@ -2,7 +2,8 @@ import { z } from "zod";
 import { CallHistoryResponse } from "../calls/calls";
 import { IstTime } from "../core/time";
 import { FactsResponse } from "../facts/facts";
-import { WatchlistResponse } from "../lists/lists";
+import { FundResponse, FundsResponse } from "../funds/funds";
+import { ListsResponse, WatchlistResponse } from "../lists/lists";
 import { NewsResponse, StockNewsResponse } from "../news/news";
 import { HoldingsResponse, PlanResponse, TradesResponse } from "../portfolio/portfolio";
 import { RecordResponse } from "../record/record";
@@ -38,6 +39,9 @@ export const screenRoutes = {
   stockCalls: { path: "/api/calls/:symbol", response: CallHistoryResponse },
   stockFacts: { path: "/api/facts/:symbol", response: FactsResponse },
   stockNews: { path: "/api/news/stock/:symbol", response: StockNewsResponse },
+  funds: { path: "/api/funds?limit=1000", response: FundsResponse },
+  fund: { path: "/api/funds/:id", response: FundResponse },
+  lists: { path: "/api/lists", response: ListsResponse },
   news: { path: "/api/news", response: NewsResponse },
   indices: { path: "/api/market/indices", response: IndicesResponse },
 } as const;

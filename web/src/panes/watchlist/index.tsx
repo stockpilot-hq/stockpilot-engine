@@ -1,17 +1,19 @@
 // Watchlist: the stocks we chose to watch, read from /api/watchlist. Star on and off, and Hide for 30 days
 // (with Undo), write to the API through the shared watch store (/api/watchlist, /api/not-now).
-import { screenRoutes, type WatchlistResponse } from "@stockpilot/contract";
+
+import { isBannered, screenRoutes, type WatchlistResponse } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { Pane as PaneDef } from "../../areas";
-import { pct } from "../../format";
-import { Pane } from "../../panekit";
+import { pct, shortDay } from "../../format";
+import { Pane, useFlags } from "../../panekit";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
 import { Toast } from "../_kit/Toast";
 import type { StockView, Verdict } from "../_kit/types";
 import { useWatch, watch } from "../_kit/watch";
-import { fundRows, stockRows } from "./rows";
+import { addedLine, fundRows, stockRows } from "./rows";
+import "./watchlist.css";
 
 function Hidden({ data }: { data: WatchlistResponse }) {
   const t = useWords();
@@ -62,6 +64,10 @@ function Body({ data }: { data: WatchlistResponse }) {
   const t = useWords();
   const qc = useQueryClient();
   const w = useWatch();
+  const flags = useFlags();
+  // Date added and the move since: a part of the screen the owner switches on (Admin, Screens); hidden until then.
+  const showAdded = !isBannered(flags, "watchlist", "added");
+  const items = new Map(data.items.map((i) => [i.id, i]));
   // `t` is a new function each render; the effect must run once per answer, not once per render.
   const say = useRef(t);
   say.current = t;
@@ -97,6 +103,24 @@ function Body({ data }: { data: WatchlistResponse }) {
         groupOrder={["sell", "weak", "buy", "keep", "watch"] satisfies Verdict[]}
         empty={t("v3.watchEmpty")}
         tableCols={["sector"]}
+        rowExtra={(s) => {
+          const i = showAdded ? items.get(s.id) : undefined;
+          const a = i ? addedLine(i) : null;
+          if (!a) return null;
+          return (
+            <p className="k-note wl-added" data-testid="wl-added">
+              {t("watchlist.added").replace("{day}", shortDay(a.day))}
+              {a.move === null ? null : (
+                <>
+                  {" · "}
+                  <b className={a.move >= 0 ? "up" : "dn"}>
+                    {t("watchlist.since").replace("{move}", pct(a.move))}
+                  </b>
+                </>
+              )}
+            </p>
+          );
+        }}
       />
       <Funds data={data} />
       <Hidden data={data} />

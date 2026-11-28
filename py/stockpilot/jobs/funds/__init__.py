@@ -113,6 +113,43 @@ def parse_mfapi(doc: dict) -> list[tuple[str, float]]:
     return out
 
 
+FORECAST_MIN_YEARS = 12     # rolling 1-year outcomes needed before a NAV range is drawn
+
+
+def _pick(sorted_vals: list[float], q: float) -> float:
+    i = q * (len(sorted_vals) - 1)
+    lo = int(i)
+    hi = min(lo + 1, len(sorted_vals) - 1)
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (i - lo)
+
+
+def forecast(navs: list[dict], nav: float | None) -> dict:
+    """The shaded range on the fund chart: the NAV one year on if the next year is like the worst tenth, the middle and
+    the best tenth of this fund's own past rolling years. A range of past outcomes, not a model call; None when the
+    fund has fewer than FORECAST_MIN_YEARS rolling years of history."""
+    ends = fund_stats.month_ends([(n["d"], n["v"]) for n in navs])
+    roll = sorted(fund_stats._roll1y(ends).values())
+    if not nav or len(roll) < FORECAST_MIN_YEARS:
+        return {"fc_low": None, "fc_mid": None, "fc_high": None}
+    return {k: round(nav * (1 + _pick(roll, q) / 100), 4) for k, q in (("fc_low", 0.1), ("fc_mid", 0.5), ("fc_high", 0.9))}
+
+
+def isins(f: dict) -> list[str]:
+    """Every fund ISIN of the fund's schemes (plans and options): the free name source for a held fund Kite names by ISIN."""
+    return sorted({v["isin"] for v in f.get("variants") or [] if str(v.get("isin") or "").startswith("INF")})
+
+
+def with_calls(rows: list[dict], called: list[dict]) -> None:
+    """Put the weekly Buy / Watch call (and the measured chance behind it) on the fund's own row."""
+    by_id = {c["id"]: c for c in called if c["kind"] == "call"}
+    for r in rows:
+        c = by_id.get(r["id"])
+        r["call"] = c["call"] if c else None
+        r["call_chance"] = c["chance"] if c else None
+        r["call_cases"] = c["cases"] if c else None
+        r["call_reasons"] = c["reasons"] if c else ""
+
+
 def build_row(f: dict, series: list[tuple[str, float]], today: date) -> dict | None:
     navs = weekly(series, today)
     if len(navs) < 2:
@@ -121,7 +158,8 @@ def build_row(f: dict, series: list[tuple[str, float]], today: date) -> dict | N
         "id": f["id"], "code": f["primary_code"], "name": f["name"], "amc": f["amc"], "category": f["category"],
         "nav": f["nav"], "nav_date": str(f["nav_date"]) if f.get("nav_date") else None,
         "ter": f.get("ter_direct"), "ter_regular": f.get("ter_regular"), "aum_cr": f.get("aum_cr"),
-        **stats(navs), "navs_json": json.dumps([[n["d"], n["v"]] for n in navs], separators=(",", ":")),
+        **stats(navs), **forecast(navs, f["nav"]), "isins_json": json.dumps(isins(f), separators=(",", ":")),
+        "navs_json": json.dumps([[n["d"], n["v"]] for n in navs], separators=(",", ":")),
     }
 
 
@@ -174,7 +212,8 @@ def run(ctx, fetch: Callable[[str], bytes | None] | None = None) -> str:
         fetch = partial(http_fetch, attempts=MFAPI_ATTEMPTS, timeout=MFAPI_TIMEOUT)
     day = ctx.range.end
     rows = collect(day, fetch, progress=ctx.progress.line)
-    ctx.publish(DATASET, rows, source="amfi+mfapi", as_of=str(day))
     called = calls.build(rows, str(day))
+    with_calls(rows, called)
+    ctx.publish(DATASET, rows, source="amfi+mfapi", as_of=str(day))
     ctx.publish("fund_calls", called, source="funds", as_of=str(day))
     return f"published {len(rows)} funds and {len(called)} fund call rows"

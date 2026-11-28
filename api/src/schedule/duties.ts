@@ -76,9 +76,38 @@ export async function enqueueDuties(queue: Queue, now: Date, duties: Duty[] = DU
   return { failed };
 }
 
+/** A beat that says the same as the one stored is not written again until it is this old (minutes). */
+const BEAT_REFRESH_MINUTES = 15;
+
 async function beat(core: Core, duty: Duty, ok: boolean, error: string | null) {
-  const now = istText(core.now());
-  const next = istText(new Date(core.now().getTime() + duty.everyMinutes * 2 * 60_000));
+  const nowDate = core.now();
+  const now = istText(nowDate);
+  const part = `duty.${duty.id}`;
+  const before = (await core.d1
+    .prepare("select version, at, ok, error, next_expected_by from heartbeats where part = ?")
+    .bind(part)
+    .first()) as {
+    version: string;
+    at: string;
+    ok: number;
+    error: string | null;
+    next_expected_by: string | null;
+  } | null;
+  // Same outcome as the stored beat, and the stored one still has most of its slack: nothing to write (a duty run
+  // every 5 minutes was one row a run, all day). A failure, a recovery or a new version always writes.
+  if (
+    before &&
+    Boolean(before.ok) === ok &&
+    before.error === error &&
+    before.version === core.version &&
+    nowDate.getTime() - new Date(before.at).getTime() < BEAT_REFRESH_MINUTES * 60_000 &&
+    before.next_expected_by !== null &&
+    before.next_expected_by > now
+  )
+    return;
+  // The slack covers the refresh gap, so a skipped beat never makes a healthy duty look overdue.
+  const slack = Math.max(duty.everyMinutes * 2, BEAT_REFRESH_MINUTES * 2);
+  const next = istText(new Date(nowDate.getTime() + slack * 60_000));
   await core.d1
     .prepare(
       `insert into heartbeats (part, version, at, ok, error, next_expected_by, last_success)
@@ -87,7 +116,7 @@ async function beat(core: Core, duty: Duty, ok: boolean, error: string | null) {
          error = excluded.error, next_expected_by = excluded.next_expected_by,
          last_success = case when excluded.ok = 1 then excluded.at else heartbeats.last_success end`,
     )
-    .bind(`duty.${duty.id}`, core.version, now, ok ? 1 : 0, error, next, ok ? now : null)
+    .bind(part, core.version, now, ok ? 1 : 0, error, next, ok ? now : null)
     .run();
 }
 

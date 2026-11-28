@@ -41,5 +41,6 @@
   "sec.stock.facts": "মূল সংখ্যা",
   "sec.stock.news": "খবর",
   "sec.stock.similar": "একই ধরনের কোম্পানি",
-  "sec.stock.changed": "কী বদলেছে"
+  "sec.stock.changed": "কী বদলেছে",
+  "sec.watchlist.added": "যোগ করার তারিখ ও তারপরের দামের পরিবর্তন"
 }
