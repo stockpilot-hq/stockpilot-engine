@@ -1,7 +1,7 @@
 // The stock's page, wired to the API: header and price with the watch star, chart, our call with its reasoning, what we
 // hold of it, facts, news and similar companies, each a <Pane> with its own read, so one failing read never blanks
-// the rest. Each section sits behind its own banner switch (Admin, Screens). The chart's forecast band and trades are
-// not drawn yet: the chart says so.
+// the rest. Each section sits behind its own banner switch (Admin, Screens). The chart draws the forecast band and
+// levels from the published calls and our buys and sells from the trades read.
 import {
   type CallView,
   type ChartResponse,
@@ -13,10 +13,12 @@ import {
   type StockNewsResponse,
   type StockResponse,
   screenRoutes,
+  type TradesResponse,
 } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { StockChart } from "../../charts/StockChart";
-import type { Ohlc } from "../../charts/series";
+import { useMemo } from "react";
+import { type ChartTrade, StockChart } from "../../charts/StockChart";
+import { callFromViews, type Ohlc } from "../../charts/series";
 import { dayMove, money, pct, plainText, shortDay } from "../../format";
 import { Bannered, Pane } from "../../panekit";
 import { fetchPane } from "../../panekit/fetchPane";
@@ -198,6 +200,33 @@ function Head({ symbol }: { symbol: string }) {
   );
 }
 
+/** Our buys and sells of this stock, for the chart's markers: sell-side rows and buy-side rows only. */
+export function chartTradesOf(rows: TradesResponse["trades"], symbol: string): ChartTrade[] {
+  return rows
+    .filter((r) => r.kind === "stock" && r.symbol === symbol && r.quantity > 0)
+    .flatMap((r) =>
+      r.side === "buy" || r.side === "sell"
+        ? [{ date: r.trade_date, kind: r.side, qty: r.quantity } as ChartTrade]
+        : [],
+    );
+}
+
+function ChartBody({ symbol, bars }: { symbol: string; bars: Ohlc[] }) {
+  const calls = usePaneRead<{ calls: CallView[] }>(screenRoutes.stockCalls, symbol);
+  const tr = usePaneRead<TradesResponse>(screenRoutes.stockTrades, symbol);
+  const last = bars[bars.length - 1];
+  const day = calls ? (pickCall(calls.calls)?.made_on ?? null) : null;
+  const call =
+    last && calls && day
+      ? callFromViews(
+          calls.calls.filter((c) => c.made_on === day),
+          last.close,
+        )
+      : null;
+  const trades = useMemo(() => (tr ? chartTradesOf(tr.trades, symbol) : []), [tr, symbol]);
+  return <StockChart bars={bars} call={call} trades={trades} />;
+}
+
 function ChartSec({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
@@ -217,14 +246,98 @@ function ChartSec({ symbol }: { symbol: string }) {
             <p className="note">{t("stock.d.noChartP")}</p>
           </div>
         ) : (
-          <>
-            <StockChart bars={barsOfChart(d)} call={null} trades={[]} />
-            <p className="note" data-testid="stock-chart-later">
-              {t("stock.d.chartLater")}
-            </p>
-          </>
+          <ChartBody symbol={symbol} bars={barsOfChart(d)} />
         )
       }
+    </Pane>
+  );
+}
+
+/** What moved since the call before: verdict, chance, the two levels, in the call's own horizon. */
+export function changesOf(calls: CallView[]) {
+  const cur = pickCall(calls);
+  if (!cur) return null;
+  const prev = calls
+    .filter((c) => c.horizon_days === cur.horizon_days && c.made_on < cur.made_on)
+    .sort((a, b) => (a.made_on < b.made_on ? 1 : -1))[0];
+  return { cur, prev: prev ?? null };
+}
+
+function ChangedBody({ symbol, calls }: { symbol: string; calls: CallView[] }) {
+  const t = useWords();
+  const ch = changesOf(calls);
+  const chart = usePaneRead<ChartResponse>(screenRoutes.stockChart, symbol);
+  if (!ch || ch.cur.chance === null)
+    return <p className="pane-state empty">{t("stock.chg.none")}</p>;
+  const { cur, prev } = ch;
+  if (!prev)
+    return <p className="note">{t("stock.chg.first").replace("{day}", shortDay(cur.made_on))}</p>;
+  const p = (x: number | null) => (x === null ? 0 : Math.round(x * 100));
+  const lines: string[] = [];
+  if (cur.verdict !== prev.verdict)
+    lines.push(
+      t("stock.chg.verdict")
+        .replace("{a}", t(`stock.verdict.${verdictKey(prev.verdict) ?? "watch"}`))
+        .replace("{b}", t(`stock.verdict.${verdictKey(cur.verdict) ?? "watch"}`)),
+    );
+  else
+    lines.push(
+      t("stock.chg.same")
+        .replace("{v}", t(`stock.verdict.${verdictKey(cur.verdict) ?? "watch"}`))
+        .replace("{p}", String(p(cur.chance))),
+    );
+  if (p(cur.chance) !== p(prev.chance))
+    lines.push(
+      t("stock.chg.chance")
+        .replace("{a}", String(p(prev.chance)))
+        .replace("{b}", String(p(cur.chance))),
+    );
+  const lv = (k: "could_rise_to" | "sell_at_once_at", key: string) => {
+    const a = prev[k];
+    const b = cur[k];
+    if (a !== null && b !== null && Math.round(a) !== Math.round(b))
+      lines.push(t(key).replace("{a}", money(a, 0)).replace("{b}", money(b, 0)));
+  };
+  lv("could_rise_to", "stock.chg.rise");
+  lv("sell_at_once_at", "stock.chg.fall");
+  const at = chart?.d.indexOf(prev.made_on) ?? -1;
+  const idx = at >= 0 ? at : (chart?.d.findIndex((d) => d >= prev.made_on) ?? -1);
+  const was = idx >= 0 ? chart?.c[idx] : undefined;
+  const now = chart?.c[chart.c.length - 1];
+  if (was && now)
+    lines.push(
+      t("stock.chg.price")
+        .replace("{day}", shortDay(prev.made_on))
+        .replace("{p}", pct(((now - was) / was) * 100)),
+    );
+  return (
+    <div data-testid="stock-changed">
+      <p className="note">{t("stock.chg.since").replace("{day}", shortDay(prev.made_on))}</p>
+      <ul className="k-ul">
+        {lines.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ChangedSec({ symbol }: { symbol: string }) {
+  const t = useWords();
+  return (
+    <Pane
+      bare
+      id="stock-changed"
+      title={t("stock.changedH")}
+      route={screenRoutes.stockCalls}
+      params={{ symbol }}
+      updatedAt={(d: { calls: CallView[] }) => {
+        const c = pickCall(d.calls);
+        return c ? atClose(c.made_on) : null;
+      }}
+      windowHours={48}
+    >
+      {(d: { calls: CallView[] }) => <ChangedBody symbol={symbol} calls={d.calls} />}
     </Pane>
   );
 }
@@ -632,6 +745,11 @@ export function StockDetail({ symbol }: { symbol: string }) {
       <Bannered screen="stock" section="call">
         <Sec icon="call" title={t("v2.ourView")}>
           <CallSec symbol={sym} />
+        </Sec>
+      </Bannered>
+      <Bannered screen="stock" section="changed">
+        <Sec icon="call" title={t("stock.changedH")}>
+          <ChangedSec symbol={sym} />
         </Sec>
       </Bannered>
       <Bannered screen="stock" section="holding">

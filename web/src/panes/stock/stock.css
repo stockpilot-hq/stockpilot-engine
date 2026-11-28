@@ -593,3 +593,21 @@ svg.sp.dn path.a {
 .sk-acts {
   flex-wrap: wrap;
 }
+
+/* Full view: the chart takes the whole window; Esc or the button closes it. */
+.sk-chart[data-full="on"] {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  padding: var(--sp-4);
+  background: var(--surface);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.sk-chart[data-full="on"] .sk-cvw {
+  display: grid;
+  min-height: 0;
+}
+.sk-chart[data-full="on"] .sk-cv {
+  height: 100%;
+  min-height: 240px;
+}

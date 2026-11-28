@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandsOf, monthLabel, rangeStart, sma, wheelZoom } from "./series";
+import { bandsOf, callFromViews, monthLabel, rangeStart, sma, wheelZoom } from "./series";
 
 const dates = ["2021-11-26", "2025-11-27", "2026-05-27", "2026-11-26", "2026-11-27"];
 describe("chart maths", () => {
@@ -36,5 +36,26 @@ describe("chart maths", () => {
   it("labels months like v2", () => {
     expect(monthLabel("2025-12-03")).toBe("Dec ’25");
     expect(monthLabel("2026-01-02")).toBe("2026");
+  });
+});
+
+describe("forecast from published calls", () => {
+  const row = (h: number, lo: number | null, hi: number | null) => ({
+    horizon_days: h,
+    sell_at_once_at: lo,
+    could_rise_to: hi,
+  });
+  it("builds a band that starts at the last close and widens", () => {
+    const c = callFromViews([row(63, 90, 120), row(126, 80, 140)], 100);
+    expect(c).not.toBeNull();
+    const b = bandsOf(c, "2026-11-27", 100);
+    const end = b?.points[b.points.length - 1];
+    expect(end?.lo80).toBeCloseTo(80);
+    expect(end?.hi80).toBeCloseTo(140);
+  });
+  it("draws nothing when a horizon or a level is missing", () => {
+    expect(callFromViews([row(63, 90, 120)], 100)).toBeNull();
+    expect(callFromViews([row(63, 90, null), row(126, 80, 140)], 100)).toBeNull();
+    expect(callFromViews([row(63, 130, 120), row(126, 80, 140)], 100)).toBeNull();
   });
 });

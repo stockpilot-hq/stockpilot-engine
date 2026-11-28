@@ -5,7 +5,7 @@ import { FactsResponse } from "../facts/facts";
 import { FundResponse, FundsResponse } from "../funds/funds";
 import { ListsResponse, WatchlistResponse } from "../lists/lists";
 import { NewsResponse, StockNewsResponse } from "../news/news";
-import { HoldingsResponse, PlanResponse } from "../portfolio/portfolio";
+import { HoldingsResponse, PlanResponse, TradesResponse } from "../portfolio/portfolio";
 import { RecordResponse } from "../record/record";
 import { ChartResponse, StockInfoResponse, StockResponse } from "../stocks/stocks";
 import { TodayResponse } from "../today/today";
@@ -29,6 +29,7 @@ export type IndicesResponse = z.infer<typeof IndicesResponse>;
 export const screenRoutes = {
   today: { path: "/api/today", response: TodayResponse },
   holdings: { path: "/api/portfolio/holdings", response: HoldingsResponse },
+  stockTrades: { path: "/api/portfolio/trades", response: TradesResponse },
   plan: { path: "/api/portfolio/plan", response: PlanResponse },
   record: { path: "/api/record", response: RecordResponse },
   watchlist: { path: "/api/watchlist", response: WatchlistResponse },

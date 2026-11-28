@@ -34,6 +34,7 @@ const OPEN: readonly string[] = [...LIVE_SCREENS, ...ALWAYS_OPEN_SCREENS];
 /** Sections that start bannered inside a live screen (an explicit row still wins): Portfolio's analysis and tax. */
 export const DEFAULT_BANNERED_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["analysis", "tax", "plan"],
+  stock: ["changed"],
   watchlist: ["added"],
 };
 
@@ -43,7 +44,7 @@ export const SCREEN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["analysis", "tax", "plan"],
   market: ["sector", "funds", "exposure"],
   watchlist: ["added"],
-  stock: ["head", "chart", "call", "holding", "facts", "news", "similar"],
+  stock: ["head", "chart", "call", "changed", "holding", "facts", "news", "similar"],
 };
 
 export function isBannered(

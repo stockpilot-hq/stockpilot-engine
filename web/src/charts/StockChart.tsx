@@ -84,6 +84,7 @@ export function StockChart(props: {
     return RANGES.includes(r) ? r : "1Y";
   });
   const [menu, setMenu] = useState(false);
+  const [full, setFull] = useState(false);
   const lastIdx = useRef(0);
   const [layers, setLayers] = useState<Record<Layer, boolean>>(() =>
     load("sk-layers", { vol: true, avg: true, band: true, levels: true, trades: true }),
@@ -346,13 +347,25 @@ export function StockChart(props: {
     }
   }, [range]);
 
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [full]);
+
   const step = useCallback((f: number) => {
     if (chartRef.current) zoom(chartRef.current, f, lastIdx.current);
     setRange(null);
   }, []);
   const last = bars[bars.length - 1];
   return (
-    <div className="sk-chart">
+    <div className="sk-chart" data-full={full ? "on" : "off"}>
       <div className="sk-tools">
         <fieldset className="sk-seg" aria-label={t("stock.chart")}>
           {RANGES.map((r) => (
@@ -417,6 +430,26 @@ export function StockChart(props: {
               </div>
             )}
           </span>
+          <button
+            type="button"
+            className="sk-ib"
+            aria-label={full ? t("stock.fullOff") : t("stock.fullOn")}
+            title={full ? t("stock.fullOff") : t("stock.fullOn")}
+            aria-pressed={full}
+            data-testid="chart-full"
+            onClick={() => setFull((f) => !f)}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                d={
+                  full
+                    ? "M9 3H7v4H3v2h6V3Zm6 0v6h6V7h-4V3h-2ZM3 15v2h4v4h2v-6H3Zm12 0v6h2v-4h4v-2h-6Z"
+                    : "M3 3v6h2V5h4V3H3Zm12 0v2h4v4h2V3h-6ZM5 15H3v6h6v-2H5v-4Zm14 0v4h-4v2h6v-6h-2Z"
+                }
+                fill="currentColor"
+              />
+            </svg>
+          </button>
           {extra}
         </span>
       </div>
