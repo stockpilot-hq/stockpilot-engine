@@ -45,6 +45,14 @@ export const AdminNeed = z.object({
 });
 export const AdminUsage = z.object({ screen: z.string(), button: z.string(), n: z.number() });
 
+export const AdminWrites = z.object({
+  day: z.string(),
+  used: z.number(),
+  limit: z.number(),
+  guard_at: z.number(),
+  state: z.enum(["ok", "guarding", "full"]),
+});
+
 /** One key's expiry: the name and the date only, never the value. */
 export const AdminKey = z.object({
   name: z.string(),
@@ -65,6 +73,7 @@ export const AdminOverview = z.object({
   runs: z.array(AdminRun),
   problems: z.array(AdminProblem),
   usage: z.array(AdminUsage),
+  writes: AdminWrites.optional(),
   keys: z.array(AdminKey).default([]),
   next_runs: z.array(AdminNextRun).default([]),
 });

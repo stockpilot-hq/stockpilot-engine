@@ -106,8 +106,9 @@ it("C-116-3 each message runs its own duty with its own heartbeat, and one throw
     ["duty.watcher", 1],
   ]);
   expect(beats[1]?.error).toContain("boom");
-  // Expected again within two of its own intervals.
-  expect(beats[0]?.next_expected_by).toBe("2026-11-27T09:40:00+05:30");
+  // Expected again within two of its own intervals, and never sooner than 30 minutes (R23: an unchanged beat is
+  // written at most every 15 minutes, so the slack must cover that gap).
+  expect(beats[0]?.next_expected_by).toBe("2026-11-27T10:00:00+05:30");
   expect(beats[2]?.next_expected_by).toBe("2026-11-27T10:00:00+05:30");
 });
 

@@ -201,11 +201,29 @@ export default function routes(ctx: Ctx) {
     const body = BudgetBody.safeParse(await c.req.json().catch(() => undefined));
     if (!body.success) return c.json({ error: "bad body" }, 400);
     const at = istText(ctx.now());
-    const put = "insert into money_budgets (month, amount_inr, updated_at) values (?, ?, ?)";
+    const want = new Map<string, number>([
+      ["default", body.data.default],
+      ...Object.entries(body.data.months),
+    ]);
+    const have = (
+      (await ctx.d1.prepare("select month, amount_inr from money_budgets").all()) as {
+        results: { month: string; amount_inr: number }[];
+      }
+    ).results;
+    // Only what differs is written: a month that is gone is deleted, a new or changed one is upserted, the rest is left alone.
     await ctx.d1.batch([
-      ctx.d1.prepare("delete from money_budgets"),
-      ctx.d1.prepare(put).bind("default", body.data.default, at),
-      ...Object.entries(body.data.months).map(([m, v]) => ctx.d1.prepare(put).bind(m, v, at)),
+      ...have
+        .filter((r) => !want.has(r.month))
+        .map((r) => ctx.d1.prepare("delete from money_budgets where month = ?").bind(r.month)),
+      ...[...want]
+        .filter(([m, v]) => have.find((r) => r.month === m)?.amount_inr !== v)
+        .map(([m, v]) =>
+          ctx.d1
+            .prepare(
+              "insert into money_budgets (month, amount_inr, updated_at) values (?, ?, ?) on conflict(month) do update set amount_inr = excluded.amount_inr, updated_at = excluded.updated_at",
+            )
+            .bind(m, v, at),
+        ),
     ]);
     return c.json({ budget: body.data });
   });
@@ -213,13 +231,27 @@ export default function routes(ctx: Ctx) {
     const body = MixBody.safeParse(await c.req.json().catch(() => undefined));
     if (!body.success) return c.json({ error: "bad body" }, 400);
     const at = istText(ctx.now());
+    const have = (
+      (await ctx.d1.prepare("select asset_class, share from money_mix").all()) as {
+        results: { asset_class: string; share: number }[];
+      }
+    ).results;
+    const want = Object.entries(body.data.mix);
     await ctx.d1.batch([
-      ctx.d1.prepare("delete from money_mix"),
-      ...Object.entries(body.data.mix).map(([k, v]) =>
-        ctx.d1
-          .prepare("insert into money_mix (asset_class, share, updated_at) values (?, ?, ?)")
-          .bind(k, v, at),
-      ),
+      ...have
+        .filter((r) => !(r.asset_class in body.data.mix))
+        .map((r) =>
+          ctx.d1.prepare("delete from money_mix where asset_class = ?").bind(r.asset_class),
+        ),
+      ...want
+        .filter(([k, v]) => have.find((r) => r.asset_class === k)?.share !== v)
+        .map(([k, v]) =>
+          ctx.d1
+            .prepare(
+              "insert into money_mix (asset_class, share, updated_at) values (?, ?, ?) on conflict(asset_class) do update set share = excluded.share, updated_at = excluded.updated_at",
+            )
+            .bind(k, v, at),
+        ),
     ]);
     return c.json(body.data);
   });

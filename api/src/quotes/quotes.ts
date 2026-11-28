@@ -4,6 +4,9 @@ import { type Ctx, istText } from "../app";
 
 type Core = Pick<Ctx, "d1" | "now">;
 
+/** A quote whose price has not moved is rewritten only when its stamp is this old, so it stays inside QUOTE_MAX_AGE_SECONDS. */
+const REFRESH_AFTER_MS = 480_000;
+
 export async function writeQuotes(
   ctx: Core,
   quotes: { symbol: string; price: number; prev_close: number | null }[],
@@ -13,7 +16,9 @@ export async function writeQuotes(
   const stmt = ctx.d1.prepare(
     `insert into quote_cache (symbol, price, prev_close, at, at_ms) values (?, ?, ?, ?, ?)
      on conflict(symbol) do update set price = excluded.price, prev_close = excluded.prev_close,
-       at = excluded.at, at_ms = excluded.at_ms`,
+       at = excluded.at, at_ms = excluded.at_ms
+     where quote_cache.price is not excluded.price or quote_cache.prev_close is not excluded.prev_close
+       or quote_cache.at_ms < excluded.at_ms - ${REFRESH_AFTER_MS}`,
   );
   for (let i = 0; i < quotes.length; i += 50)
     await ctx.d1.batch(
@@ -54,11 +59,13 @@ export async function readQuote(
 
 export const MAX_PER_RUN = 12; // free Worker: 50 subrequests a run
 const WATCH_DAYS = 2;
+/** Opening a stock again within this long writes nothing: the watch lasts days, so the stamp need not follow every read. */
+const WATCH_REFRESH_MS = 3_600_000;
 
 export async function watch(ctx: Core, symbol: string, exchange = "NSE") {
   await ctx.d1
     .prepare(
-      "insert into quote_watch (symbol, exchange, asked_ms) values (?, ?, ?) on conflict(symbol) do update set asked_ms = excluded.asked_ms",
+      `insert into quote_watch (symbol, exchange, asked_ms) values (?, ?, ?) on conflict(symbol) do update set asked_ms = excluded.asked_ms where quote_watch.asked_ms < excluded.asked_ms - ${WATCH_REFRESH_MS}`,
     )
     .bind(symbol.toUpperCase(), exchange, ctx.now().getTime())
     .run();

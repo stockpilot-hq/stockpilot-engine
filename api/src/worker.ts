@@ -3,6 +3,7 @@
 import { createApp, type Env } from "./app";
 import { registry, version } from "./generated/registry";
 import { type DutyMessage, enqueueDuties, handleBatch } from "./schedule/duties";
+import { countedD1 } from "./writes/count";
 
 type Bindings = Env & {
   DB: unknown;
@@ -32,7 +33,7 @@ export default {
     env: Bindings,
   ): Promise<void> {
     await handleBatch(batch, {
-      d1: env.DB,
+      d1: countedD1(env.DB),
       env,
       version,
       now: () => new Date(),

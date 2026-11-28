@@ -667,6 +667,12 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
       ) : null}
       {v === "usage" ? (
         <div className="ad-usage" data-testid="admin-usage">
+          {d.writes ? (
+            <p className="k-note" data-testid="admin-writes">
+              {t("console.writesToday")}{" "}
+              {`${d.writes.used.toLocaleString("en-IN")} / ${d.writes.limit.toLocaleString("en-IN")}`}
+            </p>
+          ) : null}
           {monitor ? (
             <p className="k-note">
               {["d1_reads", "d1_writes", "worker_requests", "build_minutes"]

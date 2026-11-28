@@ -79,7 +79,9 @@ export function forget(ctx: Ctx, dataset: string) {
   for (const k of mem.panes.keys()) if (k.startsWith(`${dataset}/`)) mem.panes.delete(k);
 }
 
-export const etagOf = (dataset: string, runId: string) => `"${dataset}-${runId}"`;
+/** `stamp` is set for a run that carried the served rows forward unchanged: the run id stays, so the stamp tells the browser the answer moved. */
+export const etagOf = (dataset: string, runId: string, stamp?: string) =>
+  `"${dataset}-${runId}${stamp ? `-${stamp}` : ""}"`;
 
 const edge = ():
   | { match(k: string): Promise<Response | undefined>; put(k: string, r: Response): Promise<void> }
@@ -100,13 +102,14 @@ export async function servePane(
   const p = await currentPointer(ctx, dataset.name);
   const headers = { "cache-control": "private, no-cache", "content-type": "application/json" };
   if (p) {
-    const tag = etagOf(dataset.name, p.runId);
+    const carried = typeof p.summary.carried === "string" ? p.publishedAt : undefined;
+    const tag = etagOf(dataset.name, p.runId, carried);
     if (c.req.header("if-none-match") === tag)
       return new Response(null, {
         status: 304,
         headers: { etag: tag, "cache-control": headers["cache-control"] },
       });
-    const key = `${dataset.name}/${p.runId}/${variant}`;
+    const key = `${dataset.name}/${p.runId}${carried ? `@${carried}` : ""}/${variant}`;
     const mem = memoryOf(ctx);
     const e = dataset.visibility === "private" ? undefined : edge();
     const kept = mem.panes.get(key) ?? (await e?.match(`https://pane.invalid/${key}`));

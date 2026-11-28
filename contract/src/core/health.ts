@@ -81,5 +81,15 @@ export const HealthResponse = z.object({
   dependencies: z.array(DependencyResult),
   /** /api/backup, shown here so one page tells whether the vault and its restore proof are fresh. */
   backup: z.object({ backup: BackupReport.nullable(), drill: BackupReport.nullable() }),
+  /** Rows written today against the database's daily limit (api/src/writes). */
+  writes: z
+    .object({
+      day: z.string(),
+      used: z.number(),
+      limit: z.number(),
+      guard_at: z.number(),
+      state: z.enum(["ok", "guarding", "full"]),
+    })
+    .optional(),
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;
