@@ -26,6 +26,8 @@ export const AdminRun = z.object({
   started_at: z.string().nullable(),
   finished_at: z.string().nullable(),
   error: z.string().nullable(),
+  /** Median seconds of the kind's last finished runs: the time a running Job is expected to take. */
+  expected_seconds: z.number().nullable().default(null),
   trail: z.array(z.object({ at: z.string().nullable(), text: z.string() })),
 });
 export const AdminProblem = z.object({
@@ -43,6 +45,19 @@ export const AdminNeed = z.object({
 });
 export const AdminUsage = z.object({ screen: z.string(), button: z.string(), n: z.number() });
 
+/** One key's expiry: the name and the date only, never the value. */
+export const AdminKey = z.object({
+  name: z.string(),
+  expires_on: z.string().nullable(),
+  days_left: z.number().nullable(),
+});
+/** When a Job kind starts next on its own; `at` is null for a kind that only runs on a press. */
+export const AdminNextRun = z.object({
+  kind: z.string(),
+  at: IstTime.nullable(),
+  due: z.boolean(),
+});
+
 export const AdminOverview = z.object({
   at: IstTime,
   needs_you: z.array(AdminNeed),
@@ -50,7 +65,31 @@ export const AdminOverview = z.object({
   runs: z.array(AdminRun),
   problems: z.array(AdminProblem),
   usage: z.array(AdminUsage),
+  keys: z.array(AdminKey).default([]),
+  next_runs: z.array(AdminNextRun).default([]),
 });
 export type AdminOverview = z.infer<typeof AdminOverview>;
 
 export const AdminRetry = z.object({ key: z.string().min(1).max(200) });
+
+/** An ask's GitHub ticket as the Admin board shows it: title, open or closed, its pull request and the checks on it. */
+export const AdminTicket = z.object({
+  ticket: z.number().int().positive(),
+  title: z.string(),
+  state: z.enum(["open", "closed"]),
+  pr: z
+    .object({
+      number: z.number().int().positive(),
+      url: z.string(),
+      state: z.enum(["open", "merged", "closed"]),
+      checks: z.enum(["passing", "failing", "pending", "none"]),
+    })
+    .nullable(),
+});
+export type AdminTicket = z.infer<typeof AdminTicket>;
+export const AdminTickets = z.object({
+  tickets: z.array(AdminTicket),
+  /** False when GitHub could not be asked (no bot key, or an error): the board shows only the ticket number. */
+  available: z.boolean(),
+});
+export type AdminTickets = z.infer<typeof AdminTickets>;

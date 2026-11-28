@@ -1,9 +1,13 @@
 // Admin's one read, and Try again. Needs you, freshness per dataset, recent Job runs, Problems, usage.
-import { AdminRetry, datasets } from "@stockpilot/contract";
+import { AdminRetry, type AdminTicket, type Dataset, datasets } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
-import { type Ctx, istText } from "../app";
+import { type Ctx, istDay, istText } from "../app";
+import { type Calendar, isTradingDay } from "../calendar/calendar";
+import { loadCalendar } from "../calendar/routes";
 import { TICKET_REPO } from "../feedback/feedback";
+import { expectedSeconds } from "../jobs/runtime";
+import { tracker } from "../secrets/routes";
 
 type Row = Record<string, string | number | null>;
 const all = async (ctx: Ctx, sql: string, ...args: unknown[]): Promise<Row[]> =>
@@ -15,6 +19,48 @@ const all = async (ctx: Ctx, sql: string, ...args: unknown[]): Promise<Row[]> =>
   ).results ?? [];
 
 const hoursSince = (now: Date, at: string) => (now.getTime() - new Date(at).getTime()) / 3_600_000;
+
+const IST_MS = 5.5 * 3_600_000;
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * When each Job kind next starts on its own, from the dataset registry's `run` entries (the same
+ * rule the 5-minute tick uses). A kind with no `run` entry only starts on a press: `at` is null.
+ * `due` means today's start time has passed and the kind has no run today yet: the next tick starts it.
+ */
+export function nextRuns(a: {
+  now: Date;
+  calendar: Calendar;
+  ranToday: Set<string>;
+}): { kind: string; at: string | null; due: boolean }[] {
+  const today = istDay(a.now);
+  const ist = new Date(a.now.getTime() + IST_MS);
+  const nowMin = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const best = new Map<string, { at: string | null; due: boolean }>();
+  for (const ds of Object.values(datasets) as Dataset[]) {
+    const prev = best.get(ds.job);
+    if (!ds.run) {
+      if (!prev) best.set(ds.job, { at: null, due: false });
+      continue;
+    }
+    const [h, m] = ds.run.at.split(":").map(Number);
+    const atMin = (h ?? 0) * 60 + (m ?? 0);
+    const runs = (d: string) =>
+      ds.run?.on === "every" || isTradingDay(a.calendar, d).is_trading_day;
+    const due = runs(today) && !a.ranToday.has(ds.job) && nowMin >= atMin;
+    let d = today;
+    if (!due) {
+      if (!runs(today) || nowMin >= atMin) d = day(Date.parse(today) + 86_400_000);
+      for (let i = 0; i < 14 && !runs(d); i++) d = day(Date.parse(d) + 86_400_000);
+    }
+    const at = due ? istText(a.now) : `${d}T${ds.run.at}:00+05:30`;
+    if (!prev || prev.at === null || (due && !prev.due) || (!prev.due && at < prev.at))
+      best.set(ds.job, { at, due });
+  }
+  return [...best].map(([kind, v]) => ({ kind, ...v }));
+}
+
+const ticketCache = new WeakMap<object, { at: number; body: unknown }>();
 
 export function adminRoutes(
   ctx: Ctx,
@@ -48,6 +94,11 @@ export function adminRoutes(
       ctx,
       "select * from job_runs order by coalesce(finished_at, started_at, queued_at) desc limit 30",
     );
+    const expected = new Map<string, number | null>();
+    for (const k of new Set(
+      runRows.filter((r) => r.status === "running").map((r) => String(r.kind)),
+    ))
+      expected.set(k, await expectedSeconds(ctx, k));
     const runs = runRows.map((r) => ({
       key: String(r.key),
       kind: String(r.kind),
@@ -57,6 +108,7 @@ export function adminRoutes(
       started_at: (r.started_at as string | null) ?? null,
       finished_at: (r.finished_at as string | null) ?? null,
       error: (r.error as string | null) ?? null,
+      expected_seconds: expected.get(String(r.kind)) ?? null,
       trail: [
         r.queued_at ? { at: r.queued_at as string, text: "Queued" } : null,
         r.started_at ? { at: r.started_at as string, text: "Started" } : null,
@@ -121,7 +173,55 @@ export function adminRoutes(
           url: i.url,
         });
     }
-    return c.json({ at: istText(now), needs_you: needs, freshness, runs, problems, usage });
+    const ranToday = new Set(
+      (await all(ctx, "select distinct kind from job_runs where day = ?", istDay(now))).map((r) =>
+        String(r.kind),
+      ),
+    );
+    const next_runs = nextRuns({ now, calendar: await loadCalendar(ctx), ranToday });
+    // Names and dates only: the value of a key never reaches this answer.
+    const keys = (await tracker(ctx)).secrets.map(({ name, expires_on, days_left }) => ({
+      name,
+      expires_on,
+      days_left,
+    }));
+    return c.json({
+      at: istText(now),
+      needs_you: needs,
+      freshness,
+      runs,
+      problems,
+      usage,
+      keys,
+      next_runs,
+    });
+  });
+
+  // Each open ask's ticket: title, open or closed, its pull request and checks. Cached a minute, so the
+  // screen's refresh never costs GitHub more than one pass a minute. A GitHub failure answers `available: false`.
+  app.get("/api/admin/tickets", ctx.guard.person, async (c) => {
+    const bot = botOf();
+    if (!bot) return c.json({ tickets: [], available: false });
+    const rows = await all(
+      ctx,
+      "select ticket from feedback where ticket is not null and status != 'not_planned' order by created_at desc limit 20",
+    );
+    const at = ctx.now().getTime();
+    const hit = ticketCache.get(ctx.d1 as object);
+    if (hit && at - hit.at < 60_000) return c.json(hit.body);
+    const tickets: AdminTicket[] = [];
+    let available = true;
+    for (const r of rows) {
+      const n = Number(r.ticket);
+      try {
+        tickets.push({ ticket: n, ...(await bot.ticketState({ repo: TICKET_REPO, issue: n })) });
+      } catch {
+        available = false;
+      }
+    }
+    const body = { tickets, available };
+    ticketCache.set(ctx.d1 as object, { at, body });
+    return c.json(body);
   });
 
   // Try again: a failed Job goes back to queued; the 5-minute tick starts it.
