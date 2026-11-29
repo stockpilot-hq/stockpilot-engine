@@ -199,24 +199,24 @@ function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null
                         {l.kind === "stock"
                           ? `${l.name ? `${l.symbol} · ` : ""}${l.source}`
                           : t(`pf.kind.${l.kind}`)}
+                        {l.kind === "stock" && l.price !== null ? (
+                          <>
+                            {l.priceOn ? ` · ${t("pf.priceOn").replace("{d}", l.priceOn)}` : ""}
+                            {" · "}
+                            <a
+                              href={openLinks({ symbol: l.symbol, exchange: "NSE" }).kite}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {t("pf.openKite")}
+                            </a>
+                          </>
+                        ) : null}
                       </span>
                     </span>
                   </td>
                   <td className="r num">
                     {v === null ? <span className="k-note">{t("pf.noPrice")}</span> : money(v, 0)}
-                    {l.kind === "stock" && v !== null ? (
-                      <span className="k-note">
-                        {" "}
-                        {l.priceOn ? `${t("pf.priceOn").replace("{d}", l.priceOn)} · ` : ""}
-                        <a
-                          href={openLinks({ symbol: l.symbol, exchange: "NSE" }).kite}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {t("pf.openKite")}
-                        </a>
-                      </span>
-                    ) : null}
                   </td>
                   <td className={`r num ${gain === null ? "" : gain >= 0 ? "up" : "dn"}`}>
                     {gain === null ? (
