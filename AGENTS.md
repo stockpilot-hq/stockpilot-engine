@@ -19,18 +19,11 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
 
 **Team tools (proven 29 Nov 2026 in cloud sessions started with `create_session`)**
 - The GitHub connection (`mcp__github__*`, load with ToolSearch) creates, comments on and closes issues and opens PRs on
-  this repo with no key. Use it instead of `gh`.
+  this repo with no key. Use it instead of `gh`: in a cloud session `gh` has no usable token, so `docs/agents/issue-tracker.md` is read with `mcp__github__*` in place of each `gh` command.
 - `send_message` to another session works both ways, and an incoming message wakes an idle session. `get_session` and
   `list_events` read another session. Messaging needs the team allow rules in `.claude/settings.json`; without them
   auto mode refuses ("Unsanctioned Communication").
 - Background subagents (Agent tool) run in parallel inside one session and report back when done.
-
-**Needs a key**
-- `gh` is installed, but the session's own `GH_TOKEN` is rejected (`gh auth status`: "Failed to log in"). Use
-  `GH_TOKEN=<key> gh ... -R stockpilot-hq/stockpilot-engine`, with the key from the launcher's message (valid a few hours,
-  never write it to a file or a commit). With a key, `gh api repos/.../actions/workflows` and
-  `gh run list -R ... -w promote.yml` answer; to dispatch a Job, `gh workflow run <job>.yml`. Pass an empty
-  `GH_TOKEN=` to use `gh` unauthenticated on public data.
 
 **Does not work**
 - The production app: `curl https://stockpilot-app.stockpilotgn.workers.dev/api/status` fails with
@@ -61,7 +54,11 @@ Work flows spec, tickets, code, with Matt's skills.
 - `/to-spec` publishes a spec issue. `/to-tickets` creates its tickets as sub-issues with blocking edges.
 - One cloud session per spec runs `/implement-spec <spec issue>`. It works every wave with subagents on one integration branch. No session starts other sessions.
 - Each spec belongs to one Claude account from start to finish.
-- When `/implement-spec` has finished and its code review is fixed, the same session merges its PR once CI is green. The owner judges the running app, not the code. Merging to main deploys to production; a short outage is acceptable.
+- When `/implement-spec` has finished and its code review is fixed, the same session merges its PR through the merge queue (auto-merge) once CI is green. The owner judges the running app, not the code. Merging to main deploys to production; a short outage is acceptable.
+- Start from `origin/main` after `git fetch origin main`; local `main` in a cloud clone can be stale. Base implementer worktrees and code reviews on `origin/main` or the integration branch, never local `main`.
+- Inside a worktree, run one plain command per call; the worktree sandbox refuses compound commands (`;`, chains, heredocs) that name git.
+- Merge through the merge queue: enable auto-merge on the PR; a direct merge is refused by the repo rules.
+- When a spec closes, also close the issues its "Source:" line names.
 - Retros use `/retro` only, once per finished spec.
 
 ## Agent skills
