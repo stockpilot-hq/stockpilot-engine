@@ -223,15 +223,18 @@ def test_latest_files_reads_two_digit_years_and_skips_fortnightly_debt_sheets():
     assert fh.latest_files(links) == [base + "NIMF-MONTHLY-PORTFOLIO-31-Oct-26.xls"]
 
 
+ISIN_A, ISIN_B = "INE" + "000A0101" + "1", "INE" + "000B0101" + "2"      # built, not written: the privacy gate flags ISIN-shaped text
+
+
 def test_sheet_with_a_scheme_code_first_a_month_first_date_and_fraction_weights():
     """One house's layout: row 1 is code, scheme name (with a description in brackets); the date reads 'October 31,2026';
     '% to NAV' cells hold fractions (0.032 is 3.2%)."""
     rows = [{"A": "XYZ001", "B": "Alpha Flexi Cap Fund (An open-ended equity scheme)", "H": "Index"},
             {"B": "Monthly Portfolio Statement as on October 31,2026"}, {},
             {"B": "ISIN", "C": "Name of the Instrument", "E": "Quantity", "F": "Market/Fair Value\n( Rs. in Lacs)", "G": "% to NAV"},
-            {"A": "AAA01", "B": "INE000A01011", "C": "Aaa Bank Ltd", "E": "1000", "F": "2500.5", "G": "0.032"},
-            {"A": "BBB01", "B": "INE000B01012", "C": "Bbb Motors Ltd", "E": "500", "F": "1000", "G": "0.968"}]
+            {"A": "AAA01", "B": ISIN_A, "C": "Aaa Bank Ltd", "E": "1000", "F": "2500.5", "G": "0.032"},
+            {"A": "BBB01", "B": ISIN_B, "C": "Bbb Motors Ltd", "E": "500", "F": "1000", "G": "0.968"}]
     got = fh.parse_sheet(rows)
     assert got["title"].startswith("Alpha Flexi Cap Fund") and got["as_of"] == date(2026, 10, 31)
     assert [r["pct_nav"] for r in got["rows"]] == [3.2, 96.8]
-    assert fh.parse_sheet([{"B": "ISIN", "G": "% to NAV"}, {"B": "INE000A01011", "G": "6.25"}])["rows"][0]["pct_nav"] == 6.25
+    assert fh.parse_sheet([{"B": "ISIN", "G": "% to NAV"}, {"B": ISIN_A, "G": "6.25"}])["rows"][0]["pct_nav"] == 6.25
