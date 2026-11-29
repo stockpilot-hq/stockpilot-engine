@@ -6,6 +6,7 @@ import { callLine } from "../../../money/src/callline/callline";
 import { type Ctx, istDay, istText } from "../app";
 import { changesOf } from "../calls/change";
 import { currentPointer } from "../publish/lib";
+import { readStocks } from "../publish/read";
 import { stockInfo } from "../stocks/info";
 
 type CallRow = {
@@ -48,14 +49,23 @@ export default function routes(ctx: Ctx) {
     );
     // Today is about our own stocks: only calls on what we hold or watch are read (every listed stock has a call), and a
     // company with a call on both exchanges appears once, on its NSE call.
-    const rows = (
-      (await ctx.d1
-        .prepare(
-          "select c.symbol, c.exchange, c.verdict, c.chance, c.made_on from calls c where c.horizon_days = 63 and c.symbol in (select value from json_each(?)) and c.made_on = (select max(m.made_on) from calls m where m.exchange = c.exchange and m.symbol = c.symbol)",
-        )
-        .bind(JSON.stringify([...new Set([...held, ...watched])]))
-        .all()) as { results: CallRow[] }
-    ).results;
+    const wanted = [...new Set([...held, ...watched])];
+    // The night's calls_runs parts first (one slice read per group of stocks); the calls table only until published.
+    const fromParts = await readStocks<CallRow & { horizon_days: number }>(
+      ctx,
+      "calls_runs",
+      wanted,
+    );
+    const rows: CallRow[] = fromParts
+      ? fromParts.filter((r) => r.horizon_days === 63)
+      : (
+          (await ctx.d1
+            .prepare(
+              "select c.symbol, c.exchange, c.verdict, c.chance, c.made_on from calls c where c.horizon_days = 63 and c.symbol in (select value from json_each(?)) and c.made_on = (select max(m.made_on) from calls m where m.exchange = c.exchange and m.symbol = c.symbol)",
+            )
+            .bind(JSON.stringify(wanted))
+            .all()) as { results: CallRow[] }
+        ).results;
     const bySymbol = new Map<string, CallRow>();
     for (const r of rows)
       if (r.exchange === "NSE" || !bySymbol.has(r.symbol)) bySymbol.set(r.symbol, r);

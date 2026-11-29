@@ -413,6 +413,7 @@ export async function seedScreens(
   const histRows: { symbol: string; exchange: string; c: (number | null)[]; p: number | null }[] =
     [];
   let histDates: string[] = [];
+  const callRows: Record<string, unknown>[] = [];
   cos.forEach((c, k) => {
     const series = historyOf(c, k, days);
     const tail = series.slice(-50);
@@ -439,6 +440,15 @@ export async function seedScreens(
         ),
       );
     if (c.chance !== null) {
+      callRows.push({
+        id: `NSE:${c.symbol}:${last}:63`,
+        symbol: c.symbol,
+        exchange: "NSE",
+        made_on: last,
+        verdict: c.verdict,
+        chance: c.chance,
+        horizon_days: 63,
+      });
       const base = c.price;
       out.push(
         q(
@@ -565,6 +575,41 @@ export async function seedScreens(
         `${last}T15:30:00+05:30`,
         stamp,
         histRows.length,
+        null,
+        "{}",
+      ),
+    );
+  }
+
+  {
+    // The calls_runs dataset's parts (S1's layout): one full call row per stock for the night, `meta` plus slices.
+    const n = Math.max(1, Math.ceil(callRows.length / 100));
+    const slices: Record<string, unknown>[][] = Array.from({ length: n }, () => []);
+    for (const r of callRows) slices[crc32(String(r.symbol)) % n]?.push(r);
+    const names = slices.map((_, i) => `s${String(i).padStart(4, "0")}`);
+    out.push(q("delete from parts where dataset = 'calls_runs'"));
+    out.push(q("delete from pointers where dataset = 'calls_runs'"));
+    const put = (part: string, body: unknown) =>
+      out.push(
+        q(
+          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+          "calls_runs",
+          "demo-calls_runs",
+          part,
+          JSON.stringify(body),
+        ),
+      );
+    put("meta", { n, rows: callRows.length, as_of: last, parts: names });
+    slices.forEach((rs, i) => put(names[i] as string, { rows: rs }));
+    out.push(
+      q(
+        "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values (?,?,?,?,?,?,?,?)",
+        "calls_runs",
+        "demo-calls_runs",
+        null,
+        `${last}T15:30:00+05:30`,
+        stamp,
+        callRows.length,
         null,
         "{}",
       ),
