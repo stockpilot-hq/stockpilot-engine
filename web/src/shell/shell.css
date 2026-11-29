@@ -614,8 +614,8 @@ ul {
   top: 0;
   z-index: 50;
   padding: var(--sp-2) var(--sp-3);
-  background: var(--warn-bg, #fde68a);
-  color: var(--warn, #451a03);
+  background: var(--c2);
+  color: var(--warn);
   text-align: center;
   font-weight: 500;
 }
