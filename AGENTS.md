@@ -56,6 +56,8 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
 
 Work flows spec, tickets, code, with Matt's skills.
 
+- When asked to run a skill from `.claude/skills/` by name in any wording ("implement spec 189", "triage the feedback", "retro"), read that skill's `SKILL.md` and follow it exactly. Most of these skills can't be invoked by the model, so this is how a cloud session started with a prompt runs them.
+
 - `/to-spec` publishes a spec issue. `/to-tickets` creates its tickets as sub-issues with blocking edges.
 - One cloud session per spec runs `/implement-spec <spec issue>`. It works every wave with subagents on one integration branch. No session starts other sessions.
 - Each spec belongs to one Claude account from start to finish.
