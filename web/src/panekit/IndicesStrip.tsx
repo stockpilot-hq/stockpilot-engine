@@ -1,7 +1,6 @@
 // The data pattern on its smallest pane: one typed route, the freshness chip, and the four states.
 // Market and news mounts this (or replaces it); it is also the copy-from example in panes/README.md.
 import { type IndicesResponse, screenRoutes } from "@stockpilot/contract";
-import { pct } from "../format";
 import { useWords } from "../words";
 import { Pane } from "./Pane";
 
@@ -25,7 +24,15 @@ export function IndicesStrip() {
               {i.change_pct === null ? (
                 <span className="k-note">{t("panes.indices.noChange")}</span>
               ) : (
-                <span>{pct(i.change_pct, 2)}</span>
+                <span>
+                  {t(
+                    i.change_pct > 0
+                      ? "panes.indices.up"
+                      : i.change_pct < 0
+                        ? "panes.indices.down"
+                        : "panes.indices.flat",
+                  ).replace("{pct}", String(Math.abs(i.change_pct)))}
+                </span>
               )}
             </li>
           ))}

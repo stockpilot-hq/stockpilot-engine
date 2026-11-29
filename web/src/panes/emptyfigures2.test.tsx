@@ -54,6 +54,30 @@ it("the Nifty's day change says it is not available yet, in English and Bengali"
   expect(li?.textContent).not.toContain("no day change yet");
 });
 
+it.each([
+  [0.4, "up 0.4% on the day"],
+  [-0.4, "down 0.4% on the day"],
+  [0, "unchanged on the day"],
+])("the Nifty's day change %j reads in words, not a signed number", async (change_pct, words) => {
+  serve({
+    "/api/market/indices": {
+      as_of: "2026-11-27T15:30:00+05:30",
+      indices: [{ id: "nifty50", name: "Nifty 50", close: 24850.35, change_pct }],
+    },
+  });
+  view(<IndicesStrip />);
+  const text = (await screen.findByText("Nifty 50")).closest("li")?.textContent;
+  expect(text).toContain(words);
+  expect(text).not.toContain("no day change yet");
+  expect(text).not.toMatch(/[+\-−]\d/);
+  cleanup();
+  view(<IndicesStrip />, "bn");
+  const bn = (await screen.findByText("Nifty 50")).closest("li")?.textContent;
+  expect(bn).not.toMatch(/panes\./);
+  expect(bn).not.toContain(words);
+  expect(bn).not.toContain("{pct}");
+});
+
 it("a story's stock without a day move says so", async () => {
   const Market = market.Component;
   serve({
