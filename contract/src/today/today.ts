@@ -14,6 +14,8 @@ export const MarketRow = z.object({
   id: z.string().min(1),
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   nifty_close: num,
+  /** The previous trading day's Nifty close; null when the source gave fewer than two closes. Absent on older rows. */
+  nifty_prev_close: num.optional(),
   /** The Nifty's distance from its 200-day average, percent. */
   nifty_trend_pct: num,
   nifty_trend: z.enum(["up", "down"]).nullable(),

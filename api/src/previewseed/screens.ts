@@ -680,6 +680,7 @@ export async function seedScreens(
         id: last,
         day: last,
         nifty_close: 24850.35,
+        nifty_prev_close: 24751.2,
         nifty_trend_pct: 3.2,
         nifty_trend: "up",
         breadth_pct: 58,

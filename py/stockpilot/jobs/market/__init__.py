@@ -41,6 +41,7 @@ def value_band(pes: list[float]) -> tuple[float | None, str | None]:
 def row(day: date, nifty: list[float], series: dict[str, list[float]], pes: list[float]) -> dict:
     _, pct, direction = trend(nifty)
     close = nifty[-1] if nifty else None  # the index close shows on the indices pane even before 200 days exist
+    prev = round(nifty[-2], 2) if len(nifty) >= 2 else None  # the day before, so a reader can work out the day change
     b, n = breadth(series)
     pe, band = value_band(pes)
     s = []
@@ -51,7 +52,7 @@ def row(day: date, nifty: list[float], series: dict[str, list[float]], pes: list
     if band:
         s.append(render(f"value_{band}", pe=f"{pe:.0f}"))
     return {"id": day.isoformat(), "day": day.isoformat(), "nifty_close": None if close is None else round(close, 2),
-            "nifty_trend_pct": pct, "nifty_trend": direction, "breadth_pct": b, "breadth_n": n, "median_pe": pe,
+            "nifty_prev_close": prev, "nifty_trend_pct": pct, "nifty_trend": direction, "breadth_pct": b, "breadth_n": n, "median_pe": pe,
             "value_band": band, "sentences_json": json.dumps(s, ensure_ascii=False, separators=(",", ":"))}
 
 
