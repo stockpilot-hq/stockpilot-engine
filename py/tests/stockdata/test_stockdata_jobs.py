@@ -78,12 +78,14 @@ def test_the_daily_run_posts_good_stocks_holds_back_a_jump_and_publishes_its_sum
     def transport(method, url, headers, body):
         if url.endswith("/api/stocks/history"):
             posted.append(json.loads(body)["symbol"])
-            return 200, {"stored": 1}
+            return 200, {"stored": 1, "written": 1}
         return orig(method, url, headers, body)
 
+    out = io.StringIO()
     run_job("history", lambda ctx: hist.run(ctx, fetch=lambda url: None), door=Door("https://x.invalid", KEY, transport),
-            subject="history", day="2026-11-27", out=io.StringIO())
+            subject="history", day="2026-11-27", out=out)
     assert posted == ["OK"]
+    assert "written 1 rows" in out.getvalue()  # R23: the run says what the Worker wrote, so a check can compare it to new days
     assert [(r["stocks"], r["held_back"]) for r in w.rows["history"].values()] == [(1, 1)]
 
 

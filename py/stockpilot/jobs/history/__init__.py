@@ -31,11 +31,15 @@ def unexplained_move(rows: list[dict], explained: set[str] | frozenset[str] = fr
     return None
 
 
-def _post(ctx: JobContext, exchange: str, symbol: str, rows: list[dict]) -> None:
+def _post(ctx: JobContext, exchange: str, symbol: str, rows: list[dict]) -> int:
+    """Post one stock's rows; returns the rows the Worker reports it wrote (a day already stored costs nothing)."""
     body = [{"date": str(r["date"]), "open": r.get("open"), "high": r.get("high"), "low": r.get("low"), "close": r["close"],
              "prev_close": r.get("prev_close"), "volume": r.get("volume")} for r in rows]
+    written = 0
     for i in range(0, len(body), 2000):
-        ctx.client._ok("/api/stocks/history", {"symbol": symbol, "exchange": exchange, "rows": body[i:i + 2000]})
+        written += int(ctx.client._ok("/api/stocks/history", {"symbol": symbol, "exchange": exchange,
+                                                               "rows": body[i:i + 2000]}).get("written") or 0)
+    return written
 
 
 def daily_rows(fetch: Callable[[str], bytes | None], today: date, lookback: int = LOOKBACK_DAYS) -> dict[tuple[str, str], list[dict]]:
@@ -184,8 +188,7 @@ def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None,
     if fetch is None:
         from stockpilot.sources.http import fetch
     good, held = hold_back(daily_rows(fetch, today))
-    for (exchange, symbol), rows in good.items():
-        _post(ctx, exchange, symbol, rows)
+    written = sum(_post(ctx, exchange, symbol, rows) for (exchange, symbol), rows in good.items())
     total = len(good) + len(held)
     for name, why in sorted(held.items()):
         ctx.progress.line(f"{name} held back: moved {why['from']} to {why['to']} on {why['date']}, no corporate action", "fail")
@@ -196,7 +199,7 @@ def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None,
                 source="exchange files", as_of=str(today))
     if len(held) / total > HELD_BACK_LIMIT:
         raise RuntimeError(f"{len(held)} of {total} stocks held back for unexplained moves (limit {HELD_BACK_LIMIT:.0%})")
-    posted = f"posted {len(good)} stocks, held back {len(held)}"
+    posted = f"posted {len(good)} stocks, written {written} rows, held back {len(held)}"
     try:  # a stock held or watched since the last run gets its long series now, not at the next manual run
         refresh_series(ctx, today, only_missing=True)
     except Exception as err:  # the day's prices are in; a series problem is reported, and `series` can be run alone
