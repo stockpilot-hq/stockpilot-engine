@@ -42,6 +42,13 @@ def main() -> None:
                 st, ct, fb = get(f)
                 got = fh.parse_workbook(fb, f) if fb else []
                 print(f"    first file -> {st} {ct} {len(fb)} bytes magic={fb[:4]!r} sheets_with_isin={len(got)}")
+                if fb[:2] == b"PK":
+                    from stockpilot.trades.xlsx import Workbook
+                    wb = Workbook(fb)
+                    names = list(wb.sheets)
+                    print(f"      sheet names ({len(names)}): {names[:8]} ... {names[-4:]}")
+                    for nm in names[:2] + names[-1:]:
+                        print(f"      top rows of {nm!r}: {[wb.rows(nm)[i] for i in range(min(9, len(wb.rows(nm))))]}")
                 for g in got[:3]:
                     print(f"      title={g['title']!r} amc={g['amc']!r} as_of={g['as_of']} rows={len(g['rows'])} first={g['rows'][:1]}")
             for u, t in [(u, t) for u, t in links if "portfolio" in f"{u} {t}".lower()][:15]:
