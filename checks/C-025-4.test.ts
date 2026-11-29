@@ -51,6 +51,13 @@ it("C-025-4 /api/today carries the same line, and no other code makes one", asyn
   await t.signed("POST", "/api/calls/publish", {
     rows: [callBase({ id: "NSE:BBB:2026-11-28:63", symbol: "BBB", chance: 0.7 })],
   });
+  await t.db
+    .prepare("insert into watchlist (id, kind, name, added_at) values ('BBB', 'stock', null, '2026-11-28')")
+    .run();
+  // A stronger buy on a stock we neither hold nor watch stays out of today's line.
+  await t.signed("POST", "/api/calls/publish", {
+    rows: [callBase({ id: "NSE:ZZZ:2026-11-28:63", symbol: "ZZZ", chance: 0.9 })],
+  });
   const r = (await (await t.app.request("/api/today")).json()) as {
     call_line: { en: string; kind: string };
     groups: Record<string, string[]>;
