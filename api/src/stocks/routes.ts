@@ -162,15 +162,14 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     const entry = await findStock(ctx.d1, symbol);
     const exchange = entry?.exchange ?? "NSE";
     // A read writes nothing (brief D5, D6): opening a stock no longer records a quote watch.
-    const stats = (await ctx.d1
-      .prepare(
-        "select count(*) as days, min(date) as first, max(date) as last from stock_history where symbol = ? and exchange = ?",
-      )
-      .bind(symbol, exchange)
-      .first()) as { days: number; first: string | null; last: string | null };
-    const last = stats.days
-      ? ((await readHistory(ctx.d1, symbol, exchange, stats.last ?? undefined)).at(-1) ?? null)
-      : null;
+    // The stored series blob plus the days since (one row and a few), else the stock's own rows as before.
+    const series = await readSeries(ctx.d1, symbol, exchange);
+    const stats = {
+      days: series.length,
+      first: series.at(0)?.date ?? null,
+      last: series.at(-1)?.date ?? null,
+    };
+    const last = series.at(-1) ?? null;
     return c.json({
       symbol,
       known: entry !== null || stats.days > 0,
