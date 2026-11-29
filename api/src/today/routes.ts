@@ -12,6 +12,7 @@ import { type Ctx, istDay, istText } from "../app";
 import { changesOf } from "../calls/change";
 import { currentCall, latestCalls } from "../calls/latest";
 import { currentPointer } from "../publish/lib";
+import { readAll } from "../publish/read";
 import { stockInfo } from "../stocks/info";
 
 type CallRow = {
@@ -168,15 +169,18 @@ export default function routes(ctx: Ctx) {
     const verdictOf = new Map(calls.map((x) => [x.symbol, x.verdict]));
 
     const m = await currentPointer(ctx, "market");
-    const mrow = m
-      ? ((await ctx.d1
-          .prepare(
-            "select body from dataset_rows where dataset = 'market' and run_id = ? order by seq limit 1",
-          )
-          .bind(m.runId)
-          .first()) as { body: string } | null)
-      : null;
-    const parsed = mrow ? (JSON.parse(mrow.body) as Record<string, unknown>) : null;
+    // The night's part first; the old table only while no part is published (D10).
+    const mpart = m ? ((await readAll<Record<string, unknown>>(ctx, "market"))?.[0] ?? null) : null;
+    const mrow =
+      m && !mpart
+        ? ((await ctx.d1
+            .prepare(
+              "select body from dataset_rows where dataset = 'market' and run_id = ? order by seq limit 1",
+            )
+            .bind(m.runId)
+            .first()) as { body: string } | null)
+        : null;
+    const parsed = mpart ?? (mrow ? (JSON.parse(mrow.body) as Record<string, unknown>) : null);
     const asOf = calls.reduce<string | null>((a, x) => (a && a > x.made_on ? a : x.made_on), null);
     const out = {
       call_line: line,
