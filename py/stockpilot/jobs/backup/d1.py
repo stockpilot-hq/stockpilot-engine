@@ -76,12 +76,15 @@ def statements(table: str, rows: list[dict], limit: int = MAX_STATEMENT_BYTES) -
 
 
 class D1:
-    def __init__(self, account: str, database: str, token: str, post: Post = _post):
+    def __init__(self, account: str, database: str, token: str, post: Post = _post, read_only: bool = False):
+        self.read_only = read_only
         self.url = f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/query"
         self.headers = {"authorization": f"Bearer {token}", "content-type": "application/json"}
         self.post = post
 
     def query(self, sql: str, params: list | None = None) -> list[dict]:
+        if self.read_only and sql.lstrip()[:7].lower() not in ("select ", "select\n"):
+            raise RuntimeError("This D1 handle is read-only; it sent nothing.")
         out = self.post(self.url, self.headers, json.dumps({"sql": sql, "params": params or []}).encode())
         if not out.get("success"):
             raise RuntimeError(f"D1 refused the query: {out.get('errors')}")

@@ -66,6 +66,9 @@ export const AdminNextRun = z.object({
   due: z.boolean(),
 });
 
+/** The last nightly backup and weekly restore proof: when, and whether it passed. Null before the first. */
+export const AdminBackup = z.object({ at: IstTime, ok: z.boolean() });
+
 export const AdminOverview = z.object({
   at: IstTime,
   needs_you: z.array(AdminNeed),
@@ -76,6 +79,7 @@ export const AdminOverview = z.object({
   writes: AdminWrites.optional(),
   keys: z.array(AdminKey).default([]),
   next_runs: z.array(AdminNextRun).default([]),
+  backup: z.object({ backup: AdminBackup.nullable(), drill: AdminBackup.nullable() }).optional(),
 });
 export type AdminOverview = z.infer<typeof AdminOverview>;
 
