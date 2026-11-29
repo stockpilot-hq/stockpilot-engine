@@ -1,0 +1,57 @@
+# The mechanical Job (R39): makes the nightly forecast file the forecast and screen Jobs read. Started only by the Worker
+# 5-minute tick through workflow_dispatch (dataset `mechanical`, 21:30 IST on trading days). Public data only: the release
+# `history-prices` and the exchanges' daily files. It needs its own file, not _job.yml, because it writes releases
+# (contents: write); the ingest key is the same one every Job holds. Jobs run the code on `production`.
+name: mechanical
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Job kind (always mechanical)
+        default: mechanical
+      subject:
+        description: Job subject
+        default: all
+      day:
+        description: The Job's day, YYYY-MM-DD (empty = today, IST)
+        default: ""
+      from:
+        description: First day of the range, YYYY-MM-DD
+        default: ""
+      to:
+        description: Last day of the range, YYYY-MM-DD
+        default: ""
+concurrency:
+  group: job-mechanical
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  mechanical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      STOCKPILOT_API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
+      STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
+      JOB_DAY: ${{ inputs.day }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: production
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: py/uv.lock
+      - run: uv sync --frozen --project py
+      - name: Run the Job
+        env:
+          SUBJECT: ${{ inputs.subject }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          STOCKPILOT_VERSION: ${{ github.sha }}
+        run: |
+          args=(--subject "${SUBJECT:-all}")
+          [ -n "$FROM" ] && args+=(--from "$FROM")
+          [ -n "$TO" ] && args+=(--to "$TO")
+          uv run --frozen --project py python -m stockpilot.runtime mechanical "${args[@]}"

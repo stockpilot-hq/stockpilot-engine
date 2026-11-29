@@ -34,6 +34,7 @@ export const JobKind = z.enum([
   "lists",
   "record",
   "market",
+  "mechanical",
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 

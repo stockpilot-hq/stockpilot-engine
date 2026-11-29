@@ -13,6 +13,7 @@ Nothing here runs by itself. R9 does the steps on the VM. Secrets are named, nev
 | Public address for sign-in links and the same-site check | `publicOrigin` in `api/src/auth/lib.ts`, from `SITE_URL` |
 | Kite login and callback | `/kite/login`, `/kite/callback` (`api/src/kite/routes.ts`) |
 | Nightly backup of v3's D1 | public workflow `backup.yml` runs `python -m stockpilot.jobs.backup nightly` (free runners; `backup` is the private-runner form of the same Job) |
+| Nightly forecast file (v2 made it; `forecast` and `screen` read it) | `mechanical.yml` runs the `mechanical` Job at 21:30 IST on trading days, started by the Worker tick: restores prices from release `history-prices`, tops them up from the exchange files, writes `<day>.json` + report to release `mechanical-latest`, publishes a `mechanical` row. A failed or missed run shows on Admin (kind "Forecast numbers file") |
 
 ## How the front door behaves
 
