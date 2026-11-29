@@ -36,12 +36,18 @@ def test_figures_fall_back_to_facts_and_keep_forecast_values():
     assert screen.figures(r, None)["quality"] is None
 
 
-def test_with_only_two_forecast_figures_nothing_passes_but_facts_make_stocks_pass():
+def test_stocks_with_only_the_forecast_figures_and_no_sector_are_still_ranked():
     results = [{"symbol": f"S{i}", "exchange": "NSE", "signals": {"momentum": i / 10, "low_volatility": i / 10}} for i in range(5)]
-    stocks = lambda facts: [{"symbol": r["symbol"], "exchange": "NSE", "industry": "X", **screen.figures(r, facts.get(r["symbol"]))} for r in results]
-    assert screen.summary(screen.rank(stocks({})))["passed"] == 0
-    facts = {f"S{i}": {"roe_pct": 10 + i, "pe": 10 + i} for i in range(5)}
-    assert screen.summary(screen.rank(stocks(facts))) == {"analysed": 5, "passed": 5}
+    stocks = [{"symbol": r["symbol"], "exchange": "NSE", "industry": "", **screen.figures(r, None)} for r in results]
+    rows = screen.rank(stocks)
+    assert screen.summary(rows) == {"analysed": 5, "passed": 5}
+    assert {r["industry"] for r in rows} == {screen.UNKNOWN_INDUSTRY}
+
+
+def test_a_stock_with_one_figure_is_left_out_and_lone_sectors_are_too_small():
+    rows = screen.rank([{"symbol": "A", "exchange": "NSE", "industry": "X", "quality": None, "value": None, "momentum": 1, "risk": None}]
+                       + [{"symbol": s, "exchange": "NSE", "industry": "Y", "quality": 1, "value": 1, "momentum": 1, "risk": 1} for s in "BC"])
+    assert {r["symbol"]: r["excluded"] for r in rows} == {"A": "too few figures", "B": "too few peers in its industry", "C": "too few peers in its industry"}
 
 
 def test_run_uploads_the_gzip_file_before_finishing(tmp_path):

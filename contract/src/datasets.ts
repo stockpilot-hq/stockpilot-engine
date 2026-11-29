@@ -158,7 +158,7 @@ export const datasets = {
     name: "facts",
     job: "facts",
     table: "facts",
-    schedule: "every Sunday at 03:00 IST",
+    schedule: "every morning at 03:00 IST, a share of the stocks each run until all are done",
     freshnessHours: 24 * 9,
     checks: {
       row: ["symbol is present", "at least one raw figure", "every sentence has Bengali"],
