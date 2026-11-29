@@ -5,6 +5,7 @@ transport is injectable so tests talk to a mock of the contract, never the netwo
 elsewhere; nothing here can place an order.
 """
 
+import gzip
 import hashlib
 import hmac
 import json
@@ -32,7 +33,10 @@ def urllib_transport(method: str, url: str, headers: dict[str, str], body: bytes
     req = urllib.request.Request(url, data=body, headers={"user-agent": "stockpilot-job", **headers}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=30) as res:  # noqa: S310 (https endpoint from config)
-            return res.status, json.loads(res.read() or b"null")
+            raw = res.read()
+            if raw[:2] == b"\x1f\x8b":  # published files are served gzipped, and urllib does not undo that
+                raw = gzip.decompress(raw)
+            return res.status, json.loads(raw or b"null")
     except urllib.error.HTTPError as err:
         return err.code, None
 
