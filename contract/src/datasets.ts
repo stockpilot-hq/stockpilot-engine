@@ -19,6 +19,7 @@ import { NewsItemRow } from "./news/news";
 import { RecordRun } from "./record/record";
 import {
   HistoryRun,
+  MechanicalRun,
   STOCKLIST_NSE_MIN,
   StockListRow,
   UniverseRow,
@@ -298,6 +299,19 @@ export const datasets = {
     writeBudget: 50,
     row: HistoryRun,
     run: { at: "21:00", on: "trading" },
+  },
+  mechanical: {
+    name: "mechanical",
+    job: "mechanical",
+    table: "mechanical_runs",
+    schedule: "every trading day at 21:30 IST",
+    freshnessHours: 72,
+    checks: { row: ["id is not empty"], run: [] },
+    visibility: "public",
+    recomputable: true,
+    writeBudget: 10,
+    row: MechanicalRun,
+    run: { at: "21:30", on: "trading" },
   },
   universe: {
     name: "universe",

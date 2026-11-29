@@ -226,6 +226,15 @@ export const HistoryRun = z.object({
 });
 export type HistoryRun = z.infer<typeof HistoryRun>;
 
+/** One row a day for the `mechanical` dataset: the nightly forecast file the Job put on the release (the file itself is not stored here). */
+export const MechanicalRun = z.object({
+  id: z.string().min(1),
+  day: IsoDate,
+  stocks: z.number().int().min(0),
+  coverage: z.number().min(0).max(1),
+});
+export type MechanicalRun = z.infer<typeof MechanicalRun>;
+
 /** One line of the published stock list (the file the browser searches). A slim `universe` row: no ISIN, no id. */
 export const StockListRow = z.object({
   symbol: z.string().min(1),
