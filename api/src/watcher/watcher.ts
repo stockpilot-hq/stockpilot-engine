@@ -6,6 +6,7 @@ import type { Platform } from "../../../adapters/src/cloudflare";
 import type { GithubBot } from "../../../adapters/src/github";
 import * as core from "../../drizzle/core";
 import { type Ctx, istText } from "../app";
+import { setFlag } from "../controls/controls";
 import { healthParts } from "../health/routes";
 import type { Core } from "../jobs/runtime";
 
@@ -125,12 +126,7 @@ export async function smoke(
     .run();
   if (claim.meta.changes === 0) return { rolledBack: false, why: "already rolled back" };
   // Pause first: nothing else should promote while we undo this.
-  await c.d1
-    .prepare(
-      "insert into flags (key, enabled, updated_at) values (?, 1, ?) on conflict(key) do update set enabled = 1, updated_at = excluded.updated_at",
-    )
-    .bind(PAUSE_RELEASES, at)
-    .run();
+  await setFlag(c, PAUSE_RELEASES, true);
   let error: string | null = null;
   try {
     await deps.platform.rollback();

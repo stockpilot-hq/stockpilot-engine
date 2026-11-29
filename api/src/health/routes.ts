@@ -13,6 +13,7 @@ import { depChecks, promiseResults } from "../../drizzle/ops";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { latest as latestBackup } from "../backup/routes";
 import { calendarStatus, loadCalendar } from "../calendar/routes";
+import { isReleasePaused } from "../controls/controls";
 
 const RANK: Record<Colour, number> = { green: 0, amber: 1, red: 2 };
 
@@ -162,7 +163,7 @@ export default function routes(ctx: Ctx) {
         ];
       }),
     );
-    const [paused] = await ctx.db.select().from(flags).where(eq(flags.key, PAUSE_RELEASES));
+    const paused = { enabled: await isReleasePaused(ctx) };
     return c.json({
       at: istText(ctx.now()),
       version: ctx.version,

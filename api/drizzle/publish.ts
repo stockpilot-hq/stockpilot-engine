@@ -54,3 +54,15 @@ export const pointers = sqliteTable("pointers", {
   file: text("file"),
   summary: text("summary").notNull(),
 });
+
+/** Shared daily data published as parts (brief D4): one JSON body per (dataset, run, part), under 200 KB. */
+export const parts = sqliteTable(
+  "parts",
+  {
+    dataset: text("dataset").notNull(),
+    runId: text("run_id").notNull(),
+    part: text("part").notNull(),
+    body: text("body").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.dataset, t.runId, t.part] })],
+);

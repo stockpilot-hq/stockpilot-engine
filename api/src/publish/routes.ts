@@ -5,6 +5,7 @@ import {
   D1_DAILY_WRITES,
   type Dataset,
   DOOR_WRITE_SHARE,
+  PartsRequest,
   PublishFinishRequest,
   PublishRowsRequest,
   ROWS_LIMIT,
@@ -12,6 +13,7 @@ import {
 import { Hono } from "hono";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { type Datasets, defaultDatasets, forget, lookup } from "./lib";
+import { PartError, writeParts } from "./parts";
 
 const IDENT = /^[a-z][a-z0-9_]*$/;
 const HELD_KEPT = 200;
@@ -453,6 +455,18 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
       .bind(c.req.param("dataset"))
       .all()) as { results: unknown[] };
     return c.json({ held: rows.results });
+  });
+
+  // Shared daily data as parts (brief D4): one batch of parts, with its row count declared (D13).
+  app.post("/api/publish/parts", ctx.guard.ingest, async (c) => {
+    const req = PartsRequest.safeParse(parse(rawBody(c)));
+    if (!req.success) return c.json({ error: "bad body" }, 400);
+    try {
+      return c.json(await writeParts(ctx, req.data));
+    } catch (e) {
+      if (e instanceof PartError) return c.json({ error: e.message }, 400);
+      throw e;
+    }
   });
 
   return app;
