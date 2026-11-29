@@ -1,7 +1,7 @@
-// C-049-3: the lists Job reruns in market hours and each list carries its updated time.
+// C-049-3: the lists Job is scheduled by GitHub Actions (brief D15) and each list carries its updated time.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { listsSlot } from "../api/src/lists/duty";
-import { DUTIES, dutiesDue } from "../api/src/schedule/duties";
+import { DUTIES } from "../api/src/schedule/duties";
 import { makeApp } from "../api/src/testkit";
 import { datasets } from "../contract/src/index";
 
@@ -18,14 +18,11 @@ const row = (list: string, symbol: string, position: number) => ({
 });
 
 describe("C-049-3 the lists Job", () => {
-  it("has its own duty every 30 minutes, and a slot per half hour", () => {
-    const duty = DUTIES.find((d) => d.id === "lists");
-    expect(duty?.everyMinutes).toBe(30);
+  it("is started by its own workflow's schedule, not by a Worker duty", () => {
     expect(datasets.lists.job).toBe("lists");
-    expect(listsSlot(new Date("2026-11-28T04:44:00Z"))).toBe("1000"); // 10:14 IST
-    expect(listsSlot(new Date("2026-11-28T04:46:00Z"))).toBe("1000");
-    const slots = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2026, 10, 28, 4, i * 5)));
-    expect(slots.filter((s) => dutiesDue(s).some((d) => d.id === "lists")).length).toBe(2);
+    expect(DUTIES.some((d) => d.id === "lists")).toBe(false);
+    const wf = readFileSync(new URL("../.github/workflows/lists.yml", import.meta.url), "utf8");
+    expect(wf).toMatch(/schedule:[\s\S]*- cron:/);
   });
 
   it("each list answers with its updated time and the screen's real counts", async () => {
@@ -39,7 +36,9 @@ describe("C-049-3 the lists Job", () => {
       as_of: at,
       rows: [...top, row("busy_today", "S3", 1)],
     });
-    expect((await t.signed("POST", "/api/publish/finish", { dataset: "lists", run_id: "l1" })).status).toBe(200);
+    expect(
+      (await t.signed("POST", "/api/publish/finish", { dataset: "lists", run_id: "l1" })).status,
+    ).toBe(200);
     const sha = "ab".repeat(32);
     await t.signed("POST", "/api/publish/finish", {
       dataset: "screen",
@@ -54,7 +53,13 @@ describe("C-049-3 the lists Job", () => {
       counts: { analysed: number; passed: number } | null;
       lists: { list: string; updated_at: string | null; rows: unknown[] }[];
     };
-    expect(r.lists.map((l) => l.list)).toEqual(["top10", "just_missed", "has_view", "falling", "busy_today"]);
+    expect(r.lists.map((l) => l.list)).toEqual([
+      "top10",
+      "just_missed",
+      "has_view",
+      "falling",
+      "busy_today",
+    ]);
     expect(r.lists[0]?.updated_at).toBe(at);
     expect(r.lists[0]?.rows).toHaveLength(10);
     expect(r.lists[1]?.updated_at).toBeNull();
@@ -72,6 +77,8 @@ describe("C-049-3 the lists Job", () => {
       rows: [{ ...row("top10", "A", 1), reasons_json: "[]" }, row("top10", "B", 2)],
     });
     expect(((await res.json()) as { held_back: number }).held_back).toBe(1);
-    expect((await t.signed("POST", "/api/publish/finish", { dataset: "lists", run_id: "l2" })).status).toBe(422);
+    expect(
+      (await t.signed("POST", "/api/publish/finish", { dataset: "lists", run_id: "l2" })).status,
+    ).toBe(422);
   });
 });

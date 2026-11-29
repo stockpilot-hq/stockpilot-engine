@@ -28,6 +28,10 @@ on:
       timeout-minutes:
         type: number
         default: 15
+      trading-only:
+        description: Skip the run on a day the market is shut (scheduled runs of trading-day Jobs)
+        type: boolean
+        default: false
     secrets:
       INGEST_HMAC_KEY:
         required: true
@@ -67,9 +71,14 @@ jobs:
           SUBJECT: ${{ inputs.subject }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
+          TRADING_ONLY: ${{ inputs.trading-only }}
           STOCKPILOT_VERSION: ${{ github.sha }}
         run: |
+          # A scheduled run can start late: take the IST day two hours back, so a run slipping past midnight still
+          # asks about the day it was scheduled for.
+          if [ "$TRADING_ONLY" = "true" ] && [ -z "$JOB_DAY" ]; then export JOB_DAY=$(TZ=Asia/Kolkata date -d '2 hours ago' +%F); fi
           args=(--subject "${SUBJECT:-all}")
           [ -n "$FROM" ] && args+=(--from "$FROM")
           [ -n "$TO" ] && args+=(--to "$TO")
+          [ "$TRADING_ONLY" = "true" ] && args+=(--trading-only)
           uv run --frozen --project py python -m stockpilot.runtime "$KIND" "${args[@]}"

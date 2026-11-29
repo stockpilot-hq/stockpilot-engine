@@ -17,6 +17,7 @@ MODEL_VERSION = "mech-v1"
 HORIZONS = {63: "3m"}      # the call card shows the three-month chance; the six-month one stays in the file
 CHANCE_MIN, CHANCE_MAX, BASE_CASES_MIN, MOVE_POINTS = 0.05, 0.95, 30, 8
 HELD_LIMIT = 0.10
+TOP_KEPT = 50   # the day's top list: the stocks with the best chance, stored whether or not anyone holds or watches them
 
 
 def backtest_note(path: Path | None) -> dict[int, float]:
@@ -102,8 +103,16 @@ def screen_and_hold(rows: list[dict]) -> tuple[list[dict], list[tuple[str, str]]
     return ok, held
 
 
+def shown(rows: list[dict], symbols: set[str], top: int = TOP_KEPT) -> list[dict]:
+    """The calls worth storing (brief D7): stocks held or watched, plus the day's top list by chance. The rest of the
+    ranking goes into the night's parts only."""
+    best = sorted((r for r in rows if r["chance"] is not None), key=lambda r: (-r["chance"], r["exchange"], r["symbol"]))[:top]
+    keep = {r["id"] for r in best}
+    return [r for r in rows if r["id"] in keep or r["symbol"] in symbols]
+
+
 def run(ctx, results: list[dict] | None = None, report: dict | None = None, past: list[dict] | None = None,
-        note: dict | None = None) -> str:
+        note: dict | None = None, symbols: set[str] | None = None) -> str:
     day = ctx.range.end
     if results is None:
         results, report = _live_mechanical()
@@ -116,13 +125,22 @@ def run(ctx, results: list[dict] | None = None, report: dict | None = None, past
         ctx.progress.line(f"call {rid} held back: {why}", "fail")
     if rows and len(held) / len(rows) > HELD_LIMIT:
         raise RuntimeError(f"{len(held)} of {len(rows)} calls held back, over the limit")
+    if symbols is None:
+        symbols = set()
+        for path in ("/api/money/held-symbols", "/api/ingest/watched-symbols"):
+            try:
+                symbols |= set(ctx.client._ok(path, None, "GET").get("symbols", []))
+            except Exception as err:  # noqa: BLE001 - the ranking still goes out; only the top list is stored this night
+                ctx.progress.line(f"could not read {path} ({err}); storing the top list only", "fail")
+    kept = shown(ok, symbols)
+    ctx.progress.line(f"{len(kept)} of {len(ok)} calls stored (held, watched, top list); all {len(ok)} in the night's parts")
     out = {"written": 0, "ignored": 0}
-    for i in range(0, len(ok), 500):
-        r = ctx.client._ok("/api/calls/publish", {"rows": ok[i:i + 500]})
+    for i in range(0, len(kept), 500):
+        r = ctx.client._ok("/api/calls/publish", {"rows": kept[i:i + 500]})
         out["written"] += r["written"]
         out["ignored"] += r["ignored"]
     ctx.publish("calls_runs", [{"id": str(day), "day": str(day), "written": out["written"], "held_back": len(held)}],
-                source="mechanical forecast", as_of=str(day))
+                source="mechanical forecast", as_of=str(day), parts=ok)
     return f"{out['written']} calls added, {out['ignored']} already there, {len(held)} held back"
 
 

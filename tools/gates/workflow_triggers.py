@@ -1,4 +1,5 @@
-"""Workflow-triggers gate: every workflow except ci.yml and promote.yml starts only by workflow_dispatch.
+"""Workflow-triggers gate: every workflow except ci.yml and promote.yml starts only by workflow_dispatch, or by `schedule`
+(GitHub Actions is the one scheduler, brief D15). No push, pull_request or other event may start one.
 
 A job that uses the `models` environment (the Claude token) must be guarded to main, and ci.yml may not use it at all.
 """
@@ -30,9 +31,15 @@ def check(files):
     problems = []
     for name, text in sorted(files.items()):
         doc = yaml.safe_load(text) or {}
-        allowed = {"workflow_call"} if name in REUSABLE else {"workflow_dispatch"}
-        if name not in EXEMPT and _triggers(doc) != allowed:
-            problems.append(f"{name}: triggers {sorted(_triggers(doc))}; only {' and '.join(sorted(allowed))} is allowed")
+        got = _triggers(doc)
+        if name in REUSABLE:
+            ok = got == {"workflow_call"}
+            allowed = "workflow_call"
+        else:
+            ok = "workflow_dispatch" in got and got <= {"workflow_dispatch", "schedule"}
+            allowed = "workflow_dispatch, optionally with schedule"
+        if name not in EXEMPT and not ok:
+            problems.append(f"{name}: triggers {sorted(got)}; only {allowed} is allowed")
         for job_id, job in (doc.get("jobs") or {}).items():
             if _env_name(job) != "models":
                 continue

@@ -1,4 +1,4 @@
-"""C-132-1: a workflow with any trigger other than workflow_dispatch fails; the models environment is main-only."""
+"""C-132-1: a workflow with any trigger other than workflow_dispatch (and schedule, brief D15) fails; the models environment is main-only."""
 import sys
 from pathlib import Path
 
@@ -22,8 +22,14 @@ def test_dispatch_only_passes_in_every_spelling():
 
 
 def test_any_other_trigger_fails():
-    for on in ("push", ["workflow_dispatch", "schedule"], {"workflow_dispatch": None, "pull_request": {}}, {"schedule": [{"cron": "0 0 * * *"}]}, {"workflow_run": {}}):
+    for on in ("push", {"workflow_dispatch": None, "pull_request": {}}, {"workflow_dispatch": None, "schedule": [{"cron": "0 0 * * *"}], "push": {}}, {"workflow_run": {}}):
         assert check({"x.yml": wf(on)}), on
+
+
+def test_schedule_is_allowed_beside_dispatch_but_not_alone():
+    assert check({"x.yml": wf({"schedule": [{"cron": "0 0 * * *"}], "workflow_dispatch": None})}) == []
+    assert check({"x.yml": wf({"schedule": [{"cron": "0 0 * * *"}]})})  # a scheduled Job can also be started by hand
+    assert check({"x.yml": wf(["workflow_dispatch", "schedule"])}) == []
 
 
 def test_ci_and_promote_are_exempt_but_other_names_are_not():

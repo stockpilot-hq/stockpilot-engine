@@ -22,8 +22,10 @@ class Client:
 
 
 def ctx():
-    return SimpleNamespace(client=Client(), run_id="screen-1", range=SimpleNamespace(end=date(2026, 11, 29)),
-                           progress=SimpleNamespace(line=lambda *a, **k: None))
+    c = SimpleNamespace(client=Client(), run_id="screen-1", range=SimpleNamespace(end=date(2026, 11, 29)),
+                        progress=SimpleNamespace(line=lambda *a, **k: None), parts=[])
+    c.publish_parts = lambda dataset, rows, as_of: c.parts.append((dataset, len(rows), as_of))  # the ranks as parts (D4)
+    return c
 
 
 def test_figures_fall_back_to_facts_and_keep_forecast_values():
@@ -68,3 +70,4 @@ def test_run_uploads_the_gzip_file_before_finishing(tmp_path):
     raw = gzip.decompress(base64.b64decode(body["gz_b64"]))
     assert hashlib.sha256(raw).hexdigest() == body["sha256"]
     assert body["name"] == f"screen.{body['sha256'][:12]}.json"
+    assert c.parts == [("screen", 4, "2026-11-29")]  # every ranked stock goes into the night's parts

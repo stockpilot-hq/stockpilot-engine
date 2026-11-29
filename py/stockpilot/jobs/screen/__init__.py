@@ -86,6 +86,7 @@ def run(ctx, stocks: list[dict] | None = None, out_dir: Path = Path("out/data"))
     ctx.client._ok("/api/publish/file", {"dataset": DATASET, "name": file["name"], "sha256": file["sha256"], "run_id": ctx.run_id,
                                           "gz_b64": base64.b64encode(gzip.compress(body, 9, mtime=0)).decode()})
     s = summary(rows)
+    ctx.publish_parts(DATASET, rows, as_of=as_of)  # the ranks as parts (brief D4); the file stays for one night (D10)
     from stockpilot.io.clock import ist_now, ist_text
     out = ctx.client.publish_finish(DATASET, ctx.run_id, source="nse filings, price history", fetched_at=ist_text(ist_now()),
                                     as_of=as_of, file=file, summary=s)

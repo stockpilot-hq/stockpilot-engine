@@ -4,6 +4,7 @@
 Worker and never the network. Answers come back as (status, body): a 409 (duplicate) or a 429 (cap
 reached) is an answer a Job acts on, not an error.
 """
+import contextlib
 import hashlib
 import hmac
 import json
@@ -56,10 +57,44 @@ class JobClient:
         return self._ok("/api/job/end", {"run_id": run_id, "status": "done" if ok else "failed",
                                          "result": result, "error": error})
 
+    def report(self, job: str, outcome: str, rows: int = 0, detail: str | None = None) -> None:
+        """Tell the controls store how the Job ended (brief D16): outcome is ok, refused (the write door said budget)
+        or error. Best effort: a Worker without the route yet, or a refusing database, must not fail the Job."""
+        body: dict = {"job": job, "outcome": outcome, "rows": rows}
+        if detail:
+            body["detail"] = detail[:300]
+        with contextlib.suppress(Exception):
+            self.post("/api/health/job", body)
+
     def publish_rows(self, dataset: str, run_id: str, rows: list[dict], *, source: str, fetched_at: str,
                      as_of: str) -> dict:
         return self._ok("/api/publish/rows", {"dataset": dataset, "run_id": run_id, "source": source,
                                               "fetched_at": fetched_at, "as_of": as_of, "rows": rows})
+
+    def publish_parts(self, dataset: str, run_id: str, parts: dict[str, object], batch: int = 100,
+                      batch_bytes: int = 1_000_000) -> dict:
+        """Write a run's parts through the door, each batch declaring its row count (brief D13). A batch holds at most
+        `batch` parts and about `batch_bytes` of JSON, so one request stays small for the Worker. Returns
+        {"written", "unchanged", "skipped"}; `skipped` is True when the door refused a batch for the day's budget."""
+        chunks: list[list[str]] = [[]]
+        size = 0
+        for name, body in parts.items():
+            n = len(json.dumps(body, ensure_ascii=False, separators=(",", ":")))
+            if chunks[-1] and (len(chunks[-1]) >= batch or size + n > batch_bytes):
+                chunks.append([])
+                size = 0
+            chunks[-1].append(name)
+            size += n
+        out = {"written": 0, "unchanged": 0, "skipped": False}
+        for chunk in chunks:
+            res = self._ok("/api/publish/parts", {"dataset": dataset, "run_id": run_id, "expected_rows": len(chunk),
+                                                  "parts": [{"part": n, "body": parts[n]} for n in chunk]})
+            if res.get("status") == "skipped":
+                out["skipped"] = True
+                break
+            out["written"] += res.get("written", 0)
+            out["unchanged"] += res.get("unchanged", 0)
+        return out
 
     def publish_finish(self, dataset: str, run_id: str, **extra) -> dict:
         return self._ok("/api/publish/finish", {"dataset": dataset, "run_id": run_id, **extra})
