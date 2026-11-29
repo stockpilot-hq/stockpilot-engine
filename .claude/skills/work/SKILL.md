@@ -23,7 +23,7 @@ You build one slice of stockpilot-engine, from reading the issue to a merged PR,
 
 ## If you are stuck
 
-After two honest tries at one problem, comment `blocked:` on the issue, message the lead, and work on another part of the slice while you wait. A decision the brief does not settle goes to the lead; never decide it yourself, and never widen the slice. New work you notice: tell the lead, who files it as `after-v3.1`.
+After two honest tries at one problem, comment `blocked:` on the issue, message the lead, and work on another part of the slice while you wait. Before asking, find another route: read the code, measure, try it locally, add a fallback, or take the reversible option and record why. What the brief does not settle goes to the lead with what you tried and your recommendation; never widen the slice. If every route is spent, push, report once and end your turn; the lead replies with the ask's status and wakes you only with something to act on. New work you notice: tell the lead, who files it as `after-v3.1`.
 
 ## Never
 

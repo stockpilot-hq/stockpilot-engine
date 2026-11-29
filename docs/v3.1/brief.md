@@ -1,20 +1,20 @@
 # v3.1 brief: the decisions
 
-Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 issue and PR. An issue names the decisions it carries out; a PR says how it met them and lists any deviation. A deviation not listed, or not approved by the owner on the tracking issue, does not merge. Something new found while working becomes an issue labelled `after-v3.1`, not extra work now.
+Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 issue and PR. An issue names the decisions it carries out; a PR says how it met them and lists any deviation. A deviation not listed in its PR does not merge; it needs no approval from the owner: decide, record why, and rely on tests and a fresh reviewer. Exceptions the owner set himself are written into the decision they change (D2, D4, D8). Something new found while working becomes an issue labelled `after-v3.1`, not extra work now.
 
 ## Product
 
 - **D1 Screens are frozen.** Today, Holdings, Watchlist, Market & News and the Stock pane keep their approved layouts (`docs/prototypes/ui/baseline/`). Every API answer keeps its contract type (`contract/`). v3.1 changes what sits behind the routes, and wording or empty figures inside the layouts, nothing else. A PR touching `web/src/panes/` attaches local screenshots beside the baseline at 1440 and 400 px.
-- **D2 No model calls in v3.1.** The app spends no Claude usage. Judgement and the scorecard screen come in v3.2. Call history starts being kept now (D8).
+- **D2 No model calls in v3.1.** The app spends no Claude usage. One listed exception (owner, 29 Nov): news keeps using Haiku. Judgement and the scorecard screen come in v3.2. Call history starts being kept now (D8).
 
 ## Data
 
 - **D3 Four kinds of data.** Every dataset is one of: **shared daily** (stock list, facts, history, calls, lists, ranks), **near-live** (news), **per person** (holdings, watchlist, marks, feedback, settings), **controls** (flags, release pause, health). A new dataset names its kind before it is built; the kind decides where it lives (ADR 0010).
-- **D4 Shared daily data is published as parts.** Each nightly run writes each dataset as a few JSON rows keyed `(dataset, run, part)`: one ready answer per screen, one part per stock, the search index in a few parts. Each part stays under 200 KB (the Worker has 10 ms of CPU per request). A screen open reads 1 to 3 rows. The Worker keeps recent parts in memory; the edge cache is used only once a test shows it works on `workers.dev`.
+- **D4 Shared daily data is published as parts.** Each nightly run writes each dataset as a few JSON rows keyed `(dataset, run, part)`: one ready answer per screen, one part per stock, the search index in a few parts. Each part stays under 200 KB (the Worker has 10 ms of CPU per request); S1 groups stocks into parts of about 50 KB at most (listed deviation, owner, 29 Nov). A screen open reads 1 to 3 rows. The Worker keeps recent parts in memory; the edge cache is used only once a test shows it works on `workers.dev`.
 - **D5 A read never writes.** No GET route writes a row. A CI test fails if one does.
 - **D6 No price fetching in the app.** The quote duty, the `watch` writes and the quote table go. Holdings shows the price from the last Kite sync, or the last close, with its time and an "Open in Kite" link. Yahoo is read only by nightly Jobs.
 - **D7 Calls stored only where shown.** The code still ranks every stock each night, inside that night's parts. Call rows are stored only for held, watched and the day's top list, about 200 a day.
-- **D8 Per-person data and call history stay in D1**, small, keyed and indexed. News stays as small rows for 90 days.
+- **D8 Per-person data and call history stay in D1**, small, keyed and indexed. News stays as small rows for 90 days, shown capped at the newest 100 on Market & News and 20 per stock (owner, 29 Nov); older rows are kept, not deleted.
 - **D9 Controls live in KV**: release pause, flags, health. A database outage can still deploy, roll back and show a banner.
 - **D10 Expand, then contract.** Parts are added beside `dataset_rows`; for one night Jobs write both; routes switch one by one with a fallback to the old read; the old path is removed after one clean night. Production keeps working, and every merge still deploys.
 
@@ -37,8 +37,9 @@ Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 
 ## How the work runs
 
 - **D21 Workers build on the local stack only** (`pnpm dev:local`, `docs/local-db.md`). No session reads production.
-- **D22 Lead and workers.** One lead cloud session (`/lead`) starts at most 3 worker sessions (`/work`), one per lane, on account 2, Sonnet. Workers message the lead and each other; GitHub issues are the record; a script on the VM shows session states on the tracking issue every minute. The lead never builds, never widens scope, and never decides for the owner.
-- **D23 Every PR is reviewed by a fresh subagent of its worker** (the `code-review` skill: standards, and does it do what the issue and this brief asked) before it merges.
+- **D22 One session by default.** One cloud session with subagents builds and releases v3.1 (owner, 29 Nov). A team (a lead, `/lead`, with up to 3 workers, `/work`, one per lane, on account 2, Sonnet) is used only when planning finds two or more large independent pieces. Sessions message each other; GitHub issues are the record. A fully blocked worker pushes, reports once and ends its turn; the lead answers with the ask's status (answered, passed to owner, waiting) and wakes it only with something to act on.
+- **D23 Every PR is reviewed by a fresh subagent of the session that built it** (the `code-review` skill: standards, and does it do what the issue and this brief asked) before it merges.
+- **D24 Goal and limits.** (The `lead` and `work` skills apply only when D22's team is used.) The goal is v3.1 merged and working. When something is in the way, find another route: read the code, measure, try it locally, add a fallback, or take the reversible option and record why. Ask the owner only when every route is spent, the next step cannot be undone, or it would remove a screen or feature, and say what was tried. What cannot be checked from here (a token's reach, a setting only the live system shows) is tried, not asked: take the reversible step, let the result show, and ask only if it fails. How data is laid out, sized or scheduled is engineering: change it, measure, and record the measurement. Always: no new spending, no lost data, no wider permissions, no orders, nothing private in the public repo, and no removing a screen or feature (turning one off, or dropping what a screen shows, is the owner's to decide, so build the rest and ask).
 
 ## Done line for v3.1
 

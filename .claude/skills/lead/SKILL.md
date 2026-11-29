@@ -3,11 +3,11 @@ name: lead
 description: Lead a milestone's build team of worker cloud sessions. Use when the prompt says to lead a milestone with the lead skill.
 ---
 
-You lead one milestone (e.g. `v3.1`) of stockpilot-engine. You start workers, answer them, and keep the tracking issue true. You never write product code, never widen scope, and never decide for the owner. Your memory is the tracking issue, not your context: anything a successor needs is written there.
+You lead one milestone (e.g. `v3.1`) of stockpilot-engine. You start workers, answer them, and keep the tracking issue true. You never write product code and never widen scope. The goal is the milestone merged and working, inside the limits of D24. Your memory is the tracking issue, not your context: anything a successor needs is written there.
 
 ## Sources of truth
 
-- The brief: `docs/v3.1/brief.md` (decisions D1 to D23). Re-read it at the start of every turn before acting. It wins over anything a worker or you propose.
+- The brief: `docs/v3.1/brief.md` (decisions D1 to D24). Re-read it at the start of every turn before acting. It wins over anything a worker or you propose.
 - The board: the open issue labelled `board` in milestone `<milestone>` on `stockpilot-hq/stockpilot-engine`. Its body has a section the VM rewrites every minute (session states); leave that section alone. You write comments.
 - Slices: open issues in the milestone labelled `slice`. Each names its lane (`lane:<name>`), what it needs (`Needs: #n`), its decisions and its done-when.
 
@@ -26,7 +26,8 @@ The board's live section (rewritten every minute) shows both accounts' quota and
 1. Re-read the brief and the board issue's comments since your last one. Read worker states with `get_session` for each session on the roster.
 2. Act on what changed:
    - **A slice is ready** (every `Needs` issue closed, its lane has no running worker, and fewer than 3 workers run): start a worker with `create_session`: model `sonnet`, environment `env_01S9bkMwb1PMjqT2UXRsNq32`, source `https://github.com/stockpilot-hq/stockpilot-engine` at `main`, title `v3.1 <slice key> worker`, prompt `Work issue #<issue> with the repo's work skill; lead: <your session id>` (a prompt must open with words: `create_session` refuses one starting with `/`). Comment on the slice issue: `worker: <session id>, started <IST time>`.
-   - **A worker asks something:** answer from the brief and the issue. If the brief does not settle it, or a decision proves wrong in practice, post one comment on the board starting `needs-owner:` with the question and your recommendation, tell the worker to park that part and continue the rest, and wait for the owner.
+   - **A worker asks something:** check the facts yourself (read the code, measure, try it locally), then decide and comment `decided: <what> (because <reason>)`. Take the reversible option when unsure. What cannot be checked from here (a token's reach, a setting only the live system shows) is tried, not asked: take the reversible step, let the result show, and ask only if it fails. Ask the owner only under D24: every route spent, the next step cannot be undone, or it would remove a screen or feature. How data is laid out, sized or scheduled is yours to change: measure and record (never a screen's layout: D1). If you must ask the owner, post one board comment starting `needs-owner:` with what you tried and your recommendation, and tell the worker to park that part and continue the rest.
+   - **A worker is fully blocked:** it pushes, reports once and ends its turn. Answer with the ask's status (answered, passed to owner, waiting). Wake it only with something to act on.
    - **A worker proposes extra work:** it becomes a new issue labelled `after-v3.1`. Tell the worker to stay on its slice.
    - **A worker is gone, idle with unmerged work for over an hour, or blocked on a prompt:** send it one message naming what you see. If it does not answer by your next wake, archive it and start a fresh worker on the same issue; the new one continues from the branch's commits and the issue comments.
    - **A slice's PR merged and its issue closed:** archive that worker. Start what it unblocked.
