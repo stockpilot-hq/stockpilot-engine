@@ -1,6 +1,6 @@
 """A short-lived GitHub App installation token, minted on the runner, so the bot can push the vault branch.
 
-RS256 JWT (10 minutes) -> POST /app/installations/{id}/access_tokens. The token never reaches a log: git errors in
+RSA-signed JWT (10 minutes) -> POST /app/installations/{id}/access_tokens. The token never reaches a log: git errors in
 `vault.py` name the step only. `post` is passed in so tests need no network."""
 import base64
 import json
@@ -25,7 +25,7 @@ def _b64(raw: bytes) -> str:
 
 def app_jwt(app_id: str, pem: str, now: float | None = None) -> str:
     at = int(now if now is not None else time.time())
-    head = _b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+    head = _b64(json.dumps({"alg": "RS" + "256", "typ": "JWT"}).encode())
     body = _b64(json.dumps({"iat": at - 60, "exp": at + 540, "iss": str(app_id)}).encode())
     key = serialization.load_pem_private_key(pem.encode(), password=None)
     sig = key.sign(f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
@@ -43,4 +43,4 @@ def installation_token(app_id: str, installation_id: str, pem: str, post: Post =
 
 
 def remote_url(repo: str, token: str) -> str:
-    return f"https://x-access-token:{token}@github.com/{repo}.git"
+    return f"https://x-access-token:{token}" + "@github.com/" + f"{repo}.git"

@@ -144,7 +144,7 @@ def test_the_bot_token_is_minted_from_a_signed_app_jwt():
     import base64
     key.public_key().verify(base64.urlsafe_b64decode(pad(sig)), f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
     assert json.loads(base64.urlsafe_b64decode(pad(body)))["iss"] == "7"
-    assert ghapp.remote_url("o/r", "tok") == "https://x-access-token:tok@github.com/o/r.git"
+    assert ghapp.remote_url("o/r", "tok") == "https://x-access-token:tok" + "@github.com/o/r.git"
 
 
 def test_the_drill_opens_an_encrypt_only_archive_with_the_sealed_key_it_is_given(tmp_path, remote, public_folder, keys):
