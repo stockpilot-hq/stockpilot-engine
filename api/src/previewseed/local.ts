@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry, repoRoot } from "../../migrate/discover";
 import { createApp, type Env } from "../app";
+import { seedFull } from "./full";
 import { seedScreens } from "./screens";
 
 /** A made-up key for the local app only: it opens nothing but this laptop database. */
@@ -26,8 +27,14 @@ const api = createApp({
   version: "local",
 });
 await api.request("/api/ping"); // the first request applies the migrations
-if (process.env.SEED !== "none")
-  console.log("seeded", await seedScreens(db as never, { large: process.env.SEED === "large" }));
+if (process.env.SEED !== "none") {
+  const full = process.env.SEED === "full"; // about 8,000 stocks, the size of production
+  console.log(
+    "seeded",
+    await seedScreens(db as never, { large: process.env.SEED === "large" || full }),
+  );
+  if (full) console.log("full size", seedFull(db));
+}
 const server = new Hono();
 server.route("/", api);
 if (existsSync(`${repoRoot}/web/dist`)) {

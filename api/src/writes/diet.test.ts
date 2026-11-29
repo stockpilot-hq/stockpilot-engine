@@ -44,7 +44,9 @@ it("the counter adds the rows the database reports written and /api/health shows
   expect(body).toMatchObject({ stored: 5, written: 5 });
   const w = await health(t);
   expect(w?.day).toBe(TODAY);
-  expect(w?.used).toBe(before + 5);
+  // the 5 rows, plus the counter's own upsert when this batch crosses its 25-row flush line
+  expect(w?.used).toBeGreaterThanOrEqual(before + 5);
+  expect(w?.used).toBeLessThanOrEqual(before + 6);
   expect(w?.limit).toBe(100_000);
   expect(w?.guard_at).toBe(NON_URGENT_WRITE_LIMIT);
   expect(w?.state).toBe("ok");

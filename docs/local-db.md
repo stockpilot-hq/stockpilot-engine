@@ -45,3 +45,43 @@ through `ctx.request`, then `page.goto`.
 contract, and that two runs give identical rows. A migration that changes a seeded column fails that test: fix the
 seed in `screens.ts` / `funds.ts` in the same change. The seed covers only made-up tables; never point it at a
 production database (the app reads `SQLITE_PATH`, not Cloudflare).
+
+## Full size: about 8,000 stocks
+
+`SEED=full pnpm dev:local` seeds the same invented data, then grows the stock list and the facts to about 8,000 stocks
+(`api/src/previewseed/full.ts`, names like `ZZAAB`), the size production has. Use it to see what a screen costs at real
+scale. CI does the same in `api/src/budget.test.ts`.
+
+## Parts: how to add one, how to read one
+
+Shared daily data (stock list, facts, history, calls, lists, ranks) is published as parts: a few JSON rows keyed
+`(dataset, run, part)` in the `parts` table, each body under 200 KB (brief D4, ADR 0010).
+
+- **Name its kind first.** Add the dataset to `datasetKinds` in `contract/src/core/kinds.ts`. Only `shared_daily`
+  datasets take parts; a test fails if a registered dataset has no kind.
+- **Write.** A Job posts a signed `POST /api/publish/parts` with `{ dataset, run_id, expected_rows, parts: [{ part, body }] }`
+  (at most 100 parts a batch). `expected_rows` is how many rows the batch will write; the door answers
+  `{ status: "skipped", reason: "budget" }` (HTTP 200, not an error) when that would take the day past 60% of the write
+  limit, and 400 for a part over 200 KB. A part already stored with the same body writes nothing. Parts of one run share
+  the run id the dataset's pointer moves to when the run is published, so a screen sees the new parts only then.
+- **Read.** In a route, `readPart(ctx, "facts", "s0042")` (`api/src/publish/parts.ts`) returns the parsed part of the
+  dataset's current run, or `null`. It is one row read, and none when this isolate already holds it (kept by run, so a new
+  run is never served stale). `readPartAt(ctx, dataset, run, part)` names the run.
+- **Keep a part small.** The Worker parses it inside 10 ms of CPU. Split by stock (`s0000`, `s0001`, ...) rather than grow one.
+
+## Controls (KV)
+
+The release pause, the flags and each Job's health live in the `CONTROLS` KV namespace (`api/src/controls/`):
+`getFlags`, `setFlag`, `isReleasePaused`, `setReleasePause`, `writeHealth`, `readHealth`. Every flag write also goes to the
+D1 `flags` table, a copy kept for one release; a read falls back to it when KV holds nothing or fails. The local app and the
+tests run with no KV bound, so the copy answers there. `wrangler*.toml` bind `CONTROLS` without an id: wrangler creates the
+namespace on the first deploy.
+
+## The two budget tests
+
+- `api/src/budget.test.ts`: every route a screen opens, on a cold app over the full-size seed, reads at most 300 rows
+  (brief D11). Rows read are estimated from SQLite's query plan (`api/src/db/rowsread.ts`), because the local adapter reports
+  none. A route that is over today is named in `OVER_TODAY` with its slice; the test fails when a listed route comes in under
+  budget, so the slice that fixes it takes it off the list.
+- `api/src/readnowrite.test.ts`: every GET route the app registers is called, and none may write a row (brief D5). Routes that
+  still write are named in `WRITES_TODAY` the same way.
