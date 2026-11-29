@@ -1,18 +1,13 @@
-// Cron duties (decisions §2 Schedules): one Worker cron every 5 minutes puts one message per due duty on a
+// Cron duties. The Jobs' schedules moved to GitHub Actions (brief D15), so no duty here starts a Job. What is left runs
+// until its slice retires it: quotes (S2, D6), watcher (S3), secrets, feedback. One Worker cron every 5 minutes puts one message per due duty on a
 // Cloudflare Queue; the consumer runs each in its own invocation with its own heartbeat, so one failing or
 // slow duty stops nothing else and each stays inside the 10 ms CPU limit.
-import { datasets as registry } from "@stockpilot/contract";
-import { githubFromEnv } from "../../../adapters/src/github";
-import { modelsDuty } from "../analyse/duty";
 import { istText } from "../app";
 import { feedbackDuty } from "../feedback/duty";
 import type { Core } from "../jobs/runtime";
-import { listsDuty } from "../lists/duty";
-import { newsDuty } from "../news/duty";
 import { quotesDuty } from "../quotes/duty";
 import { runSecretsDuty } from "../secrets/duty";
 import { watcherDuty } from "../watcher/duties";
-import { tick } from "./tick";
 
 export type Duty = {
   id: string;
@@ -28,20 +23,7 @@ const notYet = (what: string) => async () => `${what} is not built yet`;
 
 /** The duties. Later tickets replace `run` for quotes, watcher and digest; add a duty by adding a line. */
 export const DUTIES: Duty[] = [
-  {
-    id: "scheduler",
-    everyMinutes: 5,
-    async run(core) {
-      const github = githubFromEnv(core.env as Record<string, string | undefined>);
-      if (!github) return "no bot key set: nothing dispatched";
-      const r = await tick(core, { github, datasets: registry });
-      return `dispatched ${r.dispatched.length}, again ${r.redispatched.length}, retried ${r.retried.length}, refused ${r.failed.length}`;
-    },
-  },
   quotesDuty,
-  newsDuty,
-  modelsDuty,
-  listsDuty,
   watcherDuty,
   {
     id: "secrets",

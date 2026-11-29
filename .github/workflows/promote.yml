@@ -1,6 +1,7 @@
 # Green `main` moves the `production` branch; Workers Builds then deploys app and API as one version.
-# Pause releases (an owner flag) skips everything. After the deploy, the check runner runs every
-# production check and stores each result, shown on /api/health.
+# Pause releases (an owner flag, read from KV so it answers while the database refuses) skips everything. After the
+# deploy finishes, one smoke check runs. The spec-trace checks (`checks/C-*`) are CI tests: they never gate or roll
+# back production.
 name: promote
 on:
   push:
@@ -63,9 +64,9 @@ jobs:
       - name: Wait for Workers Builds to deploy this commit
         if: steps.pause.outputs.paused != 'true'
         run: pnpm --silent --filter @stockpilot/api exec tsx migrate/promote.ts wait "${GITHUB_SHA}" 20
-      - name: Run every production check and store its result
+      - name: Smoke check (once, after the deploy has finished)
         if: steps.pause.outputs.paused != 'true'
-        run: pnpm --silent --filter @stockpilot/api exec tsx migrate/promote.ts checks
+        run: pnpm --silent --filter @stockpilot/api exec tsx migrate/promote.ts smoke "${GITHUB_SHA}"
   # The live App on the second Cloudflare account has no Workers Builds link: deploy it from here.
   deploy-account2:
     if: github.ref == 'refs/heads/main' && vars.LIVE_ACCOUNT == 'account2'

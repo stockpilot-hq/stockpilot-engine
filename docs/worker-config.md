@@ -4,6 +4,7 @@ The duties read these from the Worker environment (`platformFromEnv`, `storeProm
 
 | Name | Kind | Where it is set | Purpose |
 | --- | --- | --- | --- |
+| `CF_ANALYTICS_TOKEN` | secret | dashboard (`wrangler secret put`) | Read-only analytics token; without it the daily usage record says `skipped` |
 | `CF_DEPLOY_TOKEN` | secret | dashboard (`wrangler secret put`) | API token that may roll the Worker back |
 | `CF_ACCOUNT_ID` | variable | dashboard | Cloudflare account that owns the Worker |
 | `CF_WORKER_NAME` | variable | `wrangler.toml` `[vars]` | Worker to roll back (default `stockpilot-app`) |

@@ -16,6 +16,8 @@ export type EmailData = {
   /** Until cutover: build progress and the v3 address. Until the tag: the soak counter. */
   progress?: { line: string; link?: string } | null;
   soak?: { day: number; of: number } | null;
+  /** The day's Job health from the controls store (D16): amber for skipped, red for failed. Owner's copy only. */
+  jobs?: { job: string; colour: "green" | "amber" | "red" | "unknown"; text: string }[];
   /** null = health could not be reached. */
   health: { ok: boolean; line: string } | null;
 };
@@ -47,6 +49,11 @@ function news(d: EmailData): string {
   );
 }
 
+const DOT = { green: "🟢", amber: "🟠", red: "🔴", unknown: "⚪" } as const;
+function jobs(d: EmailData): string {
+  return list((d.jobs ?? []).map((j) => `${DOT[j.colour]} ${esc(j.job)}: ${esc(j.text)}`));
+}
+
 export function renderEmail(d: EmailData, who: "owner" | "father"): string {
   const owner = who === "owner";
   const parts = [
@@ -62,6 +69,7 @@ export function renderEmail(d: EmailData, who: "owner" | "father"): string {
         )
       : "",
     owner && d.soak ? section("Soak", `<p>Day ${d.soak.day} of ${d.soak.of}</p>`) : "",
+    owner ? section("Job health", jobs(d)) : "",
     owner ? `<p><small>${esc(healthLine(d.health))}</small></p>` : "",
   ];
   return `<!doctype html><html><body style="font-family:sans-serif;max-width:640px"><h1>Morning, ${esc(d.date)}</h1>${parts.join("")}</body></html>`;

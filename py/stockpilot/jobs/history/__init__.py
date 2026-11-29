@@ -168,6 +168,65 @@ def refresh_series(ctx: JobContext, today: date, con=None, only_missing: bool = 
     return f"stored {stored} series, {len(thin)} thin"
 
 
+WINDOW_DAYS = 50      # closes kept per stock in the night's parts: sparks, the latest close, the Holdings and Watchlist rows
+WINDOW_LOOKBACK = 100  # calendar days read to find the last WINDOW_DAYS trading days
+
+
+def window_rows(con, today: date, fresh: dict[tuple[str, str], list[dict]] | None = None,
+                days: int = WINDOW_DAYS) -> tuple[list[str], list[dict]]:
+    """The last `days` trading days of closes for every stock, as (dates oldest first, rows). A row is {symbol, exchange,
+    c: close per date (null where the stock did not trade), p: previous close of the last date}. `fresh` (today's exchange
+    files) is laid over the price files, which can be a day behind."""
+    res = con.execute(
+        "select date, exchange, coalesce(nullif(symbol, ''), code) as sym, close, prev_close from prices "
+        "where date > ? and date <= ? and close is not null and close > 0 and isfinite(close)",
+        [today - timedelta(days=WINDOW_LOOKBACK), today]).fetchall()
+    closes: dict[tuple[str, str], dict[str, tuple]] = {}
+    for d, ex, sym, c, pc in res:
+        if sym:
+            closes.setdefault((ex, sym), {})[str(d)] = (float(c), None if pc is None else float(pc))
+    for key, rows in (fresh or {}).items():
+        for r in rows:
+            if str(r["date"]) > str(today):
+                continue  # a rerun of an earlier day never shows a later one
+            per = closes.setdefault(key, {})
+            old = per.get(str(r["date"]))
+            per[str(r["date"])] = (r["close"], r.get("prev_close") if r.get("prev_close") is not None else (old[1] if old else None))
+    dates = sorted({d for per in closes.values() for d in per})[-days:]
+    out = []
+    for (ex, sym), per in sorted(closes.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        if not any(d in per for d in dates):
+            continue
+        last = next(d for d in reversed(dates) if d in per)
+        out.append({"symbol": sym, "exchange": ex, "c": [per[d][0] if d in per else None for d in dates], "p": per[last][1]})
+    return dates, out
+
+
+def publish_window(ctx: JobContext, today: date, good: dict, summary: list[dict], con=None) -> None:
+    """The night's recent closes as parts (brief D4). The window needs the price files; a failure to read them is reported
+    and the Job still ends: readers fall back to the stock table until the next night."""
+    try:
+        if con is None:
+            from stockpilot.sources.public_files import release_listing
+            names = release_listing(PRICE_REPO, "history-prices")
+            base = f"https://github.com/{PRICE_REPO}/releases/download/history-prices/"
+            urls = [base + n for n in sorted(names) if n.startswith("prices-") and any(
+                n.endswith(f"-{y}.parquet") for y in range(today.year - 1, today.year + 1))]
+            if not urls:
+                raise RuntimeError("the price files release holds no recent prices-*.parquet")
+            con = h.open_history(urls)
+        dates, rows = window_rows(con, today, good)
+    except Exception as err:  # noqa: BLE001 - a failed window must not fail the day's prices
+        ctx.progress.line(f"recent closes not published: {err}", "fail")
+        ctx.publish(DATASET, summary, source="exchange files", as_of=str(today))
+        return
+    try:
+        ctx.publish(DATASET, summary, source="exchange files", as_of=str(today), parts=rows, parts_extra={"dates": dates})
+    except Exception as err:  # noqa: BLE001 - parts are an extra under D10: degrade to the rows alone
+        ctx.progress.line(f"history parts not published: {err}", "fail")
+        ctx.publish(DATASET, summary, source="exchange files", as_of=str(today))
+
+
 def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None,
         fetch_json: Callable[[str], object] | None = None) -> str:
     today = ctx.range.end
@@ -195,8 +254,7 @@ def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None,
     if not total:
         # A run that writes nothing must fail: five weekdays with no exchange file at all is a broken source, not a holiday.
         raise RuntimeError(f"no exchange price files for the {LOOKBACK_DAYS} weekdays up to {today}; nothing was written")
-    ctx.publish(DATASET, [{"id": str(today), "day": str(today), "stocks": len(good), "held_back": len(held)}],
-                source="exchange files", as_of=str(today))
+    publish_window(ctx, today, good, [{"id": str(today), "day": str(today), "stocks": len(good), "held_back": len(held)}])
     if len(held) / total > HELD_BACK_LIMIT:
         raise RuntimeError(f"{len(held)} of {total} stocks held back for unexplained moves (limit {HELD_BACK_LIMIT:.0%})")
     posted = f"posted {len(good)} stocks, written {written} rows, held back {len(held)}"

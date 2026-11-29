@@ -1,0 +1,80 @@
+"""Shared daily data as parts (brief D4, ADR 0010): the layout a Job publishes and the Worker reads.
+
+Same run id as the dataset's `dataset_rows`, so the pointer move that publishes the rows publishes the parts too.
+- `meta`: {n, rows, as_of, parts}. `n` is the slice count for a per-stock dataset (1 otherwise); `parts` lists the part names.
+- per-stock datasets (`stock`): `s0000`..`sNNNN`, slice = crc32(symbol) % n, body {rows}, sorted by symbol. Every slice is written.
+- `universe` also writes the search index: `idx0000`.. hold {symbol, name, exchange, segment, aliases, status} of every stock in symbol order.
+- `history` parts also carry `dates` (the last 50 trading days); each row is {symbol, exchange, c:[close per date, null if none], p: previous close of the last date}.
+- small datasets (`all`): `all`, then `all1`, `all2`.. only when the rows do not fit one part; body {rows}, sorted by id.
+Each part stays under PART_BYTES (about 50 KB) of JSON: the Worker has 10 ms of CPU a request.
+"""
+import json
+import zlib
+
+PART_BYTES = 50_000  # the owner's size for a part (the door's limit is 200 KB)
+LAYOUT: dict[str, str] = {
+    "calendar": "all", "funds": "all", "fund_calls": "all", "fund_holdings": "all", "market": "all", "lists": "all",
+    "facts": "stock", "universe": "stock", "screen": "stock", "calls_runs": "stock", "history": "stock",
+}
+SEARCH_KEYS = ("symbol", "name", "exchange", "segment", "aliases", "status")
+# Datasets whose parts are not their dataset rows (`calls_runs` rows are a one-line run summary; its parts are the whole
+# night's calls): the Job passes the part rows itself, and `publish` builds none from the rows.
+EXPLICIT = frozenset({"calls_runs", "history"})
+
+
+def _size(obj) -> int:
+    return len(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def slice_of(symbol: str, n: int) -> int:
+    return zlib.crc32(symbol.encode()) % n
+
+
+def _chunks(rows: list[dict]) -> list[list[dict]]:
+    out: list[list[dict]] = [[]]
+    size = 0
+    for r in rows:
+        n = _size(r) + 1
+        if n > PART_BYTES:
+            raise ValueError(f"a row is over {PART_BYTES} bytes and cannot be part of any part")
+        if out[-1] and size + n > PART_BYTES:
+            out.append([])
+            size = 0
+        out[-1].append(r)
+        size += n
+    return out
+
+
+def build_parts(dataset: str, rows: list[dict], as_of: str, extra: dict | None = None) -> dict[str, dict] | None:
+    """The parts of one run, keyed by part name, or None for a dataset that is not published as parts. `extra` is added to
+    every per-stock part body beside `rows` (history: the shared `dates`) and counted against the size limit."""
+    kind = LAYOUT.get(dataset)
+    if kind is None:
+        return None
+    parts: dict[str, dict] = {}
+    if kind == "all":
+        for i, chunk in enumerate(_chunks(sorted(rows, key=lambda r: str(r.get("id", ""))))):
+            parts["all" if i == 0 else f"all{i}"] = {"rows": chunk}
+        n = 1
+    else:
+        for r in rows:
+            if "symbol" not in r:
+                raise ValueError(f"{dataset}: a row has no symbol, so it has no slice: {str(r)[:80]}")
+            if _size({"rows": [r]}) > PART_BYTES:
+                raise ValueError(f"{dataset}: the row of {r['symbol']} alone is over {PART_BYTES} bytes")
+        total = sum(_size(r) + 1 for r in rows)
+        n = max(1, -(-total * 12 // (PART_BYTES * 10)))  # aim for 80% full slices; hash spread does the rest
+        while True:
+            slices: list[list[dict]] = [[] for _ in range(n)]
+            for r in sorted(rows, key=lambda r: (r["symbol"], r.get("exchange", ""))):
+                slices[slice_of(r["symbol"], n)].append(r)
+            if all(_size({**(extra or {}), "rows": s}) <= PART_BYTES for s in slices):
+                break
+            n = n * 5 // 4 + 1
+        parts = {f"s{k:04d}": {**(extra or {}), "rows": s} for k, s in enumerate(slices)}
+    if dataset == "universe":  # the search index (brief D4): every stock, slimmed to what a search shows, in a few parts
+        slim = [{k: r.get(k) for k in SEARCH_KEYS} for r in sorted(rows, key=lambda r: (r["symbol"], r.get("exchange", "")))]
+        for i, chunk in enumerate(_chunks(slim)):
+            parts[f"idx{i:04d}"] = {"rows": chunk}
+    parts["meta"] = {"n": n, "rows": len(rows), "as_of": as_of, "parts": [p for p in parts]}
+    return parts

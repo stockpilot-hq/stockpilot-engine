@@ -3,10 +3,24 @@
 import type { CalendarRow, NewsImpactRow } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istDay } from "../app";
+import { jobHealthLines } from "../health/jobhealth";
 import { readImpact } from "../news/impact";
 import { type EmailData, renderEmail } from "./render";
 
 type Db = Ctx["d1"];
+
+/** The Jobs whose last result the owner's morning email lists; a Job with no result yet is left out. */
+const MORNING_JOBS = [
+  "news",
+  "history",
+  "facts",
+  "market",
+  "lists",
+  "funds",
+  "universe",
+  "backup",
+  "cloudflare",
+];
 
 /** Mood from the direction of the impact rows alone (sector-only rows carry none). */
 export function mood(rows: { direction: string | null; sector_only?: boolean }[]): string | null {
@@ -78,8 +92,10 @@ export default function routes(ctx: Ctx) {
         async (r) => (r.ok ? { ok: true, line: "Everything is running" } : null),
         () => null,
       );
+    const jobs = (await jobHealthLines(ctx, MORNING_JOBS)).filter((j) => j.colour !== "unknown");
     return {
       date: istDay(ctx.now()),
+      jobs,
       mood: mood(impacts),
       comingUp,
       news: rows.map((n) => ({

@@ -5,6 +5,8 @@
 export type Platform = {
   /** Put the previous deployment's version back at 100%. Returns the version restored. */
   rollback(): Promise<{ restored: string }>;
+  /** True when the newest deployment sits whole (one version at 100%): no deploy is mid-way. */
+  settled(): Promise<boolean>;
 };
 
 export class CloudflareError extends Error {
@@ -29,6 +31,13 @@ export function cloudflarePlatform(cfg: {
   const url = `${cfg.apiBase ?? "https://api.cloudflare.com/client/v4"}/accounts/${cfg.accountId}/workers/scripts/${cfg.worker}/deployments`;
   const headers = { authorization: `Bearer ${cfg.token}`, "content-type": "application/json" };
   return {
+    async settled() {
+      const list = await f(url, { headers });
+      if (!list.ok) throw new CloudflareError(list.status, "the deployment list");
+      const body = (await list.json()) as { result?: { deployments?: Deployment[] } };
+      const v = body.result?.deployments?.[0]?.versions ?? [];
+      return v.length === 1 && v[0]?.percentage === 100;
+    },
     async rollback() {
       const list = await f(url, { headers });
       if (!list.ok) throw new CloudflareError(list.status, "the deployment list");
@@ -54,9 +63,12 @@ export function cloudflarePlatform(cfg: {
 }
 
 /** The Node and test twin: records rollbacks, can be told to fail. */
-export function fakePlatform(opts: { fail?: boolean } = {}) {
+export function fakePlatform(opts: { fail?: boolean; settled?: boolean } = {}) {
   const rollbacks: string[] = [];
   const platform: Platform = {
+    async settled() {
+      return opts.settled ?? true;
+    },
     async rollback() {
       if (opts.fail) throw new CloudflareError(500, "the rollback");
       rollbacks.push("previous");

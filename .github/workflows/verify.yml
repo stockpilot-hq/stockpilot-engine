@@ -1,6 +1,6 @@
 # After `promote` finishes for a merge commit: read the Jobs to run from a `Checks: history funds` trailer on the
 # merged PR (commit messages or body), run them in that order, count a Worker refusal (`refused:` in the log,
-# exit 0) as not run, and post one commit status `verify`. While the database refuses writes it runs nothing and
+# exit 0) as skipped (the status stays pending, amber, never red), and post one commit status `verify`. While the database refuses writes it runs nothing and
 # the status stays pending, saying so. A hand run (workflow_dispatch with a sha) finishes a pending one.
 name: verify
 on:

@@ -18,8 +18,8 @@ const MIN = 60_000;
 
 export type Trouble = { subject: string; what: string };
 
-/** What is red right now: parts, failed production checks, a browser-error spike. */
-export async function currentTrouble(c: Core): Promise<Trouble[]> {
+/** What is red right now: parts, failed production checks, a browser-error spike. `smoke` leaves the checks out. */
+export async function currentTrouble(c: Core, opts: { checks?: boolean } = {}): Promise<Trouble[]> {
   const db = drizzle(c.d1, { schema: core });
   const ctx = { d1: c.d1, db, now: c.now, version: c.version, env: c.env } as unknown as Ctx;
   const out: Trouble[] = [];
@@ -29,11 +29,13 @@ export async function currentTrouble(c: Core): Promise<Trouble[]> {
         subject: `part:${p.part}`,
         what: `${p.part} is red${p.error ? `: ${p.error}` : p.overdue ? ": its beat is overdue" : ""}`,
       });
-  const checks = (await c.d1
-    .prepare("select check_id, detail from check_results where ok = 0")
-    .all()) as {
-    results: { check_id: string; detail: string }[];
-  };
+  // The spec-trace checks (`checks/C-*`) are CI tests; they open issues but never roll production back (D17).
+  const checks =
+    (opts.checks ?? true)
+      ? ((await c.d1.prepare("select check_id, detail from check_results where ok = 0").all()) as {
+          results: { check_id: string; detail: string }[];
+        })
+      : { results: [] };
   for (const k of checks.results)
     out.push({ subject: `check:${k.check_id}`, what: `check ${k.check_id} failed: ${k.detail}` });
   const since = istText(new Date(c.now().getTime() - 15 * MIN));
@@ -100,21 +102,41 @@ export async function watch(c: Core, github: GithubBot, trouble?: Trouble[]) {
   return { opened, red: reds.length };
 }
 
-/** Red within an hour of a version going live: roll back, open a `hotfix` issue, pause releases. Once per version. */
-export async function smoke(
-  c: Core,
-  deps: { github: GithubBot; platform: Platform },
-  trouble?: Trouble[],
-) {
-  const live = (await c.d1
-    .prepare("select first_seen_at from deploys where version = ?")
-    .bind(c.version)
-    .first()) as { first_seen_at: string } | null;
-  if (!live) return { rolledBack: false, why: "no deploy record" };
-  const age = c.now().getTime() - Date.parse(live.first_seen_at);
-  if (age > SMOKE_WINDOW_MINUTES * MIN) return { rolledBack: false, why: "past the first hour" };
-  const reds = trouble ?? (await currentTrouble(c));
-  if (reds.length === 0) return { rolledBack: false, why: "green" };
+/** What `smoke` needs from the platform beyond rollback: has the deploy of this version finished? */
+export type SmokeDeps = {
+  github: GithubBot;
+  platform: Platform;
+  /** True once the deploy of `c.version` is complete and serving. Without it the smoke never rolls back. */
+  deployFinished?: () => Promise<boolean>;
+};
+
+/**
+ * One smoke check after a deploy (D17): red within an hour of a version going live. A red caught while the deploy is
+ * still running never rolls back (the C-135-1 false red of 29 Nov); once the deploy has finished the check runs again,
+ * and only a red that holds on the second run rolls back, opens a `hotfix` issue and pauses releases. Once per version.
+ * A database that refuses reads is not a red version: nothing rolls back.
+ */
+export async function smoke(c: Core, deps: SmokeDeps, trouble?: () => Promise<Trouble[]>) {
+  const read = trouble ?? (() => currentTrouble(c, { checks: false }));
+  let reds: Trouble[];
+  let live: { first_seen_at: string } | null;
+  try {
+    live = (await c.d1
+      .prepare("select first_seen_at from deploys where version = ?")
+      .bind(c.version)
+      .first()) as { first_seen_at: string } | null;
+    if (!live) return { rolledBack: false, why: "no deploy record" };
+    const age = c.now().getTime() - Date.parse(live.first_seen_at);
+    if (age > SMOKE_WINDOW_MINUTES * MIN) return { rolledBack: false, why: "past the first hour" };
+    reds = await read();
+    if (reds.length === 0) return { rolledBack: false, why: "green" };
+    if (!deps.deployFinished || !(await deps.deployFinished()))
+      return { rolledBack: false, why: "red while the deploy is not finished: not rolled back" };
+    reds = await read(); // the second run, after the deploy has finished
+    if (reds.length === 0) return { rolledBack: false, why: "green on the second run" };
+  } catch {
+    return { rolledBack: false, why: "database refused: not rolled back" };
+  }
   const detail = reds
     .map((r) => r.what)
     .join("; ")
@@ -125,7 +147,7 @@ export async function smoke(
     .bind(c.version, at, detail)
     .run();
   if (claim.meta.changes === 0) return { rolledBack: false, why: "already rolled back" };
-  // Pause first: nothing else should promote while we undo this.
+  // Pause first: nothing else should promote while we undo this. The pause lives in KV, so it holds with the database down.
   await setFlag(c, PAUSE_RELEASES, true);
   let error: string | null = null;
   try {
