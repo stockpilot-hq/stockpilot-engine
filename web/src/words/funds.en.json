@@ -50,5 +50,10 @@
   "tag.watch": "Watch",
   "title": "Funds",
   "unknown": "We do not have this fund's price history yet.",
-  "unnamed": "Mutual fund"
+  "unnamed": "Mutual fund",
+  "rs.r1": "last year's return is below the category's middle",
+  "rs.roll": "too many rolling years lost money",
+  "rs.size": "size is small or unknown",
+  "rs.cost": "cost is unknown",
+  "rs.half": "in the top half of its category on 3 years, not the top quarter"
 }

@@ -1,3 +1,4 @@
+import { getLang } from "./theme/theme";
 // Shared number formatters for every screen: rupees, lakh and crore in words, signed percent.
 // Money here is only for showing; the sums themselves live in the money package and the API.
 export const RS = "₹";
@@ -10,11 +11,26 @@ export const lakh = (v: number) =>
       ? `${RS}${(v / 1e5).toFixed(2)} lakh`
       : money(v);
 export const pct = (v: number, dp = 1) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}%`;
+const MONTHS_BN = [
+  "জানু",
+  "ফেব্রু",
+  "মার্চ",
+  "এপ্রিল",
+  "মে",
+  "জুন",
+  "জুলাই",
+  "আগস্ট",
+  "সেপ্টে",
+  "অক্টো",
+  "নভে",
+  "ডিসে",
+];
+const bn = () => getLang() === "bn";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "27 Nov" from a day (YYYY-MM-DD or an IST time); "" when it is not one. */
 export const shortDay = (day: string | null | undefined): string => {
   const m = /^\d{4}-(\d{2})-(\d{2})/.exec(day ?? "");
-  return m ? `${Number(m[2])} ${MONTHS[Number(m[1]) - 1] ?? ""}` : "";
+  return m ? `${Number(m[2])} ${(bn() ? MONTHS_BN : MONTHS)[Number(m[1]) - 1] ?? ""}` : "";
 };
 /** A price and the one before it as the day's move in percent; null when either is missing. */
 export const dayMove = (price: number | null, prev: number | null): number | null =>
@@ -24,6 +40,10 @@ export const clock = (at: string | null | undefined): string => {
   const m = /T(\d{2}):(\d{2})/.exec(at ?? "");
   if (!m) return "";
   const h = Number(m[1]);
+  if (bn()) {
+    const part = h < 12 ? "সকাল" : h < 16 ? "দুপুর" : h < 18 ? "বিকেল" : "রাত";
+    return `${part} ${h % 12 || 12}:${m[2]}`;
+  }
   return `${h % 12 || 12}:${m[2]} ${h < 12 ? "am" : "pm"}`;
 };
 /** "27 Nov, 3:30 pm" from an IST time; just "27 Nov" for a bare day. Never the raw 2026-11-27 15:30. */

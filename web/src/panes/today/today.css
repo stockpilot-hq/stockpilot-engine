@@ -146,3 +146,23 @@
     display: none;
   }
 }
+/* R29: the calls date, its own banner above the headline */
+.td-calls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  align-items: baseline;
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  background: var(--c1);
+  font-size: var(--fs-cell);
+}
+.td-calls.old {
+  border-color: var(--mark);
+  background: color-mix(in srgb, var(--mark) 14%, var(--surface));
+}
+.td-calls.old b {
+  color: var(--mark-ink);
+}

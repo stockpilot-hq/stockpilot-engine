@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { dayMove, money, pct, shortDay } from "../../format";
 import { useWords } from "../../words";
+import { changeLine, changeSeen } from "./changed";
 import { sparkPath } from "./stockbits";
 import type { StockView } from "./types";
 import "./kit.css";
@@ -148,21 +149,39 @@ export function StockRow({
   star?: ReactNode;
 }) {
   const t = useWords();
+  const shown = st.change && !changeSeen(st.symbol, st.change) ? st.change : null;
   return (
     <div className="k-lrowwrap">
       <button
         type="button"
-        className={`lrow r-${st.verdict}`}
+        className={`lrow r-${st.verdict}${shown ? " is-changed" : ""}`}
         aria-current={active ? "true" : undefined}
         onClick={onClick}
       >
         <VChip v={st.verdict} />
         <span className="lm">
-          <b className="trunc">{st.name}</b>
+          <b className="trunc">
+            {shown ? (
+              <span
+                className="k-dot"
+                role="img"
+                aria-label={t("marks.mark.label")}
+                title={t("marks.mark.label")}
+                data-testid="change-mark"
+              />
+            ) : null}
+            {st.name}
+          </b>
           <span className="ls trunc">
             {st.symbol}
             {st.sector ? ` · ${st.sector}` : ""}
           </span>
+          {shown || st.back ? (
+            <span className="k-why">
+              {shown ? <span className="k-chg">{changeLine(shown)}</span> : null}
+              {st.back ? <span data-testid="back-snooze">{t("marks.back")}</span> : null}
+            </span>
+          ) : null}
           {reasons}
         </span>
         <span className="lspc">{st.spark.length > 1 ? <Spark closes={st.spark} /> : null}</span>

@@ -4,6 +4,7 @@ import { BUSY_MOVE_PCT, type TodayResponse, type TodayStock } from "@stockpilot/
 import { Hono } from "hono";
 import { callLine } from "../../../money/src/callline/callline";
 import { type Ctx, istDay, istText } from "../app";
+import { changesOf } from "../calls/change";
 import { currentPointer } from "../publish/lib";
 import { stockInfo } from "../stocks/info";
 
@@ -85,6 +86,10 @@ export default function routes(ctx: Ctx) {
       ...watched,
       ...line.symbols,
     ]);
+    const changes = await changesOf(ctx, [
+      ...calls.filter((x) => mine(x.symbol)).map((x) => x.symbol),
+      ...line.symbols,
+    ]);
     const chanceOf = new Map(calls.map((x) => [x.symbol, x.chance]));
     const stock = (symbol: string): TodayStock => ({
       symbol,
@@ -96,6 +101,7 @@ export default function routes(ctx: Ctx) {
       price: null,
       prev_close: null,
       price_on: null,
+      change: changes.get(symbol) ?? null,
       ...info.get(symbol),
     });
     const groups: TodayResponse["groups"] = {

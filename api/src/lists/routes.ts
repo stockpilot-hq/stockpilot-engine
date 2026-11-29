@@ -15,6 +15,7 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
+import { changesOf } from "../calls/change";
 import { inChunks } from "../db/chunk";
 import { currentPointer } from "../publish/lib";
 import { NO_INFO, stockInfo } from "../stocks/info";
@@ -75,11 +76,13 @@ export default function routes(ctx: Ctx) {
       return r.results;
     });
     rows.sort((a, b) => b.horizon_days - a.horizon_days);
+    const changes = await changesOf(ctx, symbols);
     for (const x of rows)
       out.set(x.symbol, {
         ...x,
         limited: x.limited === 1,
         confidence: confidenceLine(x.similar_n, x.similar_beat),
+        change: changes.get(x.symbol) ?? null,
       });
     return out;
   };
@@ -176,7 +179,17 @@ export default function routes(ctx: Ctx) {
         .bind(now)
         .all()) as { results: { symbol: string; until: string; created_at: string }[] }
     ).results;
+    // R29: a snooze that ended in the last week and was not set again: the row says "back from snooze".
+    const back = (
+      (await ctx.d1
+        .prepare(
+          "select symbol from not_now where until <= ? and until > ? and symbol not in (select symbol from not_now where until > ?) order by symbol",
+        )
+        .bind(now, istText(new Date(ctx.now().getTime() - 7 * DAY_MS)), now)
+        .all()) as { results: { symbol: string }[] }
+    ).results.map((x) => x.symbol);
     const out = {
+      back_from_snooze: back,
       items: items.map((i) => {
         const v = i.kind === "stock" ? (info.get(i.id.toUpperCase()) ?? NO_INFO) : NO_INFO;
         // The name we saved when it was starred wins; else the universe's.

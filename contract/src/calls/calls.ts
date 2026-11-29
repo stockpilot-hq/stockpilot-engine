@@ -113,9 +113,43 @@ export function bucketLimited(
 export const CallsRequest = z.object({ rows: z.array(CallRow).max(1000) });
 export type CallsRequest = z.infer<typeof CallsRequest>;
 
+/** The chance must move this many points (0.05 is 5 in 100) between two calls to count as a change. */
+export const CHANCE_MOVE = 0.05;
+/** A change shows for this many days after the new call was made. */
+export const CHANGE_DAYS = 7;
+/** What changed between a stock's last two calls: the word, the chance, or both. `since` is the earlier call's day. */
+export const CallChange = z.object({
+  since: z.string(),
+  from_verdict: Verdict,
+  verdict: Verdict,
+  from_chance: num,
+  chance: num,
+});
+export type CallChange = z.infer<typeof CallChange>;
+type CallBrief = { made_on: string; verdict: Verdict; chance: number | null };
+
+/** The change from `prev` to `cur`, or null when the word is the same and the chance moved less than CHANCE_MOVE. */
+export function callChange(prev: CallBrief | null | undefined, cur: CallBrief): CallChange | null {
+  if (!prev) return null;
+  const moved =
+    prev.chance !== null &&
+    cur.chance !== null &&
+    Math.abs(cur.chance - prev.chance) >= CHANCE_MOVE - 1e-9;
+  if (prev.verdict === cur.verdict && !moved) return null;
+  return {
+    since: prev.made_on,
+    from_verdict: prev.verdict,
+    verdict: cur.verdict,
+    from_chance: prev.chance,
+    chance: cur.chance,
+  };
+}
+
 /** A call as the screen reads it: the row plus its confidence line (null when no past call is like it). */
 export const CallView = CallRow.extend({
   confidence: z.object({ en: z.string(), bn: z.string() }).nullable(),
+  /** What moved since the call before this one (R29); absent or null when nothing moved. */
+  change: CallChange.nullable().optional(),
 });
 export type CallView = z.infer<typeof CallView>;
 

@@ -9,6 +9,7 @@ import {
   type TodayResponse,
 } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
 import { dayMove, pct, plainText, stamp } from "../../format";
 import { Bannered, IndicesStrip, Pane } from "../../panekit";
@@ -109,12 +110,12 @@ function Tile({ i, look }: { i: NewsCard["impacts"][number]; look: Look | undefi
 const DOTS = { small: "●", medium: "●●", large: "●●●" } as const;
 
 /** "42 min ago", "2h ago", else "27 Nov, 9:30 am". */
-function ago(at: string, now = Date.now()): string {
+function ago(at: string, t: (k: string) => string, now = Date.now()): string {
   const ms = Date.parse(at);
   if (Number.isNaN(ms)) return "";
   const mins = Math.max(0, Math.round((now - ms) / 60000));
-  if (mins < 60) return `${Math.max(1, mins)} min ago`;
-  if (mins < 24 * 60) return `${Math.floor(mins / 60)}h ago`;
+  if (mins < 60) return t("mk.agoMin").replace("{n}", String(Math.max(1, mins)));
+  if (mins < 24 * 60) return t("mk.agoH").replace("{n}", String(Math.floor(mins / 60)));
   return stamp(istParts(at)?.stamp);
 }
 
@@ -130,7 +131,7 @@ function Card({ c, looks }: { c: NewsCard; looks: Map<string, Look> }) {
       <div className="mk-meta">
         <span className={`mk-kind kind-${KIND[c.weight]}`}>{t(`v3.kind.${KIND[c.weight]}`)}</span>
         <span className="k-note">
-          {c.source} · {ago(c.published_at)}
+          {c.source} · {ago(c.published_at, t)}
           {c.source_count > 1 ? ` · ${t("mk.sources").replace("{n}", String(c.source_count))}` : ""}
         </span>
       </div>
@@ -152,10 +153,24 @@ function Card({ c, looks }: { c: NewsCard; looks: Map<string, Look> }) {
 }
 
 function Latest({ items }: { items: NewsCard[] }) {
-  const rows = byTime(items);
+  const t = useWords();
+  // Stories that arrive while the page is open wait behind an "N new" pill, so the list never jumps under the reader.
+  const [known, setKnown] = useState(() => new Set(items.map((c) => c.id)));
+  const waiting = items.filter((c) => !known.has(c.id)).length;
+  const rows = byTime(items.filter((c) => known.has(c.id)));
   const looks = useLooks(rows.flatMap((c) => c.impacts.map((i) => i.symbol)));
   return (
     <section className="mk-latest mk-stories">
+      {waiting > 0 ? (
+        <button
+          type="button"
+          className="k-chipbtn mk-newpill"
+          data-testid="news-new"
+          onClick={() => setKnown(new Set(items.map((c) => c.id)))}
+        >
+          {t("mk.newN").replace("{n}", String(waiting))}
+        </button>
+      ) : null}
       {rows.map((c) => (
         <Card key={c.id} c={c} looks={looks} />
       ))}
@@ -176,6 +191,7 @@ function News() {
         return Number.isFinite(ms) ? istParts(new Date(ms).toISOString())?.stamp : null;
       }}
       windowHours={72}
+      refetchMs={5 * 60_000}
       isEmpty={(d) => d.items.length === 0}
     >
       {(d) => <Latest items={d.items} />}

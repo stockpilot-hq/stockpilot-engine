@@ -89,12 +89,33 @@ describe("Today", () => {
     expect(page).toContain("1 have no fresh call yet");
     expect(page).not.toContain("CCC");
     expect(page).not.toMatch(/\d{4}-\d{2}-\d{2}/);
-    expect(page).toContain("Calls made on 27 Nov");
+    expect(screen.getByTestId("calls-banner").textContent).toContain("Calls are from 27 Nov");
     // The right-hand pane shows the first stock; a row selects another.
     await waitFor(() => expect(screen.getByTestId("stock-detail")).toBeTruthy());
     expect(fetched.some((u) => u.endsWith("/api/stocks/AAA"))).toBe(true);
     fireEvent.click(screen.getByText("Bbb Foods"));
     await waitFor(() => expect(fetched.some((u) => u.endsWith("/api/stocks/BBB"))).toBe(true));
+  });
+  it("marks a changed call with what changed, and says which stock is back from a snooze", async () => {
+    const changed = {
+      ...stock("BBB", "Bbb Foods", 0.34),
+      change: {
+        since: "2026-11-20",
+        from_verdict: "Hold",
+        verdict: "Sell",
+        from_chance: 0.44,
+        chance: 0.34,
+      },
+    };
+    show({ ...base, groups: { ...base.groups, fine_keep: [changed] } });
+    // Today's own watch store is fed by /api/watchlist: BBB's snooze ended this week.
+    await waitFor(() => expect(screen.getByTestId("change-mark")).toBeTruthy());
+    expect(document.body.textContent).toContain("Hold→Sell · 44→34%");
+    const { watch } = await import("../_kit/watch");
+    watch.hydrate([], [], () => {}, "x", ["BBB"]);
+    await waitFor(() =>
+      expect(screen.getByTestId("back-snooze").textContent).toBe("Back from snooze"),
+    );
   });
   it("shows the failed state when the API does not answer", async () => {
     vi.stubGlobal(
