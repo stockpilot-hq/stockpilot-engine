@@ -34,6 +34,8 @@ export const SCREENS: Record<string, string[]> = {
     "/api/calls/ARTX",
     "/api/news/stock/ARTX",
   ],
+  // The search box (every screen's header): reads the universe parts, not the universe's rows.
+  search: ["/api/stocks/search?q=art"],
 };
 
 /** Routes known to read more than BUDGET rows on the full-size seed, with the reason and the slice that fixes it. Empty since S2. */

@@ -1,8 +1,15 @@
 // Stock routes: search, one stock, its history, and load-on-demand for a symbol we hold nothing for.
 
-import { HistoryPost, type LoadJob, StockListFile } from "@stockpilot/contract";
+import {
+  HistoryPost,
+  type LoadJob,
+  StockListFile,
+  type UniverseRow,
+  universeRowCheck,
+} from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
+import { readEveryStock } from "../publish/read";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { getJob, isPaused, jobKey } from "../jobs/runtime";
 import { dispatchJob, queueJob } from "../schedule/tick";
@@ -34,7 +41,10 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
 
   app.get("/api/stocks/search", ctx.guard.person, async (c) => {
-    const hits = searchUniverse(await loadUniverse(ctx.d1), c.req.query("q") ?? "");
+    // The universe parts first (D4); the old read of every universe row only while no parts are published (D10).
+    const parts = await readEveryStock<UniverseRow>(ctx, "universe");
+    const rows = parts?.filter((u) => !universeRowCheck(u)) ?? (await loadUniverse(ctx.d1));
+    const hits = searchUniverse(rows, c.req.query("q") ?? "");
     return c.json({
       hits: hits.map((u) => ({
         symbol: u.symbol,

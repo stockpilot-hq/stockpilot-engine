@@ -3,7 +3,8 @@
 // crc32(symbol utf8) % n. Each reader returns null when the part is not published yet, so the route falls back
 // to its old read of `dataset_rows`.
 import type { Ctx } from "../app";
-import { readPart } from "./parts";
+import { readPart, readPartAt } from "./parts";
+import { currentPointer } from "./lib";
 
 type Rows<T> = { rows: T[] };
 
@@ -78,6 +79,25 @@ export async function readHistoryParts(ctx: Ctx, symbols: string[]): Promise<His
     );
     if (!part) return null;
     for (const r of part.rows) if (want.has(r.symbol)) out.push({ ...r, dates: part.dates });
+  }
+  return out;
+}
+
+/** Every row of a per-stock dataset (all its slices: a few dozen part reads on a cold isolate, none once the
+ * isolate holds them), or null when the dataset has no complete set of parts yet. Used by search. */
+export async function readEveryStock<T = Record<string, unknown>>(
+  ctx: Ctx,
+  dataset: string,
+): Promise<T[] | null> {
+  const p = await currentPointer(ctx, dataset);
+  if (!p) return null;
+  const meta = await readPartAt<{ n: number }>(ctx, dataset, p.runId, "meta");
+  if (!meta || !(meta.n > 0)) return null;
+  const out: T[] = [];
+  for (let i = 0; i < meta.n; i++) {
+    const part = await readPartAt<Rows<T>>(ctx, dataset, p.runId, `s${String(i).padStart(4, "0")}`);
+    if (!part) return null;
+    out.push(...part.rows);
   }
   return out;
 }
