@@ -59,7 +59,7 @@ Work flows spec, tickets, code, with Matt's skills.
 - `/to-spec` publishes a spec issue. `/to-tickets` creates its tickets as sub-issues with blocking edges.
 - One cloud session per spec runs `/implement-spec <spec issue>`. It works every wave with subagents on one integration branch. No session starts other sessions.
 - Each spec belongs to one Claude account from start to finish.
-- A spec's integration branch merges to main only after the owner says ok on its preview screens. Deploy to production is a separate step after that.
+- When `/implement-spec` has finished and its code review is fixed, the same session merges its PR once CI is green. The owner judges the running app, not the code. Merging to main deploys to production; a short outage is acceptable.
 - Retros use `/retro` only, once per finished spec.
 
 ## Agent skills
