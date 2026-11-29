@@ -10,6 +10,13 @@ import { readAll } from "../publish/read";
 
 type MarketRow = { day?: unknown; nifty_close?: unknown; nifty_prev_close?: unknown };
 
+/** Day change in percent, two decimals, from the previous close; null when that is not a positive number. */
+function dayChangePct(close: number, prev: unknown): number | null {
+  if (typeof prev !== "number" || !Number.isFinite(prev) || prev <= 0) return null;
+  // `|| 0` turns -0 (a tiny fall that rounds to zero) into 0, so the JSON never says "-0".
+  return Math.round((close / prev - 1) * 100 * 100) / 100 || 0;
+}
+
 export default function routes(ctx: Ctx) {
   const app = new Hono();
   app.get("/api/market/indices", ctx.guard.person, async (c) => {
@@ -35,12 +42,7 @@ export default function routes(ctx: Ctx) {
     const day = typeof row.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.day) ? row.day : null;
     const close = typeof row.nifty_close === "number" ? row.nifty_close : null;
     if (!day || close === null) return c.json(empty);
-    // Day change in percent, two decimals, from the previous close on the same row; null when that is not a positive number.
-    const prev = typeof row.nifty_prev_close === "number" ? row.nifty_prev_close : null;
-    const change_pct =
-      prev !== null && Number.isFinite(prev) && prev > 0
-        ? Math.round((close / prev - 1) * 100 * 100) / 100 || 0
-        : null;
+    const change_pct = dayChangePct(close, row.nifty_prev_close);
     return c.json({
       as_of: `${day}T15:30:00+05:30`,
       indices: [{ id: "nifty50", name: "Nifty 50", close, change_pct }],
