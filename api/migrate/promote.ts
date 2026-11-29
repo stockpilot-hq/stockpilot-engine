@@ -1,4 +1,4 @@
-// Steps `promote.yml` runs (story 135): read the pause flag, post What's new lines, wait for the
+// Steps `promote.yml` runs (story 135): post What's new lines, wait for the
 // deploy, run the check runner. Pure functions are exported for tests; the CLI is at the bottom.
 import { execFileSync } from "node:child_process";
 import { sign } from "../src/app";
@@ -32,6 +32,27 @@ export function judgeSmoke(
   return { ok: true, detail: s.db === "refused" ? "up; database refusing (amber)" : "up" };
 }
 
+/**
+ * The smoke the deploy step runs: judge the status, and on a red judge once more after a pause (D17). Only a red that
+ * holds calls `onRed`, which rolls back and pauses releases.
+ */
+export async function runSmoke(
+  sha: string,
+  d: {
+    status: () => Promise<unknown>;
+    onRed: (detail: string) => Promise<void>;
+    sleep: (ms: number) => Promise<void>;
+  },
+): Promise<Smoke> {
+  let r = judgeSmoke(sha, (await d.status()) as never);
+  if (!r.ok) {
+    await d.sleep(30_000);
+    r = judgeSmoke(sha, (await d.status()) as never);
+  }
+  if (!r.ok) await d.onRed(`smoke: ${r.detail}`);
+  return r;
+}
+
 /** PR numbers named in commit subjects between two shas, as squash and queue merges write them. */
 export function prNumbers(subjects: string[]): number[] {
   return [
@@ -61,10 +82,7 @@ async function signedPost(path: string, body: unknown) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(cmd: string, args: string[]) {
-  if (cmd === "paused") {
-    const s = (await (await fetch(`${base()}/api/status`)).json()) as { paused: boolean };
-    console.log(s.paused ? "true" : "false");
-  } else if (cmd === "whatsnew") {
+  if (cmd === "whatsnew") {
     const [from, to] = args;
     const log = execFileSync("git", [
       "log",
@@ -101,10 +119,17 @@ async function main(cmd: string, args: string[]) {
     throw new Error(`production did not reach ${sha} in ${minutes} minutes`);
   } else if (cmd === "smoke") {
     const [sha = ""] = args;
-    const s = await fetch(`${base()}/api/status`)
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    const r = judgeSmoke(sha, s as never);
+    const r = await runSmoke(sha, {
+      status: () =>
+        fetch(`${base()}/api/status`)
+          .then((x) => (x.ok ? x.json() : null))
+          .catch(() => null),
+      onRed: async (detail) => {
+        const res = await signedPost("/api/deploy/red", { detail });
+        console.log(`red smoke: rollback and pause asked, answered ${res.status}`);
+      },
+      sleep,
+    });
     console.log(`${r.ok ? "green" : "RED  "} smoke: ${r.detail}`);
     if (!r.ok) process.exit(1);
   } else if (cmd === "checks") {
@@ -117,7 +142,7 @@ async function main(cmd: string, args: string[]) {
     if (results.some((r) => !r.ok)) process.exit(1);
   } else {
     throw new Error(
-      "usage: promote.ts paused | whatsnew <from> <to> | wait <sha> | smoke <sha> | checks",
+      "usage: promote.ts whatsnew <from> <to> | wait <sha> | smoke <sha> | checks",
     );
   }
 }
