@@ -46,34 +46,67 @@ async function d1Flags(c: Where): Promise<FlagMap> {
   return Object.fromEntries(r.results.map((x) => [x.key, x.enabled === 1]));
 }
 
+/** The pause has a key of its own (CONTROL_KEYS.releasePause): the watcher's pause and an owner's flag toggle must not share a read-modify-write. */
+const pauseFromKv = async (kv: KvLike): Promise<boolean | null> => {
+  try {
+    const v = await kv.get(CONTROL_KEYS.releasePause);
+    return v === "1" ? true : v === "0" ? false : null;
+  } catch {
+    return null;
+  }
+};
+
 /** Every flag. KV answers when it holds the map; otherwise the D1 copy does. A KV failure also falls back to the copy. */
 export async function getFlags(c: Where): Promise<FlagMap> {
   const kv = kvOf(c);
+  let flags: FlagMap | null = null;
   if (kv) {
     try {
-      const fromKv = parseFlags(await kv.get(FLAGS_KEY));
-      if (fromKv) return fromKv;
+      flags = parseFlags(await kv.get(FLAGS_KEY));
     } catch {
       // KV unreachable: the copy answers
     }
   }
-  return d1Flags(c);
+  if (!flags) {
+    try {
+      flags = await d1Flags(c);
+    } catch (e) {
+      if (!kv) throw e; // with KV bound, a database outage still answers the pause
+      flags = {};
+    }
+  }
+  const pause = kv ? await pauseFromKv(kv) : null;
+  return pause === null ? flags : { ...flags, [PAUSE_RELEASES]: pause };
 }
 
+/** KV first (it must work with the database down, brief D9); the D1 copy is best effort. Throws only if both fail. */
 export async function setFlag(c: Where, key: string, enabled: boolean): Promise<void> {
   const at = istText(c.now());
   const kv = kvOf(c);
+  let kvOk = false;
   if (kv) {
-    // Start from the copy when KV holds no map yet, so the first write does not drop the other flags.
-    const current = parseFlags(await kv.get(FLAGS_KEY)) ?? (await d1Flags(c));
-    await kv.put(FLAGS_KEY, JSON.stringify({ ...current, [key]: enabled }));
+    try {
+      if (key === PAUSE_RELEASES) await kv.put(CONTROL_KEYS.releasePause, enabled ? "1" : "0");
+      else {
+        // Start from the copy when KV holds no map yet, so the first write does not drop the other flags.
+        const current = parseFlags(await kv.get(FLAGS_KEY)) ?? (await d1Flags(c));
+        await kv.put(FLAGS_KEY, JSON.stringify({ ...current, [key]: enabled }));
+      }
+      kvOk = true;
+    } catch {
+      // fall through to the copy
+    }
   }
-  await c.d1
-    .prepare(
-      "insert into flags (key, enabled, updated_at) values (?, ?, ?) on conflict(key) do update set enabled = excluded.enabled, updated_at = excluded.updated_at",
-    )
-    .bind(key, enabled ? 1 : 0, at)
-    .run();
+  try {
+    await c.d1
+      .prepare(
+        "insert into flags (key, enabled, updated_at) values (?, ?, ?) on conflict(key) do update set enabled = excluded.enabled, updated_at = excluded.updated_at",
+      )
+      .bind(key, enabled ? 1 : 0, at)
+      .run();
+  } catch (e) {
+    if (!kvOk) throw e;
+  }
 }
 
 export const isReleasePaused = async (c: Where): Promise<boolean> =>

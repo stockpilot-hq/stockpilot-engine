@@ -92,5 +92,18 @@ it("the flags routes use the store: POST then GET agree, with KV bound", async (
   expect(((await get.json()) as { flags: Record<string, boolean> }).flags[PAUSE_RELEASES]).toBe(
     true,
   );
-  expect(await kv.get("flag:all")).toContain(PAUSE_RELEASES);
+  expect(await kv.get("pause_releases")).toBe("1");
+});
+
+it("the pause has its own KV key, and a D1 outage does not stop a pause being set", async () => {
+  const t = await makeApp({ now: NOW });
+  await t.app.request("/api/ping");
+  const kv = memoryKv();
+  const c = core(t, kv);
+  t.db.prepare = (() => {
+    throw new Error("D1_ERROR: daily write limit reached");
+  }) as never;
+  await setReleasePause(c, true);
+  expect(await kv.get("pause_releases")).toBe("1");
+  expect(await isReleasePaused(c)).toBe(true);
 });

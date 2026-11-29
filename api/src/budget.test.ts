@@ -1,6 +1,6 @@
 // The row budget (brief D11): a screen open reads at most 300 rows, uncached, on a database seeded at full size
 // (about 8,000 stocks). Rows read are estimated from SQLite's query plan (api/src/db/rowsread.ts), because the local
-// adapter reports none. Each route runs on a fresh app, so no Worker memory helps: that is a cold open.
+// adapter reports none. Each route runs on a fresh app over a fresh database handle, so no Worker memory helps: that is a cold open.
 //
 // A route over the budget today is named in OVER_TODAY with the reason and the slice that brings it down. The test
 // fails if a listed route comes in under budget (take it off the list: the slice worked) and if an unlisted one goes over.
@@ -64,7 +64,14 @@ async function seeded() {
 /** Rows one route reads on a cold app over the full-size seed. */
 export async function coldRead(path: string): Promise<{ status: number; rows: number }> {
   const d = await seeded();
-  const t = await makeApp({ now: NOW, db: d });
+  // A new identity for the same database: Worker memory is keyed by the database object, so nothing is carried over.
+  const cold = new Proxy(d, {
+    get: (t, k) => {
+      const v = Reflect.get(t, k, t);
+      return typeof v === "function" ? v.bind(t) : v;
+    },
+  });
+  const t = await makeApp({ now: NOW, db: cold });
   await t.app.request("/api/ping");
   d.reset();
   const res = await t.app.request(path);
