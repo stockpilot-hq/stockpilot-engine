@@ -8,6 +8,7 @@ export type Env = { APP_ORIGIN?: string; HOLD?: KV; HOLD_KEY?: string };
 export const DEFAULT_APP_ORIGIN: string;
 export const HOLD_KEY: string;
 export const MAX_HOLD_MINUTES: number;
+export const MOVE_KEY: string;
 export function appUrl(request: Request, appOrigin?: string): URL;
 export function passOn(request: Request, env?: Env, fetcher?: typeof fetch): Promise<Response>;
 export function nextReset(now?: Date): Date;

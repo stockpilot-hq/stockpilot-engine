@@ -161,7 +161,7 @@ def test_d1_rest_client_pages_and_quotes():
     assert 'where ("k1") > (?)' in sent[-1]["sql"] and sent[-1]["params"] == [PAGE - 1]
     d1.post = post
     d1.replace("calls", [{"id": 1, "note": None}])
-    assert sent[-1]["sql"] == 'insert into "calls" ("id", "note") values (?, ?)' and sent[-1]["params"] == [1, None]
+    assert sent[-1]["sql"] == 'insert into "calls" ("id", "note") values (1,NULL)' and sent[-1]["params"] == []   # literals, under 60,000 bytes
     with pytest.raises(RuntimeError):
         D1("a", "d", "t", lambda *_: {"success": False, "errors": ["no"]}).tables()
 

@@ -11,19 +11,25 @@ import {
 } from "@stockpilot/contract";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
-import type { GithubBot } from "../../../adapters/src/github";
+import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { flags } from "../../drizzle/core";
 import { layout } from "../../drizzle/layout";
 import { type Ctx, istDay, istText } from "../app";
+import { ownerOnly } from "../auth/lib";
 import { scheduleRoutes } from "../schedule/routes";
+import { ENGINE_REPO } from "../schedule/tick";
 
 const DAY = 86_400_000;
 const json = async (c: { req: { json: () => Promise<unknown> } }) =>
   c.req.json().catch(() => undefined);
 
+/** Where production can live: the two Cloudflare accounts, or `preview` for a dry run (restore into the preview database only). */
+export const MOVE_TARGETS = ["account1", "account2", "preview"] as const;
+
 export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
   const db = drizzle(ctx.d1);
+  const github = () => opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
   const setFlag = async (key: string, enabled: boolean) => {
     const row = { key, enabled, updatedAt: istText(ctx.now()) };
     await ctx.db.insert(flags).values(row).onConflictDoUpdate({ target: flags.key, set: row });
@@ -101,6 +107,27 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       headers,
       body: JSON.stringify({ kind: ds.job, subject: ds.name, from, to, rerun: true }),
     });
+  });
+
+  // Move production: start the `move` workflow (docs/cutover-v3.md). The workflow holds, backs up, restores, checks
+  // counts and switches the front door; each step is reported to the front door and read back by Admin.
+  app.post("/api/admin/move", ownerOnly(ctx), async (c) => {
+    const body = (await json(c)) as { target?: unknown } | undefined;
+    const target = MOVE_TARGETS.find((t) => t === body?.target);
+    if (!target) return c.json({ error: "bad target" }, 400);
+    const bot = github();
+    if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
+    try {
+      await bot.dispatchWorkflow({
+        repo: ENGINE_REPO,
+        workflow: "move.yml",
+        ref: "main",
+        inputs: { target },
+      });
+    } catch {
+      return c.json({ error: "GitHub refused the dispatch" }, 502);
+    }
+    return c.json({ target, dry_run: target === "preview" });
   });
 
   return app;

@@ -223,3 +223,31 @@ it("Hold: the App marks a D1 limit error with the header; other errors stay plai
   expect(isDbLimit(new Error("D1 DB reached its daily limit"))).toBe(true);
   expect(isDbLimit(new Error("UNIQUE constraint failed"))).toBe(false);
 });
+
+it("Move report: the workflow stores the steps with the key, the owner reads them, others cannot, and it works during a hold", async () => {
+  const kv = new MemKV();
+  const go = door(kv);
+  const doc = {
+    target: "preview",
+    state: "running",
+    steps: [{ id: "hold", state: "ok", detail: "" }],
+  };
+  const post = (headers: Record<string, string>) =>
+    go("/api/admin/move-report", { method: "POST", headers, body: JSON.stringify(doc) });
+  expect((await go("/api/move")).status).toBe(403);
+  expect((await post({})).status).toBe(403);
+  expect((await post({ cookie: "father" })).status).toBe(403);
+  expect((await turnOn(go)).status).toBe(200);
+  expect((await post({ authorization: `Bearer ${KEY}` })).status).toBe(200);
+  const read = await go("/api/move", { headers: { cookie: "owner" } });
+  expect(await read.json()).toMatchObject({ target: "preview", state: "running" });
+  expect(
+    (
+      await go("/api/admin/move-report", {
+        method: "POST",
+        headers: { authorization: `Bearer ${KEY}` },
+        body: "{}",
+      })
+    ).status,
+  ).toBe(400);
+});

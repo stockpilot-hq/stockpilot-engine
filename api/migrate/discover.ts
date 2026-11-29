@@ -38,9 +38,14 @@ export function migrationFiles(root = repoRoot): Migration[] {
 
 const tomlDb = (file: string) =>
   /database_id\s*=\s*"([^"]+)"/.exec(readFileSync(file, "utf8"))?.[1] ?? "";
-export function buildInfo(root = repoRoot): BuildInfo {
+/** The config being deployed: `WRANGLER_CONFIG` (e.g. wrangler.account2.toml) or wrangler.toml. A file name only, never a path. */
+export function deployedConfig(env: Record<string, string | undefined> = process.env): string {
+  const name = env.WRANGLER_CONFIG;
+  return name && /^wrangler(\.[a-z0-9-]+)?\.toml$/.test(name) ? name : "wrangler.toml";
+}
+export function buildInfo(root = repoRoot, config = deployedConfig()): BuildInfo {
   const pick = (f: string) => (existsSync(join(root, f)) ? tomlDb(join(root, f)) : "");
-  return { productionDb: pick("wrangler.toml"), previewDb: pick("wrangler.preview.toml") };
+  return { productionDb: pick(config), previewDb: pick("wrangler.preview.toml") };
 }
 
 /** The live registry for Node and tests. */
