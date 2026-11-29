@@ -16,6 +16,7 @@ import {
 import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
 import { changesOf } from "../calls/change";
+import { currentCall, latestCalls } from "../calls/latest";
 import { inChunks } from "../db/chunk";
 import { currentPointer } from "../publish/lib";
 import { NO_INFO, stockInfo } from "../stocks/info";
@@ -76,24 +77,12 @@ export default function routes(ctx: Ctx) {
   const callsOf = async (symbols: string[]): Promise<Map<string, CallView>> => {
     const out = new Map<string, CallView>();
     if (!symbols.length) return out;
-    const rows = await inChunks(symbols, async (part, marks) => {
-      const r = (await ctx.d1
-        .prepare(
-          `select c.* from calls c join (select exchange, symbol, max(made_on) as m from calls where symbol in (${marks}) group by exchange, symbol) l on l.exchange = c.exchange and l.symbol = c.symbol and l.m = c.made_on order by c.horizon_days desc`,
-        )
-        .bind(...part)
-        .all()) as { results: RawCall[] };
-      return r.results;
-    });
-    rows.sort((a, b) => b.horizon_days - a.horizon_days);
+    const current = await latestCalls(ctx, symbols);
     const changes = await changesOf(ctx, symbols);
-    for (const x of rows)
-      out.set(x.symbol, {
-        ...x,
-        limited: x.limited === 1,
-        confidence: confidenceLine(x.similar_n, x.similar_beat),
-        change: changes.get(x.symbol) ?? null,
-      });
+    for (const [symbol, rows] of current) {
+      const x = currentCall(rows);
+      if (x) out.set(symbol, { ...x, change: changes.get(symbol) ?? null });
+    }
     return out;
   };
 

@@ -461,7 +461,8 @@ export async function seedScreens(
         ),
       );
     if (c.chance !== null) {
-      callRows.push({
+      const base = c.price;
+      const row = {
         id: `NSE:${c.symbol}:${last}:63`,
         symbol: c.symbol,
         exchange: "NSE",
@@ -469,41 +470,54 @@ export async function seedScreens(
         verdict: c.verdict,
         chance: c.chance,
         horizon_days: 63,
-      });
-      const base = c.price;
+        base_cases: 240,
+        base_rate: 0.5,
+        sell_line: 0.4,
+        buy_line: 0.6,
+        could_rise_to: r2(base * 1.12),
+        would_buy_at: r2(base * 0.93),
+        sell_at_once_at: r2(base * 0.88),
+        limited: k % 5 === 4,
+        sentences_json: JSON.stringify([
+          {
+            key: "why",
+            en: `${c.name} has been ${c.drift >= 0 ? "rising" : "slipping"} against the market, and its profits are ${c.drift >= 0 ? "growing" : "shrinking"}.`,
+            bn: "এই শেয়ারটি বাজারের তুলনায় নিজের চালে চলছে।",
+          },
+          {
+            key: "risk",
+            en: "A weak quarter or a fall in the whole market could change this.",
+            bn: "একটি দুর্বল ত্রৈমাসিক ফল বা পুরো বাজারের পতন এটি বদলে দিতে পারে।",
+          },
+        ]),
+        similar_n: 60 + k * 7,
+        similar_beat: 30 + k * 3,
+        model_version: "demo-1",
+      };
+      // The night's part carries the full call; the table keeps the same row (stored where shown).
+      callRows.push(row);
       out.push(
         q(
           `insert into calls (id, symbol, exchange, made_on, verdict, chance, horizon_days, base_cases, base_rate, sell_line, buy_line, could_rise_to, would_buy_at, sell_at_once_at, limited, sentences_json, similar_n, similar_beat, model_version) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          `NSE:${c.symbol}:${last}:63`,
-          c.symbol,
-          "NSE",
-          last,
-          c.verdict,
-          c.chance,
-          63,
-          240,
-          0.5,
-          0.4,
-          0.6,
-          r2(base * 1.12),
-          r2(base * 0.93),
-          r2(base * 0.88),
-          k % 5 === 4 ? 1 : 0,
-          JSON.stringify([
-            {
-              key: "why",
-              en: `${c.name} has been ${c.drift >= 0 ? "rising" : "slipping"} against the market, and its profits are ${c.drift >= 0 ? "growing" : "shrinking"}.`,
-              bn: "এই শেয়ারটি বাজারের তুলনায় নিজের চালে চলছে।",
-            },
-            {
-              key: "risk",
-              en: "A weak quarter or a fall in the whole market could change this.",
-              bn: "একটি দুর্বল ত্রৈমাসিক ফল বা পুরো বাজারের পতন এটি বদলে দিতে পারে।",
-            },
-          ]),
-          60 + k * 7,
-          30 + k * 3,
-          "demo-1",
+          row.id,
+          row.symbol,
+          row.exchange,
+          row.made_on,
+          row.verdict,
+          row.chance,
+          row.horizon_days,
+          row.base_cases,
+          row.base_rate,
+          row.sell_line,
+          row.buy_line,
+          row.could_rise_to,
+          row.would_buy_at,
+          row.sell_at_once_at,
+          row.limited ? 1 : 0,
+          row.sentences_json,
+          row.similar_n,
+          row.similar_beat,
+          row.model_version,
         ),
       );
     }
