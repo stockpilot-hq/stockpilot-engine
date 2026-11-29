@@ -56,10 +56,10 @@ class JobContext:
     rows_used: int = 0            # rows this run wrote: dataset rows and parts (health, brief D16)
     skipped: str | None = None    # set when the door refused a batch for the day's budget (brief D13)
 
-    def publish_parts(self, dataset: str, rows: list[dict], *, as_of: str) -> bool:
+    def publish_parts(self, dataset: str, rows: list[dict], *, as_of: str, extra: dict | None = None) -> bool:
         """Also publish the dataset as parts (brief D4), under this run's id, before the rows' finish moves the pointer.
         A dataset with no layout writes none. A batch the door refuses for budget is not an error: the Job ends skipped."""
-        parts = build_parts(dataset, rows, as_of)
+        parts = build_parts(dataset, rows, as_of, extra)
         if parts is None:
             return True
         out = self.client.publish_parts(dataset, self.run_id, parts)
@@ -72,14 +72,14 @@ class JobContext:
         return not out["skipped"]
 
     def publish(self, dataset: str, rows: list[dict], *, source: str, as_of: str | None = None,
-                parts: list[dict] | None = None, **finish) -> dict:
+                parts: list[dict] | None = None, parts_extra: dict | None = None, **finish) -> dict:
         """Send the rows (de-duplicated, in id order) and finish the dataset's run; the pointer moves when its checks pass."""
         batch = stable_rows(rows)
         fetched = ist_text(ist_now())
-        if parts is not None or dataset not in EXPLICIT:
-            # Half a run of parts must never go live: a refused batch leaves the pointer on the last whole run.
-            if not self.publish_parts(dataset, batch if parts is None else parts, as_of=as_of or str(self.range.end)):
-                return {"published": False, "reason": "skipped: budget"}
+        # Half a run of parts must never go live: a refused batch leaves the pointer on the last whole run.
+        if (parts is not None or dataset not in EXPLICIT) and not self.publish_parts(
+                dataset, batch if parts is None else parts, as_of=as_of or str(self.range.end), extra=parts_extra):
+            return {"published": False, "reason": "skipped: budget"}
         for part in batches(batch):
             self.client.publish_rows(dataset, self.run_id, part, source=source, fetched_at=fetched,
                                      as_of=as_of or str(self.range.end))
