@@ -8,6 +8,7 @@ import argparse
 import importlib
 import json
 import os
+import subprocess
 import sys
 import uuid
 from collections.abc import Callable
@@ -86,7 +87,8 @@ class JobContext:
         self.rows_used += len(batch)
         out = self.client.publish_finish(dataset, self.run_id, **finish)
         self.published.append(dataset)
-        self.progress.line(f"{dataset}: {len(batch)} rows, {'published' if out.get('published') else 'not published'}",
+        why = f": {out['reason']}" if not out.get("published") and out.get("reason") else ""
+        self.progress.line(f"{dataset}: {len(batch)} rows, {'published' if out.get('published') else 'not published'}{why}",
                            "ok" if out.get("published") else "fail")
         return out
 
@@ -130,6 +132,18 @@ def load_handler(kind: str) -> Handler:
     return module.run
 
 
+def commit_ran() -> str:
+    """The commit this run's code is at: the dispatched commit (the workflow sets STOCKPILOT_VERSION), else the checkout's."""
+    sha = os.environ.get("STOCKPILOT_VERSION", "").strip()
+    if not sha or sha == "dev":
+        try:
+            sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10, check=False,
+                                 cwd=os.path.dirname(__file__)).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            sha = ""
+    return sha[:12] or "unknown"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m stockpilot.runtime")
     ap.add_argument("kind")
@@ -140,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rerun", action="store_true")
     ap.add_argument("--trading-only", action="store_true", help="exit quietly on a day the market is shut")
     a = ap.parse_args(argv)
+    print(f"{a.kind}: commit {commit_ran()}", flush=True)
     door = Door.from_env()
     if a.trading_only:
         day = a.day or os.environ.get("JOB_DAY") or None
@@ -157,6 +172,16 @@ def main(argv: list[str] | None = None) -> int:
         run_job(a.kind, load_handler(a.kind), door=door, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"),
                 start=a.start, end=a.end, rerun=a.rerun)
     except JobRefused as err:
-        print(f"refused: {err}", file=sys.stderr)
-        return 0  # a duplicate or a held lock is the runtime doing its job, not a failure
+        # A duplicate or a held lock is the runtime doing its job, not a failure: exit 0, but say "skipped" in the log
+        # and tell the controls store, so a refusal never reads as a green run that did work (and Admin keeps it amber).
+        print(f"{a.kind}: skipped: {err.reason} ({err.status})", flush=True)
+        JobClient(door).report(a.kind, "refused", 0, f"skipped: {err.reason}")
+        gh = os.environ.get("GITHUB_STEP_SUMMARY")
+        if gh:
+            with open(gh, "a") as f:
+                f.write(f"Skipped: {a.kind} refused by the Worker ({err.reason}).\n")
+        return 0
+    except Exception as err:
+        print(f"{a.kind}: failed: {err}", file=sys.stderr, flush=True)
+        raise
     return 0
