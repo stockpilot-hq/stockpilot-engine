@@ -36,8 +36,7 @@ export const SCREENS: Record<string, string[]> = {
   ],
 };
 
-/** Routes known to read more than BUDGET rows on the full-size seed until the slice named here lands (S2). */
-const S2 = "reads dataset_rows with json_extract; S2 serves it from parts";
+/** Routes known to read more than BUDGET rows on the full-size seed, with the reason and the slice that fixes it. Empty since S2. */
 const OVER_TODAY: Record<string, string> = {};
 
 let db: MeasuredD1;
