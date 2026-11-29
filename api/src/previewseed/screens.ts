@@ -2,7 +2,9 @@
 // companies with a year of made-up prices, calls, facts, news, a small watchlist and made-up holdings. Nothing in
 // here is real: the names, prices, quantities and codes are all invented, and the codes are not ISINs.
 // Run after `seedPreview`; running it again replaces its own rows. `now` is the clock (the seed is the same each day).
+
 import { istDay, istText } from "../app";
+import { crc32 } from "../publish/read";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
 
 type D1 = {
@@ -234,6 +236,8 @@ const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
 
 /** Small datasets the seed also publishes as one part `all`. */
 const SMALL_PARTS = new Set(["market"]);
+/** Per-stock datasets the seed also publishes as `meta` plus slices (the layout the data Jobs write). */
+const STOCK_PARTS = new Set(["universe", "facts"]);
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The newest weekday on or before this IST day. */
@@ -339,6 +343,31 @@ export async function seedScreens(
           JSON.stringify({ rows }),
         ),
       );
+    if (STOCK_PARTS.has(dataset)) {
+      const n = Math.max(1, Math.ceil(rows.length / 500));
+      const slices: unknown[][] = Array.from({ length: n }, () => []);
+      for (const r of rows) slices[crc32(String((r as { symbol: string }).symbol)) % n]?.push(r);
+      out.push(
+        q(
+          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+          dataset,
+          run,
+          "meta",
+          JSON.stringify({ n, rows: rows.length, as_of: asOf }),
+        ),
+      );
+      slices.forEach((rs, i) =>
+        out.push(
+          q(
+            "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+            dataset,
+            run,
+            `s${String(i).padStart(4, "0")}`,
+            JSON.stringify({ rows: rs }),
+          ),
+        ),
+      );
+    }
     rows.forEach((r, i) =>
       out.push(
         q(

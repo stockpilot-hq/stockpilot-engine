@@ -4,6 +4,7 @@
 import { QUOTE_MAX_AGE_SECONDS, type StockInfo } from "@stockpilot/contract";
 import type { Ctx } from "../app";
 import { inChunks } from "../db/chunk";
+import { readStocks } from "../publish/read";
 import { latestCloses } from "./stocks";
 
 export const NO_INFO: StockInfo = {
@@ -21,10 +22,22 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
   if (!want.length) return out;
   const names = new Map<string, string>();
   // The index is named: D1 otherwise picks the primary key and reads the whole run (SQLite here does not).
-  const p = (await ctx.d1
-    .prepare("select run_id from pointers where dataset = 'universe'")
-    .first()) as { run_id: string } | null;
-  if (p) {
+  const uni = await readStocks<{ symbol: string; name?: string; exchange?: string }>(
+    ctx,
+    "universe",
+    want,
+  );
+  const p = uni
+    ? null
+    : ((await ctx.d1.prepare("select run_id from pointers where dataset = 'universe'").first()) as {
+        run_id: string;
+      } | null);
+  if (uni) {
+    for (const r of [...uni].sort(
+      (a, b) => (a.exchange === "NSE" ? -1 : 0) - (b.exchange === "NSE" ? -1 : 0),
+    ))
+      if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
+  } else if (p) {
     const rows = await inChunks(want, async (part, marks) => {
       const r = (await ctx.d1
         .prepare(
@@ -42,10 +55,22 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
   }
   // Facts rows (read by the symbol index): the sector, and the name for a stock the universe does not hold.
   const sectors = new Map<string, string>();
-  const fp = (await ctx.d1
-    .prepare("select run_id from pointers where dataset = 'facts'")
-    .first()) as { run_id: string } | null;
-  if (fp) {
+  const fac = await readStocks<{ symbol: string; name?: string; sector?: string | null }>(
+    ctx,
+    "facts",
+    want,
+  );
+  const fp = fac
+    ? null
+    : ((await ctx.d1.prepare("select run_id from pointers where dataset = 'facts'").first()) as {
+        run_id: string;
+      } | null);
+  if (fac) {
+    for (const r of fac) {
+      if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
+      if (r.sector && !sectors.has(r.symbol)) sectors.set(r.symbol, r.sector);
+    }
+  } else if (fp) {
     const rows = await inChunks(want, async (part, marks) => {
       const r = (await ctx.d1
         .prepare(
