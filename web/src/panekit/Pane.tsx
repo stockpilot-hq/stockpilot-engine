@@ -43,9 +43,9 @@ export type PaneProps<T> = {
 function PausedNote() {
   const t = useWords();
   return (
-    <p className="pane-state paused k-note" data-testid="paused" role="status">
+    <output className="pane-state paused k-note" data-testid="paused">
       {t("panes.paused")}
-    </p>
+    </output>
   );
 }
 
