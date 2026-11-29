@@ -8,7 +8,13 @@ import { changesOf } from "../calls/change";
 import { currentPointer } from "../publish/lib";
 import { stockInfo } from "../stocks/info";
 
-type CallRow = { symbol: string; verdict: string; chance: number | null; made_on: string };
+type CallRow = {
+  symbol: string;
+  exchange: string;
+  verdict: string;
+  chance: number | null;
+  made_on: string;
+};
 
 const GROUP: Record<string, keyof TodayResponse["groups"]> = {
   Sell: "sell",
@@ -24,13 +30,6 @@ export default function routes(ctx: Ctx) {
 
   app.get("/api/today", ctx.guard.person, async (c) => {
     const day = istDay(ctx.now());
-    const calls = (
-      (await ctx.d1
-        .prepare(
-          "select c.symbol, c.verdict, c.chance, c.made_on from calls c join (select exchange, symbol, max(made_on) as m from calls group by exchange, symbol) l on l.exchange = c.exchange and l.symbol = c.symbol and l.m = c.made_on where c.horizon_days = 63",
-        )
-        .all()) as { results: CallRow[] }
-    ).results;
     const held = new Set(
       (
         (await ctx.d1
@@ -47,6 +46,20 @@ export default function routes(ctx: Ctx) {
         }
       ).results.map((x) => x.id),
     );
+    // Today is about our own stocks: only calls on what we hold or watch are read (every listed stock has a call), and a
+    // company with a call on both exchanges appears once, on its NSE call.
+    const rows = (
+      (await ctx.d1
+        .prepare(
+          "select c.symbol, c.exchange, c.verdict, c.chance, c.made_on from calls c where c.horizon_days = 63 and c.symbol in (select value from json_each(?)) and c.made_on = (select max(m.made_on) from calls m where m.exchange = c.exchange and m.symbol = c.symbol)",
+        )
+        .bind(JSON.stringify([...new Set([...held, ...watched])]))
+        .all()) as { results: CallRow[] }
+    ).results;
+    const bySymbol = new Map<string, CallRow>();
+    for (const r of rows)
+      if (r.exchange === "NSE" || !bySymbol.has(r.symbol)) bySymbol.set(r.symbol, r);
+    const calls = [...bySymbol.values()];
     const hidden = new Set(
       (
         (await ctx.d1

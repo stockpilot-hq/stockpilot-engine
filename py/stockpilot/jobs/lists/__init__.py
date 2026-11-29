@@ -15,6 +15,7 @@ TOP_N = 10
 MISSED_TO = 20
 BUSY_MAX = 20
 FALLING_MAX = 10
+VIEW_MAX = 20           # every listed stock has a call; the list shows the strongest among the stocks the screen ranks
 FALLING_AT = 0.10
 VIEW_VERDICTS = ("Buy", "Watch")
 TOP_FACTOR = 0.85       # a factor at or above this percentile is named as a reason
@@ -55,9 +56,11 @@ def build(screen: list[dict], calls: list[dict], movers: list[dict], at: str) ->
     for i, r in enumerate(passed[TOP_N:MISSED_TO], 1):
         rows.append(_row("just_missed", r, i, [render("missed", rank=str(TOP_N + i))] + _factor_reasons(r), at))
     known = {(r["exchange"], r["symbol"]): r for r in screen}
-    view = [c for c in calls if c["verdict"] in VIEW_VERDICTS and c.get("chance") is not None]
+    ranked = {r["symbol"] for r in passed}
+    view = [c for c in calls if c["verdict"] in VIEW_VERDICTS and c.get("chance") is not None
+            and c["symbol"] in ranked]
     view.sort(key=lambda c: (-c["chance"], c["symbol"]))
-    for i, c in enumerate(_one_per_symbol(view), 1):
+    for i, c in enumerate(_one_per_symbol(view)[:VIEW_MAX], 1):
         rows.append(_row("has_view", c, i, [render("has_view", verdict=c["verdict"], chance=str(round(c["chance"] * 100)))], at))
     falling = sorted((r for r in screen if r.get("momentum") is not None and r["momentum"] <= FALLING_AT and r.get("score") is not None),
                      key=lambda r: (r["momentum"], r["symbol"]))

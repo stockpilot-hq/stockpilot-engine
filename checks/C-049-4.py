@@ -51,6 +51,13 @@ def test_a_symbol_on_both_exchanges_takes_one_place():
     assert [r["position"] for r in top] == list(range(1, 11))
 
 
+def test_has_view_is_short_and_only_ranked_stocks():
+    calls = [{"symbol": f"S{i:02d}", "exchange": "NSE", "verdict": "Buy", "chance": 0.6} for i in range(40)]
+    calls.append({"symbol": "OUT", "exchange": "NSE", "verdict": "Buy", "chance": 0.9})
+    view = [r["symbol"] for r in build(screen(), calls, [], AT) if r["list"] == "has_view"]
+    assert view == [f"S{i:02d}" for i in range(20)]
+
+
 def test_every_template_has_bengali_with_the_same_placeholders():
     for key, t in T.TEMPLATES.items():
         assert re.search("[ঀ-৿]", t["bn"]), key
