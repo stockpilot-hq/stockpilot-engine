@@ -14,7 +14,7 @@ export const SearchBox = forwardRef<HTMLInputElement, { entries?: Entry[] }>(fun
 ) {
   const t = useWords();
   const navigate = useNavigate();
-  // `list`: undefined while loading, null when no file is published yet, else the published stock list.
+  // `list`: undefined while loading, null when the file cannot be read, else the published stock list.
   const [list, setList] = useState<StockListRow[] | null | undefined>(undefined);
   const [q, setQ] = useState("");
   useStarsLoaded();
@@ -30,31 +30,11 @@ export const SearchBox = forwardRef<HTMLInputElement, { entries?: Entry[] }>(fun
   }, [given]);
 
   const engine = useMemo(() => (given ? createSearch(given) : null), [given]);
-  // Until the first stock list file is published, the API's own search answers (removed once the file is live).
-  const [remote, setRemote] = useState<Entry[]>([]);
-  useEffect(() => {
-    const text = q.trim();
-    if (given || list !== null || !text) {
-      setRemote([]);
-      return;
-    }
-    let live = true;
-    const timer = setTimeout(() => {
-      fetch(`/api/stocks/search?q=${encodeURIComponent(text)}`)
-        .then((r) => (r.ok ? r.json() : { hits: [] }))
-        .then((j: { hits?: Entry[] }) => live && setRemote(Array.isArray(j.hits) ? j.hits : []))
-        .catch(() => live && setRemote([]));
-    }, 150);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [q, given, list]);
   const found = useMemo<Entry[]>(() => {
     if (!q.trim()) return [];
     if (engine) return engine.find(q);
-    return list ? searchStocks(list, q, 8) : remote;
-  }, [engine, q, list, remote]);
+    return list ? searchStocks(list, q, 8) : [];
+  }, [engine, q, list]);
   const open = (e: Entry) => {
     setQ("");
     navigate({ to: "/stock", search: { s: e.symbol } as never });
