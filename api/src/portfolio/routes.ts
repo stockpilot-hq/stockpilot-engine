@@ -114,8 +114,9 @@ export default function routes(ctx: Ctx) {
       (
         await first(
           ctx,
-          "select coalesce(sum(quantity * coalesce(price, 0)), 0) as s from trades where side = 'buy' and kind != 'rsu' and trade_date like ?",
-          `${month}-%`,
+          "select coalesce(sum(quantity * coalesce(price, 0)), 0) as s from trades where side = 'buy' and kind != 'rsu' and trade_date >= ? and trade_date < ?",
+          `${month}-01`,
+          `${month}-32`,
         )
       )?.s ?? 0;
     const m = await all(ctx, "select asset_class, share from money_mix");

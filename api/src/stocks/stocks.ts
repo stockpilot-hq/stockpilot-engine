@@ -7,18 +7,26 @@ import {
 } from "@stockpilot/contract";
 import type { D1Like } from "../app";
 
+// One isolate keeps the last universe it read, keyed by the run it came from. Reading the pointer is one row;
+// reading the universe is thousands, so only a new run (or a cold isolate) pays for it.
+let cached: { key: string; rows: UniverseRow[] } | null = null;
+
 export async function loadUniverse(d1: D1Like): Promise<UniverseRow[]> {
   const p = (await d1
-    .prepare("select run_id from pointers where dataset = 'universe'")
-    .first()) as { run_id: string } | null;
+    .prepare("select run_id, published_at, rows from pointers where dataset = 'universe'")
+    .first()) as { run_id: string; published_at: string; rows: number } | null;
   if (!p) return [];
+  const key = `${p.run_id}|${p.published_at}|${p.rows}`;
+  if (cached?.key === key) return cached.rows;
   const r = (await d1
     .prepare("select body from dataset_rows where dataset = 'universe' and run_id = ? order by seq")
     .bind(p.run_id)
     .all()) as { results: { body: string }[] };
-  return r.results
+  const rows = r.results
     .map((x) => JSON.parse(x.body) as UniverseRow)
     .filter((u) => !universeRowCheck(u));
+  cached = { key, rows };
+  return rows;
 }
 
 /** Search by symbol or name: symbol prefix first, then name words; delisted stocks last. Pure over the rows. */
@@ -46,11 +54,51 @@ export function searchUniverse(rows: UniverseRow[], q: string, limit = 20): Univ
     .map((x) => x.u);
 }
 
+/** One stock by symbol, read through the symbol index (dataset_rows_universe_symbol): a handful of rows, not the universe. */
 export async function findStock(d1: D1Like, symbol: string): Promise<UniverseRow | null> {
   const want = symbol.toUpperCase();
-  const all = await loadUniverse(d1);
-  const hits = all.filter((u) => u.symbol.toUpperCase() === want);
+  const p = (await d1
+    .prepare("select run_id from pointers where dataset = 'universe'")
+    .first()) as { run_id: string } | null;
+  if (!p) return null;
+  const r = (await d1
+    .prepare(
+      "select body from dataset_rows where dataset = 'universe' and run_id = ? and json_extract(body, '$.symbol') = ? order by seq",
+    )
+    .bind(p.run_id, want)
+    .all()) as { results: { body: string }[] };
+  const hits = r.results
+    .map((x) => JSON.parse(x.body) as UniverseRow)
+    .filter((u) => !universeRowCheck(u));
   return hits.find((u) => u.exchange === "NSE") ?? hits[0] ?? null;
+}
+
+export type LatestClose = {
+  symbol: string;
+  exchange: string;
+  date: string;
+  close: number;
+  prev_close: number | null;
+};
+
+/** The newest stored close of each symbol, NSE winning a tie on the day. Reads two primary-key rows per symbol. */
+export async function latestCloses(d1: D1Like, symbols: string[]): Promise<LatestClose[]> {
+  const out: LatestClose[] = [];
+  const sql =
+    "select symbol, exchange, date, close, prev_close from stock_history where symbol = ? and exchange = ? order by date desc limit 1";
+  for (let i = 0; i < symbols.length; i += 40) {
+    const part = symbols.slice(i, i + 40);
+    const res = (await d1.batch(
+      part.flatMap((s) => [d1.prepare(sql).bind(s, "NSE"), d1.prepare(sql).bind(s, "BSE")]),
+    )) as { results: LatestClose[] }[];
+    part.forEach((_, k) => {
+      const nse = res[2 * k]?.results[0];
+      const bse = res[2 * k + 1]?.results[0];
+      const best = nse && (!bse || nse.date >= bse.date) ? nse : bse;
+      if (best) out.push(best);
+    });
+  }
+  return out;
 }
 
 /**

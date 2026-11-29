@@ -135,7 +135,7 @@ def test_d1_rest_client_pages_and_quotes():
     def post(url, headers, body):
         q = j.loads(body)
         sent.append(q)
-        rows = [{"a": 1}, {"a": 2}] if "offset 0" in q["sql"] else []
+        rows = [{"k1": 1, "k2": 1}, {"k1": 1, "k2": 2}] if "where" not in q["sql"] else []
         if "pragma_table_info" in q["sql"]:   # a without-rowid table: its key is (k1, k2)
             rows = [{"name": "k1", "pk": 1}, {"name": "k2", "pk": 2}]
         return {"success": True, "result": [{"results": rows}]}
@@ -144,6 +144,22 @@ def test_d1_rest_client_pages_and_quotes():
     assert [len(p) for p in d1.pages('we"ird')] == [2]
     assert '"we""ird"' in sent[1]["sql"]
     assert 'order by "k1", "k2" limit' in sent[1]["sql"] and "rowid" not in sent[1]["sql"]   # rowid is HTTP 400 on without-rowid tables
+    assert "offset" not in sent[1]["sql"]   # keyset paging: a page does not re-read the pages before it
+    PAGE = __import__("stockpilot.jobs.backup.d1", fromlist=["PAGE"]).PAGE
+    sent.clear()
+    full = [{"k1": i} for i in range(PAGE)]
+    seq = iter([full, [{"k1": PAGE}]])
+
+    def post2(url, headers, body):
+        q = j.loads(body)
+        sent.append(q)
+        rows = [{"name": "k1", "pk": 1}] if "pragma_table_info" in q["sql"] else next(seq)
+        return {"success": True, "result": [{"results": rows}]}
+
+    d1.post = post2
+    assert [len(p) for p in d1.pages("t")] == [PAGE, 1]
+    assert 'where ("k1") > (?)' in sent[-1]["sql"] and sent[-1]["params"] == [PAGE - 1]
+    d1.post = post
     d1.replace("calls", [{"id": 1, "note": None}])
     assert sent[-1]["sql"] == 'insert into "calls" ("id", "note") values (?, ?)' and sent[-1]["params"] == [1, None]
     with pytest.raises(RuntimeError):
