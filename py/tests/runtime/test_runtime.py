@@ -138,3 +138,19 @@ def test_a_budget_refusal_is_skipped_not_a_failure():
     run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}], source="t") and "ok",
             door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
     assert ends[0]["status"] == "done" and ends[0]["skipped"] == "budget"
+
+
+def test_trading_only_exits_quietly_on_a_shut_day(monkeypatch, capsys):
+    from stockpilot.runtime import entry
+    w = FakeRuntimeWorker()
+    orig = w.transport
+    def spy(method, url, headers, body):
+        if "/api/market/status" in url:
+            return 200, {"date": "2026-11-28", "is_trading_day": False}
+        return orig(method, url, headers, body)
+    monkeypatch.setenv("STOCKPILOT_API_URL", "https://x.invalid")
+    monkeypatch.setenv("STOCKPILOT_INGEST_KEY", KEY)
+    monkeypatch.setattr(entry.Door, "from_env", classmethod(lambda cls: Door("https://x.invalid", KEY, spy)))
+    assert entry.main(["screen", "--trading-only"]) == 0
+    assert "not a trading day" in capsys.readouterr().out
+    assert w.runs == {}

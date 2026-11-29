@@ -1,9 +1,11 @@
-# The mechanical Job (R39): makes the nightly forecast file the forecast and screen Jobs read. Started only by the Worker
-# 5-minute tick through workflow_dispatch (dataset `mechanical`, 21:30 IST on trading days). Public data only: the release
+# The mechanical Job (R39): makes the nightly forecast file the forecast and screen Jobs read. Scheduled below (GitHub
+# Actions, brief D15), or started by hand (dataset `mechanical`, 21:30 IST on trading days). Public data only: the release
 # `history-prices` and the exchanges' daily files. It needs its own file, not _job.yml, because it writes releases
 # (contents: write); the ingest key is the same one every Job holds. Jobs run the code on `production`.
 name: mechanical
 on:
+  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 21:30 IST on trading days.
+    - cron: '0 16 * * 1-5'
   workflow_dispatch:
     inputs:
       kind:
@@ -49,9 +51,11 @@ jobs:
           SUBJECT: ${{ inputs.subject }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
+          TRADING_ONLY: ${{ github.event_name == 'schedule' }}
           STOCKPILOT_VERSION: ${{ github.sha }}
         run: |
           args=(--subject "${SUBJECT:-all}")
           [ -n "$FROM" ] && args+=(--from "$FROM")
           [ -n "$TO" ] && args+=(--to "$TO")
+          [ "$TRADING_ONLY" = "true" ] && args+=(--trading-only)
           uv run --frozen --project py python -m stockpilot.runtime mechanical "${args[@]}"

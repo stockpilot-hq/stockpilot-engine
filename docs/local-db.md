@@ -69,6 +69,22 @@ Shared daily data (stock list, facts, history, calls, lists, ranks) is published
   run is never served stale). `readPartAt(ctx, dataset, run, part)` names the run.
 - **Keep a part small.** The Worker parses it inside 10 ms of CPU. Split by stock (`s0000`, `s0001`, ...) rather than grow one.
 
+### What the Jobs publish (S1)
+
+Every Job's `ctx.publish(dataset, rows, ...)` also writes the dataset as parts under the Job's run id, before the
+`finish` that moves the pointer (`py/stockpilot/parts.py`; the layout is `LAYOUT` there). A Job ends with its row count
+(`/api/job/end` `rows`) and, when the door answered "skipped: budget", `skipped`; the Worker writes both to the
+controls store as the Job's health (`readHealth(c, kind)`).
+
+- `meta`: `{n, rows, as_of, parts}`. `parts` names every part of the run.
+- Per-stock datasets (`facts`, `universe`, `screen`, `calls_runs`): `s0000`..`sNNNN`, body `{rows}` sorted by symbol.
+  A stock's slice is `crc32(symbol as UTF-8) % meta.n`; every slice is written, even an empty one.
+- Small datasets (`calendar`, `funds`, `fund_calls`, `fund_holdings`, `market`, `lists`): part `all`, body `{rows}`
+  sorted by id; `all1`, `all2`.. only when the rows do not fit one part.
+- `calls_runs` parts hold the whole night's calls (one row per stock); `calls` rows are stored only for held stocks,
+  watched stocks and the day's top 50 by chance (brief D7). `GET /api/ingest/watched-symbols` is the Job's list of watched stocks.
+- A new dataset's Job gets parts by adding it to `LAYOUT` (and to `datasetKinds`).
+
 ## Controls (KV)
 
 The release pause, the flags and each Job's health live in the `CONTROLS` KV namespace (`api/src/controls/`):

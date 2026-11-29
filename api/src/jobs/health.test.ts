@@ -16,7 +16,12 @@ async function begun(kv = memoryKv()) {
 
 it("a finished Job writes ok with its rows used", async () => {
   const { t, run_id, c } = await begun();
-  const r = await t.signed("POST", "/api/job/end", { run_id, status: "done", result: "x", rows: 42 });
+  const r = await t.signed("POST", "/api/job/end", {
+    run_id,
+    status: "done",
+    result: "x",
+    rows: 42,
+  });
   expect(r.status).toBe(200);
   expect(await readHealth(c, "calendar")).toMatchObject({ status: "ok", rows: 42 });
 });
@@ -29,7 +34,13 @@ it("a failed Job writes red with the reason", async () => {
 
 it("a Job the write door refused for budget writes skipped, not red", async () => {
   const { t, run_id, c } = await begun();
-  await t.signed("POST", "/api/job/end", { run_id, status: "done", result: "x", rows: 0, skipped: "budget" });
+  await t.signed("POST", "/api/job/end", {
+    run_id,
+    status: "done",
+    result: "x",
+    rows: 0,
+    skipped: "budget",
+  });
   expect(await readHealth(c, "calendar")).toMatchObject({ status: "skipped", detail: "budget" });
 });
 

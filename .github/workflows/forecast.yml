@@ -1,8 +1,10 @@
-# The forecast Job: started only by the Worker's 5-minute tick through workflow_dispatch (every trading night). Public data only
+# The forecast Job: scheduled below (GitHub Actions, brief D15), or started by hand with workflow_dispatch (every trading night). Public data only
 # (NSE filings, yfinance), so no model token and no private repo. Publishes the `forecast` dataset through the Worker.
 # The steps live in _job.yml, which every Job shares.
 name: forecast
 on:
+  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 23:00 IST on trading days.
+    - cron: '30 17 * * 1-5'
   workflow_dispatch:
     inputs:
       kind:
@@ -35,5 +37,6 @@ jobs:
       from: ${{ inputs.from }}
       to: ${{ inputs.to }}
       timeout-minutes: 20
+      trading-only: ${{ github.event_name == 'schedule' }}
     secrets:
       INGEST_HMAC_KEY: ${{ secrets.INGEST_HMAC_KEY }}

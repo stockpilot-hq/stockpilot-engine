@@ -132,8 +132,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--from", dest="start")
     ap.add_argument("--to", dest="end")
     ap.add_argument("--rerun", action="store_true")
+    ap.add_argument("--trading-only", action="store_true", help="exit quietly on a day the market is shut")
     a = ap.parse_args(argv)
     door = Door.from_env()
+    if a.trading_only:
+        day = a.day or os.environ.get("JOB_DAY") or None
+        status = JobClient(door).market_status(day)
+        if not status.get("is_trading_day"):
+            print(f"{a.kind}: not a trading day ({status.get('date')}), nothing to run")
+            return 0
     try:
         run_job(a.kind, load_handler(a.kind), door=door, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"),
                 start=a.start, end=a.end, rerun=a.rerun)

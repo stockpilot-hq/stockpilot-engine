@@ -28,6 +28,10 @@ on:
       timeout-minutes:
         type: number
         default: 15
+      trading-only:
+        description: Skip the run on a day the market is shut (scheduled runs of trading-day Jobs)
+        type: boolean
+        default: false
     secrets:
       INGEST_HMAC_KEY:
         required: true
@@ -67,9 +71,11 @@ jobs:
           SUBJECT: ${{ inputs.subject }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
+          TRADING_ONLY: ${{ inputs.trading-only }}
           STOCKPILOT_VERSION: ${{ github.sha }}
         run: |
           args=(--subject "${SUBJECT:-all}")
           [ -n "$FROM" ] && args+=(--from "$FROM")
           [ -n "$TO" ] && args+=(--to "$TO")
+          [ "$TRADING_ONLY" = "true" ] && args+=(--trading-only)
           uv run --frozen --project py python -m stockpilot.runtime "$KIND" "${args[@]}"

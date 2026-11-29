@@ -6,7 +6,16 @@ it("lists the watched stocks for a signed Job and refuses an unsigned call", asy
   await t.app.request("/api/ping");
   t.db.raw
     .prepare("insert into watchlist (id, kind, name, added_at) values (?, ?, ?, ?), (?, ?, ?, ?)")
-    .run("abc", "stock", null, "2026-11-01T00:00:00+05:30", "xyz", "fund", null, "2026-11-01T00:00:00+05:30");
+    .run(
+      "abc",
+      "stock",
+      null,
+      "2026-11-01T00:00:00+05:30",
+      "xyz",
+      "fund",
+      null,
+      "2026-11-01T00:00:00+05:30",
+    );
   const ok = await t.signed("GET", "/api/ingest/watched-symbols");
   expect(ok.status).toBe(200);
   expect(await ok.json()).toEqual({ symbols: ["ABC"] });

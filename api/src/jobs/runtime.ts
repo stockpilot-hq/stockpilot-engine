@@ -160,7 +160,10 @@ export type End = {
 };
 
 /** Finish a running Job: free the lock; a failure schedules the next try with backoff, up to the limit. */
-export async function endJob(ctx: Core, e: End): Promise<{ ok: boolean; retryAt?: string | null; kind?: string }> {
+export async function endJob(
+  ctx: Core,
+  e: End,
+): Promise<{ ok: boolean; retryAt?: string | null; kind?: string }> {
   const now = ctx.now();
   const row = (await ctx.d1
     .prepare("select * from job_runs where run_id = ? and status = 'running'")
