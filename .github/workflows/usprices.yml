@@ -7,6 +7,18 @@ on:
       day:
         description: The Job's day, YYYY-MM-DD (empty = today, IST)
         default: ""
+      kind:
+        description: Sent by the App with every dispatch; not used
+        default: ""
+      subject:
+        description: Sent by the App with every dispatch; not used
+        default: ""
+      from:
+        description: Sent by the App with every dispatch; not used
+        default: ""
+      to:
+        description: Sent by the App with every dispatch; not used
+        default: ""
 concurrency:
   group: job-usprices
   cancel-in-progress: false

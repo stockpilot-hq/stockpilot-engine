@@ -13,6 +13,12 @@ on:
       day:
         description: The Job's day, YYYY-MM-DD (empty = today, IST)
         default: ""
+      from:
+        description: Sent by the App with every dispatch; not used
+        default: ""
+      to:
+        description: Sent by the App with every dispatch; not used
+        default: ""
 concurrency:
   group: job-archive
   cancel-in-progress: false
