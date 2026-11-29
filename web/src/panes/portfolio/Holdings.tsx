@@ -13,6 +13,7 @@ import { lakh, money, pct } from "../../format";
 import { Pane } from "../../panekit";
 import { useWords } from "../../words";
 import { StockLink } from "../_kit/StockLink";
+import { openLinks } from "../_kit/stockbits";
 import { Seg, VChip } from "../_kit/ui";
 import { Month } from "./Month";
 
@@ -203,6 +204,19 @@ function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null
                   </td>
                   <td className="r num">
                     {v === null ? <span className="k-note">{t("pf.noPrice")}</span> : money(v, 0)}
+                    {l.kind === "stock" && v !== null ? (
+                      <span className="k-note">
+                        {" "}
+                        {l.priceOn ? `${t("pf.priceOn").replace("{d}", l.priceOn)} · ` : ""}
+                        <a
+                          href={openLinks({ symbol: l.symbol, exchange: "NSE" }).kite}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {t("pf.openKite")}
+                        </a>
+                      </span>
+                    ) : null}
                   </td>
                   <td className={`r num ${gain === null ? "" : gain >= 0 ? "up" : "dn"}`}>
                     {gain === null ? (
