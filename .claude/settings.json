@@ -2,5 +2,20 @@
   "extraKnownMarketplaces": {
     "mattpocock": { "source": { "source": "github", "repo": "mattpocock/skills" } }
   },
-  "enabledPlugins": { "mattpocock-skills@mattpocock": true }
+  "enabledPlugins": { "mattpocock-skills@mattpocock": true },
+  "permissions": {
+    "allow": [
+      "mcp__github",
+      "mcp__claude-code-remote__send_message",
+      "mcp__claude-code-remote__get_session",
+      "mcp__claude-code-remote__list_sessions",
+      "mcp__claude-code-remote__list_events",
+      "mcp__claude-code-remote__create_session",
+      "mcp__claude-code-remote__archive_session",
+      "mcp__claude-code-remote__send_later",
+      "Bash(git:*)",
+      "Bash(pnpm:*)",
+      "Bash(uv:*)"
+    ]
+  }
 }
