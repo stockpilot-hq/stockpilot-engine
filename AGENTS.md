@@ -17,6 +17,15 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
 - The CI gates that need no secret run locally: `uv run --frozen --project py python tools/gates/run.py never-order`
   and `... workflow-triggers`.
 
+**Team tools (proven 29 Nov 2026 in cloud sessions started with `create_session`)**
+- The GitHub connection (`mcp__github__*`, load with ToolSearch) creates, comments on and closes issues and opens PRs on
+  this repo with no key. Use it instead of `gh`.
+- `send_message` to another session works both ways, and an incoming message wakes an idle session. `get_session` and
+  `list_events` read another session. Messaging needs the team allow rules in `.claude/settings.json`; without them
+  auto mode refuses ("Unsanctioned Communication").
+- Background subagents (Agent tool) run in parallel inside one session and report back when done.
+- How a milestone's team works: `docs/v3.1/brief.md` (D22, D23), skills `lead` and `work`.
+
 **Needs a key**
 - `gh` is installed, but the session's own `GH_TOKEN` is rejected (`gh auth status`: "Failed to log in"). Use
   `GH_TOKEN=<key> gh ... -R stockpilot-hq/stockpilot-engine`, with the key from the launcher's message (valid a few hours,
