@@ -34,21 +34,12 @@ export const SCREENS: Record<string, string[]> = {
     "/api/calls/ARTX",
     "/api/news/stock/ARTX",
   ],
+  // The search box (every screen's header): reads the universe parts, not the universe's rows.
+  search: ["/api/stocks/search?q=art"],
 };
 
-/** Routes known to read more than BUDGET rows on the full-size seed until the slice named here lands (S2). */
-const S2 = "reads dataset_rows with json_extract; S2 serves it from parts";
-const OVER_TODAY: Record<string, string> = {
-  "/api/today": `7,653 rows when listed: ${S2}`,
-  "/api/watchlist": `3,477 rows when listed: ${S2}`,
-  "/api/stocks/info?symbols=ARTX,BHCM,DHLG": `330 rows when listed, just over: ${S2}`,
-  "/api/stocks/info?symbols=CHPH,FACH,GGPW": `329 rows when listed, just over: ${S2}`,
-  "/api/market/indices": `3,213 rows when listed: ${S2}`,
-  "/api/news": `3,241 rows when listed: ${S2}`,
-  "/api/news/stock/ARTX": `3,216 rows when listed: ${S2}`,
-  "/api/stocks/ARTX": `644 rows when listed: ${S2}`,
-  "/api/stocks/ARTX/chart": `323 rows when listed, just over: ${S2}`,
-};
+/** Routes known to read more than BUDGET rows on the full-size seed, with the reason and the slice that fixes it. Empty since S2. */
+const OVER_TODAY: Record<string, string> = {};
 
 let db: MeasuredD1;
 async function seeded() {

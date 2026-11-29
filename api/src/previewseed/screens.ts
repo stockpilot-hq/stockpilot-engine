@@ -2,7 +2,9 @@
 // companies with a year of made-up prices, calls, facts, news, a small watchlist and made-up holdings. Nothing in
 // here is real: the names, prices, quantities and codes are all invented, and the codes are not ISINs.
 // Run after `seedPreview`; running it again replaces its own rows. `now` is the clock (the seed is the same each day).
+
 import { istDay, istText } from "../app";
+import { crc32 } from "../publish/read";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
 
 type D1 = {
@@ -232,6 +234,10 @@ const HELD: { symbol: string; source: "kite" | "other"; qty: number; avg: number
 ];
 const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
 
+/** Small datasets the seed also publishes as one part `all`. */
+const SMALL_PARTS = new Set(["market"]);
+/** Per-stock datasets the seed also publishes as `meta` plus slices (the layout the data Jobs write). */
+const STOCK_PARTS = new Set(["universe", "facts"]);
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The newest weekday on or before this IST day. */
@@ -307,6 +313,7 @@ export async function seedScreens(
   // Replace every table this seed owns.
   for (const t of [
     "stock_history",
+    "stock_series",
     "quote_cache",
     "calls",
     "holdings",
@@ -320,11 +327,48 @@ export async function seedScreens(
     out.push(q(`delete from ${t}`));
   for (const ds of ["universe", "facts", "market", "news_items", "funds"]) {
     out.push(q("delete from dataset_rows where dataset = ?", ds));
+    out.push(q("delete from parts where dataset = ?", ds));
     out.push(q("delete from pointers where dataset = ?", ds));
   }
   out.push(q("delete from news_impact where id like 'demo-%'"));
   const point = (dataset: string, rows: unknown[], asOf: string) => {
     const run = `demo-${dataset}`;
+    // Small datasets are also published as the one part `all` (the layout the data Jobs write; brief D4, D10).
+    if (SMALL_PARTS.has(dataset))
+      out.push(
+        q(
+          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+          dataset,
+          run,
+          "all",
+          JSON.stringify({ rows }),
+        ),
+      );
+    if (STOCK_PARTS.has(dataset)) {
+      const n = Math.max(1, Math.ceil(rows.length / 500));
+      const slices: unknown[][] = Array.from({ length: n }, () => []);
+      for (const r of rows) slices[crc32(String((r as { symbol: string }).symbol)) % n]?.push(r);
+      out.push(
+        q(
+          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+          dataset,
+          run,
+          "meta",
+          JSON.stringify({ n, rows: rows.length, as_of: asOf }),
+        ),
+      );
+      slices.forEach((rs, i) =>
+        out.push(
+          q(
+            "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+            dataset,
+            run,
+            `s${String(i).padStart(4, "0")}`,
+            JSON.stringify({ rows: rs }),
+          ),
+        ),
+      );
+    }
     rows.forEach((r, i) =>
       out.push(
         q(
@@ -366,8 +410,42 @@ export async function seedScreens(
     last,
   );
 
+  const heldSymbols = new Set(held.map((h) => h.symbol));
+  const watchedSymbols = new Set(watched);
+  // The history dataset's parts (S1's layout): the last 50 days of closes per stock, `meta` plus slices of 100 stocks.
+  const histRows: { symbol: string; exchange: string; c: (number | null)[]; p: number | null }[] =
+    [];
+  let histDates: string[] = [];
+  const callRows: Record<string, unknown>[] = [];
   cos.forEach((c, k) => {
-    for (const h of historyOf(c, k, days))
+    const series = historyOf(c, k, days);
+    const tail = series.slice(-50);
+    if (!histDates.length) histDates = tail.map((h) => h.date);
+    histRows.push({
+      symbol: c.symbol,
+      exchange: "NSE",
+      c: histDates.map((d) => tail.find((h) => h.date === d)?.close ?? null),
+      p: tail.at(-1)?.prev_close ?? null,
+    });
+    // Held and watched stocks also carry the long series as one blob (what the history Job's `series` subject stores),
+    // ending five days before the newest day; the newer days come from stock_history.
+    if (heldSymbols.has(c.symbol) || watchedSymbols.has(c.symbol)) {
+      const cut = series.at(-6)?.date ?? "";
+      out.push(
+        q(
+          "insert into stock_series (symbol, exchange, as_of, body) values (?,?,?,?)",
+          c.symbol,
+          "NSE",
+          cut,
+          JSON.stringify(
+            series
+              .filter((h) => h.date <= cut)
+              .map((h) => [h.date, h.open, h.high, h.low, h.close, h.prev_close, h.volume]),
+          ),
+        ),
+      );
+    }
+    for (const h of series)
       out.push(
         q(
           "insert into stock_history (symbol, exchange, date, open, high, low, close, prev_close, volume) values (?,?,?,?,?,?,?,?,?)",
@@ -383,6 +461,15 @@ export async function seedScreens(
         ),
       );
     if (c.chance !== null) {
+      callRows.push({
+        id: `NSE:${c.symbol}:${last}:63`,
+        symbol: c.symbol,
+        exchange: "NSE",
+        made_on: last,
+        verdict: c.verdict,
+        chance: c.chance,
+        horizon_days: 63,
+      });
       const base = c.price;
       out.push(
         q(
@@ -474,6 +561,81 @@ export async function seedScreens(
     })),
     last,
   );
+
+  {
+    const per = 100;
+    const n = Math.max(1, Math.ceil(histRows.length / per));
+    const slices: (typeof histRows)[] = Array.from({ length: n }, () => []);
+    for (const r of histRows) slices[crc32(r.symbol) % n]?.push(r);
+    const names = slices.map((_, i) => `s${String(i).padStart(4, "0")}`);
+    out.push(q("delete from parts where dataset = 'history'"));
+    out.push(q("delete from pointers where dataset = 'history'"));
+    const put = (part: string, body: unknown) =>
+      out.push(
+        q(
+          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+          "history",
+          "demo-history",
+          part,
+          JSON.stringify(body),
+        ),
+      );
+    put("meta", { n, rows: histRows.length, as_of: last, parts: names });
+    slices.forEach((rs, i) =>
+      put(names[i] as string, {
+        dates: histDates,
+        rows: rs.sort((a, b) => a.symbol.localeCompare(b.symbol)),
+      }),
+    );
+    out.push(
+      q(
+        "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values (?,?,?,?,?,?,?,?)",
+        "history",
+        "demo-history",
+        null,
+        `${last}T15:30:00+05:30`,
+        stamp,
+        histRows.length,
+        null,
+        "{}",
+      ),
+    );
+  }
+
+  {
+    // The calls_runs dataset's parts (S1's layout): one full call row per stock for the night, `meta` plus slices.
+    const n = Math.max(1, Math.ceil(callRows.length / 100));
+    const slices: Record<string, unknown>[][] = Array.from({ length: n }, () => []);
+    for (const r of callRows) slices[crc32(String(r.symbol)) % n]?.push(r);
+    const names = slices.map((_, i) => `s${String(i).padStart(4, "0")}`);
+    out.push(q("delete from parts where dataset = 'calls_runs'"));
+    out.push(q("delete from pointers where dataset = 'calls_runs'"));
+    const put = (part: string, body: unknown) =>
+      out.push(
+        q(
+          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+          "calls_runs",
+          "demo-calls_runs",
+          part,
+          JSON.stringify(body),
+        ),
+      );
+    put("meta", { n, rows: callRows.length, as_of: last, parts: names });
+    slices.forEach((rs, i) => put(names[i] as string, { rows: rs }));
+    out.push(
+      q(
+        "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values (?,?,?,?,?,?,?,?)",
+        "calls_runs",
+        "demo-calls_runs",
+        null,
+        `${last}T15:30:00+05:30`,
+        stamp,
+        callRows.length,
+        null,
+        "{}",
+      ),
+    );
+  }
 
   point(
     "market",

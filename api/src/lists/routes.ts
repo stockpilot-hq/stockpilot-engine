@@ -32,26 +32,36 @@ async function addedCloses(
   const out = new Map<string, number>();
   if (!items.length) return out;
   const day = new Map(items.map((i) => [i.id.toUpperCase(), i.added_at.slice(0, 10)]));
-  const from = new Date(Date.parse([...day.values()].sort()[0] as string) - 10 * DAY_MS)
-    .toISOString()
-    .slice(0, 10);
-  const rows = await inChunks([...day.keys()], async (part, marks) => {
-    const r = (await ctx.d1
-      .prepare(
-        `select symbol, date, close from stock_history where symbol in (${marks}) and date >= ? and date <= ? order by date, exchange desc`,
-      )
-      .bind(...part, from, [...day.values()].sort().at(-1))
-      .all()) as { results: { symbol: string; date: string; close: number }[] };
-    return r.results;
-  });
-  const best = new Map<string, string>();
-  for (const r of rows) {
-    const added = day.get(r.symbol);
-    if (!added || r.date > added || r.close == null) continue;
-    if ((best.get(r.symbol) ?? "") <= r.date) {
-      best.set(r.symbol, r.date);
-      out.set(r.symbol, r.close);
+  // One indexed read per stock and exchange: the newest close on or before the day it was added, not older than 10 days
+  // before it (a weekend or holiday). A tie on the same day goes to the later exchange, as the old range read did.
+  const sql =
+    "select symbol, exchange, date, close from stock_history where symbol = ? and exchange = ? and date <= ? and date >= ? order by date desc limit 1";
+  const stocks = [...day.entries()];
+  // Queries run in parallel, 20 at a time: each reads one row off the primary key.
+  for (let i = 0; i < stocks.length; i += 20) {
+    const got = await Promise.all(
+      stocks.slice(i, i + 20).flatMap(([sym, added]) => {
+        const lo = new Date(Date.parse(added) - 10 * DAY_MS).toISOString().slice(0, 10);
+        return ["NSE", "BSE"].map(
+          async (ex) =>
+            ((await ctx.d1.prepare(sql).bind(sym, ex, added, lo).first()) ?? null) as {
+              symbol: string;
+              exchange: string;
+              date: string;
+              close: number | null;
+            } | null,
+        );
+      }),
+    );
+    const best = new Map<string, { date: string; close: number }>();
+    for (const row of got) {
+      if (!row || row.close == null) continue;
+      const cur = best.get(row.symbol);
+      // The newest day wins; on the same day the later exchange (BSE), as the old range read did.
+      if (!cur || row.date > cur.date || (row.date === cur.date && row.exchange === "BSE"))
+        best.set(row.symbol, { date: row.date, close: row.close });
     }
+    for (const [sym, v] of best) out.set(sym, v.close);
   }
   for (const i of items) {
     const v = out.get(i.id.toUpperCase());

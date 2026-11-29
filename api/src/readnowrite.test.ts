@@ -21,9 +21,7 @@ const SAMPLE: Record<string, string> = {
 };
 
 /** GET routes that write a row today, with the reason and who removes it. */
-const WRITES_TODAY: Record<string, string> = {
-  "/api/stocks/ARTX": "records a quote_watch row; D6 removes the quote duty and the watch writes",
-};
+const WRITES_TODAY: Record<string, string> = {};
 
 function recordWrites(db: SqliteD1) {
   const writes: { table: string; rows: number }[] = [];
@@ -46,6 +44,9 @@ function recordWrites(db: SqliteD1) {
   }) as typeof db.raw.prepare;
   return writes;
 }
+
+/** Routes that only write when a query asks for something: call them with one (a bare call hides the write). */
+const QUERY: Record<string, string> = { "/api/quotes": "?symbols=ARTX" };
 
 const fill = (path: string) =>
   path
@@ -75,7 +76,7 @@ it("no GET route writes a row", async () => {
     const before = writes.length;
     try {
       await Promise.race([
-        t.app.request(path, { headers }),
+        t.app.request(path + (QUERY[path] ?? ""), { headers }),
         new Promise((_r, rej) => setTimeout(() => rej(new Error("slow")), 5000)),
       ]);
     } catch {

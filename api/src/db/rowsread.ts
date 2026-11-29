@@ -3,7 +3,10 @@
 //   SCAN <table>                    reads every row of the table;
 //   SEARCH <table> USING ... (a=?)  reads the rows that share the equal-matched key prefix (the table's average group),
 //                                   or one row when the whole key is matched;
-//   a range on the key              reads about as many rows as it returns.
+//   a range on the key              reads about as many rows as it returns;
+//   a range on the key column right after the matched prefix (symbol=? and exchange=? and date>?) reads the range only;
+//   a LIMIT with no sort step       stops after that many rows (D1 reads no more than it hands back), so a search
+//                                   costs at most the limit.
 // A statement never counts less than the rows it returned. The estimate is a guide for the budget test, not D1's bill.
 import { SqliteD1 } from "../../../adapters/src/core";
 
@@ -71,6 +74,16 @@ export class MeasuredD1 extends SqliteD1 {
         alias.set(a, table);
     }
     const real = (n: string) => alias.get(n) ?? n;
+    // A LIMIT is honoured only when the plan has no sort of its own: then rows come off the index in order and stop.
+    const sorted = plan.some((p) => /TEMP B-TREE/.test(String(p.detail)));
+    const lim = /\blimit\s+(\d+|\?)\s*$/i.exec(sql.trim())?.[1];
+    const limit = sorted
+      ? undefined
+      : lim === "?"
+        ? Number(binds.at(-1))
+        : lim !== undefined
+          ? Number(lim)
+          : undefined;
     let total = 0;
     for (const p of plan) {
       const d = String(p.detail);
@@ -88,11 +101,15 @@ export class MeasuredD1 extends SqliteD1 {
       const range = /[<>]/.test(terms);
       if (range && eq.length === 0) continue; // about as many as returned
       const key = this.keyCols(table, using).filter((c) => c !== "rowid");
+      const rangeCols = [...terms.matchAll(/(\w+)\s*[<>]/g)].map((m) => m[1] as string);
+      const next = key[eq.length];
+      if (range && next !== undefined && rangeCols.includes(next)) continue; // only the rows in the range
       if (/INTEGER PRIMARY KEY/.test(using) || (key.length > 0 && eq.length >= key.length)) {
         total += 1;
         continue;
       }
-      total += this.groupSize(table, eq);
+      const group = this.groupSize(table, eq);
+      total += limit !== undefined && Number.isFinite(limit) ? Math.min(group, limit) : group;
     }
     return Math.max(returned, total);
   }

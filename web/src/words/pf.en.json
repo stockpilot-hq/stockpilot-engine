@@ -17,6 +17,8 @@
   "asOf": "Last synced snapshot, as of",
   "price": "Price",
   "call": "Today's call",
+  "priceOn": "as of {d}",
+  "openKite": "Open in Kite",
   "noPrice": "no price yet",
   "gainSentence": "What the {n} holdings with a price are worth now, less what was paid for them.",
   "gainHow": "Price now times shares held, minus the average buy price times shares. Funds and holdings with no recent price are left out.",

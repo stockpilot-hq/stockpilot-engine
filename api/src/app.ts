@@ -7,6 +7,7 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import * as core from "../drizzle/core";
 import { applyPending, type Migration } from "../migrate/run";
 import { DB_LIMIT_HEADER, isDbLimit } from "./db/limit";
+import { screenServe } from "./screens/serve";
 import { countedD1, type WriteCounter } from "./writes/count";
 import { nonUrgent } from "./writes/guard";
 
@@ -184,6 +185,8 @@ export function createApp(deps: {
     await next();
   });
 
+  // Screen answers carry a version tag (304 on a match) and survive a database refusal from memory (brief D12, D14).
+  app.use("*", screenServe(deps.d1, now));
   for (const area of deps.registry.areas) if (area.routes) app.route("/", area.routes(ctx));
   app.notFound((c) => c.json({ error: "not found" }, 404));
   // The database's free daily limit: answer 503 with the header the front door's automatic hold looks for.

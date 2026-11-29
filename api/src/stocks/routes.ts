@@ -3,14 +3,15 @@
 import {
   HistoryPost,
   type LoadJob,
-  QUOTE_MAX_AGE_SECONDS,
   StockListFile,
+  type UniverseRow,
+  universeRowCheck,
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { getJob, isPaused, jobKey } from "../jobs/runtime";
-import { readQuote, watch } from "../quotes/quotes";
+import { readEveryStock } from "../publish/read";
 import { dispatchJob, queueJob } from "../schedule/tick";
 import { buildChart } from "./chart";
 import { stockInfo } from "./info";
@@ -40,7 +41,10 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
 
   app.get("/api/stocks/search", ctx.guard.person, async (c) => {
-    const hits = searchUniverse(await loadUniverse(ctx.d1), c.req.query("q") ?? "");
+    // The universe parts first (D4); the old read of every universe row only while no parts are published (D10).
+    const parts = await readEveryStock<UniverseRow>(ctx, "universe");
+    const rows = parts?.filter((u) => !universeRowCheck(u)) ?? (await loadUniverse(ctx.d1));
+    const hits = searchUniverse(rows, c.req.query("q") ?? "");
     return c.json({
       hits: hits.map((u) => ({
         symbol: u.symbol,
@@ -167,17 +171,15 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     const symbol = c.req.param("symbol").toUpperCase();
     const entry = await findStock(ctx.d1, symbol);
     const exchange = entry?.exchange ?? "NSE";
-    // Opening a stock records a watch, but a read never fails because that write did (the free daily write limit).
-    if (entry) await watch(ctx, symbol, exchange).catch(() => undefined);
-    const stats = (await ctx.d1
-      .prepare(
-        "select count(*) as days, min(date) as first, max(date) as last from stock_history where symbol = ? and exchange = ?",
-      )
-      .bind(symbol, exchange)
-      .first()) as { days: number; first: string | null; last: string | null };
-    const last = stats.days
-      ? ((await readHistory(ctx.d1, symbol, exchange, stats.last ?? undefined)).at(-1) ?? null)
-      : null;
+    // A read writes nothing (brief D5, D6): opening a stock no longer records a quote watch.
+    // The stored series blob plus the days since (one row and a few), else the stock's own rows as before.
+    const series = await readSeries(ctx.d1, symbol, exchange);
+    const stats = {
+      days: series.length,
+      first: series.at(0)?.date ?? null,
+      last: series.at(-1)?.date ?? null,
+    };
+    const last = series.at(-1) ?? null;
     return c.json({
       symbol,
       known: entry !== null || stats.days > 0,
@@ -193,7 +195,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
         : null,
       last,
       history: { days: stats.days, first: stats.first, last: stats.last },
-      quote: await readQuote(ctx, symbol, QUOTE_MAX_AGE_SECONDS),
+      quote: null, // no price fetching in the app (brief D6)
       load: await loadState(ctx, symbol),
     });
   });
