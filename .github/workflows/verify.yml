@@ -44,5 +44,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm gen
       - name: Run the Jobs named in the merge and post the verify status
         run: pnpm --silent --filter @stockpilot/api exec tsx migrate/verify.ts run "$SHA" "$PROMOTED"
