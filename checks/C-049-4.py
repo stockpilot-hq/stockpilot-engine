@@ -36,6 +36,21 @@ def test_sections_and_reasons():
     assert "quality_top" in {x["key"] for x in json.loads(by["top10"][0]["reasons_json"])}
 
 
+def test_a_symbol_on_both_exchanges_takes_one_place():
+    rows = screen()
+    for i, rank in ((1, 3), (38, 39)):     # S01 and S38 again, on the other exchange, ranked lower
+        rows.insert(rank, {**rows[i], "exchange": "BSE"})
+    for rank, r in enumerate((r for r in rows if r["rank"]), 1):
+        r["rank"] = rank
+    calls = [{"symbol": "S05", "exchange": e, "verdict": "Buy", "chance": 0.6} for e in ("NSE", "BSE")]
+    out = build(rows, calls, [], AT)
+    ids = [r["id"] for r in out]
+    assert len(ids) == len(set(ids))
+    top = [r for r in out if r["list"] == "top10"]
+    assert [r["symbol"] for r in top] == [f"S{i:02d}" for i in range(10)]
+    assert [r["position"] for r in top] == list(range(1, 11))
+
+
 def test_every_template_has_bengali_with_the_same_placeholders():
     for key, t in T.TEMPLATES.items():
         assert re.search("[ঀ-৿]", t["bn"]), key
