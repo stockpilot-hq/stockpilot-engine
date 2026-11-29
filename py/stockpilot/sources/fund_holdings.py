@@ -25,9 +25,11 @@ HOUSES = ["SBI Mutual Fund", "ICICI Prudential Mutual Fund", "HDFC Mutual Fund",
           "Kotak Mahindra Mutual Fund", "Aditya Birla Sun Life Mutual Fund", "UTI Mutual Fund", "Axis Mutual Fund",
           "Mirae Asset Mutual Fund", "DSP Mutual Fund"]
 
+_CODE = re.compile(r"^[A-Z]{2,6}\d{1,6}$")       # a scheme code such as RLMF001 is not a scheme name
 ISIN = re.compile(r"^IN[A-Z0-9]{9}\d$")
 _MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 _DATE_TEXT = re.compile(r"(\d{1,2})(?:st|nd|rd|th)?[\s\-/.]+([A-Za-z]{3,9})[\s\-/.,]+(\d{4})")
+_DATE_MDY = re.compile(r"([A-Za-z]{3,9})\s+(\d{1,2})\s*,\s*(\d{4})")      # "October 31,2026"
 _DATE_NUM = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})")
 
 
@@ -48,6 +50,12 @@ def _date_in(text: str) -> date | None:
     if m and m[2][:3].lower() in _MONTHS:
         try:
             return date(int(m[3]), _MONTHS[m[2][:3].lower()], int(m[1]))
+        except ValueError:
+            pass
+    m = _DATE_MDY.search(text)
+    if m and m[1][:3].lower() in _MONTHS:
+        try:
+            return date(int(m[3]), _MONTHS[m[1][:3].lower()], int(m[2]))
         except ValueError:
             pass
     m = _DATE_NUM.search(text)
@@ -81,7 +89,8 @@ def parse_sheet(rows: list[dict[str, str]]) -> dict | None:
     above = [str(v).strip() for r in rows[:head] for v in r.values() if str(v).strip()]
     as_of = next((d for d in map(_date_in, above) if d), None)
     amc = next((t for t in above if "mutual fund" in t.lower() and len(t) < 80), None)
-    title = next((t for t in above if t != amc and not _date_in(t) and not re.search(r"portfolio|statement|as (on|at)", t, re.I)), None)
+    title = next((t for t in above if t != amc and not _date_in(t) and not _CODE.match(t) and t.lower() != "index"
+                  and not re.search(r"portfolio|statement|as (on|at)", t, re.I)), None)
     out = []
     for r in rows[head + 1:]:
         isin = str(r.get(cols["isin"], "")).strip().upper()
@@ -89,6 +98,11 @@ def parse_sheet(rows: list[dict[str, str]]) -> dict | None:
             continue
         out.append({"isin": isin, "name": str(r.get(cols["name"], "")).strip(), "quantity": _num(r.get(cols.get("quantity"))),
                     "value_lakh": _num(r.get(cols.get("value_lakh"))), "pct_nav": _num(r.get(cols.get("pct_nav")))})
+    weights = [r["pct_nav"] for r in out if r["pct_nav"] is not None]
+    if weights and 0 < sum(weights) <= 1.5:        # some houses store percent cells as fractions (0.032 for 3.2%)
+        for r in out:
+            if r["pct_nav"] is not None:
+                r["pct_nav"] = round(r["pct_nav"] * 100, 4)
     return {"title": title, "amc": amc, "as_of": as_of, "rows": out}
 
 
@@ -101,6 +115,22 @@ def _is_bundle(blob: bytes) -> bool:
         return False
 
 
+def _parse_xls(blob: bytes) -> list[dict]:
+    import xlrd
+    try:
+        book = xlrd.open_workbook(file_contents=blob)
+    except Exception:  # noqa: BLE001 - a damaged or encrypted file is simply unreadable
+        return []
+    sheets = []
+    for sh in book.sheets():
+        rows = []
+        for r in range(sh.nrows):
+            cells = {_col(c): (str(v).strip() if not isinstance(v, float) else repr(v)) for c, v in enumerate(sh.row_values(r)) if str(v).strip()}
+            rows.append(cells)
+        sheets.append(rows)
+    return [p for p in map(parse_sheet, sheets) if p]
+
+
 def parse_workbook(blob: bytes, filename: str = "") -> list[dict]:
     """Every portfolio in a file: one per sheet that has an ISIN column. An unreadable file (an old .xls, a web page) gives []."""
     if filename.lower().endswith(".zip") and _is_bundle(blob):
@@ -110,6 +140,8 @@ def parse_workbook(blob: bytes, filename: str = "") -> list[dict]:
                 if info.filename.lower().endswith((".xlsx", ".csv")) and info.file_size < 60_000_000:
                     out += parse_workbook(z.read(info), info.filename)
         return out
+    if blob[:4] == b"\xd0\xcf\x11\xe0":                  # an old binary .xls (Nippon serves these)
+        return _parse_xls(blob)
     if filename.lower().endswith(".csv"):
         sheets = [[{_col(i): v for i, v in enumerate(row) if v.strip()} for row in csv.reader(io.StringIO(blob.decode("utf-8-sig", errors="replace")))]]
     else:
@@ -129,7 +161,7 @@ SHEET_EXT = (".xlsx", ".xls", ".xlsb", ".zip", ".csv")
 UNDATED_KEEP = 5
 _COMPACT_DATE = re.compile(r"(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)")
 _MONTH_YEAR = re.compile(r"([A-Za-z]{3,9})[\s\-_/.,]+(?:\d{1,2}[\s\-_/.,]+)?(20\d{2})")
-_DAY_MONTH_YEAR = re.compile(r"(\d{1,2})(?:st|nd|rd|th)?[\s\-_/.]+([A-Za-z]{3,9})[\s\-_/.,]+(20\d{2})")
+_DAY_MONTH_YEAR = re.compile(r"(\d{1,2})(?:st|nd|rd|th)?[\s\-_/.]+([A-Za-z]{3,9})[\s\-_/.,]+(20\d{2}|\d{2})(?!\d)")
 
 
 class _Links(HTMLParser):
@@ -164,7 +196,7 @@ def _month_of(text: str) -> tuple[int, int] | None:
         for m in rx.finditer(text):
             name, year = (m[2], m[3]) if rx is _DAY_MONTH_YEAR else (m[1], m[2])
             if name[:3].lower() in _MONTHS:
-                return int(year), _MONTHS[name[:3].lower()]
+                return (int(year) + 2000 if len(year) == 2 else int(year)), _MONTHS[name[:3].lower()]
     m = _COMPACT_DATE.search(text)
     if m and 1 <= int(m[2]) <= 12:
         return int(m[3]), int(m[2])
@@ -174,7 +206,8 @@ def _month_of(text: str) -> tuple[int, int] | None:
 def latest_files(links: list[tuple[str, str]]) -> list[str]:
     """Addresses of sheet files about portfolios from the newest month named on the page. Files that name no month: the first
     few. Web pages, PDFs and anything not about a portfolio are left out."""
-    sheets = [(u, t) for u, t in links if u.lower().split("?")[0].endswith(SHEET_EXT) and "portfolio" in f"{u} {t}".lower()]
+    sheets = [(u, t) for u, t in links if u.lower().split("?")[0].endswith(SHEET_EXT) and "portfolio" in f"{u} {t}".lower()
+              and "fortnight" not in f"{u} {t}".lower()]       # fortnightly sheets are debt schemes only; the monthly file has equity
     dated = [(_month_of(f"{t} {u.rsplit('/', 1)[-1]}"), u) for u, t in sheets]
     months = [m for m, _ in dated if m]
     if months:
@@ -231,7 +264,7 @@ def match_fund(portfolio: dict, funds: list[dict]) -> dict | None:
     return near[0] if len(near) == 1 and not exact else None
 
 
-def load_house(fetch, urls: list[str], funds: list[dict]) -> dict:
+def load_house(fetch, urls: list[str], funds: list[dict], amc: str | None = None) -> dict:
     """Read a house's files. `fetch(url)` returns bytes or None. Returns matched portfolios (with fund id), the titles that
     matched no fund, and the urls that gave nothing readable."""
     matched, unmatched, failed = [], [], []
@@ -245,7 +278,7 @@ def load_house(fetch, urls: list[str], funds: list[dict]) -> dict:
             failed.append(url)
             continue
         for p in portfolios:
-            f = match_fund(p, funds)
+            f = match_fund(p if p["amc"] else {**p, "amc": amc}, funds)
             if f is None:
                 unmatched.append(p["title"] or "(untitled)")
             else:
@@ -317,7 +350,7 @@ def main(argv=None):
     houses = {}
     for h in HOUSES:
         urls, notes = resolve_urls(get, sources.get(h))
-        houses[h] = load_house(get, urls, funds)
+        houses[h] = load_house(get, urls, funds, amc=h)
         houses[h]["failed"] += notes
         for n in notes:
             print(f"{h}: {n}")
