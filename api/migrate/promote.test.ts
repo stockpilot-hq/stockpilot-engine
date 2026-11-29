@@ -8,7 +8,11 @@ const yml = readFileSync(join(repoRoot, ".github/workflows/promote.yml"), "utf8"
 
 describe("promote.yml", () => {
   it("skips promotion while Pause releases is on", () => {
-    expect(yml).toContain("migrate/promote.ts paused");
+    // Both jobs read the flag with no build step before it, and a failed read fails the run.
+    expect(yml.match(/paused=\$\(curl -fsS[^\n]*\/api\/status/g)).toHaveLength(2);
+    const account2 = yml.split("\n  deploy-account2:")[1] as string;
+    for (const step of account2.split("\n      - ").slice(2))
+      expect(step, step).toContain("steps.pause.outputs.paused != 'true'");
     const gated = yml
       .split("\n      - ")
       .filter(
