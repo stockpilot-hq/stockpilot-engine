@@ -81,6 +81,7 @@ function Worth() {
       id="worth"
       title={t("v2.follow")}
       route={screenRoutes.lists}
+      asOf="panes.asof.list"
       updatedAt={(d) => d.lists.find((l) => l.list === "top10")?.updated_at ?? null}
       windowHours={72}
     >

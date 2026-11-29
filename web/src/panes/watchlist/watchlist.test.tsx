@@ -116,6 +116,7 @@ describe("Watchlist pane", () => {
       ],
     });
     expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("asof").textContent).toMatch(/^List as of .*10:00 am$/);
     expect(screen.getByText("f1")).toBeTruthy();
     expect(screen.getByText("ccc")).toBeTruthy(); // in Hidden for now
     expect(screen.getByText("Back from snooze")).toBeTruthy();

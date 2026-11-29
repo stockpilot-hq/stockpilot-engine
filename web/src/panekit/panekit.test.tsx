@@ -8,7 +8,7 @@ import { CACHE_KEY, makeClient, persistClient } from "../cache/persist";
 import { WordsProvider } from "../words";
 import { fetchPane, PaneUpdating } from "./fetchPane";
 import { freshness } from "./freshness";
-import { NumberSlot, Pane, reportError, resetReports } from "./index";
+import { AsOfLine, NumberSlot, Pane, reportError, resetReports } from "./index";
 
 const words = discoverWords(
   {
@@ -147,6 +147,47 @@ describe("Pane states", () => {
     );
     await screen.findByText("kept");
     await screen.findByTestId("a-stale");
+  });
+});
+
+describe("data-as-of line", () => {
+  const asOfPane = (f: (u: string, i?: RequestInit) => Promise<Response>) => (
+    <Pane<Ans>
+      id="asof"
+      title="asof"
+      path="/api/data/asof"
+      windowHours={24}
+      fetcher={f}
+      asOf="panes.asof.prices"
+      updatedAt={(d) => d.as_of}
+    >
+      {() => (
+        <>
+          <AsOfLine />
+          <i data-testid="body" />
+        </>
+      )}
+    </Pane>
+  );
+  it("words the dataset's own time as a day and a clock", async () => {
+    mount(asOfPane(async () => json({ as_of: "2026-11-27T15:30:00+05:30", rows: ["a"] })));
+    expect((await screen.findByTestId("asof")).textContent).toBe("Prices as of Fri 3:30 pm");
+  });
+  it("prefers the route's data-as-of header when the answer was kept from earlier", async () => {
+    mount(
+      asOfPane(async () =>
+        json(
+          { as_of: "2026-11-27T15:30:00+05:30", rows: ["a"] },
+          { "x-data-as-of": "2026-11-29T02:45:00.000Z" },
+        ),
+      ),
+    );
+    expect((await screen.findByTestId("asof")).textContent).toBe("Prices as of Sun 8:15 am");
+  });
+  it("shows nothing when there is no time at all", async () => {
+    mount(asOfPane(async () => json({ as_of: null, rows: ["a"] })));
+    await screen.findByTestId("body");
+    expect(screen.queryByTestId("asof")).toBeNull();
   });
 });
 

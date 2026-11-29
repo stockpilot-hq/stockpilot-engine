@@ -175,6 +175,7 @@ describe("Funds screen", () => {
       },
     });
     await waitFor(() => expect(screen.getByTestId("fund-call")).toBeTruthy());
+    expect(screen.getByTestId("asof").textContent).toMatch(/^Fund data as of .*9:00 pm$/);
     expect(screen.getByTestId("fund-call").textContent).toContain("62%");
     await waitFor(() => expect(screen.getByTestId("fc-band")).toBeTruthy());
   });

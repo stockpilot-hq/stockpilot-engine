@@ -17,7 +17,8 @@ export class PaneHttpError extends Error {
   }
 }
 
-export type Held<T> = { etag: string | null; data: T };
+/** `asOf` is the route's `x-data-as-of` time: set only when the answer was kept from earlier (the database refused). */
+export type Held<T> = { etag: string | null; data: T; asOf?: string | null };
 export type PaneFetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** `held` is what the cache has now for this path (its ETag and body), or undefined. */
@@ -38,5 +39,10 @@ export async function fetchPane<T>(
     if (body.error === "updating") throw new PaneUpdating();
   }
   if (!res.ok) throw new PaneHttpError(res.status, path);
-  return { etag: res.headers.get("etag"), data: (await res.json()) as T };
+  const asOf = res.headers.get("x-data-as-of");
+  return {
+    etag: res.headers.get("etag"),
+    data: (await res.json()) as T,
+    ...(asOf ? { asOf } : {}),
+  };
 }

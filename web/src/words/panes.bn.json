@@ -18,5 +18,9 @@
   "indices.noChange": "এখনও দিনের পরিবর্তন নেই",
   "indices.up": "দিনে {pct}% বেড়েছে",
   "indices.down": "দিনে {pct}% কমেছে",
-  "indices.flat": "দিনে অপরিবর্তিত"
+  "indices.flat": "দিনে অপরিবর্তিত",
+  "asof.prices": "দাম, {when} পর্যন্ত",
+  "asof.calls": "মতামত, {when} পর্যন্ত",
+  "asof.list": "তালিকা, {when} পর্যন্ত",
+  "asof.funds": "ফান্ডের তথ্য, {when} পর্যন্ত"
 }

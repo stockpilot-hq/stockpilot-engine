@@ -5,9 +5,10 @@ import { routePath, type ScreenRoute } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useWords } from "../words";
+import { AsOfContext } from "./asof";
 import { Boundary } from "./Boundary";
 import { fetchPane, type Held, type PaneFetcher, PaneUpdating } from "./fetchPane";
-import { isStale } from "./freshness";
+import { asOfWhen, fill, isStale } from "./freshness";
 import { FreshnessChip } from "./parts";
 
 export type PaneProps<T> = {
@@ -21,6 +22,8 @@ export type PaneProps<T> = {
   params?: Record<string, string>;
   /** The dataset's updated time (IST text) in an answer. */
   updatedAt: (data: T) => string | null | undefined;
+  /** Words key of the small grey "<Label> as of <Day time>" line a screen draws under its title with `AsOfLine`. */
+  asOf?: string;
   /** How long the dataset may go before the chip turns amber. */
   windowHours: number;
   isEmpty?: (data: T) => boolean;
@@ -92,30 +95,34 @@ function Inner<T>(p: PaneProps<T>) {
     );
   }
   const data = q.data.data;
+  const when = p.asOf ? asOfWhen(q.data.asOf || p.updatedAt(data)) : undefined;
+  const asOfText = p.asOf && when ? fill(t(p.asOf), { when }) : null;
   return (
     <Wrap className={cls} data-pane={p.id}>
-      {p.bare ? (
-        isStale(p.updatedAt(data), p.windowHours) ? (
-          <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
-        ) : null
-      ) : (
-        <header className="pane-head">
-          {title}
-          <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
-        </header>
-      )}
-      {q.isError ? (
-        <output className="pane-state stale" data-testid={`${p.id}-stale`}>
-          {t("panes.stale")}
-        </output>
-      ) : null}
-      {p.isEmpty?.(data) ? (
-        <p className="pane-state empty" data-testid={`${p.id}-empty`}>
-          {t("panes.empty")}
-        </p>
-      ) : (
-        p.children(data)
-      )}
+      <AsOfContext.Provider value={asOfText}>
+        {p.bare ? (
+          isStale(p.updatedAt(data), p.windowHours) ? (
+            <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
+          ) : null
+        ) : (
+          <header className="pane-head">
+            {title}
+            <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
+          </header>
+        )}
+        {q.isError ? (
+          <output className="pane-state stale" data-testid={`${p.id}-stale`}>
+            {t("panes.stale")}
+          </output>
+        ) : null}
+        {p.isEmpty?.(data) ? (
+          <p className="pane-state empty" data-testid={`${p.id}-empty`}>
+            {t("panes.empty")}
+          </p>
+        ) : (
+          p.children(data)
+        )}
+      </AsOfContext.Provider>
     </Wrap>
   );
 }

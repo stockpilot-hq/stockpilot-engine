@@ -1,5 +1,6 @@
 // One list page shape for Worth following, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
 import { type ReactNode, useEffect, useState } from "react";
+import { AsOfLine } from "../../panekit/asof";
 import { useWords } from "../../words";
 import { Detail } from "../stock";
 import { markChangeSeen } from "./changed";
@@ -111,6 +112,7 @@ export function ListPage({
         <div>
           <p className="k-eyebrow">{eyebrow}</p>
           <h1>{title}</h1>
+          <AsOfLine />
           {sub ? <p>{sub}</p> : null}
           {updated ? <p className="k-note">{updated}</p> : null}
         </div>

@@ -110,7 +110,7 @@ it("shows what is owned with price, gain, call and the as-of date", async () => 
   });
   await view(<Holdings />);
   await waitFor(() => expect(screen.getByTestId("holdings-table")).toBeTruthy());
-  expect(screen.getByTestId("holdings-asof").textContent).toContain("Thu 26 Nov");
+  expect(screen.getByTestId("asof").textContent).toMatch(/^Prices as of .*6:00 pm$/);
   expect(screen.getByTestId("holdings-table").textContent).toContain("ALFA");
   await waitFor(() =>
     expect(screen.getByText("Alfa Works").closest("a")?.getAttribute("href")).toBe("/stock?s=ALFA"),

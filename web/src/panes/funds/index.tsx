@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
 import { shortDay } from "../../format";
-import { Banner, fill, Pane } from "../../panekit";
+import { AsOfLine, Banner, fill, Pane } from "../../panekit";
 import { ListAndPane, type Row } from "../../shell/ListAndPane";
 import { useWords } from "../../words";
 import {
@@ -467,6 +467,7 @@ function Body({ d }: { d: FundsResponse }) {
   if (!items.length) return <p className="pane-state empty">{t("funds.none")}</p>;
   return (
     <div className="funds">
+      <AsOfLine />
       <ListAndPane
         items={items}
         label={t("funds.list.label")}
@@ -502,6 +503,7 @@ export function FundsPane() {
       id="funds"
       title={t("funds.title")}
       route={screenRoutes.funds}
+      asOf="panes.asof.funds"
       updatedAt={(d) => (d.as_of ? `${d.as_of}T21:00:00+05:30` : null)}
       windowHours={96}
     >

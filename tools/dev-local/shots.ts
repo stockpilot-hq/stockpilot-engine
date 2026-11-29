@@ -1,5 +1,5 @@
 // `pnpm shots:local [folder]`: starts the local app on a throwaway database, signs in as the bot, and screenshots
-// Today, Holdings, Watchlist, Market, News and a stock page at 1440 and 400 px (default folder .local/shots).
+// Today, Holdings, Watchlist, Worth following, Market, News and a stock page at 1440 and 400 px (default folder .local/shots).
 // Needs Chromium through Playwright (`require('playwright')`) and a web build (`pnpm --filter @stockpilot/web build`).
 import { type ChildProcess, execSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -27,6 +27,7 @@ const SCREENS: [string, string][] = [
   ["today", "/today"],
   ["holdings", "/portfolio"],
   ["watchlist", "/watchlist"],
+  ["worth", "/worth"],
   ["market", "/market"],
   ["news", "/market#news"],
   ["stock", "/stock?s=ARTX"],
