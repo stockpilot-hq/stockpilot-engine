@@ -232,6 +232,8 @@ const HELD: { symbol: string; source: "kite" | "other"; qty: number; avg: number
 ];
 const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
 
+/** Small datasets the seed also publishes as one part `all`. */
+const SMALL_PARTS = new Set(["market"]);
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The newest weekday on or before this IST day. */
@@ -320,11 +322,23 @@ export async function seedScreens(
     out.push(q(`delete from ${t}`));
   for (const ds of ["universe", "facts", "market", "news_items", "funds"]) {
     out.push(q("delete from dataset_rows where dataset = ?", ds));
+    out.push(q("delete from parts where dataset = ?", ds));
     out.push(q("delete from pointers where dataset = ?", ds));
   }
   out.push(q("delete from news_impact where id like 'demo-%'"));
   const point = (dataset: string, rows: unknown[], asOf: string) => {
     const run = `demo-${dataset}`;
+    // Small datasets are also published as the one part `all` (the layout the data Jobs write; brief D4, D10).
+    if (SMALL_PARTS.has(dataset))
+      out.push(
+        q(
+          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+          dataset,
+          run,
+          "all",
+          JSON.stringify({ rows }),
+        ),
+      );
     rows.forEach((r, i) =>
       out.push(
         q(
