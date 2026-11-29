@@ -6,7 +6,7 @@ import type { Platform } from "../../../adapters/src/cloudflare";
 import type { GithubBot } from "../../../adapters/src/github";
 import * as core from "../../drizzle/core";
 import { type Ctx, istText } from "../app";
-import { setFlag } from "../controls/controls";
+import { claimRollback, setFlag } from "../controls/controls";
 import { healthParts } from "../health/routes";
 import type { Core } from "../jobs/runtime";
 
@@ -150,10 +150,13 @@ export async function smoke(c: Core, deps: SmokeDeps, trouble?: () => Promise<Tr
  */
 export async function rollBack(
   c: Core,
-  deps: { github: GithubBot; platform?: Platform },
+  deps: { github?: GithubBot; platform?: Platform },
   detail: string,
 ) {
   const at = istText(c.now());
+  // The KV claim first: it holds while the database refuses, so repeated calls neither roll back nor open an issue twice.
+  if (!(await claimRollback(c, c.version)))
+    return { rolledBack: false, why: "already rolled back" };
   try {
     const claim = await c.d1
       .prepare(
@@ -173,19 +176,21 @@ export async function rollBack(
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
   }
-  const issue = await deps.github.openIssue({
+  // Without a bot key there is no issue to open; the pause and rollback still happened.
+  const issue = await deps.github?.openIssue({
     repo: PRIVATE_REPO,
     title: `Hotfix: ${c.version} went red in its first hour`.slice(0, 120),
     body: `${detail}\n\n${error ? `Rollback FAILED (${error}); roll back by hand.` : "Production was rolled back to the previous deployment."} Releases are paused until this is fixed.`,
     labels: ["hotfix"],
   });
-  try {
-    await c.d1
-      .prepare("update rollbacks set issue = ? where version = ?")
-      .bind(issue, c.version)
-      .run();
-  } catch {
-    // the issue is open; the record can wait for the database
-  }
+  if (issue !== undefined)
+    try {
+      await c.d1
+        .prepare("update rollbacks set issue = ? where version = ?")
+        .bind(issue, c.version)
+        .run();
+    } catch {
+      // the issue is open; the record can wait for the database
+    }
   return { rolledBack: error === null, issue, why: error ?? "red" };
 }

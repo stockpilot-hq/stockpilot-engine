@@ -1,4 +1,4 @@
-// A Job's own result, written into the controls store (KV) when it ends (brief D16). A Job refused by the database or the
+// A Job's own result, written into the controls store (KV) when it ends (spec 194 D16). A Job refused by the database or the
 // write door reports `skipped` (amber), never red; only a real failure is red, and only a red that was not red before
 // opens a GitHub issue. Held in KV, so a refusing database cannot hide it.
 import type { JobHealth } from "@stockpilot/contract";

@@ -1,4 +1,4 @@
-"""Re-dispatch of a failed Job (spec 194, ticket 198, brief D13 and D16).
+"""Re-dispatch of a failed Job (spec 194, ticket 198, D13 and D16).
 
 A failed Job is run again twice, after 15 minutes and then after 60. After the second retry fails it is shown as failed
 and one issue opens (the Worker opens it when a red follows a non-red). A budget skip is not a failure and is never
@@ -14,15 +14,19 @@ import argparse
 import os
 import sys
 from dataclasses import dataclass
+from typing import Literal
 
 DELAYS = (15, 60)          # minutes before the first and the second retry
 LIMIT_SHARE = 0.6          # a retry may not take the day past this share of the write limit (D13)
 RETRY_ROWS = 5_000         # rows a retry declares by default, per retry
 
 
+Action = Literal["retry", "give_up", "skip"]
+
+
 @dataclass(frozen=True)
 class Decision:
-    action: str            # retry | give_up | skip
+    action: Action
     delay_minutes: int
     reason: str
 

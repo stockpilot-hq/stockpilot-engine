@@ -28,7 +28,7 @@ const keyOf = (dataset: string, run: string, part: string) => `${dataset}/${run}
 export class PartError extends Error {}
 
 /** Write a batch of parts. A part already stored with the same body writes nothing. Refuses, as "skipped: budget", a
- * batch that would take the day past its share of the write limit (brief D13). */
+ * batch that would take the day past its share of the write limit (spec 194 D13). */
 export async function writeParts(ctx: Ctx, req: PartsRequest): Promise<PartsResponse> {
   if (kindOf(req.dataset) !== "shared_daily")
     throw new PartError(`${req.dataset} is not a shared daily dataset`);

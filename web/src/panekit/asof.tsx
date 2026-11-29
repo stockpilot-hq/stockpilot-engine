@@ -4,10 +4,11 @@ import { createContext, useContext } from "react";
 
 export const AsOfContext = createContext<string | null>(null);
 
-export function AsOfLine() {
+/** `floating`: the line sits in the gap above the screen's content and takes no height (a screen with no title row of its own). */
+export function AsOfLine({ floating = false }: { floating?: boolean }) {
   const text = useContext(AsOfContext);
   return text ? (
-    <p className="k-note k-asof" data-testid="asof">
+    <p className={floating ? "k-note k-asof k-asof-float" : "k-note k-asof"} data-testid="asof">
       {text}
     </p>
   ) : null;

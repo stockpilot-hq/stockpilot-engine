@@ -11,3 +11,4 @@ api/src/generated/
 api/.generated/
 .local/
 .claude/worktrees/
+.history-cache/

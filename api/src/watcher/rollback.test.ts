@@ -51,3 +51,24 @@ it("POST /api/deploy/red needs the ingest key and pauses releases", async () => 
   expect(res.status).toBe(200);
   expect(await isReleasePaused({ d1: t.db, env: { CONTROLS: kv } } as never)).toBe(true);
 });
+
+it("while the database refuses, a second red neither rolls back nor opens a second issue", async () => {
+  const kv = memoryKv();
+  const t = await makeApp({ env: { CONTROLS: kv } as never });
+  await t.app.request("/api/ping");
+  t.db.prepare = (() => {
+    throw new Error("D1_ERROR: daily read limit reached");
+  }) as never;
+  const platform = fakePlatform();
+  const issues: string[] = [];
+  const github = {
+    openIssue: async (i: { title: string }) => issues.push(i.title),
+  } as never;
+  const c = { d1: t.db, env: { CONTROLS: kv }, now: () => new Date(), version: "v1" } as never;
+  const a = await rollBack(c, { github, platform }, "red");
+  const b = await rollBack(c, { github, platform }, "red again");
+  expect(a.rolledBack).toBe(true);
+  expect(b.rolledBack).toBe(false);
+  expect(platform.rollbacks).toHaveLength(1);
+  expect(issues).toHaveLength(1);
+});

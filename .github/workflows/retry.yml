@@ -28,6 +28,9 @@ on:
       rows:
         description: Rows each retry declares it may write
         default: "5000"
+      detail:
+        description: "How the failed run ended; a skipped: budget detail is never retried"
+        default: ""
 concurrency:
   group: retry-${{ inputs.workflow }}-${{ inputs.subject }}
   cancel-in-progress: false
@@ -49,10 +52,11 @@ jobs:
       FROM: ${{ inputs.from }}
       TO: ${{ inputs.to }}
       ROWS: ${{ inputs.rows }}
+      DETAIL: ${{ inputs.detail }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: production
+          ref: ${{ github.sha }}   # the commit this chain was dispatched at, not whatever production has moved to
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
@@ -67,7 +71,7 @@ jobs:
           [ -n "$TO" ] && args+=(-f "to=$TO")
           failed=1   # the run that started this chain failed
           while true; do
-            out=$(uv run --frozen --project py python -m stockpilot.retry decide --attempt "$failed" --rows "$ROWS")
+            out=$(uv run --frozen --project py python -m stockpilot.retry decide --attempt "$failed" --rows "$ROWS" --detail "$DETAIL")
             action=$(echo "$out" | sed -n 's/^action=//p'); delay=$(echo "$out" | sed -n 's/^delay=//p')
             echo "failure $failed: $action (delay $delay minutes, declares $ROWS rows)" | tee -a "$GITHUB_STEP_SUMMARY"
             [ "$action" = "retry" ] || break

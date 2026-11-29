@@ -3,6 +3,7 @@
 // The CLI at the bottom is run by the workflows after `pnpm install`, so the tool exists before it runs; it exits
 // non-zero on fail and on any crash, and the shell hides neither.
 import { appendFileSync } from "node:fs";
+import { fetchStatus } from "./status";
 
 export type Decision = "go" | "skip" | "fail";
 
@@ -26,18 +27,12 @@ export async function decideFromReader(read: () => unknown): Promise<Decision> {
 export const readStatusPause =
   (apiUrl: string, f: typeof fetch = fetch) =>
   async () => {
-    let last: unknown;
     for (let i = 0; i < 3; i++) {
-      try {
-        const res = await f(`${apiUrl.replace(/\/$/, "")}/api/status`);
-        if (res.ok) return ((await res.json()) as { paused?: unknown }).paused;
-        last = new Error(`status answered ${res.status}`);
-      } catch (e) {
-        last = e;
-      }
+      const s = await fetchStatus(apiUrl, f);
+      if (s) return s.paused;
       await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
     }
-    throw last;
+    throw new Error("status did not answer");
   };
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -58,7 +58,7 @@ class JobClient:
                                          "result": result, "error": error})
 
     def report(self, job: str, outcome: str, rows: int = 0, detail: str | None = None) -> None:
-        """Tell the controls store how the Job ended (brief D16): outcome is ok, refused (the write door said budget)
+        """Tell the controls store how the Job ended (spec 194 D16): outcome is ok, refused (the write door said budget)
         or error. Best effort: a Worker without the route yet, or a refusing database, must not fail the Job."""
         body: dict = {"job": job, "outcome": outcome, "rows": rows}
         if detail:
@@ -73,7 +73,7 @@ class JobClient:
 
     def publish_parts(self, dataset: str, run_id: str, parts: dict[str, object], batch: int = 100,
                       batch_bytes: int = 1_000_000) -> dict:
-        """Write a run's parts through the door, each batch declaring its row count (brief D13). A batch holds at most
+        """Write a run's parts through the door, each batch declaring its row count (spec 194 D13). A batch holds at most
         `batch` parts and about `batch_bytes` of JSON, so one request stays small for the Worker. Returns
         {"written", "unchanged", "skipped"}; `skipped` is True when the door refused a batch for the day's budget."""
         chunks: list[list[str]] = [[]]

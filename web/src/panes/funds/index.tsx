@@ -467,7 +467,7 @@ function Body({ d }: { d: FundsResponse }) {
   if (!items.length) return <p className="pane-state empty">{t("funds.none")}</p>;
   return (
     <div className="funds">
-      <AsOfLine />
+      <AsOfLine floating />
       <ListAndPane
         items={items}
         label={t("funds.list.label")}

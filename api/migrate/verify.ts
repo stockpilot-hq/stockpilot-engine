@@ -72,7 +72,7 @@ export function verdict(opts: {
         `skipped ${opts.jobs.join(", ")}: database refuses writes until 5:30 am IST`,
       ),
     };
-  // A real failure wins over a skip: look at every result before reporting a skip (brief D16).
+  // A real failure wins over a skip: look at every result before reporting a skip (spec 194 D16).
   let skipped: Verdict | null = null;
   for (const r of opts.results) {
     const why = refusal(r.log);

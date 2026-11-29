@@ -74,7 +74,7 @@ export const PartsResponse = z.discriminatedUnion("status", [
   z.object({ status: z.literal("skipped"), reason: z.literal("budget") }),
 ]);
 export type PartsResponse = z.infer<typeof PartsResponse>;
-/** The door refuses a write that would take the day past this share of D1's daily write limit (brief D13). */
+/** The door refuses a write that would take the day past this share of D1's daily write limit (spec 194 D13). */
 export const PARTS_WRITE_SHARE = 0.6;
 
 /** KV keys of the controls store (brief D9). Flags are `flag:<key>`; health is `health:<part>`. */
@@ -82,6 +82,7 @@ export const CONTROL_KEYS = {
   releasePause: "pause_releases",
   flagPrefix: "flag:",
   healthPrefix: "health:",
+  rollbackPrefix: "rollback:",
 } as const;
 export const JobHealth = z.object({
   status: z.enum(["ok", "red", "skipped"]),

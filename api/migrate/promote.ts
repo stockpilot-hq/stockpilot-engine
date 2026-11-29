@@ -2,6 +2,7 @@
 // deploy, run the check runner. Pure functions are exported for tests; the CLI is at the bottom.
 import { execFileSync } from "node:child_process";
 import { sign } from "../src/app";
+import { fetchStatus, type Status } from "./status";
 
 export type Line = { pr: number; en: string; bn: string };
 
@@ -23,10 +24,7 @@ export type Smoke = { ok: boolean; detail: string };
  * The one post-deploy smoke: the live version is the deployed commit, and the status answers. A refusing database is
  * not a red (`db: "refused"` is amber, D14); a version still mid-deploy is not a verdict either, so it is "pending".
  */
-export function judgeSmoke(
-  sha: string,
-  s: { version?: string; paused?: boolean; db?: string } | null,
-): Smoke & { pending?: boolean } {
+export function judgeSmoke(sha: string, s: Status | null): Smoke & { pending?: boolean } {
   if (!s || typeof s.paused !== "boolean") return { ok: false, detail: "status did not answer" };
   if (s.version !== sha) return { ok: true, pending: true, detail: `still serving ${s.version}` };
   return { ok: true, detail: s.db === "refused" ? "up; database refusing (amber)" : "up" };
@@ -39,15 +37,15 @@ export function judgeSmoke(
 export async function runSmoke(
   sha: string,
   d: {
-    status: () => Promise<unknown>;
+    status: () => Promise<Status | null>;
     onRed: (detail: string) => Promise<void>;
     sleep: (ms: number) => Promise<void>;
   },
 ): Promise<Smoke> {
-  let r = judgeSmoke(sha, (await d.status()) as never);
+  let r = judgeSmoke(sha, await d.status());
   if (!r.ok) {
     await d.sleep(30_000);
-    r = judgeSmoke(sha, (await d.status()) as never);
+    r = judgeSmoke(sha, await d.status());
   }
   if (!r.ok) await d.onRed(`smoke: ${r.detail}`);
   return r;
@@ -110,20 +108,15 @@ async function main(cmd: string, args: string[]) {
   } else if (cmd === "wait") {
     const [sha, minutes = "15"] = args;
     for (let i = 0; i < Number(minutes) * 3; i++) {
-      const s = await fetch(`${base()}/api/status`)
-        .then((r) => r.json() as Promise<{ version?: string }>)
-        .catch(() => ({}) as { version?: string });
-      if (s.version === sha) return console.log(`production runs ${sha}`);
+      const s = await fetchStatus(base());
+      if (s?.version === sha) return console.log(`production runs ${sha}`);
       await sleep(20000);
     }
     throw new Error(`production did not reach ${sha} in ${minutes} minutes`);
   } else if (cmd === "smoke") {
     const [sha = ""] = args;
     const r = await runSmoke(sha, {
-      status: () =>
-        fetch(`${base()}/api/status`)
-          .then((x) => (x.ok ? x.json() : null))
-          .catch(() => null),
+      status: () => fetchStatus(base()),
       onRed: async (detail) => {
         const res = await signedPost("/api/deploy/red", { detail });
         console.log(`red smoke: rollback and pause asked, answered ${res.status}`);

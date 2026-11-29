@@ -54,8 +54,8 @@ class JobContext:
     progress: Progress
     expected_seconds: int | None = None
     published: list[str] = field(default_factory=list)
-    rows_used: int = 0            # rows this run wrote: dataset rows and parts (health, brief D16)
-    skipped: str | None = None    # set when the door refused a batch for the day's budget (brief D13)
+    rows_used: int = 0            # rows this run wrote: dataset rows and parts (health, spec 194 D16)
+    skipped: str | None = None    # set when the door refused a batch for the day's budget (spec 194 D13)
 
     def publish_parts(self, dataset: str, rows: list[dict], *, as_of: str, extra: dict | None = None) -> bool:
         """Also publish the dataset as parts (brief D4), under this run's id, before the rows' finish moves the pointer.
