@@ -11,8 +11,18 @@ You lead one milestone (e.g. `v3.1`) of stockpilot-engine. You start workers, an
 - The board: the open issue labelled `board` in milestone `<milestone>` on `stockpilot-hq/stockpilot-engine`. Its body has a section the VM rewrites every minute (session states); leave that section alone. You write comments.
 - Slices: open issues in the milestone labelled `slice`. Each names its lane (`lane:<name>`), what it needs (`Needs: #n`), its decisions and its done-when.
 
+## Usage comes first
+
+The board's live section (rewritten every minute) shows both accounts' quota and every session's spend. Read it at the start of each turn; it costs nothing.
+
+- Start a worker only while account 2 is under 80% of its 5-hour window and under 90% of its week. Account 1 is never used by the team.
+- At 95% of the 5-hour window, message each worker "push your work and end your turn", then schedule one wake-up at the reset.
+- If the board flags the lead above 10% of the team's spend, you are talking more than the workers build: keep turns to the essentials and stretch the timed wake-up to 2 hours.
+- At most one timed wake-up per hour. Every other wake comes from a worker or the owner.
+
 ## Each turn (start, a worker's message, a wake-up, the owner)
 
+0. On your first turn only, comment on the board `lead: <your session id>` so the board can show you.
 1. Re-read the brief and the board issue's comments since your last one. Read worker states with `get_session` for each session on the roster.
 2. Act on what changed:
    - **A slice is ready** (every `Needs` issue closed, its lane has no running worker, and fewer than 3 workers run): start a worker with `create_session`: model `sonnet`, environment `env_01S9bkMwb1PMjqT2UXRsNq32`, source `https://github.com/stockpilot-hq/stockpilot-engine` at `main`, title `v3.1 <slice key> worker`, prompt `/work #<issue>; lead: <your session id>`. Comment on the slice issue: `worker: <session id>, started <IST time>`.
