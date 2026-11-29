@@ -1,5 +1,6 @@
 // The one row a list page draws: a stock with its call, price and day. Built from the API's answer by each screen
 // (watchlist/rows.ts). Nothing here is sample data.
+import type { CallChange } from "@stockpilot/contract";
 export type Verdict = "sell" | "weak" | "buy" | "keep" | "watch";
 export type StockView = {
   id: string;
@@ -16,4 +17,8 @@ export type StockView = {
   priceOn: string | null;
   /** The last month's closes, oldest first, for the row's small chart; empty when none. */
   spark: number[];
+  /** What moved since the call before (R29); the row shows an amber dot and the change in numbers. */
+  change?: CallChange | null;
+  /** True for a stock whose snooze ended in the last week. */
+  back?: boolean;
 };

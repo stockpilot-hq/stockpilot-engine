@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CallChange } from "../calls/calls";
 import { StockInfo } from "../stocks/stocks";
 
 const num = z.number().nullable();
@@ -56,6 +57,8 @@ export const TodayStock = StockInfo.extend({
   chance: num,
   /** True when we own it (the row says "You hold it"); false for a stock we only watch. */
   held: z.boolean(),
+  /** What moved since the call before (R29); absent or null when nothing moved or the change is old. */
+  change: CallChange.nullable().optional(),
 });
 export type TodayStock = z.infer<typeof TodayStock>;
 

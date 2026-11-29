@@ -38,5 +38,7 @@
   "open": "Open",
   "callsAsOf": "Calls made on {day}.",
   "chance": "{n} in 100 chance of beating the Nifty",
-  "noView": "No view yet"
+  "noView": "No view yet",
+  "callsFrom": "Calls are from {day}.",
+  "callsOld": "Newer calls are made after the market closes."
 }

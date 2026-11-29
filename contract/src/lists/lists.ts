@@ -106,5 +106,7 @@ export const WatchItem = StockInfo.extend({
 export const WatchlistResponse = z.object({
   items: z.array(WatchItem),
   not_now: z.array(z.object({ symbol: z.string(), until: IstTime, created_at: IstTime })),
+  /** Stocks whose 30-day snooze ended within the last week and that are not hidden again (R29). */
+  back_from_snooze: z.array(z.string()).optional(),
 });
 export type WatchlistResponse = z.infer<typeof WatchlistResponse>;

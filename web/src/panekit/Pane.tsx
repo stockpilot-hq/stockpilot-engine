@@ -24,6 +24,8 @@ export type PaneProps<T> = {
   /** How long the dataset may go before the chip turns amber. */
   windowHours: number;
   isEmpty?: (data: T) => boolean;
+  /** Ask again this often (ms) while the page is open; the answer is revalidated by ETag, so a quiet feed costs one 304. */
+  refetchMs?: number;
   children: (data: T) => ReactNode;
   fetcher?: PaneFetcher;
   /** Sits inside a screen that has its own heading and card (the Stock pane's header and chart): no title when it
@@ -57,6 +59,7 @@ function Inner<T>(p: PaneProps<T>) {
     retry: (n, err) => !(err instanceof PaneUpdating) && n < 1,
     retryDelay: 300,
     staleTime: 15_000,
+    refetchInterval: p.refetchMs,
   });
   // "titled" (a whole screen): loading, updating and failed states keep the title, so a screen that fails says which one.
   const title = p.bare === true ? null : <h2>{p.title}</h2>;

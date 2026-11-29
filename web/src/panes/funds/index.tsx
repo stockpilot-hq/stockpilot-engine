@@ -9,6 +9,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
+import { shortDay } from "../../format";
 import { Banner, fill, Pane } from "../../panekit";
 import { ListAndPane, type Row } from "../../shell/ListAndPane";
 import { useWords } from "../../words";
@@ -42,12 +43,7 @@ type Item = Row & {
 const pct = (n: number | null | undefined, d = 1) => (n == null ? "–" : `${n.toFixed(d)}`);
 const inr = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 const money = (n: number) => `₹${inr(n)}`;
-const day = (d: string) =>
-  new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+const day = (d: string) => `${shortDay(d)} ${d.slice(0, 4)}`;
 
 /** What we hold and have bought, read in the browser only (nothing about holdings leaves it). A failed read leaves
  * the screen with the feed's own Buy and Watch groups. */
@@ -168,7 +164,9 @@ function CallStrip({ fund }: { fund: Summary }) {
         )}
       </div>
       {fund.call === "watch" && fund.call_reasons ? (
-        <p className="fd-why">{fill(t("funds.fc.held"), { why: fund.call_reasons })}</p>
+        <p className="fd-why">
+          {fill(t("funds.fc.held"), { why: reasonText(fund.call_reasons, t) })}
+        </p>
       ) : null}
     </section>
   );
@@ -382,6 +380,21 @@ function Buys({ lots }: { lots: Lot[] }) {
 }
 
 /** The list: funds we own first (matched to the feed by ISIN, named from it), then the feed's Buy and Watch calls. */
+/** The reasons a Buy was held back arrive as English phrases joined by "; ": each known phrase is said in the reader's
+ * language, an unknown one is left as it came. */
+const REASONS: Record<string, string> = {
+  "last year's return is below the category's middle": "funds.rs.r1",
+  "too many rolling years lost money": "funds.rs.roll",
+  "size is small or unknown": "funds.rs.size",
+  "cost is unknown": "funds.rs.cost",
+  "in the top half of its category on 3 years, not the top quarter": "funds.rs.half",
+};
+export const reasonText = (raw: string, t: (k: string) => string) =>
+  raw
+    .split("; ")
+    .map((r) => (REASONS[r] ? t(REASONS[r]) : r))
+    .join("; ");
+
 export function itemsOf(
   funds: Summary[],
   holdings: HoldingsResponse["holdings"],

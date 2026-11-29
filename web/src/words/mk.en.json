@@ -15,5 +15,7 @@
   "size.large": "large",
   "sectorLater": "Sector mood is not ready yet. It will show here once the sector figures are collected.",
   "fundsLater": "What the big funds bought and sold is not ready yet. It will show here when that data is collected.",
-  "exposureLater": "What the news means for each holding is not ready yet. It needs the news to be judged first."
+  "exposureLater": "What the news means for each holding is not ready yet. It needs the news to be judged first.",
+  "agoMin": "{n} min ago",
+  "agoH": "{n}h ago"
 }

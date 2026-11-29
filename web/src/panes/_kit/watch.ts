@@ -4,6 +4,8 @@ import { useEffect, useSyncExternalStore } from "react";
 type S = {
   star: Set<string>;
   snooze: Set<string>;
+  /** Stocks whose snooze ended in the last week (the row says "back from snooze"). */
+  back: Set<string>;
   never: Set<string>;
   seen: Set<string>;
   /** True once the saved stars have been read (by `ensureLoaded` or the Watchlist pane). */
@@ -13,6 +15,7 @@ type S = {
 let s: S = {
   star: new Set(),
   snooze: new Set(),
+  back: new Set(),
   never: new Set(),
   seen: new Set(),
   loaded: false,
@@ -58,13 +61,22 @@ export const watch = {
     if (s.loaded) return Promise.resolve();
     loading ??= fetch("/api/watchlist")
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { items?: { id: string }[]; not_now?: { symbol: string }[] } | null) => {
-        if (!j || s.loaded) return;
-        s.star = new Set((j.items ?? []).map((i) => i.id));
-        s.snooze = new Set((j.not_now ?? []).map((n) => n.symbol));
-        s.loaded = true;
-        emit();
-      })
+      .then(
+        (
+          j: {
+            items?: { id: string }[];
+            not_now?: { symbol: string }[];
+            back_from_snooze?: string[];
+          } | null,
+        ) => {
+          if (!j || s.loaded) return;
+          s.star = new Set((j.items ?? []).map((i) => i.id));
+          s.snooze = new Set((j.not_now ?? []).map((n) => n.symbol));
+          s.back = new Set(j.back_from_snooze ?? []);
+          s.loaded = true;
+          emit();
+        },
+      )
       .catch(() => {})
       .finally(() => {
         loading = null;
@@ -72,9 +84,16 @@ export const watch = {
     return loading;
   },
   /** The Watchlist pane gives the saved sets, a refresh to call after a write, and the words for a failed save. */
-  hydrate(star: string[], snooze: string[], onSaved: () => void, failed: string) {
+  hydrate(
+    star: string[],
+    snooze: string[],
+    onSaved: () => void,
+    failed: string,
+    back: string[] = [],
+  ) {
     s.star = new Set(star);
     s.snooze = new Set(snooze);
+    s.back = new Set(back);
     s.loaded = true;
     saved = onSaved;
     failedText = failed;
@@ -101,6 +120,7 @@ export const watch = {
   set(kind: "snooze" | "never", id: string, on: boolean, msg?: string) {
     const had = s[kind].has(id);
     on ? s[kind].add(id) : s[kind].delete(id);
+    if (kind === "snooze" && on) s.back.delete(id);
     if (kind === "snooze" && had !== on) {
       const back = () => {
         had ? s.snooze.add(id) : s.snooze.delete(id);

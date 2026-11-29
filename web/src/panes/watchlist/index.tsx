@@ -78,6 +78,7 @@ function Body({ data }: { data: WatchlistResponse }) {
       data.not_now.map((n) => n.symbol),
       () => void qc.invalidateQueries({ queryKey: ["pane", screenRoutes.watchlist.path] }),
       say.current("watchlist.saveFailed"),
+      data.back_from_snooze ?? [],
     );
   }, [data, qc]);
   const rows: StockView[] = stockRows(data).filter((s) => w.star.has(s.id));

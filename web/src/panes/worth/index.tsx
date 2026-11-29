@@ -29,6 +29,7 @@ export function rowOf(r: Item): StockView {
     prev: r.prev_close,
     priceOn: r.price_on,
     spark: r.spark,
+    change: r.call?.change ?? null,
   };
 }
 

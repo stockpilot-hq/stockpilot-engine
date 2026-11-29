@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useWords } from "../../words";
 import { Detail } from "../stock";
+import { markChangeSeen } from "./changed";
 import { Toast } from "./Toast";
 import type { StockView } from "./types";
 import { Seg, StockRow, StockTable } from "./ui";
@@ -95,6 +96,11 @@ export function ListPage({
     return () => window.removeEventListener("keydown", onKey);
   });
   const pick = (id: string, open = true) => {
+    const ch = rows.find((r) => r.id === id)?.change;
+    if (ch) {
+      markChangeSeen(id, ch);
+      watch.markSeen([id]);
+    }
     setSel(id);
     if (open) setFull(true);
   };
@@ -175,7 +181,7 @@ export function ListPage({
                     </>
                   )}
                   <StockRow
-                    st={s}
+                    st={w.back.has(s.id) ? { ...s, back: true } : s}
                     active={cur?.id === s.id}
                     onClick={() => pick(s.id)}
                     reasons={

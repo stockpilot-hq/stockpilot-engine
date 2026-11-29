@@ -48,6 +48,7 @@ const viewOf = (s: TodayStock, chip: Verdict): StockView => ({
   prev: s.prev_close,
   priceOn: s.price_on,
   spark: s.spark,
+  change: s.change ?? null,
 });
 
 function InNews({ news, onPick }: { news: TodayNews[]; onPick: (symbol: string) => void }) {
@@ -76,6 +77,26 @@ function InNews({ news, onPick }: { news: TodayNews[]; onPick: (symbol: string) 
         })}
       </div>
     </section>
+  );
+}
+
+/** The newest market day whose calls should exist: today after the close (4 pm IST) on a weekday, else the weekday before. */
+export function lastMarketDay(now: Date): string {
+  const ist = new Date(now.getTime() + 5.5 * 3600_000);
+  if (ist.getUTCHours() < 16) ist.setUTCDate(ist.getUTCDate() - 1);
+  while (ist.getUTCDay() === 0 || ist.getUTCDay() === 6) ist.setUTCDate(ist.getUTCDate() - 1);
+  return ist.toISOString().slice(0, 10);
+}
+
+/** "Calls are from <date>": its own banner at the top of Today, amber when a newer market day has passed. */
+export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date }) {
+  const t = useWords();
+  const old = day < lastMarketDay(now);
+  return (
+    <p className={`td-calls${old ? " old" : ""}`} data-testid="calls-banner">
+      <b>{fill(t("today.callsFrom"), { day: shortDay(day) })}</b>
+      {old ? <span>{t("today.callsOld")}</span> : null}
+    </p>
   );
 }
 
@@ -113,10 +134,7 @@ function Body({ d }: { d: TodayResponse }) {
     return { id: g.id, label: t(g.key), sentence: t(g.sentence), cls: g.cls };
   };
   const noCall = d.stale_held.length;
-  const sub = [
-    d.as_of ? fill(t("today.callsAsOf"), { day: shortDay(d.as_of) }) : "",
-    noCall > 0 ? fill(t("today.noFreshN"), { n: String(noCall) }) : "",
-  ]
+  const sub = [noCall > 0 ? fill(t("today.noFreshN"), { n: String(noCall) }) : ""]
     .filter(Boolean)
     .join(" ");
   const reasons = (s: StockView) => {
@@ -131,6 +149,7 @@ function Body({ d }: { d: TodayResponse }) {
   };
   return (
     <Bannered screen="today" section="calls">
+      {d.as_of ? <CallsBanner day={d.as_of} /> : null}
       <ListPage
         live
         keepOrder
