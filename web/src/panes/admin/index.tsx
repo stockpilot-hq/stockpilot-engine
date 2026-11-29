@@ -5,6 +5,8 @@ import "./admin.css";
 import {
   type AdminOverview,
   type AdminState,
+  type AdminTicket,
+  AdminTickets,
   datasets,
   type FeedbackAsk,
   FeedbackList,
@@ -20,6 +22,7 @@ import { watch } from "../_kit/watch";
 import { Screens } from "./Screens";
 
 type Run = AdminOverview["runs"][number];
+type NextRun = AdminOverview["next_runs"][number];
 type Fresh = AdminOverview["freshness"][number];
 type Monitor = Record<string, number | string>;
 
@@ -54,6 +57,7 @@ const ago = (at: string | null | undefined, now: string) => {
       ? `${Math.round(m / 60)}h`
       : `${Math.round(m / 1440)}d`;
 };
+const minsLeft = (secs: number) => `${Math.max(1, Math.round(secs / 60))}m`;
 const took = (r: Run) =>
   r.started_at && r.finished_at
     ? Math.max(1, Math.round((Date.parse(r.finished_at) - Date.parse(r.started_at)) / 60000))
@@ -81,6 +85,12 @@ function useAdmin() {
       queryKey: ["feedback"],
       queryFn: async () => FeedbackList.parse(await call("/api/feedback")),
       refetchInterval: 30_000,
+      retry: false,
+    }),
+    tickets: useQuery({
+      queryKey: ["admin-tickets"],
+      queryFn: async () => AdminTickets.parse(await call("/api/admin/tickets")),
+      refetchInterval: 60_000,
       retry: false,
     }),
     monitor: useQuery({
@@ -140,6 +150,9 @@ function Needs({ d }: { d: AdminOverview }) {
 function RunningCard({ r, now }: { r: Run; now: string }) {
   const t = useWords();
   const steps = r.trail.slice(-5);
+  const exp = r.expected_seconds;
+  const spent = r.started_at ? Math.max(0, (Date.parse(now) - Date.parse(r.started_at)) / 1000) : 0;
+  const timed = !!exp && !!r.started_at && r.status === "running";
   return (
     <article className="ad-live card k-up" data-testid="admin-running">
       <header>
@@ -160,13 +173,30 @@ function RunningCard({ r, now }: { r: Run; now: string }) {
           </li>
         ) : null}
       </ol>
-      <span className="ad-work" aria-hidden="true">
-        <i />
-      </span>
+      {timed ? (
+        <span
+          className="ad-work ad-timed"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.min(100, Math.round((spent / (exp ?? 1)) * 100))}
+          aria-label={t("console.running")}
+          data-testid="admin-timeleft"
+        >
+          <i style={{ width: `${Math.min(100, (spent / (exp ?? 1)) * 100)}%` }} />
+        </span>
+      ) : (
+        <span className="ad-work" aria-hidden="true">
+          <i />
+        </span>
+      )}
       <p className="k-note">
         {r.started_at
           ? t("console.startedAgo").replace("{a}", ago(r.started_at, now) ?? "")
           : t("console.queued")}
+        {timed
+          ? ` · ${spent < (exp ?? 0) ? t("console.timeLeft").replace("{m}", minsLeft((exp ?? 0) - spent)) : t("console.timeOver")}`
+          : ""}
         {r.attempts > 1 ? ` · ${t("console.attempt").replace("{n}", String(r.attempts))}` : ""}
       </p>
     </article>
@@ -209,7 +239,39 @@ const COLS = [
 ] as const;
 
 /** An ask on the board. New ones carry the owner's review: what we understood, Plan or Not planned. */
-function AskCard({ a, owner, i }: { a: FeedbackAsk; owner: boolean; i: number }) {
+function TicketChips({ tk }: { tk: AdminTicket }) {
+  const t = useWords();
+  return (
+    <p className="ad-tk" data-testid="admin-ticket">
+      <span className="k-note">{tk.title}</span>
+      {tk.state === "closed" ? <span className="ad-chip">{t("console.tk.closed")}</span> : null}
+      {tk.pr ? (
+        <>
+          <a className="ad-chip" href={tk.pr.url} target="_blank" rel="noreferrer">
+            #{tk.pr.number} · {t(`console.pr.${tk.pr.state}`)}
+          </a>
+          {tk.pr.state === "open" ? (
+            <span className={`ad-chip chk-${tk.pr.checks}`}>
+              {t(`console.chk.${tk.pr.checks}`)}
+            </span>
+          ) : null}
+        </>
+      ) : null}
+    </p>
+  );
+}
+
+function AskCard({
+  a,
+  owner,
+  i,
+  tk,
+}: {
+  a: FeedbackAsk;
+  owner: boolean;
+  i: number;
+  tk?: AdminTicket;
+}) {
   const t = useWords();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -227,6 +289,7 @@ function AskCard({ a, owner, i }: { a: FeedbackAsk; owner: boolean; i: number })
     <li className="ad-ask k-up k-lift" style={{ "--i": i } as React.CSSProperties}>
       <p className="ad-ask-t">{a.text}</p>
       {a.understanding ? <p className="k-note">↳ {a.understanding}</p> : null}
+      {tk ? <TicketChips tk={tk} /> : null}
       <footer>
         <span className="k-note num">{dayTime(a.created_at)}</span>
         {a.job ? (
@@ -281,7 +344,15 @@ function AskCard({ a, owner, i }: { a: FeedbackAsk; owner: boolean; i: number })
   );
 }
 
-function Board({ asks, owner }: { asks: FeedbackAsk[]; owner: boolean }) {
+function Board({
+  asks,
+  owner,
+  tickets,
+}: {
+  asks: FeedbackAsk[];
+  owner: boolean;
+  tickets: AdminTicket[];
+}) {
   const t = useWords();
   const dropped = asks.filter((a) => a.status === "not_planned").length;
   return (
@@ -305,7 +376,13 @@ function Board({ asks, owner }: { asks: FeedbackAsk[]; owner: boolean }) {
               </h3>
               <ul>
                 {list.map((a, i) => (
-                  <AskCard key={a.id} a={a} owner={owner} i={i} />
+                  <AskCard
+                    key={a.id}
+                    a={a}
+                    owner={owner}
+                    i={i}
+                    tk={a.job ? tickets.find((x) => x.ticket === a.job) : undefined}
+                  />
                 ))}
                 {list.length === 0 ? <li className="ad-empty">–</li> : null}
               </ul>
@@ -321,6 +398,7 @@ function JobCard({
   kind,
   run,
   fresh,
+  next,
   paused,
   now,
   i,
@@ -329,6 +407,7 @@ function JobCard({
   kind: string;
   run?: Run;
   fresh?: Fresh;
+  next?: NextRun;
   paused: boolean;
   now: string;
   i: number;
@@ -393,6 +472,15 @@ function JobCard({
           </dd>
         </div>
       </dl>
+      {next ? (
+        <p className="k-note ad-next num" data-testid="admin-next">
+          {next.due
+            ? t("console.nextDue")
+            : next.at
+              ? t("console.nextRun").replace("{t}", dayTime(next.at))
+              : t("console.nextPress")}
+        </p>
+      ) : null}
       {fresh?.schedule ? <p className="k-note ad-sched">{fresh.schedule}</p> : null}
       {run?.status === "failed" && run.error ? <p className="ad-err">{run.error}</p> : null}
       <div className="ad-acts">
@@ -461,6 +549,43 @@ function JobCard({
   );
 }
 
+/** Key expiry: names and dates only, soonest first. */
+function Keys({ d }: { d: AdminOverview }) {
+  const t = useWords();
+  const keys = [...d.keys].sort(
+    (a, b) => (a.days_left ?? Number.MAX_SAFE_INTEGER) - (b.days_left ?? Number.MAX_SAFE_INTEGER),
+  );
+  return (
+    <section className="ad-sec">
+      <h2 className="ad-h">
+        {t("console.keys")} <span className="k-note">{t("console.keysNote")}</span>
+      </h2>
+      {keys.length ? (
+        <ul className="ad-keys" data-testid="admin-keys">
+          {keys.map((k) => (
+            <li
+              key={k.name}
+              className={`ad-key${k.days_left !== null && k.days_left <= 14 ? " soon" : ""}`}
+            >
+              <b>{k.name}</b>
+              <span className="k-note num">{k.expires_on ?? t("console.keyNoDate")}</span>
+              <span className="ad-chip">
+                {k.days_left === null
+                  ? t("console.keyNoDate")
+                  : k.days_left < 0
+                    ? t("console.keyExpired")
+                    : t("console.keyDays").replace("{n}", String(k.days_left))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="k-note">{t("console.keyNone")}</p>
+      )}
+    </section>
+  );
+}
+
 function Jobs({
   d,
   state,
@@ -496,6 +621,7 @@ function Jobs({
             i={i}
             run={d.runs.find((r) => r.kind === k)}
             fresh={d.freshness.find((f) => f.job === k)}
+            next={d.next_runs.find((n) => n.kind === k)}
             paused={!!state?.paused_kinds.includes(k)}
             now={d.at}
             again={again}
@@ -769,9 +895,14 @@ function AdminPane() {
           <Needs d={d} />
           <Running d={d} />
           {a.asks.data ? (
-            <Board asks={a.asks.data.asks} owner={a.asks.data.person === "owner"} />
+            <Board
+              asks={a.asks.data.asks}
+              owner={a.asks.data.person === "owner"}
+              tickets={a.tickets.data?.tickets ?? []}
+            />
           ) : null}
           <Jobs d={d} state={a.state.data} again={a.again} />
+          <Keys d={d} />
           <Screens flags={a.state.data?.flags} again={a.again} />
         </div>
       ) : null}
