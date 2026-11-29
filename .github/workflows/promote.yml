@@ -12,7 +12,38 @@ concurrency:
 permissions:
   contents: write
 jobs:
+  # One read of the owner's flag, shared by both deploy jobs. A failed read fails this job, so neither
+  # deploy runs on a guess: `paused` must come back as exactly true or false.
+  pause:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ops
+    outputs:
+      paused: ${{ steps.pause.outputs.paused }}
+    env:
+      API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # `pnpm gen` first: promote.ts imports the contract, which has no entry until it is generated.
+      - run: pnpm gen
+      - name: Pause releases
+        id: pause
+        run: |
+          set -euo pipefail
+          paused=$(pnpm --silent --filter @stockpilot/api exec tsx migrate/promote.ts paused)
+          case "$paused" in true|false) ;; *) echo "pause flag read gave '$paused'" >&2; exit 1 ;; esac
+          echo "paused=$paused" >> "$GITHUB_OUTPUT"
+          [ "$paused" = true ] && echo "::warning title=Releases are paused::Production does not move until Pause releases is switched off."
+          exit 0
   promote:
+    needs: pause
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -32,16 +63,13 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Pause releases
-        id: pause
-        run: echo "paused=$(pnpm --silent --filter @stockpilot/api exec tsx migrate/promote.ts paused)" >> "$GITHUB_OUTPUT"
       - name: Skipped, releases are paused
-        if: steps.pause.outputs.paused == 'true'
+        if: needs.pause.outputs.paused == 'true'
         run: echo "Pause releases is on; production does not move."
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        if: steps.pause.outputs.paused != 'true'
+        if: needs.pause.outputs.paused != 'true'
       - name: Re-run green main
-        if: steps.pause.outputs.paused != 'true'
+        if: needs.pause.outputs.paused != 'true'
         run: |
           pnpm gen
           uv sync --frozen --project py
@@ -49,23 +77,24 @@ jobs:
           uv run --frozen --project py pytest -c py/pyproject.toml -q -p no:cacheprovider -n auto py/tests $(ls checks/*.py)
       - name: Move production
         id: move
-        if: steps.pause.outputs.paused != 'true'
+        if: needs.pause.outputs.paused != 'true'
         run: |
           prev=$(git ls-remote origin refs/heads/production | cut -f1)
           echo "prev=$prev" >> "$GITHUB_OUTPUT"
           git push origin "${GITHUB_SHA}:refs/heads/production"
       - name: Post What's new lines
-        if: steps.pause.outputs.paused != 'true'
+        if: needs.pause.outputs.paused != 'true'
         run: pnpm --silent --filter @stockpilot/api exec tsx migrate/promote.ts whatsnew "${{ steps.move.outputs.prev }}" "${GITHUB_SHA}"
       - name: Wait for Workers Builds to deploy this commit
-        if: steps.pause.outputs.paused != 'true'
+        if: needs.pause.outputs.paused != 'true'
         run: pnpm --silent --filter @stockpilot/api exec tsx migrate/promote.ts wait "${GITHUB_SHA}" 20
       - name: Run every production check and store its result
-        if: steps.pause.outputs.paused != 'true'
+        if: needs.pause.outputs.paused != 'true'
         run: pnpm --silent --filter @stockpilot/api exec tsx migrate/promote.ts checks
   # The live App on the second Cloudflare account has no Workers Builds link: deploy it from here.
   deploy-account2:
-    if: github.ref == 'refs/heads/main' && vars.LIVE_ACCOUNT == 'account2'
+    needs: pause
+    if: github.ref == 'refs/heads/main' && vars.LIVE_ACCOUNT == 'account2' && needs.pause.outputs.paused == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: account2

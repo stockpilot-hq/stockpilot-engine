@@ -8,6 +8,7 @@ import argparse
 import importlib
 import json
 import os
+import subprocess
 import sys
 import uuid
 from collections.abc import Callable
@@ -68,6 +69,29 @@ class JobContext:
         return out
 
 
+def code_version() -> str:
+    """The commit of the code that is running, from its own checkout. Jobs check out `production`, so this is
+    not the dispatch ref's sha (that names the branch the person clicked, not the code that ran)."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    try:
+        out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, timeout=10)
+        sha = out.stdout.strip()
+        if out.returncode == 0 and len(sha) == 40:
+            return sha
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.environ.get("STOCKPILOT_VERSION", "dev")
+
+
+def version_lines(version: str, dispatched: str | None) -> list[str]:
+    """What the log says about the code: always the commit that ran; a plain warning when the dispatch is newer."""
+    lines = [f"code version {version[:12]}"]
+    if dispatched and version != "dev" and dispatched != version:
+        lines.append(f"this run uses code {version[:12]}, not the dispatched {dispatched[:12]}: a change merged just now "
+                     "is not live until its release finishes; run again after that")
+    return lines
+
+
 Handler = Callable[[JobContext], str | None]
 
 
@@ -83,6 +107,8 @@ def run_job(kind: str, handler: Handler, *, door: Door, subject: str = "all", da
     progress = Progress(run_id, out) if out is not None else Progress(run_id)
     progress.line(f"{kind} {subject} started for {rng}"
                   + (f", usually about {started['expected_seconds']} seconds" if started.get("expected_seconds") else ""))
+    for text in version_lines(os.environ.get("STOCKPILOT_VERSION", "dev"), os.environ.get("GITHUB_SHA")):
+        progress.line(text)
     ctx = JobContext(kind, subject, run_id, rng, client, progress, started.get("expected_seconds"))
     try:
         result = handler(ctx) or "done"
@@ -112,11 +138,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--to", dest="end")
     ap.add_argument("--rerun", action="store_true")
     a = ap.parse_args(argv)
+    os.environ["STOCKPILOT_VERSION"] = code_version()
     door = Door.from_env()
     try:
         run_job(a.kind, load_handler(a.kind), door=door, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"),
                 start=a.start, end=a.end, rerun=a.rerun)
     except JobRefused as err:
-        print(f"refused: {err}", file=sys.stderr)
-        return 0  # a duplicate or a held lock is the runtime doing its job, not a failure
+        return refused(err)
     return 0
+
+
+def refused(err: JobRefused, env: dict | None = None, out: TextIO | None = None) -> int:
+    """Say in the log that nothing ran. The Worker was never told a run started, so Admin counts no failed run.
+    Exit 0 for scheduled tries (a duplicate is the runtime doing its job); a person's manual run exits non-zero
+    (STOCKPILOT_REFUSED_EXIT, set by _job.yml) so it cannot look like it worked."""
+    env = os.environ if env is None else env
+    out = out or sys.stderr
+    print(f"::warning title=Nothing ran::The Worker refused this Job ({err.status}: {err.reason}).", file=out)
+    summary = env.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as f:
+            f.write(f"**Nothing ran.** The Job was refused ({err.status}: {err.reason}). "
+                    "Admin shows no new run for it.\n")
+    return int(env.get("STOCKPILOT_REFUSED_EXIT") or 0)

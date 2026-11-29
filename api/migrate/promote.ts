@@ -26,6 +26,14 @@ export function prNumbers(subjects: string[]): number[] {
   ];
 }
 
+/** The pause flag from `/api/status`. Anything but a clear true or false throws: a failed read must fail the run, never mean "go on". */
+export function readPaused(status: number, body: unknown): boolean {
+  const paused = (body as { paused?: unknown } | null)?.paused;
+  if (status !== 200 || typeof paused !== "boolean")
+    throw new Error(`could not read the pause flag (status ${status})`);
+  return paused;
+}
+
 const env = (k: string) => {
   const v = process.env[k];
   if (!v) throw new Error(`${k} is not set`);
@@ -47,8 +55,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(cmd: string, args: string[]) {
   if (cmd === "paused") {
-    const s = (await (await fetch(`${base()}/api/status`)).json()) as { paused: boolean };
-    console.log(s.paused ? "true" : "false");
+    const res = await fetch(`${base()}/api/status`);
+    console.log(readPaused(res.status, await res.json().catch(() => null)) ? "true" : "false");
   } else if (cmd === "whatsnew") {
     const [from, to] = args;
     const log = execFileSync("git", [

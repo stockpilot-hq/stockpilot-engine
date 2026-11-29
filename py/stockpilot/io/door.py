@@ -38,7 +38,10 @@ def urllib_transport(method: str, url: str, headers: dict[str, str], body: bytes
                 raw = gzip.decompress(raw)
             return res.status, json.loads(raw or b"null")
     except urllib.error.HTTPError as err:
-        return err.code, None
+        try:   # the refusal's own words are in the body (`error` or `reason`); keep them
+            return err.code, json.loads(err.read() or b"null")
+        except (ValueError, OSError):
+            return err.code, None
 
 
 def new_run_id(kind: str, now: datetime | None = None) -> str:
@@ -66,7 +69,8 @@ class Door:
             headers["x-signature"] = hmac.new(self.key.encode(), b"", hashlib.sha256).hexdigest()
         status, data = self.transport(method, self.base_url + path, headers, body)
         if status >= 300:
-            raise DoorError(f"{method} {path} answered {status}")
+            why = (data.get("error") or data.get("reason")) if isinstance(data, dict) else None
+            raise DoorError(f"{method} {path} answered {status}: {why or 'no reason given'}")
         check(f"route.{route}.response", data)
         return data
 

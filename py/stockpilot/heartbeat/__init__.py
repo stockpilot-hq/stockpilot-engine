@@ -6,7 +6,9 @@ from datetime import datetime, timedelta
 
 from stockpilot.io import Door
 
-VERSION = os.environ.get("STOCKPILOT_VERSION", "dev")
+def version() -> str:
+    """The running commit: read when used, because the Job entry sets it from the checkout after import."""
+    return os.environ.get("STOCKPILOT_VERSION", "dev")
 
 
 def beat(door: Door, part: str, *, ok: bool, error: str | None = None, every: timedelta | None = None, now: datetime | None = None) -> bool:
@@ -15,7 +17,7 @@ def beat(door: Door, part: str, *, ok: bool, error: str | None = None, every: ti
 
     due = (now or ist_now()) + every if every else None
     try:
-        door.heartbeat(part, VERSION, ok, error, due)
+        door.heartbeat(part, version(), ok, error, due)
     except Exception:  # noqa: BLE001 (a lost beat shows as overdue on health; the Job's result stands)
         return False
     return True

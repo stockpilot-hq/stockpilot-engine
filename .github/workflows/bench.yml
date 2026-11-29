@@ -53,5 +53,5 @@ jobs:
       - name: Run the Job
         env:
           SUBJECT: ${{ inputs.subject }}
-          STOCKPILOT_VERSION: ${{ github.sha }}
+          STOCKPILOT_REFUSED_EXIT: ${{ github.event_name == 'workflow_dispatch' && '3' || '0' }}
         run: uv run --frozen --project py python -m stockpilot.runtime bench --subject "${SUBJECT:-all}"

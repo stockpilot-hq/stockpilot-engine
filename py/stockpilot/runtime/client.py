@@ -31,10 +31,15 @@ class JobClient:
         status, data = self.door.transport(method, self.door.base_url + path, headers, body)
         return status, data if isinstance(data, dict) else {}
 
+    @staticmethod
+    def why(data: dict) -> str:
+        """The Worker's own words for a refusal: `error` on most routes, `reason` on a refused publish."""
+        return str(data.get("error") or data.get("reason") or "no reason given")
+
     def _ok(self, path: str, payload: dict | None = None, method: str = "POST") -> dict:
         status, data = self.post(path, payload, method)
         if status >= 300:
-            raise RuntimeError(f"{method} {path} answered {status}: {data.get('error') or data.get('reason') or ''}")
+            raise RuntimeError(f"{method} {path} answered {status}: {self.why(data)}")
         return data
 
     def begin(self, kind: str, run_id: str, *, subject: str = "all", day: str | None = None,
@@ -47,9 +52,9 @@ class JobClient:
             body["rerun"] = True
         status, data = self.post("/api/job/begin", body)
         if status in (409, 423):
-            raise JobRefused(status, data.get("error", "refused"))
+            raise JobRefused(status, self.why(data))
         if status >= 300:
-            raise RuntimeError(f"begin answered {status}: {data.get('error', '')}")
+            raise RuntimeError(f"begin answered {status}: {self.why(data)}")
         return data
 
     def end(self, run_id: str, ok: bool, result: str | None = None, error: str | None = None) -> dict:
