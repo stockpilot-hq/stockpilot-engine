@@ -53,6 +53,24 @@ export function dataRoutes(ctx: Ctx, opts: { datasets?: Datasets; fetch?: typeof
   app.get("/data/:file", async (c) => {
     const name = c.req.param("file");
     if (!FILE_NAME.test(name)) return c.json({ error: "not found" }, 404);
+    // The stock list lives in the database as one row (gzip), read once and then cached for a year by name.
+    if (name.startsWith("stocklist.")) {
+      const f = (await ctx.d1
+        .prepare("select body from stocklist_files where name = ?")
+        .bind(name)
+        .first()) as { body: string } | null;
+      if (!f) return c.json({ error: "not found" }, 404);
+      return new Response(
+        Uint8Array.from(atob(f.body), (ch) => ch.charCodeAt(0)),
+        {
+          headers: {
+            "content-type": "application/json",
+            "content-encoding": "gzip",
+            "cache-control": "public, max-age=31536000, immutable",
+          },
+        },
+      );
+    }
     const base = (ctx.env as Record<string, string | undefined>).DATA_BASE_URL ?? DATA_BASE;
     const up = await (opts.fetch ?? fetch)(`${base}/${name}`);
     if (!up.ok)

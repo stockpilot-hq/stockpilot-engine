@@ -2,6 +2,10 @@
 
 Public lists only. A stock that dropped off the lists stays, marked delisted (a name change keeps both names), so an old
 holding still opens. A list that comes back far too small fails the Job instead of replacing a good universe."""
+import base64
+import gzip
+import hashlib
+import json
 from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 
@@ -38,6 +42,33 @@ def build(fetch: Callable[[str], bytes | None], today: date, previous: list[dict
     return to_rows(idx["entries"], previous)
 
 
+STOCKLIST = "stocklist"
+
+
+def stocklist_file(rows: list[dict], run_id: str, as_of: str) -> tuple[bytes, dict]:
+    """The published stock list: symbol, name, exchange, segment, aliases and status of every stock, in symbol order.
+    Returns the gzip bytes and {name, sha256, rows}; the name carries the hash of the uncompressed JSON. Deterministic."""
+    slim = [{k: r[k] for k in ("symbol", "name", "exchange", "segment", "aliases", "status")} for r in rows]
+    slim.sort(key=lambda r: (r["symbol"], r["exchange"]))
+    body = json.dumps({"run_id": run_id, "as_of": as_of, "rows": slim}, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    sha = hashlib.sha256(body).hexdigest()
+    return gzip.compress(body, 9, mtime=0), {"name": f"{STOCKLIST}.{sha[:12]}.json", "sha256": sha, "rows": len(slim)}
+
+
+def publish_stocklist(ctx: JobContext, rows: list[dict]) -> None:
+    """Publish the list as a file the browser searches itself. A failure here fails the Job, but the `universe` rows are already published."""
+    from stockpilot.io.clock import ist_now, ist_text
+    as_of = str(ctx.range.end)
+    gz, file = stocklist_file(rows, ctx.run_id, as_of)
+    ctx.client._ok("/api/stocks/list-file", {"name": file["name"], "sha256": file["sha256"], "run_id": ctx.run_id,
+                                              "gz_b64": base64.b64encode(gz).decode()})
+    out = ctx.client.publish_finish(STOCKLIST, ctx.run_id, source="exchange lists", fetched_at=ist_text(ist_now()), as_of=as_of, file=file)
+    ctx.progress.line(f"{STOCKLIST}: {file['rows']} stocks, {len(gz) // 1024} KB, {'published' if out.get('published') else 'not published'}",
+                      "ok" if out.get("published") else "fail")
+    if not out.get("published"):
+        raise RuntimeError(out.get("reason") or "the stock list file was not published")
+
+
 def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None) -> str:
     if fetch is None:
         from stockpilot.sources.http import fetch
@@ -49,4 +80,5 @@ def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None) -> 
     gone = sum(r["status"] == "delisted" for r in rows)
     ctx.progress.line(f"{len(rows)} stocks, {gone} no longer listed")
     ctx.publish(DATASET, rows, source="exchange lists", as_of=str(ctx.range.end))
-    return f"published {len(rows)} stocks"
+    publish_stocklist(ctx, rows)
+    return f"published {len(rows)} stocks and the stock list file"

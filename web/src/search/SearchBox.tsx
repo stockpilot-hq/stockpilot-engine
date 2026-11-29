@@ -1,11 +1,12 @@
 // The top-bar search. `/` focuses it (Shell owns that key); typing lists matches; Enter or a click opens the stock.
+
+import { type StockListRow, searchStocks } from "@stockpilot/contract";
 import { useNavigate } from "@tanstack/react-router";
 import { forwardRef, useEffect, useMemo, useState } from "react";
 import { useStarsLoaded, useWatch, watch } from "../panes/_kit/watch";
 import { useWords } from "../words";
 import { createSearch, type Entry } from "./core";
-
-export const INDEX_URL = "/search/index.json";
+import { loadStockList } from "./stocklist";
 
 export const SearchBox = forwardRef<HTMLInputElement, { entries?: Entry[] }>(function SearchBox(
   { entries: given },
@@ -13,30 +14,27 @@ export const SearchBox = forwardRef<HTMLInputElement, { entries?: Entry[] }>(fun
 ) {
   const t = useWords();
   const navigate = useNavigate();
-  const [loaded, setLoaded] = useState<Entry[]>([]);
+  // `list`: undefined while loading, null when no file is published yet, else the published stock list.
+  const [list, setList] = useState<StockListRow[] | null | undefined>(undefined);
   const [q, setQ] = useState("");
   useStarsLoaded();
   const w = useWatch();
-  const entries = given ?? loaded;
 
   useEffect(() => {
     if (given) return;
     let live = true;
-    fetch(INDEX_URL)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((j) => live && Array.isArray(j) && setLoaded(j))
-      .catch(() => {});
+    loadStockList().then((rows) => live && setList(rows));
     return () => {
       live = false;
     };
   }, [given]);
 
-  const engine = useMemo(() => createSearch(entries), [entries]);
-  // With no index file (a preview, or the file not yet published) the API's own search answers instead.
+  const engine = useMemo(() => (given ? createSearch(given) : null), [given]);
+  // Until the first stock list file is published, the API's own search answers (removed once the file is live).
   const [remote, setRemote] = useState<Entry[]>([]);
   useEffect(() => {
     const text = q.trim();
-    if (given || loaded.length || !text) {
+    if (given || list !== null || !text) {
       setRemote([]);
       return;
     }
@@ -51,11 +49,12 @@ export const SearchBox = forwardRef<HTMLInputElement, { entries?: Entry[] }>(fun
       live = false;
       clearTimeout(timer);
     };
-  }, [q, given, loaded.length]);
-  const found = useMemo(
-    () => (q.trim() ? (given || loaded.length ? engine.find(q) : remote) : []),
-    [engine, q, given, loaded.length, remote],
-  );
+  }, [q, given, list]);
+  const found = useMemo<Entry[]>(() => {
+    if (!q.trim()) return [];
+    if (engine) return engine.find(q);
+    return list ? searchStocks(list, q, 8) : remote;
+  }, [engine, q, list, remote]);
   const open = (e: Entry) => {
     setQ("");
     navigate({ to: "/stock", search: { s: e.symbol } as never });

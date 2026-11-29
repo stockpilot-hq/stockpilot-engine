@@ -2,6 +2,7 @@
 import {
   type CloseRow,
   type HistoryPost,
+  searchStocks,
   type UniverseRow,
   universeRowCheck,
 } from "@stockpilot/contract";
@@ -29,30 +30,9 @@ export async function loadUniverse(d1: D1Like): Promise<UniverseRow[]> {
   return rows;
 }
 
-/** Search by symbol or name: symbol prefix first, then name words; delisted stocks last. Pure over the rows. */
-export function searchUniverse(rows: UniverseRow[], q: string, limit = 20): UniverseRow[] {
-  const needle = q.trim().toLowerCase();
-  if (!needle) return [];
-  const score = (u: UniverseRow) => {
-    const sym = u.symbol.toLowerCase();
-    const aliases = u.aliases.split("|");
-    let s: number | null = null;
-    if (sym === needle) s = 0;
-    else if (aliases.includes(needle)) s = 1;
-    else if (sym.startsWith(needle)) s = 2;
-    else if (aliases.some((a) => a.startsWith(needle))) s = 3;
-    else if (u.name.toLowerCase().includes(needle)) s = 4;
-    return s === null
-      ? null
-      : s + (u.status === "delisted" ? 10 : 0) + (u.exchange === "BSE" ? 0.5 : 0);
-  };
-  return rows
-    .map((u) => ({ u, s: score(u) }))
-    .filter((x): x is { u: UniverseRow; s: number } => x.s !== null)
-    .sort((a, b) => a.s - b.s || a.u.symbol.localeCompare(b.u.symbol))
-    .slice(0, limit)
-    .map((x) => x.u);
-}
+/** Search by symbol or name (the one ranking, in the contract, shared with the browser's search). */
+export const searchUniverse = (rows: UniverseRow[], q: string, limit = 20): UniverseRow[] =>
+  searchStocks(rows, q, limit);
 
 /** One stock by symbol, read through the symbol index (dataset_rows_universe_symbol): a handful of rows, not the universe. */
 export async function findStock(d1: D1Like, symbol: string): Promise<UniverseRow | null> {
