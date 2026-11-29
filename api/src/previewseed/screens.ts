@@ -290,6 +290,7 @@ export async function seedScreens(
   const now = (opts.now ?? (() => new Date()))();
   const today = istDay(now);
   const last = lastTradingDay(today);
+  const prevDay = lastTradingDay(new Date(Date.parse(last) - 86400000).toISOString().slice(0, 10));
   const days = tradingDays(last, 320);
   const at = `${last}T15:30:00+05:30`;
   const stamp = istText(now);
@@ -461,7 +462,8 @@ export async function seedScreens(
         ),
       );
     if (c.chance !== null) {
-      callRows.push({
+      const base = c.price;
+      const row = {
         id: `NSE:${c.symbol}:${last}:63`,
         symbol: c.symbol,
         exchange: "NSE",
@@ -469,43 +471,77 @@ export async function seedScreens(
         verdict: c.verdict,
         chance: c.chance,
         horizon_days: 63,
-      });
-      const base = c.price;
-      out.push(
-        q(
-          `insert into calls (id, symbol, exchange, made_on, verdict, chance, horizon_days, base_cases, base_rate, sell_line, buy_line, could_rise_to, would_buy_at, sell_at_once_at, limited, sentences_json, similar_n, similar_beat, model_version) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          `NSE:${c.symbol}:${last}:63`,
-          c.symbol,
-          "NSE",
-          last,
-          c.verdict,
-          c.chance,
-          63,
-          240,
-          0.5,
-          0.4,
-          0.6,
-          r2(base * 1.12),
-          r2(base * 0.93),
-          r2(base * 0.88),
-          k % 5 === 4 ? 1 : 0,
-          JSON.stringify([
-            {
-              key: "why",
-              en: `${c.name} has been ${c.drift >= 0 ? "rising" : "slipping"} against the market, and its profits are ${c.drift >= 0 ? "growing" : "shrinking"}.`,
-              bn: "এই শেয়ারটি বাজারের তুলনায় নিজের চালে চলছে।",
-            },
-            {
-              key: "risk",
-              en: "A weak quarter or a fall in the whole market could change this.",
-              bn: "একটি দুর্বল ত্রৈমাসিক ফল বা পুরো বাজারের পতন এটি বদলে দিতে পারে।",
-            },
-          ]),
-          60 + k * 7,
-          30 + k * 3,
-          "demo-1",
-        ),
-      );
+        base_cases: 240,
+        base_rate: 0.5,
+        sell_line: 0.4,
+        buy_line: 0.6,
+        could_rise_to: r2(base * 1.12),
+        would_buy_at: r2(base * 0.93),
+        sell_at_once_at: r2(base * 0.88),
+        limited: k % 5 === 4,
+        sentences_json: JSON.stringify([
+          {
+            key: "why",
+            en: `${c.name} has been ${c.drift >= 0 ? "rising" : "slipping"} against the market, and its profits are ${c.drift >= 0 ? "growing" : "shrinking"}.`,
+            bn: "এই শেয়ারটি বাজারের তুলনায় নিজের চালে চলছে।",
+          },
+          {
+            key: "risk",
+            en: "A weak quarter or a fall in the whole market could change this.",
+            bn: "একটি দুর্বল ত্রৈমাসিক ফল বা পুরো বাজারের পতন এটি বদলে দিতে পারে।",
+          },
+        ]),
+        similar_n: 60 + k * 7,
+        similar_beat: 30 + k * 3,
+        model_version: "demo-1",
+      };
+      // The night's part carries the full call, a row for each horizon (63 and 126 trading days: the chart's forecast
+      // range needs both); the table keeps the same rows (stored where shown). The 6-month levels are wider.
+      const row126 = {
+        ...row,
+        id: `NSE:${c.symbol}:${last}:126`,
+        horizon_days: 126,
+        could_rise_to: r2(base * 1.2),
+        would_buy_at: r2(base * 0.9),
+        sell_at_once_at: r2(base * 0.82),
+      };
+      // A few stocks changed their call since the day before: the lists mark them (what the baseline shows).
+      const before =
+        k % 11 === 3
+          ? {
+              ...row,
+              id: `NSE:${c.symbol}:${prevDay}:63`,
+              made_on: prevDay,
+              verdict: c.verdict === "Hold" ? "Watch" : "Hold",
+              chance: r2(Math.max(0.06, c.chance - 0.1)),
+            }
+          : null;
+      callRows.push(row, row126);
+      for (const x of before ? [before, row, row126] : [row, row126])
+        out.push(
+          q(
+            `insert into calls (id, symbol, exchange, made_on, verdict, chance, horizon_days, base_cases, base_rate, sell_line, buy_line, could_rise_to, would_buy_at, sell_at_once_at, limited, sentences_json, similar_n, similar_beat, model_version) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+            x.id,
+            x.symbol,
+            x.exchange,
+            x.made_on,
+            x.verdict,
+            x.chance,
+            x.horizon_days,
+            x.base_cases,
+            x.base_rate,
+            x.sell_line,
+            x.buy_line,
+            x.could_rise_to,
+            x.would_buy_at,
+            x.sell_at_once_at,
+            x.limited ? 1 : 0,
+            x.sentences_json,
+            x.similar_n,
+            x.similar_beat,
+            x.model_version,
+          ),
+        );
     }
   });
 

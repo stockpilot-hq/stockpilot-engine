@@ -208,3 +208,20 @@
 .pf-head h1 {
   margin-bottom: 0;
 }
+
+/* The price's day and "Open in Kite" belong together: after the name's small line on a wide screen, on a line of
+   their own (never split) on a phone, so a row stays short. */
+.pf-px {
+  white-space: nowrap;
+}
+.pf-px::before {
+  content: " · ";
+}
+@media (max-width: 600px) {
+  .pf-px {
+    display: block;
+  }
+  .pf-px::before {
+    content: none;
+  }
+}

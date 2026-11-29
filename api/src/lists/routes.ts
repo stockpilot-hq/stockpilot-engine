@@ -4,7 +4,6 @@
 import {
   BUSY_MOVE_PCT,
   type CallView,
-  confidenceLine,
   type ListRow,
   type ListsResponse,
   NOT_NOW_FOR,
@@ -16,12 +15,11 @@ import {
 import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
 import { changesOf } from "../calls/change";
-import { inChunks } from "../db/chunk";
+import { currentCall, latestCalls } from "../calls/latest";
 import { currentPointer } from "../publish/lib";
 import { NO_INFO, stockInfo } from "../stocks/info";
 
 const DAY_MS = 86400_000;
-type RawCall = Omit<CallView, "limited" | "confidence"> & { limited: number };
 
 /** The close on the day each stock was added to the watchlist, or the last one before it (a weekend or holiday). A stock
  * with no history that far back has none: the screen then shows the date alone, never a guessed move. */
@@ -76,24 +74,14 @@ export default function routes(ctx: Ctx) {
   const callsOf = async (symbols: string[]): Promise<Map<string, CallView>> => {
     const out = new Map<string, CallView>();
     if (!symbols.length) return out;
-    const rows = await inChunks(symbols, async (part, marks) => {
-      const r = (await ctx.d1
-        .prepare(
-          `select c.* from calls c join (select exchange, symbol, max(made_on) as m from calls where symbol in (${marks}) group by exchange, symbol) l on l.exchange = c.exchange and l.symbol = c.symbol and l.m = c.made_on order by c.horizon_days desc`,
-        )
-        .bind(...part)
-        .all()) as { results: RawCall[] };
-      return r.results;
-    });
-    rows.sort((a, b) => b.horizon_days - a.horizon_days);
-    const changes = await changesOf(ctx, symbols);
-    for (const x of rows)
-      out.set(x.symbol, {
-        ...x,
-        limited: x.limited === 1,
-        confidence: confidenceLine(x.similar_n, x.similar_beat),
-        change: changes.get(x.symbol) ?? null,
-      });
+    const current = await latestCalls(ctx, symbols);
+    const shown = new Map<string, CallView>();
+    for (const [symbol, rows] of current) {
+      const x = currentCall(rows);
+      if (x) shown.set(symbol, x);
+    }
+    const changes = await changesOf(ctx, symbols, shown);
+    for (const [symbol, x] of shown) out.set(symbol, { ...x, change: changes.get(symbol) ?? null });
     return out;
   };
 

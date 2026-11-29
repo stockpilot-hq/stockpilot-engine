@@ -259,5 +259,8 @@
   "xirrUs": "Our return a year",
   "yourNews": "Your stocks in the news",
   "changedAt": "Changed {t}",
-  "noPrice": "no price yet"
+  "noPrice": "no price yet",
+  "noView": "no view yet",
+  "noDay": "no move yet",
+  "noSector": "not known yet"
 }

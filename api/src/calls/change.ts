@@ -6,7 +6,15 @@ import { inChunks } from "../db/chunk";
 
 type Row = { symbol: string; made_on: string; verdict: Verdict; chance: number | null; rn: number };
 
-export async function changesOf(ctx: Ctx, symbols: string[]): Promise<Map<string, CallChange>> {
+type Brief = { made_on: string; verdict: Verdict; chance: number | null };
+
+/** `shown` is the call the screen shows for a stock (calls/latest.ts, the night's parts). The stored rows give the call
+ * before it: when the shown call is newer than the newest stored one, that one is "before"; else the stored pair is used. */
+export async function changesOf(
+  ctx: Ctx,
+  symbols: string[],
+  shown?: Map<string, Brief>,
+): Promise<Map<string, CallChange>> {
   const out = new Map<string, CallChange>();
   const list = [...new Set(symbols)];
   if (!list.length) return out;
@@ -23,9 +31,16 @@ export async function changesOf(ctx: Ctx, symbols: string[]): Promise<Map<string
   const cur = new Map<string, Row>();
   const prev = new Map<string, Row>();
   for (const r of rows) (r.rn === 1 ? cur : prev).set(r.symbol, r);
-  for (const [symbol, c] of cur) {
-    if (c.made_on < oldest) continue;
-    const ch = callChange(prev.get(symbol), c);
+  for (const symbol of list) {
+    let c: Brief | undefined = cur.get(symbol);
+    let p: Brief | undefined = prev.get(symbol);
+    const s = shown?.get(symbol);
+    if (s && (!c || s.made_on > c.made_on)) {
+      p = c;
+      c = s;
+    } else if (s && s.made_on === c?.made_on) c = s;
+    if (!c || c.made_on < oldest) continue;
+    const ch = callChange(p, c);
     if (ch) out.set(symbol, ch);
   }
   return out;

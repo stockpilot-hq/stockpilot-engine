@@ -22,7 +22,11 @@ export function IndicesStrip() {
             <li key={i.id}>
               <b>{i.name}</b>{" "}
               {i.close === null ? t("panes.indices.none") : i.close.toLocaleString("en-IN")}{" "}
-              {i.change_pct === null ? null : <span>{pct(i.change_pct, 2)}</span>}
+              {i.change_pct === null ? (
+                <span className="k-note">{t("panes.indices.noChange")}</span>
+              ) : (
+                <span>{pct(i.change_pct, 2)}</span>
+              )}
             </li>
           ))}
         </ul>

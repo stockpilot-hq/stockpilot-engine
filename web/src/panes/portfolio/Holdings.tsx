@@ -29,6 +29,12 @@ export function asOfDay(ist: string | null | undefined): string | undefined {
   return `${DAYS[wd]} ${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}`;
 }
 
+/** "27 Nov" from a day text (the line under a name is short on a phone); the text itself if it is not a day. */
+export function dayMonth(day: string): string {
+  const m = /^\d{4}-(\d{2})-(\d{2})/.exec(day);
+  return m ? `${Number(m[2])} ${MONTHS[Number(m[1]) - 1]}` : day;
+}
+
 /** The newest snapshot time among the rows (IST text compares as text), or null with none. */
 export const newestSnapshot = (rows: RawHolding[]): string | null =>
   rows.reduce<string | null>((a, r) => (a === null || r.snapshot_at > a ? r.snapshot_at : a), null);
@@ -200,9 +206,11 @@ function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null
                           ? `${l.name ? `${l.symbol} · ` : ""}${l.source}`
                           : t(`pf.kind.${l.kind}`)}
                         {l.kind === "stock" && l.price !== null ? (
-                          <>
-                            {l.priceOn ? ` · ${t("pf.priceOn").replace("{d}", l.priceOn)}` : ""}
-                            {" · "}
+                          // The date and the link stay together on one short line (never split across two).
+                          <span className="pf-px">
+                            {l.priceOn
+                              ? `${t("pf.priceOn").replace("{d}", dayMonth(l.priceOn))} · `
+                              : ""}
                             <a
                               href={openLinks({ symbol: l.symbol, exchange: "NSE" }).kite}
                               target="_blank"
@@ -210,7 +218,7 @@ function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null
                             >
                               {t("pf.openKite")}
                             </a>
-                          </>
+                          </span>
                         ) : null}
                       </span>
                     </span>
@@ -220,7 +228,7 @@ function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null
                   </td>
                   <td className={`r num ${gain === null ? "" : gain >= 0 ? "up" : "dn"}`}>
                     {gain === null ? (
-                      "—"
+                      <span className="k-note">{t("pf.noPrice")}</span>
                     ) : (
                       <>
                         {money(gain, 0)}{" "}
@@ -230,7 +238,7 @@ function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null
                   </td>
                   <td className="num">
                     {share === null ? (
-                      "—"
+                      <span className="k-note">{t("pf.noPrice")}</span>
                     ) : (
                       <span className="pf-share">
                         <span className="k-bar-h gain" aria-hidden="true">
@@ -241,7 +249,11 @@ function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null
                     )}
                   </td>
                   <td className="r num">
-                    {call?.chance == null ? "—" : `${Math.round(call.chance * 100)}%`}
+                    {call?.chance == null ? (
+                      <span className="k-note">{t("pf.noView")}</span>
+                    ) : (
+                      `${Math.round(call.chance * 100)}%`
+                    )}
                   </td>
                   <td className="r num">{l.qty}</td>
                 </tr>

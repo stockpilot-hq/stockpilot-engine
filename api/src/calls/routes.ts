@@ -14,6 +14,7 @@ import {
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
 import { inChunks } from "../db/chunk";
+import { callHistory } from "./latest";
 
 type Raw = Omit<CallRow, "limited"> & { limited: number };
 const COLUMNS =
@@ -139,13 +140,8 @@ export default function routes(ctx: Ctx) {
 
   app.get("/api/calls/:symbol", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
-    const r = (await ctx.d1
-      .prepare(
-        `select ${COLUMNS} from calls where symbol = ? order by made_on desc, horizon_days limit 200`,
-      )
-      .bind(symbol)
-      .all()) as { results: Raw[] };
-    const out: CallHistoryResponse = { symbol, calls: r.results.map(view) };
+    // The stored history with tonight's parts over it: the same current call every other screen reads.
+    const out: CallHistoryResponse = { symbol, calls: await callHistory(ctx, [symbol]) };
     return c.json(out);
   });
 

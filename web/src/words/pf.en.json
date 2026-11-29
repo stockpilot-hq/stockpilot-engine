@@ -41,5 +41,6 @@
   "class.debt_funds": "Debt funds",
   "class.gold": "Gold",
   "class.foreign": "US shares (RSUs)",
-  "class.other_funds": "Other funds"
+  "class.other_funds": "Other funds",
+  "noView": "no view yet"
 }
