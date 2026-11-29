@@ -52,3 +52,15 @@ def test_the_declared_rows_are_part_of_the_decision_text():
 def test_attempt_counts_failures_from_one(attempt):
     with pytest.raises(ValueError):
         pick(attempt)
+
+
+def test_job_workflow_passes_its_failure_detail_to_retry_dispatch():
+    import yaml
+    from pathlib import Path
+    wf = Path(__file__).resolve().parents[3] / ".github/workflows"
+    job = yaml.safe_load((wf / "_job.yml").read_text())["jobs"]
+    retry_in = yaml.safe_load((wf / "retry.yml").read_text())[True]["workflow_dispatch"]["inputs"]
+    assert "detail" in retry_in and "detail" in job["job"]["outputs"]
+    step = job["retry"]["steps"][0]
+    assert "needs.job.outputs.detail" in step["env"]["DETAIL"]
+    assert '-f detail="$DETAIL"' in step["run"]
