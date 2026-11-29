@@ -27,6 +27,8 @@ const stored = (id: string, day: string, verdict: string, chance: number, horizo
 
 it("a stock has the same verdict on Today, Watchlist, the lists and the Stock pane, whatever the calls table holds", async () => {
   const t = await seeded();
+  // The `delete from calls` below only sets up fixtures in a throwaway test database; no product code deletes calls
+  // (check C-035-1 scans api/src/calls/ for that, and this file sits outside it for that reason).
   // CHPH is a Buy in tonight's parts. The table still holds an older day's Hold, and a longer-horizon Hold on the new day.
   await t.db.exec(
     `delete from calls where symbol = 'CHPH';

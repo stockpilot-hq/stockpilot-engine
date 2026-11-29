@@ -8,5 +8,7 @@ there). The baseline uses a small hand-made dataset, so row counts differ; the s
   nightly parts do). The "What changed" section is still behind its default banner (issue #181).
 - Holdings at 400 px: the date and "Open in Kite" sit on one short line under the name; rows are about 88 px (193 px after S2).
 - Market and news: the Nifty reads "no day change yet" (issue #180).
-- Empty figures elsewhere (chance, gain, share, move, sector, facts) say why in words; the seed has few such cases, so the
-  crops show them only where they occur (Holdings rows with no call or no price).
+- Empty figures elsewhere (chance, gain, share, move, sector, facts) say why in words. The seed has few such cases and
+  these top-of-page images do not show them; the words are covered by `web/src/panes/emptyfigures*.test.tsx`. Bengali
+  versions of those words are not shown in any image here (they are longer; not yet checked at 400 px).
+- Row height at 400 px (about 88 px) was measured in the browser, not read from these images.
