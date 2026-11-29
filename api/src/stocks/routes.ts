@@ -10,7 +10,7 @@ import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { getJob, isPaused, jobKey } from "../jobs/runtime";
-import { readQuote, watch } from "../quotes/quotes";
+import { readQuote } from "../quotes/quotes";
 import { dispatchJob, queueJob } from "../schedule/tick";
 import { buildChart } from "./chart";
 import { stockInfo } from "./info";
@@ -167,8 +167,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     const symbol = c.req.param("symbol").toUpperCase();
     const entry = await findStock(ctx.d1, symbol);
     const exchange = entry?.exchange ?? "NSE";
-    // Opening a stock records a watch, but a read never fails because that write did (the free daily write limit).
-    if (entry) await watch(ctx, symbol, exchange).catch(() => undefined);
+    // A read writes nothing (brief D5, D6): opening a stock no longer records a quote watch.
     const stats = (await ctx.d1
       .prepare(
         "select count(*) as days, min(date) as first, max(date) as last from stock_history where symbol = ? and exchange = ?",

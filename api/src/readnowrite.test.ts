@@ -21,9 +21,7 @@ const SAMPLE: Record<string, string> = {
 };
 
 /** GET routes that write a row today, with the reason and who removes it. */
-const WRITES_TODAY: Record<string, string> = {
-  "/api/stocks/ARTX": "records a quote_watch row; D6 removes the quote duty and the watch writes",
-};
+const WRITES_TODAY: Record<string, string> = {};
 
 function recordWrites(db: SqliteD1) {
   const writes: { table: string; rows: number }[] = [];
