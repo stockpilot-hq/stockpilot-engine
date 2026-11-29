@@ -19,6 +19,9 @@ MIN_PEERS = 3
 # the others of unknown sector (a wide peer group) rather than left out.
 MIN_FACTORS = 2
 UNKNOWN_INDUSTRY = "Sector not known"
+# A barely traded stock is hard to buy or sell at the shown price, so it is never ranked. The forecast file gives no rupee
+# turnover, only each stock's trading rank among all listed stocks (0 to 1): only the most traded 30 in 100 are ranked.
+MIN_LIQUIDITY = 0.7
 
 
 def rank(stocks: list[dict]) -> list[dict]:
@@ -31,6 +34,8 @@ def rank(stocks: list[dict]) -> list[dict]:
         why = None
         if len(have) < MIN_FACTORS:
             why = "too few figures"
+        if s.get("liquidity") is not None and s["liquidity"] < MIN_LIQUIDITY:
+            why = "traded too little"
         rows[(s["exchange"], s["symbol"])] = {"symbol": s["symbol"], "exchange": s["exchange"], "industry": s.get("industry") or UNKNOWN_INDUSTRY,
                                               **{f: None for f in FACTORS}, "score": None, "rank": None, "excluded": why}
         if not why:
@@ -103,7 +108,8 @@ def figures(r: dict, f: dict | None) -> dict:
     value = sig.get("sector_value")
     if value is None and f.get("pe") is not None and f["pe"] > 0:
         value = -f["pe"]
-    return {"quality": quality, "value": value, "momentum": sig.get("momentum"), "risk": sig.get("low_volatility")}
+    return {"quality": quality, "value": value, "momentum": sig.get("momentum"), "risk": sig.get("low_volatility"),
+            "liquidity": sig.get("liquidity")}
 
 
 def _live(ctx) -> list[dict]:
