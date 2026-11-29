@@ -38,25 +38,33 @@ def _factor_reasons(r: dict) -> list[dict]:
     return out
 
 
+def _one_per_symbol(rows: list[dict]) -> list[dict]:
+    """A company listed on both exchanges has one symbol, and a list row's id is list:symbol: keep its first row only."""
+    first: dict = {}
+    for r in rows:
+        first.setdefault(r["symbol"], r)
+    return list(first.values())
+
+
 def build(screen: list[dict], calls: list[dict], movers: list[dict], at: str) -> list[dict]:
     """screen: the screen file's rows; calls: [{symbol, exchange, verdict, chance}]; movers: [{symbol, move_pct}]."""
-    passed = sorted((r for r in screen if r.get("rank")), key=lambda r: r["rank"])
+    passed = _one_per_symbol(sorted((r for r in screen if r.get("rank")), key=lambda r: r["rank"]))
     rows = []
-    for r in passed[:TOP_N]:
-        rows.append(_row("top10", r, r["rank"], [render("rank", rank=str(r["rank"]), passed=str(len(passed)))] + _factor_reasons(r), at))
-    for r in passed[TOP_N:MISSED_TO]:
-        rows.append(_row("just_missed", r, r["rank"] - TOP_N, [render("missed", rank=str(r["rank"]))] + _factor_reasons(r), at))
+    for i, r in enumerate(passed[:TOP_N], 1):
+        rows.append(_row("top10", r, i, [render("rank", rank=str(i), passed=str(len(passed)))] + _factor_reasons(r), at))
+    for i, r in enumerate(passed[TOP_N:MISSED_TO], 1):
+        rows.append(_row("just_missed", r, i, [render("missed", rank=str(TOP_N + i))] + _factor_reasons(r), at))
     known = {(r["exchange"], r["symbol"]): r for r in screen}
     view = [c for c in calls if c["verdict"] in VIEW_VERDICTS and c.get("chance") is not None]
     view.sort(key=lambda c: (-c["chance"], c["symbol"]))
-    for i, c in enumerate(view, 1):
+    for i, c in enumerate(_one_per_symbol(view), 1):
         rows.append(_row("has_view", c, i, [render("has_view", verdict=c["verdict"], chance=str(round(c["chance"] * 100)))], at))
     falling = sorted((r for r in screen if r.get("momentum") is not None and r["momentum"] <= FALLING_AT and r.get("score") is not None),
                      key=lambda r: (r["momentum"], r["symbol"]))
-    for i, r in enumerate(falling[:FALLING_MAX], 1):
+    for i, r in enumerate(_one_per_symbol(falling)[:FALLING_MAX], 1):
         rows.append(_row("falling", r, i, [render("falling")], at))
     by_symbol = {r["symbol"]: r for r in screen}
-    for i, m in enumerate(movers[:BUSY_MAX], 1):
+    for i, m in enumerate(_one_per_symbol(movers)[:BUSY_MAX], 1):
         base = by_symbol.get(m["symbol"]) or known.get(("NSE", m["symbol"])) or {"symbol": m["symbol"], "exchange": "NSE"}
         key = "busy_up" if m["move_pct"] >= 0 else "busy_down"
         rows.append(_row("busy_today", base, i, [render(key, move=f"{abs(m['move_pct']):.1f}")], at))
