@@ -156,7 +156,9 @@ export async function rollBack(
   const at = istText(c.now());
   try {
     const claim = await c.d1
-      .prepare("insert or ignore into rollbacks (version, at, detail, issue) values (?, ?, ?, null)")
+      .prepare(
+        "insert or ignore into rollbacks (version, at, detail, issue) values (?, ?, ?, null)",
+      )
       .bind(c.version, at, detail)
       .run();
     if (claim.meta.changes === 0) return { rolledBack: false, why: "already rolled back" };

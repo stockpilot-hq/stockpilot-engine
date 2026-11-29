@@ -23,26 +23,29 @@ export async function decideFromReader(read: () => unknown): Promise<Decision> {
 }
 
 /** The pause flag as `/api/status` reports it (read from the controls store, so it answers while the database refuses). */
-export const readStatusPause = (apiUrl: string, f: typeof fetch = fetch) => async () => {
-  let last: unknown;
-  for (let i = 0; i < 3; i++) {
-    try {
-      const res = await f(`${apiUrl.replace(/\/$/, "")}/api/status`);
-      if (res.ok) return ((await res.json()) as { paused?: unknown }).paused;
-      last = new Error(`status answered ${res.status}`);
-    } catch (e) {
-      last = e;
+export const readStatusPause =
+  (apiUrl: string, f: typeof fetch = fetch) =>
+  async () => {
+    let last: unknown;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const res = await f(`${apiUrl.replace(/\/$/, "")}/api/status`);
+        if (res.ok) return ((await res.json()) as { paused?: unknown }).paused;
+        last = new Error(`status answered ${res.status}`);
+      } catch (e) {
+        last = e;
+      }
+      await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
     }
-    await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
-  }
-  throw last;
-};
+    throw last;
+  };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const apiUrl = process.env.API_URL;
   const decision = apiUrl ? await decideFromReader(readStatusPause(apiUrl)) : "fail";
   console.log(`deploy decision: ${decision}`);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `decision=${decision}\n`);
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(process.env.GITHUB_OUTPUT, `decision=${decision}\n`);
   if (decision === "fail") {
     console.error("The pause flag could not be read; the run fails and nothing is uploaded.");
     process.exit(1);

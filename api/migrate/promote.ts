@@ -141,9 +141,7 @@ async function main(cmd: string, args: string[]) {
     for (const r of results) console.log(`${r.ok ? "green" : "RED  "} ${r.id} ${r.detail}`);
     if (results.some((r) => !r.ok)) process.exit(1);
   } else {
-    throw new Error(
-      "usage: promote.ts whatsnew <from> <to> | wait <sha> | smoke <sha> | checks",
-    );
+    throw new Error("usage: promote.ts whatsnew <from> <to> | wait <sha> | smoke <sha> | checks");
   }
 }
 

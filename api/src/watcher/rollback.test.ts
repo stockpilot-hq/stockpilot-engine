@@ -1,9 +1,10 @@
 // A red smoke check in the deploy step rolls back and pauses (story 16): the workflow tells the App, which reuses
 // the watcher's rollback. Local database and fake platform only.
+
+import { PAUSE_RELEASES } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { fakePlatform } from "../../../adapters/src/cloudflare";
-import { PAUSE_RELEASES } from "@stockpilot/contract";
-import { memoryKv, isReleasePaused } from "../controls/controls";
+import { isReleasePaused, memoryKv } from "../controls/controls";
 import { makeApp } from "../testkit";
 import { opsApp } from "./testkit";
 import { rollBack } from "./watcher";
@@ -11,7 +12,11 @@ import { rollBack } from "./watcher";
 it("a red deploy smoke rolls back, opens one hotfix issue and pauses releases, once", async () => {
   const t = await opsApp();
   const platform = fakePlatform();
-  const a = await rollBack(t.core(), { github: t.github, platform }, "smoke: status did not answer");
+  const a = await rollBack(
+    t.core(),
+    { github: t.github, platform },
+    "smoke: status did not answer",
+  );
   expect(a.rolledBack).toBe(true);
   expect(platform.rollbacks).toHaveLength(1);
   expect(t.github.issues.filter((i) => i.labels.includes("hotfix"))).toHaveLength(1);
