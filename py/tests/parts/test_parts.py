@@ -52,7 +52,7 @@ def test_layout_names_the_in_scope_datasets():
 
 
 def test_unknown_dataset_has_no_parts():
-    assert build_parts("history", [{"id": "1"}], as_of="d") is None
+    assert build_parts("dividends", [{"id": "1"}], as_of="d") is None
 
 
 def test_universe_also_writes_the_search_index_in_a_few_parts():
