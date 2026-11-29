@@ -141,16 +141,34 @@ export async function smoke(c: Core, deps: SmokeDeps, trouble?: () => Promise<Tr
     .map((r) => r.what)
     .join("; ")
     .slice(0, 500);
+  return rollBack(c, deps, detail);
+}
+
+/**
+ * Roll the live version back: claim it once, pause releases first (the pause lives in KV, so it holds with the
+ * database down), roll back, open one `hotfix` issue. Used by the watcher's smoke and by a red smoke in the deploy step.
+ */
+export async function rollBack(
+  c: Core,
+  deps: { github: GithubBot; platform?: Platform },
+  detail: string,
+) {
   const at = istText(c.now());
-  const claim = await c.d1
-    .prepare("insert or ignore into rollbacks (version, at, detail, issue) values (?, ?, ?, null)")
-    .bind(c.version, at, detail)
-    .run();
-  if (claim.meta.changes === 0) return { rolledBack: false, why: "already rolled back" };
-  // Pause first: nothing else should promote while we undo this. The pause lives in KV, so it holds with the database down.
+  try {
+    const claim = await c.d1
+      .prepare(
+        "insert or ignore into rollbacks (version, at, detail, issue) values (?, ?, ?, null)",
+      )
+      .bind(c.version, at, detail)
+      .run();
+    if (claim.meta.changes === 0) return { rolledBack: false, why: "already rolled back" };
+  } catch {
+    // The database refuses: go on. Pausing and rolling back must not wait for it.
+  }
   await setFlag(c, PAUSE_RELEASES, true);
   let error: string | null = null;
   try {
+    if (!deps.platform) throw new Error("no platform token");
     await deps.platform.rollback();
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
@@ -161,9 +179,13 @@ export async function smoke(c: Core, deps: SmokeDeps, trouble?: () => Promise<Tr
     body: `${detail}\n\n${error ? `Rollback FAILED (${error}); roll back by hand.` : "Production was rolled back to the previous deployment."} Releases are paused until this is fixed.`,
     labels: ["hotfix"],
   });
-  await c.d1
-    .prepare("update rollbacks set issue = ? where version = ?")
-    .bind(issue, c.version)
-    .run();
+  try {
+    await c.d1
+      .prepare("update rollbacks set issue = ? where version = ?")
+      .bind(issue, c.version)
+      .run();
+  } catch {
+    // the issue is open; the record can wait for the database
+  }
   return { rolledBack: error === null, issue, why: error ?? "red" };
 }
