@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 40
     environment: ops
     env:
-      API_URL: https://stockpilot-app.stockpilotgn.workers.dev
+      API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
       INGEST_HMAC_KEY: ${{ secrets.INGEST_HMAC_KEY }}
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -63,3 +63,25 @@ jobs:
       - name: Run every production check and store its result
         if: steps.pause.outputs.paused != 'true'
         run: pnpm --silent --filter @stockpilot/api exec tsx migrate/promote.ts checks
+  # The live App on the second Cloudflare account has no Workers Builds link: deploy it from here.
+  deploy-account2:
+    if: github.ref == 'refs/heads/main' && vars.LIVE_ACCOUNT == 'account2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: account2
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm gen
+      - run: pnpm run build
+        env:
+          WORKERS_CI_BRANCH: production
+      - run: pnpm exec wrangler deploy --config wrangler.account2.toml

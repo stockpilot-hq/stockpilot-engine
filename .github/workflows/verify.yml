@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 120
     environment: ops
     env:
-      API_URL: https://stockpilot-app.stockpilotgn.workers.dev
+      API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
       INGEST_HMAC_KEY: ${{ secrets.INGEST_HMAC_KEY }}
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}

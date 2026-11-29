@@ -45,7 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
-      STOCKPILOT_API_URL: https://stockpilot-app.stockpilotgn.workers.dev
+      STOCKPILOT_API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
       STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
       JOB_DAY: ${{ inputs.day }}
       CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
