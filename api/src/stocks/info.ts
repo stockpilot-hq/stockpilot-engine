@@ -4,7 +4,7 @@
 import type { StockInfo } from "@stockpilot/contract";
 import type { Ctx } from "../app";
 import { inChunks } from "../db/chunk";
-import { readStocks } from "../publish/read";
+import { readHistoryParts, readStocks } from "../publish/read";
 import { latestCloses } from "./stocks";
 
 export const NO_INFO: StockInfo = {
@@ -86,29 +86,55 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
     }
   }
   const sparks = new Map<string, Map<string, number>>();
-  const since = new Date(ctx.now().getTime() - 50 * 86400000).toISOString().slice(0, 10);
-  const recent = await inChunks(want, async (part, marks) => {
-    const r = (await ctx.d1
-      .prepare(
-        `select symbol, date, close, prev_close from stock_history where symbol in (${marks}) and date >= ? order by date, exchange desc`,
-      )
-      .bind(...part, since)
-      .all()) as {
-      results: { symbol: string; date: string; close: number; prev_close: number | null }[];
-    };
-    return r.results;
-  });
   const closes = new Map<string, { close: number; prev: number | null; date: string }>();
-  for (const r of recent) {
-    const m = sparks.get(r.symbol) ?? new Map<string, number>();
-    if (!m.has(r.date)) m.set(r.date, r.close);
-    sparks.set(r.symbol, m);
-    // Rows come oldest first, NSE first within a day: the last day wins, NSE on a tie.
-    const c = closes.get(r.symbol);
-    if (!c || r.date > c.date)
-      closes.set(r.symbol, { close: r.close, prev: r.prev_close, date: r.date });
+  // The history parts first (about 50 days of closes per stock, one or two part reads); the stock_history rows only
+  // while no part is published (brief D10).
+  const hist = await readHistoryParts(ctx, want);
+  if (hist) {
+    // NSE first when a stock is on both exchanges.
+    for (const r of [...hist].sort(
+      (a, b) => (a.exchange === "NSE" ? -1 : 0) - (b.exchange === "NSE" ? -1 : 0),
+    )) {
+      if (sparks.has(r.symbol)) continue;
+      const m = new Map<string, number>();
+      let lastAt = -1;
+      r.c.forEach((v, i) => {
+        if (v !== null) {
+          m.set(r.dates[i] as string, v);
+          lastAt = i;
+        }
+      });
+      if (lastAt < 0) continue;
+      sparks.set(r.symbol, m);
+      closes.set(r.symbol, {
+        close: r.c[lastAt] as number,
+        prev: r.p,
+        date: r.dates[lastAt] as string,
+      });
+    }
+  } else {
+    const since = new Date(ctx.now().getTime() - 50 * 86400000).toISOString().slice(0, 10);
+    const recent = await inChunks(want, async (part, marks) => {
+      const r = (await ctx.d1
+        .prepare(
+          `select symbol, date, close, prev_close from stock_history where symbol in (${marks}) and date >= ? order by date, exchange desc`,
+        )
+        .bind(...part, since)
+        .all()) as {
+        results: { symbol: string; date: string; close: number; prev_close: number | null }[];
+      };
+      return r.results;
+    });
+    for (const r of recent) {
+      const m = sparks.get(r.symbol) ?? new Map<string, number>();
+      if (!m.has(r.date)) m.set(r.date, r.close);
+      sparks.set(r.symbol, m);
+      // Rows come oldest first, NSE first within a day: the last day wins, NSE on a tie.
+      const c = closes.get(r.symbol);
+      if (!c || r.date > c.date)
+        closes.set(r.symbol, { close: r.close, prev: r.prev_close, date: r.date });
+    }
   }
-  // A stock with no day in the window still shows its last close, from two primary-key reads.
   for (const r of await latestCloses(
     ctx.d1,
     want.filter((s) => !closes.has(s)),

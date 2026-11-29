@@ -41,8 +41,6 @@ const S2 = "reads dataset_rows with json_extract; S2 serves it from parts";
 const OVER_TODAY: Record<string, string> = {
   "/api/today": `7,653 rows when listed: ${S2}`,
   "/api/watchlist": `3,477 rows when listed: ${S2}`,
-  "/api/stocks/info?symbols=ARTX,BHCM,DHLG": `330 rows when listed, just over: ${S2}`,
-  "/api/stocks/info?symbols=CHPH,FACH,GGPW": `329 rows when listed, just over: ${S2}`,
   "/api/stocks/ARTX": `644 rows when listed: ${S2}`,
   "/api/stocks/ARTX/chart": `323 rows when listed, just over: ${S2}`,
 };

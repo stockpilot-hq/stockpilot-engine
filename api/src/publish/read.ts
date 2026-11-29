@@ -54,3 +54,30 @@ export async function readStocks<T extends { symbol?: unknown }>(
   }
   return out;
 }
+
+export type HistoryRow = {
+  symbol: string;
+  exchange: string;
+  dates: string[];
+  c: (number | null)[];
+  p: number | null;
+};
+
+/** The last 50 days of closes for these stocks from the `history` parts (a stock on both exchanges has two rows), or
+ * null when no history part is published yet. `c` lines up with `dates`; `p` is the close before the last traded day. */
+export async function readHistoryParts(ctx: Ctx, symbols: string[]): Promise<HistoryRow[] | null> {
+  const meta = await readPart<{ n: number }>(ctx, "history", "meta");
+  if (!meta || !(meta.n > 0)) return null;
+  const want = new Set(symbols);
+  const out: HistoryRow[] = [];
+  for (const s of new Set(symbols.map((x) => sliceName(x, meta.n)))) {
+    const part = await readPart<{ dates: string[]; rows: Omit<HistoryRow, "dates">[] }>(
+      ctx,
+      "history",
+      s,
+    );
+    if (!part) return null;
+    for (const r of part.rows) if (want.has(r.symbol)) out.push({ ...r, dates: part.dates });
+  }
+  return out;
+}

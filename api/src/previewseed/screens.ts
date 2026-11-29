@@ -409,8 +409,21 @@ export async function seedScreens(
     last,
   );
 
+  // The history dataset's parts (S1's layout): the last 50 days of closes per stock, `meta` plus slices of 100 stocks.
+  const histRows: { symbol: string; exchange: string; c: (number | null)[]; p: number | null }[] =
+    [];
+  let histDates: string[] = [];
   cos.forEach((c, k) => {
-    for (const h of historyOf(c, k, days))
+    const series = historyOf(c, k, days);
+    const tail = series.slice(-50);
+    if (!histDates.length) histDates = tail.map((h) => h.date);
+    histRows.push({
+      symbol: c.symbol,
+      exchange: "NSE",
+      c: histDates.map((d) => tail.find((h) => h.date === d)?.close ?? null),
+      p: tail.at(-1)?.prev_close ?? null,
+    });
+    for (const h of series)
       out.push(
         q(
           "insert into stock_history (symbol, exchange, date, open, high, low, close, prev_close, volume) values (?,?,?,?,?,?,?,?,?)",
@@ -517,6 +530,46 @@ export async function seedScreens(
     })),
     last,
   );
+
+  {
+    const per = 100;
+    const n = Math.max(1, Math.ceil(histRows.length / per));
+    const slices: (typeof histRows)[] = Array.from({ length: n }, () => []);
+    for (const r of histRows) slices[crc32(r.symbol) % n]?.push(r);
+    const names = slices.map((_, i) => `s${String(i).padStart(4, "0")}`);
+    out.push(q("delete from parts where dataset = 'history'"));
+    out.push(q("delete from pointers where dataset = 'history'"));
+    const put = (part: string, body: unknown) =>
+      out.push(
+        q(
+          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+          "history",
+          "demo-history",
+          part,
+          JSON.stringify(body),
+        ),
+      );
+    put("meta", { n, rows: histRows.length, as_of: last, parts: names });
+    slices.forEach((rs, i) =>
+      put(names[i] as string, {
+        dates: histDates,
+        rows: rs.sort((a, b) => a.symbol.localeCompare(b.symbol)),
+      }),
+    );
+    out.push(
+      q(
+        "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values (?,?,?,?,?,?,?,?)",
+        "history",
+        "demo-history",
+        null,
+        `${last}T15:30:00+05:30`,
+        stamp,
+        histRows.length,
+        null,
+        "{}",
+      ),
+    );
+  }
 
   point(
     "market",
