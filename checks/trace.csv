@@ -192,8 +192,7 @@ story,check_id,ticket,kind,what
 139,C-139-1,CIGATES,unit,a removed or narrowed contract field fails against production's schema
 140,C-140-1,CIGATES,unit,"the privacy check catches planted fixtures in a diff, title and body"
 141,C-141-1,CIGATES,unit,the never-order check runs on every PR
-142,C-142-1,CIGATES,unit,"a PR touching workflows, tools/gates or a passed check fails unless stockpilot-bot added the planner label"
-143,C-143-1,CIGATES,unit,a story with no check fails; a changed passed check without the planner label fails
+143,C-143-1,CIGATES,unit,a story with no check fails; a check is pending until its file is on main
 144,C-144-1,HARDEN,screenshot,a merged screen that differs from its approved prototype screenshots beyond the threshold fails
 144,C-144-2,HARDEN,preview e2e,axe passes; bundle size and throttled-phone load are under budget
 145,C-145-1,SKELAPI,unit,docker compose smoke runs the Ping path on Node and SQLite

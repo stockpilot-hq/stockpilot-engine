@@ -128,7 +128,7 @@ jobs:
           name: check-status
           path: checks/status.json
   gate:
-    # The one required check on main: green only when every job above is. The planner-label gate was removed
+    # The one required check on main: green only when every job above is.
     needs: [py, ts, privacy, never-order, workflow-triggers, contract-additive, trace, check-status]
     if: always()
     runs-on: ubuntu-latest
