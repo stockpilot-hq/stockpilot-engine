@@ -18,6 +18,12 @@ describe("parseChecks", () => {
 });
 
 describe("resolveJobs", () => {
+  it("never dispatches the move workflow from a trailer", () => {
+    expect(resolveJobs(["move", "history"], ["move.yml", "history.yml"])).toEqual({
+      jobs: ["history"],
+      unknown: ["move"],
+    });
+  });
   it("never dispatches ci, promote, verify or _job, and reports unknown names", () => {
     const r = resolveJobs(
       ["history", "ci", "nope", "verify"],

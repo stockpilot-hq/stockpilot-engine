@@ -225,6 +225,24 @@ async function setHold(request, env, fetcher, now) {
   return jsonRes({ ...holdStatus(hold, now), why: hold.why });
 }
 
+// ---- Move report (docs/cutover-v3.md) ----------------------------------------------------------------------------
+// The `move` workflow posts each step here and Admin reads it back. It lives in the KV beside the hold, not in the
+// database, because a move replaces the database's contents.
+export const MOVE_KEY = "move";
+
+/** POST /api/admin/move-report: the workflow (Bearer HOLD_KEY) stores the move's steps. GET /api/move: the owner reads them. */
+async function moveReport(request, env, fetcher, now) {
+  if (!env.HOLD) return jsonRes({ error: "no hold store" }, 503);
+  if (!(await mayHold(request, env, fetcher))) return jsonRes({ error: "owner_only" }, 403);
+  if (request.method === "GET") return jsonRes((await env.HOLD.get(MOVE_KEY, "json")) ?? { state: "none" });
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.state !== "string" || !Array.isArray(body.steps))
+    return jsonRes({ error: "bad body" }, 400);
+  const doc = { ...body, steps: body.steps.slice(0, 20), seen: now.toISOString() };
+  await env.HOLD.put(MOVE_KEY, JSON.stringify(doc), { expirationTtl: 30 * 86400 });
+  return jsonRes({ ok: true });
+}
+
 /** The whole door. `fetcher` and `now` are for tests. */
 export async function handle(request, env = {}, fetcher = fetch, now = new Date()) {
   const { pathname } = new URL(request.url);
@@ -232,6 +250,10 @@ export async function handle(request, env = {}, fetcher = fetch, now = new Date(
     return jsonRes(holdStatus(await currentHold(env, now), now));
   if (pathname === "/api/admin/hold" && request.method === "POST")
     return setHold(request, env, fetcher, now);
+  if (pathname === "/api/admin/move-report" && request.method === "POST")
+    return moveReport(request, env, fetcher, now);
+  if (pathname === "/api/move" && request.method === "GET")
+    return moveReport(request, env, fetcher, now);
 
   const hold = await currentHold(env, now);
   // Writes stop at the door while a hold is on. Sign-in (`/login`) is a POST too: it is refused like the rest.

@@ -26,7 +26,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen
+        env:
+          WRANGLER_CONFIG: wrangler.account2.toml
       - run: pnpm run build
         env:
           WORKERS_CI_BRANCH: production
+          WRANGLER_CONFIG: wrangler.account2.toml
       - run: pnpm exec wrangler deploy --config wrangler.account2.toml

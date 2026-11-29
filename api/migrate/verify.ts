@@ -11,7 +11,7 @@ export type Verdict = { state: State; description: string };
 export type JobResult = { job: string; conclusion: string; log: string };
 
 /** Workflows that are not Jobs and must never be dispatched from a trailer. */
-const NOT_JOBS = new Set(["ci", "promote", "verify", "_job"]);
+const NOT_JOBS = new Set(["ci", "promote", "verify", "_job", "move"]);
 
 /** Job names from every `Checks: a b, c` line, in the order written, each once. */
 export function parseChecks(messages: string[]): string[] {

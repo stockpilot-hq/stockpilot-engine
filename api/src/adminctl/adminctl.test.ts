@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { makeApp } from "../testkit";
+import { SqliteD1 } from "../../../adapters/src/core";
+import { fakeGithub } from "../../../adapters/src/github";
+import { loadRegistry } from "../../migrate/discover";
+import { createApp } from "../app";
+import { KEY, makeApp } from "../testkit";
+import { adminRoutes } from "./routes";
 
 it("layout carries panes per screen and flags can be switched by a person", async () => {
   const { app } = await makeApp();
@@ -32,4 +37,40 @@ it("layout carries panes per screen and flags can be switched by a person", asyn
   };
   expect(s.flags.x).toBe(true);
   expect(s.layout).toEqual(body);
+});
+
+it("Move: the owner's button dispatches the move workflow for a known target and nothing else", async () => {
+  const github = fakeGithub();
+  const registry = await loadRegistry();
+  registry.areas = registry.areas.map((a) =>
+    a.name === "adminctl" ? { ...a, routes: (ctx) => adminRoutes(ctx, { github }) } : a,
+  );
+  const env = { INGEST_HMAC_KEY: KEY, HEALTH_SECRET: "h".repeat(24), SP_ENV: "dev" } as never;
+  const app = createApp({ d1: new SqliteD1(), env, registry, version: "v1" });
+  const press = (target: unknown) =>
+    app.request("/api/admin/move", {
+      method: "POST",
+      body: JSON.stringify({ target }),
+      headers: { "content-type": "application/json" },
+    });
+  expect((await press("elsewhere")).status).toBe(400);
+  expect((await press(undefined)).status).toBe(400);
+  expect(github.dispatched).toEqual([]);
+  const dry = await press("preview");
+  expect(await dry.json()).toEqual({ target: "preview", dry_run: true });
+  expect((await press("account1")).status).toBe(200);
+  expect(github.dispatched.map((d) => [d.workflow, d.ref, d.inputs.target])).toEqual([
+    ["move.yml", "main", "preview"],
+    ["move.yml", "main", "account1"],
+  ]);
+});
+
+it("Move: without the dispatcher's bot key the button says so", async () => {
+  const { app } = await makeApp();
+  const res = await app.request("/api/admin/move", {
+    method: "POST",
+    body: JSON.stringify({ target: "account2" }),
+    headers: { "content-type": "application/json" },
+  });
+  expect(res.status).toBe(503);
 });

@@ -919,6 +919,102 @@ function HoldSwitch() {
   );
 }
 
+type MoveDoc = {
+  state: "running" | "ok" | "failed" | "none";
+  target?: string;
+  dry_run?: boolean;
+  owner_steps?: string[];
+  steps?: { id: string; state: string; detail: string }[];
+};
+
+/** Owner only: move production to the other Cloudflare account, or rehearse it on the preview database. The steps
+ * come from the front door, where the `move` workflow reports them (the database is replaced mid-move). */
+function MoveCard() {
+  const t = useWords();
+  const qc = useQueryClient();
+  const [target, setTarget] = useState("preview");
+  const [armed, setArmed] = useState(false);
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => call<{ person: string }>("/api/me"),
+    retry: false,
+  });
+  const owner = me.data?.person === "owner";
+  const report = useQuery({
+    queryKey: ["move"],
+    queryFn: () => call<MoveDoc>("/api/move"),
+    enabled: owner,
+    retry: false,
+    refetchInterval: (q) => (q.state.data?.state === "running" ? 10_000 : 60_000),
+  });
+  const start = useMutation({
+    mutationFn: () => call("/api/admin/move", "POST", { target }),
+    onSuccess: () => {
+      setArmed(false);
+      qc.invalidateQueries({ queryKey: ["move"] });
+    },
+    onError: (e) => watch.say(String((e as Error).message)),
+  });
+  if (!owner) return null;
+  const doc = report.data;
+  const dry = target === "preview";
+  return (
+    <div className="ad-release" data-testid="move-card">
+      <span>
+        <b>{t("admin.move.title")}</b>
+        <span className="k-note">{t("admin.move.p")}</span>
+      </span>
+      <label>
+        <span className="k-note">{t("admin.move.target")} </span>
+        <select
+          value={target}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            setArmed(false);
+          }}
+        >
+          {["preview", "account1", "account2"].map((k) => (
+            <option key={k} value={k}>
+              {t(`admin.move.${k}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className="sk-btn"
+        data-write
+        disabled={start.isPending || doc?.state === "running"}
+        onClick={() => (dry || armed ? start.mutate() : setArmed(true))}
+      >
+        {dry ? t("admin.move.dry") : armed ? t("admin.move.sure") : t("admin.move.start")}
+      </button>
+      <div className="k-note" data-testid="move-steps">
+        {doc && doc.state !== "none" ? (
+          <>
+            <b>{t(`admin.move.state.${doc.state}`)}</b>
+            <ol>
+              {(doc.steps ?? []).map((s) => (
+                <li key={s.id} data-state={s.state}>
+                  {t(`admin.move.step.${s.id}`)}: {s.state}
+                  {s.detail ? ` (${s.detail})` : ""}
+                </li>
+              ))}
+            </ol>
+            {doc.owner_steps?.length ? (
+              <p>
+                {t("admin.move.owner")} {doc.owner_steps.join("; ")}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          t("admin.move.none")
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AdminPane() {
   const t = useWords();
   const a = useAdmin();
@@ -935,6 +1031,7 @@ function AdminPane() {
         <PauseReleases state={a.state.data} again={a.again} />
       </header>
       <HoldSwitch />
+      <MoveCard />
       <div className="ad-view">
         <Seg
           label={t("console.view")}
