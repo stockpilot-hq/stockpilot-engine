@@ -9,3 +9,4 @@ web/src/generated/
 web/dist/
 api/src/generated/
 api/.generated/
+.local/

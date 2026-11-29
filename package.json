@@ -13,7 +13,9 @@
     "test": "pnpm gen && pnpm -r test",
     "build": "pnpm --filter @stockpilot/api build",
     "new-area": "tsx tools/new-area/index.ts",
-    "wrangler": "wrangler"
+    "wrangler": "wrangler",
+    "dev:local": "tsx tools/dev-local/run.ts",
+    "shots:local": "tsx tools/dev-local/shots.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.0.6",

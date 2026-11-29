@@ -3,6 +3,7 @@
 // here is real: the names, prices, quantities and codes are all invented, and the codes are not ISINs.
 // Run after `seedPreview`; running it again replaces its own rows. `now` is the clock (the seed is the same each day).
 import { istDay, istText } from "../app";
+import { HELD_FUNDS, madeUpFunds } from "./funds";
 
 type D1 = {
   prepare(sql: string): { bind(...v: unknown[]): unknown };
@@ -189,6 +190,9 @@ const CHANCE: Record<string, [number, number]> = {
   Buy: [0.64, 0],
 };
 
+/** How many invented companies `large` adds to the twelve: about 200 stocks in all. */
+export const LARGE_EXTRA = 188;
+
 /** A real-size invented set: the twelve above plus made-up companies, so a list has about 75 held and 40 watched. */
 export function bulkCompanies(extra: number): Co[] {
   const out: Co[] = [];
@@ -286,7 +290,7 @@ export async function seedScreens(
   const q = (sql: string, ...v: unknown[]) => d1.prepare(sql).bind(...v);
   const out: unknown[] = [];
   // `large`: about 75 held and 40 watched, to see a list at the size of a real portfolio.
-  const cos = opts.large ? [...COMPANIES, ...bulkCompanies(88)] : COMPANIES;
+  const cos = opts.large ? [...COMPANIES, ...bulkCompanies(LARGE_EXTRA)] : COMPANIES;
   const held = opts.large
     ? [
         ...HELD,
@@ -311,9 +315,10 @@ export async function seedScreens(
     "not_now",
     "money_budgets",
     "news_judged",
+    "funds",
   ])
     out.push(q(`delete from ${t}`));
-  for (const ds of ["universe", "facts", "market", "news_items"]) {
+  for (const ds of ["universe", "facts", "market", "news_items", "funds"]) {
     out.push(q("delete from dataset_rows where dataset = ?", ds));
     out.push(q("delete from pointers where dataset = ?", ds));
   }
@@ -520,7 +525,40 @@ export async function seedScreens(
       symbol: "BHCM",
       direction: null,
     },
-  ] as const;
+  ] as {
+    id: string;
+    title: string;
+    source: string;
+    weight: number;
+    symbol: string;
+    direction: "good" | "bad" | null;
+  }[];
+  // `large`: a news feed of about a day and a half for the held and watched stocks (invented headlines).
+  if (opts.large) {
+    const HEADS: [string, "good" | "bad" | null][] = [
+      ["reports a rise in profit for the quarter", "good"],
+      ["reports a fall in orders for the quarter", "bad"],
+      ["announces a new plant to open next year", "good"],
+      ["faces a delay in a large order", "bad"],
+      ["says costs stay firm this season", null],
+      ["names a new head of sales", null],
+    ];
+    const pool = [...held.map((h) => h.symbol), ...watched];
+    for (let n = 0; n < 24; n++) {
+      const sym = pool[(n * 7) % pool.length] as string;
+      const co = cos.find((c) => c.symbol === sym) as Co;
+      const [text, direction] = HEADS[n % HEADS.length] as [string, "good" | "bad" | null];
+      items.push({
+        id: `demo-g${n}`,
+        title: `${co.name} ${text}`,
+        source: ["Demo Wire", "Demo Filing", "Demo Blog"][n % 3] as string,
+        weight: 1 + (n % 3),
+        symbol: sym,
+        direction,
+      });
+    }
+  }
+
   point(
     "news_items",
     items.map((n) => ({
@@ -552,6 +590,34 @@ export async function seedScreens(
         stamp,
       ),
     );
+
+  const funds = madeUpFunds(last);
+  point("funds", funds, last);
+  for (const f of funds) {
+    const cols = Object.keys(f);
+    out.push(
+      q(
+        `insert into funds (${cols.join(",")}) values (${cols.map(() => "?").join(",")})`,
+        ...cols.map((c) => (f as Record<string, unknown>)[c] ?? null),
+      ),
+    );
+  }
+  for (const h of HELD_FUNDS) {
+    const f = funds[h.index] as (typeof funds)[number];
+    out.push(
+      q(
+        "insert into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values (?,?,?,?,?,?,?,?)",
+        "demo",
+        "coin",
+        `${last}T15:45:00+05:30`,
+        "mf",
+        f.id,
+        null,
+        h.units,
+        h.avg,
+      ),
+    );
+  }
 
   const snap = `${last}T15:45:00+05:30`;
   for (const h of held)
