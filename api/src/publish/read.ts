@@ -3,8 +3,8 @@
 // crc32(symbol utf8) % n. Each reader returns null when the part is not published yet, so the route falls back
 // to its old read of `dataset_rows`.
 import type { Ctx } from "../app";
-import { readPart, readPartAt } from "./parts";
 import { currentPointer } from "./lib";
+import { readPart, readPartAt } from "./parts";
 
 type Rows<T> = { rows: T[] };
 

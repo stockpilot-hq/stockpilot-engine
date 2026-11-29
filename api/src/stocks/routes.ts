@@ -9,9 +9,9 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
-import { readEveryStock } from "../publish/read";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { getJob, isPaused, jobKey } from "../jobs/runtime";
+import { readEveryStock } from "../publish/read";
 import { dispatchJob, queueJob } from "../schedule/tick";
 import { buildChart } from "./chart";
 import { stockInfo } from "./info";
