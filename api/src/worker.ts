@@ -15,8 +15,13 @@ type Bindings = Env & {
   CF_DEPLOY_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
   CF_WORKER_NAME?: string;
+  /** "1" on the one App that serves the site. The other account's copy keeps answering but runs no duties,
+   *  so Jobs are dispatched once (two Cloudflare accounts, docs/cutover-v3.md). */
+  SP_LIVE?: string;
 };
 let app: ReturnType<typeof createApp> | undefined;
+
+export const isLive = (env: { SP_LIVE?: string }) => env.SP_LIVE === "1";
 
 export default {
   fetch(request: Request, env: Bindings): Response | Promise<Response> {
@@ -25,6 +30,7 @@ export default {
   },
   /** Cron every 5 minutes: one queue message per due duty (schedule/duties.ts). */
   async scheduled(_event: unknown, env: Bindings): Promise<void> {
+    if (!isLive(env)) return;
     await enqueueDuties(env.DUTIES, new Date());
   },
   /** Queue consumer, batch size 1: each duty runs in its own invocation. */

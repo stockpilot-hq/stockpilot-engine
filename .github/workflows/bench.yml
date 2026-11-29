@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 90
     environment: models
     env:
-      STOCKPILOT_API_URL: https://stockpilot-app.stockpilotgn.workers.dev
+      STOCKPILOT_API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
       STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       JOB_DAY: ${{ inputs.day }}
