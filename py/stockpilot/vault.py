@@ -41,6 +41,13 @@ class Keys:
     def load(cls, folder: Path) -> "Keys":
         return cls((folder / "vault.pub").read_text().strip(), (folder / "vault-identity.age").read_bytes())
 
+    @classmethod
+    def load_public(cls, folder: Path) -> "Keys":
+        """Encrypt-only keys: just `vault.pub`. The sealed identity is added when the folder has one, else the commit
+        carries none and `restore` is given it (`identity=`). Nothing here can decrypt."""
+        sealed = folder / "vault-identity.age"
+        return cls((folder / "vault.pub").read_text().strip(), sealed.read_bytes() if sealed.exists() else b"")
+
 
 def create_keys(password: str) -> Keys:
     identity = x25519.Identity.generate()
@@ -74,7 +81,8 @@ def push(root: Path | str, remote: str, keys: Keys, paths: list[str], branch: st
     sealed = pyrage.encrypt(buf.getvalue(), [x25519.Recipient.from_str(keys.recipient)])
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / BLOB).write_bytes(sealed)
-        (Path(tmp) / SEALED_KEY).write_bytes(keys.sealed_identity)
+        if keys.sealed_identity:
+            (Path(tmp) / SEALED_KEY).write_bytes(keys.sealed_identity)
         (Path(tmp) / "README.md").write_text(README)
         _git(tmp, "init", "-q", "-b", branch)
         _git(tmp, "add", ".")
@@ -83,13 +91,17 @@ def push(root: Path | str, remote: str, keys: Keys, paths: list[str], branch: st
         _git(tmp, "push", "-q", "--force", remote, f"{branch}:refs/heads/{branch}")
 
 
-def restore(remote: str, password: str, dest: Path | str, branch: str | None = None) -> None:
+def restore(remote: str, password: str, dest: Path | str, branch: str | None = None, identity: bytes | None = None) -> None:
+    """Open the vault. `identity` is the password-sealed key when the commit does not carry its own (an encrypt-only push)."""
     branch = branch_name(branch)
     dest = Path(dest)
     with tempfile.TemporaryDirectory() as tmp:
         _git(tmp, "clone", "-q", "--depth", "1", "-b", branch, remote, "v")
         sealed = (Path(tmp) / "v" / BLOB).read_bytes()
-        sealed_identity = (Path(tmp) / "v" / SEALED_KEY).read_bytes()
+        carried = Path(tmp) / "v" / SEALED_KEY
+        sealed_identity = carried.read_bytes() if carried.exists() else identity
+        if sealed_identity is None:
+            raise VaultError("The vault carries no sealed key and none was given.")
     try:
         identity = x25519.Identity.from_str(passphrase.decrypt(sealed_identity, password).decode())
     except Exception as err:  # pyrage raises its own DecryptError

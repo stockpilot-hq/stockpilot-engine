@@ -550,6 +550,35 @@ function JobCard({
   );
 }
 
+/** When the last backup and restore proof ran: times and pass or fail only, never table data. */
+function Backup({ d }: { d: AdminOverview }) {
+  const t = useWords();
+  const b = d.backup;
+  const line = (r: { at: string; ok: boolean } | null | undefined, ok: string, bad: string) =>
+    r ? (
+      <li className={`ad-key${r.ok ? "" : " soon"}`}>
+        {t(r.ok ? ok : bad)
+          .replace("{t}", dayTime(r.at))
+          .replace("{a}", ago(r.at, d.at) ?? "")}
+      </li>
+    ) : null;
+  return (
+    <section className="ad-sec">
+      <h2 className="ad-h">{t("console.backupTitle")}</h2>
+      {b?.backup || b?.drill ? (
+        <ul className="ad-keys" data-testid="admin-backup">
+          {line(b.backup, "console.backupLast", "console.backupBad")}
+          {line(b.drill, "console.drillLast", "console.drillBad")}
+        </ul>
+      ) : (
+        <p className="k-note" data-testid="admin-backup-none">
+          {t("console.backupNone")}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** Key expiry: names and dates only, soonest first. */
 function Keys({ d }: { d: AdminOverview }) {
   const t = useWords();
@@ -1064,6 +1093,7 @@ function AdminPane() {
             />
           ) : null}
           <Jobs d={d} state={a.state.data} again={a.again} />
+          <Backup d={d} />
           <Keys d={d} />
           <Screens flags={a.state.data?.flags} again={a.again} />
         </div>

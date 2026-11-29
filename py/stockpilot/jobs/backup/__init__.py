@@ -111,13 +111,14 @@ def backup(source: Source, remote: str, keys: "vault.Keys", work: Path | str, re
     return {t: v["rows"] for t, v in tables.items()}
 
 
-def drill(target: Target, remote: str, password: str, scratch: Path | str, report: Report, beat: Beat) -> dict:
+def drill(target: Target, remote: str, password: str, scratch: Path | str, report: Report, beat: Beat,
+          identity: bytes | None = None) -> dict:
     """Restore the vault, load it into `target` (the preview D1), compare every table's count. Raises DrillError."""
     scratch = Path(scratch)
     tables: dict = {}
     try:
         try:
-            vault.restore(remote, password, scratch, branch())
+            vault.restore(remote, password, scratch, branch(), identity)
             folder = scratch / FOLDER
             tables = json.loads((folder / "manifest.json").read_text())["tables"]
             wrong = [f"{t} (not in the backup)" for t in _missing(tables)]

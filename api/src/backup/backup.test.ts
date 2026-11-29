@@ -97,3 +97,21 @@ it("Health lists the latest promises and dependency results", async () => {
   ]);
   expect(got.dependencies[0]).toMatchObject({ dep: "nse", ok: false, fallback: "use last data" });
 });
+
+it("Admin shows when the last backup ran and whether it passed, and no table data", async () => {
+  const { AdminOverview } = await import("@stockpilot/contract");
+  const { app, signed } = await makeApp();
+  const get = async () => AdminOverview.parse(await (await app.request("/api/admin")).json());
+  expect((await get()).backup).toEqual({ backup: null, drill: null });
+  await signed("POST", "/api/backup", {
+    kind: "backup",
+    ok: true,
+    detail: "9 tables",
+    tables: { calls: { rows: 3, sha256: "x" } },
+  });
+  const got = (await get()).backup;
+  expect(got?.backup?.ok).toBe(true);
+  expect(got?.backup?.at).toMatch(/\+05:30$/);
+  expect(got?.drill).toBeNull();
+  expect(JSON.stringify(got)).not.toContain("sha256");
+});

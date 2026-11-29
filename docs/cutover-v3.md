@@ -12,7 +12,7 @@ Nothing here runs by itself. R9 does the steps on the VM. Secrets are named, nev
 | Its tests | `api/src/auth/frontdoor.test.ts` |
 | Public address for sign-in links and the same-site check | `publicOrigin` in `api/src/auth/lib.ts`, from `SITE_URL` |
 | Kite login and callback | `/kite/login`, `/kite/callback` (`api/src/kite/routes.ts`) |
-| Nightly backup of v3's D1 | `VAULT_BRANCH=vault-v3 python -m stockpilot.jobs.backup backup` (`py/stockpilot/jobs/backup/`) |
+| Nightly backup of v3's D1 | public workflow `backup.yml` runs `python -m stockpilot.jobs.backup nightly` (free runners; `backup` is the private-runner form of the same Job) |
 
 ## How the front door behaves
 
@@ -133,3 +133,20 @@ target Worker and `0` on the other (the Worker runs duties only when it is `1`).
 `buildInfo.productionDb` is read from the config being deployed: `WRANGLER_CONFIG` (for example
 `wrangler.account2.toml`, set by `deploy-account2` and by `promote`'s account 2 job), else `wrangler.toml`. The
 preview-database check (C-137-1) compares it with `wrangler.preview.toml`.
+
+## Nightly backup on the public runner (R37)
+
+`.github/workflows/backup.yml` (dispatch only) runs `python -m stockpilot.jobs.backup nightly`. It reads production D1 with
+`CF_D1_READ_TOKEN` (a read-only token; the handle refuses any statement that is not a `select`), pages by key, encrypts with the
+public key `config/vault.pub`, and force-pushes `vault-v3` with the bot (a token minted per run from `BOT_APP_ID`,
+`BOT_INSTALLATION_ID`, `BOT_APP_KEY`, for the repo named in `VAULT_REPO`; `VAULT_REMOTE` replaces that if set). The Job exits
+without reading anything if `VAULT_PASSWORD` or a write token is in its environment. The log lists `table: rows` and nothing else.
+
+Repo secrets the workflow needs (public engine): `INGEST_HMAC_KEY`, `CF_ACCOUNT_ID`, `D1_PRODUCTION_ID`, `CF_D1_READ_TOKEN`,
+`VAULT_REPO`, `BOT_APP_ID`, `BOT_INSTALLATION_ID`, `BOT_APP_KEY`.
+
+Owner steps: commit `config/vault.pub` (the public key; safe), put the secrets above in the engine repo, label the PR `planner`
+(it adds a workflow), and make the nightly start `gh workflow run backup.yml -R <engine>` (a few seconds of private minutes; if it
+stops, `job.backup` goes overdue and Admin turns red, so it cannot stop silently). The push carries `identity.age` only when
+`config/vault-identity.age` is committed; otherwise the weekly drill passes its own sealed key (`vault.restore(identity=...)`).
+Admin and `/api/health` show the last backup time. The weekly drill stays in the private workflow.
