@@ -1,7 +1,7 @@
 // A name and the newest price for each of several stocks, in one go: the lists on Today, Watchlist and Holdings
 // all draw the same line. The name comes from the universe, the price from a fresh quote when there is one, else
 // from the last close we hold (with its day). Nothing is guessed: a stock we know nothing about is all nulls.
-import { QUOTE_MAX_AGE_SECONDS, type StockInfo } from "@stockpilot/contract";
+import type { StockInfo } from "@stockpilot/contract";
 import type { Ctx } from "../app";
 import { inChunks } from "../db/chunk";
 import { readStocks } from "../publish/read";
@@ -114,38 +114,16 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
     want.filter((s) => !closes.has(s)),
   ))
     closes.set(r.symbol, { close: r.close, prev: r.prev_close, date: r.date });
-  const quotes = new Map<string, { price: number; prev: number | null; on: string }>();
-  const q = await inChunks(want, async (part, marks) => {
-    const r = (await ctx.d1
-      .prepare(
-        `select symbol, price, prev_close, at, at_ms from quote_cache where symbol in (${marks})`,
-      )
-      .bind(...part)
-      .all()) as {
-      results: {
-        symbol: string;
-        price: number;
-        prev_close: number | null;
-        at: string;
-        at_ms: number;
-      }[];
-    };
-    return r.results;
-  });
-  const now = ctx.now().getTime();
-  for (const r of q)
-    if ((now - r.at_ms) / 1000 <= QUOTE_MAX_AGE_SECONDS)
-      quotes.set(r.symbol, { price: r.price, prev: r.prev_close, on: r.at.slice(0, 10) });
+  // No price fetching in the app (brief D6): the price is the last close we hold, with its day.
   for (const s of want) {
-    const live = quotes.get(s);
     const last = closes.get(s);
     out.set(s, {
       name: names.get(s) ?? null,
       sector: sectors.get(s) ?? null,
       spark: [...(sparks.get(s)?.values() ?? [])].slice(-30),
-      price: live?.price ?? last?.close ?? null,
-      prev_close: live ? live.prev : (last?.prev ?? null),
-      price_on: live?.on ?? last?.date ?? null,
+      price: last?.close ?? null,
+      prev_close: last?.prev ?? null,
+      price_on: last?.date ?? null,
     });
   }
   return out;

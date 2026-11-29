@@ -1,16 +1,10 @@
 // Stock routes: search, one stock, its history, and load-on-demand for a symbol we hold nothing for.
 
-import {
-  HistoryPost,
-  type LoadJob,
-  QUOTE_MAX_AGE_SECONDS,
-  StockListFile,
-} from "@stockpilot/contract";
+import { HistoryPost, type LoadJob, StockListFile } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { getJob, isPaused, jobKey } from "../jobs/runtime";
-import { readQuote } from "../quotes/quotes";
 import { dispatchJob, queueJob } from "../schedule/tick";
 import { buildChart } from "./chart";
 import { stockInfo } from "./info";
@@ -192,7 +186,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
         : null,
       last,
       history: { days: stats.days, first: stats.first, last: stats.last },
-      quote: await readQuote(ctx, symbol, QUOTE_MAX_AGE_SECONDS),
+      quote: null, // no price fetching in the app (brief D6)
       load: await loadState(ctx, symbol),
     });
   });
