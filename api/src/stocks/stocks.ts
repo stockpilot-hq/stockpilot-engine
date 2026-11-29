@@ -43,7 +43,7 @@ export async function findStock(d1: D1Like, symbol: string): Promise<UniverseRow
   if (!p) return null;
   const r = (await d1
     .prepare(
-      "select body from dataset_rows where dataset = 'universe' and run_id = ? and json_extract(body, '$.symbol') = ? order by seq",
+      "select body from dataset_rows indexed by dataset_rows_universe_symbol where dataset = 'universe' and run_id = ? and json_extract(body, '$.symbol') = ? order by seq",
     )
     .bind(p.run_id, want)
     .all()) as { results: { body: string }[] };

@@ -1,5 +1,7 @@
 // Read diet (R31): a stock page, a list line and the monthly spend must not scan the stock list. Cloudflare bills
-// rows read, so this checks every select these calls make against SQLite's query plan: a SCAN of a big table fails.
+// rows read, so this checks every select these calls make against SQLite's query plan: a SCAN of a big table fails,
+// and so does a symbol lookup that does not use its symbol index. A primary-key SEARCH on (dataset, run_id) reads the
+// whole run, and D1 plans differently from the SQLite here, so a symbol lookup has to name its index.
 import { expect, it } from "vitest";
 import { makeApp } from "../testkit";
 import { stockInfo } from "./info";
@@ -60,5 +62,10 @@ it("findStock and stockInfo read by index on an 8,000 stock universe", async () 
       detail: string;
     }[];
     for (const p of plan) expect(p.detail, sql).not.toMatch(/^SCAN (dataset_rows|stock_history)/);
+    if (!/from dataset_rows[\s\S]*json_extract\(body, '\$\.symbol'\) (in|=)/.test(sql)) continue;
+    expect(sql).toMatch(/indexed by dataset_rows_(universe|facts)_symbol/);
+    expect(plan.map((p) => p.detail).join(" "), sql).toMatch(
+      /dataset_rows_(universe|facts)_symbol/,
+    );
   }
 });

@@ -21,8 +21,8 @@ export function useSyncedAt(): string | undefined {
   return shortTime(q.data?.synced_at);
 }
 
-/** The top bar's Sync button shows only when the Worker says a sync is needed (`sync_dot`). */
+/** The top bar's Sync button shows when the Worker says one is due (`sync_dot`), and on any day before the first Sync. */
 export function useSyncNeeded(): boolean {
   const q = useQuery({ ...syncQuery, staleTime: 60_000 });
-  return q.data?.sync_dot === true;
+  return q.data?.sync_dot === true || q.data?.synced_at === null;
 }
