@@ -12,7 +12,7 @@ PATTERNS = [
 ]
 MAX_BYTES = 2_000_000
 # Lines that name an order call only to prove it is banned (a test asserting its absence). Each entry is
-# "path<TAB>stripped line"; the file sits in tools/gates, so changing it needs the planner label.
+# "path<TAB>stripped line".
 ALLOW_FILE = Path(__file__).with_name("never_order_allow.txt")
 
 

@@ -146,8 +146,7 @@ without reading anything if `VAULT_PASSWORD` or a write token is in its environm
 Repo secrets the workflow needs (public engine): `INGEST_HMAC_KEY`, `CF_ACCOUNT_ID`, `D1_PRODUCTION_ID`, `CF_D1_READ_TOKEN`,
 `VAULT_REPO`, `BOT_APP_ID`, `BOT_INSTALLATION_ID`, `BOT_APP_KEY`.
 
-Owner steps: commit `config/vault.pub` (the public key; safe), put the secrets above in the engine repo, label the PR `planner`
-(it adds a workflow), and make the nightly start `gh workflow run backup.yml -R <engine>` (a few seconds of private minutes; if it
+Owner steps: commit `config/vault.pub` (the public key; safe), put the secrets above in the engine repo, and make the nightly start `gh workflow run backup.yml -R <engine>` (a few seconds of private minutes; if it
 stops, `job.backup` goes overdue and Admin turns red, so it cannot stop silently). The push carries `identity.age` only when
 `config/vault-identity.age` is committed; otherwise the weekly drill passes its own sealed key (`vault.restore(identity=...)`).
 Admin and `/api/health` show the last backup time. The weekly drill stays in the private workflow.

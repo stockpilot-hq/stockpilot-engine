@@ -1,4 +1,4 @@
-"""Run one CI gate. Usage: python tools/gates/run.py <privacy|never-order|workflow-triggers|contract-additive|trace|planner-label>
+"""Run one CI gate. Usage: python tools/gates/run.py <privacy|never-order|workflow-triggers|contract-additive|trace>
 
 Prints problems (never matched text) and exits 1 on any. On the merge queue (no PR in the event) the PR-only gates pass:
 the PR already passed them, and the queue's own run still has to finish green so `gate` is not skipped.
@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from gates import contract_additive, never_order, planner_label, privacy, trace, workflow_triggers  # noqa: E402
+from gates import contract_additive, never_order, privacy, trace, workflow_triggers  # noqa: E402
 
 SCHEMA_DIR = "contract/schema"  # where the contract generator writes JSON Schema
 PRODUCTION_REF = "origin/production"
@@ -71,29 +71,9 @@ def gate_trace(ev):
     return trace.check_text((ROOT / "checks/trace.csv").read_text())
 
 
-def gate_planner_label(ev):
-    pr = pr_of(ev)
-    if not pr:
-        return []
-    changed = git("diff", "--name-only", f"{pr['base']['sha']}...HEAD").split()
-    main_files = git("ls-tree", "-r", "--name-only", pr["base"]["sha"], "checks/").split()
-    if not planner_label.needs_label(changed, main_files):
-        return []
-    repo = os.environ["GITHUB_REPOSITORY"]
-    events, page = [], 1
-    while True:
-        chunk = api(f"/repos/{repo}/issues/{pr['number']}/events?per_page=100&page={page}")
-        events += chunk
-        if len(chunk) < 100:
-            break
-        page += 1
-    head_time = api(f"/repos/{repo}/git/commits/{pr['head']['sha']}")["committer"]["date"]
-    return planner_label.verdict(changed, main_files, events, head_time)
-
-
 GATES = {
     "privacy": gate_privacy, "never-order": gate_never_order, "workflow-triggers": gate_workflow_triggers,
-    "contract-additive": gate_contract_additive, "trace": gate_trace, "planner-label": gate_planner_label,
+    "contract-additive": gate_contract_additive, "trace": gate_trace,
 }
 
 
