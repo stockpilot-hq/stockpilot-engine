@@ -9,10 +9,19 @@ import { loadRegistry, repoRoot } from "../../migrate/discover";
 import { createApp, type Env } from "../app";
 import { seedScreens } from "./screens";
 
+/** A made-up key for the local app only: it opens nothing but this laptop database. */
+export const LOCAL_BOT_KEY = "local-bot-key-".repeat(3);
+
 const db = new SqliteD1(process.env.SQLITE_PATH ?? ":memory:");
 const api = createApp({
   d1: db,
-  env: { SP_ENV: "dev", INGEST_HMAC_KEY: "k".repeat(40) } as Env,
+  // SP_ENV=dev lets every guard in as the owner; the bot key and cookie key are set too, so POST /login/bot works as on production.
+  env: {
+    SP_ENV: "dev",
+    INGEST_HMAC_KEY: "k".repeat(40),
+    SP_BOT_KEY: LOCAL_BOT_KEY, // never the real SP_BOT_KEY a session may have in its environment
+    SP_COOKIE_KEY: "local-cookie-key-".repeat(3),
+  } as Env,
   registry: await loadRegistry(),
   version: "local",
 });
@@ -25,6 +34,11 @@ if (existsSync(`${repoRoot}/web/dist`)) {
   server.use("*", serveStatic({ root: "./web/dist" }));
   server.get("*", serveStatic({ path: "./web/dist/index.html" }));
 }
-serve({ fetch: server.fetch, port: Number(process.env.PORT ?? 8787), hostname: "127.0.0.1" }, (i) =>
-  console.log(`local preview on ${i.port}`),
+serve(
+  {
+    fetch: server.fetch,
+    port: Number(process.env.PORT ?? 8787),
+    hostname: process.env.HOST ?? "127.0.0.1",
+  },
+  (i) => console.log(`local preview on ${i.port}`),
 );
