@@ -24,7 +24,6 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
   `list_events` read another session. Messaging needs the team allow rules in `.claude/settings.json`; without them
   auto mode refuses ("Unsanctioned Communication").
 - Background subagents (Agent tool) run in parallel inside one session and report back when done.
-- How a milestone's team works: `docs/v3.1/brief.md` (D22, D23), skills `lead` and `work`.
 
 **Needs a key**
 - `gh` is installed, but the session's own `GH_TOKEN` is rejected (`gh auth status`: "Failed to log in"). Use
@@ -52,3 +51,27 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
 - `main` runs `promote`, which moves `production`; `verify` then runs the Jobs named by a `Checks: history funds`
   trailer on the merged PR and posts the `verify` commit status.
 - While the database refuses writes (until 5:30 am IST), `verify` runs no Job and the status stays pending.
+
+## How work flows
+
+Work flows spec, tickets, code, with Matt's skills.
+
+- `/to-spec` publishes a spec issue. `/to-tickets` creates its tickets as sub-issues with blocking edges.
+- One cloud session per spec runs `/implement-spec <spec issue>`. It works every wave with subagents on one integration branch. No session starts other sessions.
+- Each spec belongs to one Claude account from start to finish.
+- A spec's integration branch merges to main only after the owner says ok on its preview screens. Deploy to production is a separate step after that.
+- Retros use `/retro` only, once per finished spec.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `stockpilot-hq/stockpilot-engine`, the only tracker. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The default five: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
