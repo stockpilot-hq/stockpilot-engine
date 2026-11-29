@@ -78,11 +78,13 @@ export default function routes(ctx: Ctx) {
     const out = new Map<string, CallView>();
     if (!symbols.length) return out;
     const current = await latestCalls(ctx, symbols);
-    const changes = await changesOf(ctx, symbols);
+    const shown = new Map<string, CallView>();
     for (const [symbol, rows] of current) {
       const x = currentCall(rows);
-      if (x) out.set(symbol, { ...x, change: changes.get(symbol) ?? null });
+      if (x) shown.set(symbol, x);
     }
+    const changes = await changesOf(ctx, symbols, shown);
+    for (const [symbol, x] of shown) out.set(symbol, { ...x, change: changes.get(symbol) ?? null });
     return out;
   };
 

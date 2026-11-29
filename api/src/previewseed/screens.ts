@@ -290,6 +290,7 @@ export async function seedScreens(
   const now = (opts.now ?? (() => new Date()))();
   const today = istDay(now);
   const last = lastTradingDay(today);
+  const prevDay = lastTradingDay(new Date(Date.parse(last) - 86400000).toISOString().slice(0, 10));
   const days = tradingDays(last, 320);
   const at = `${last}T15:30:00+05:30`;
   const stamp = istText(now);
@@ -494,32 +495,53 @@ export async function seedScreens(
         similar_beat: 30 + k * 3,
         model_version: "demo-1",
       };
-      // The night's part carries the full call; the table keeps the same row (stored where shown).
-      callRows.push(row);
-      out.push(
-        q(
-          `insert into calls (id, symbol, exchange, made_on, verdict, chance, horizon_days, base_cases, base_rate, sell_line, buy_line, could_rise_to, would_buy_at, sell_at_once_at, limited, sentences_json, similar_n, similar_beat, model_version) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          row.id,
-          row.symbol,
-          row.exchange,
-          row.made_on,
-          row.verdict,
-          row.chance,
-          row.horizon_days,
-          row.base_cases,
-          row.base_rate,
-          row.sell_line,
-          row.buy_line,
-          row.could_rise_to,
-          row.would_buy_at,
-          row.sell_at_once_at,
-          row.limited ? 1 : 0,
-          row.sentences_json,
-          row.similar_n,
-          row.similar_beat,
-          row.model_version,
-        ),
-      );
+      // The night's part carries the full call, a row for each horizon (63 and 126 trading days: the chart's forecast
+      // range needs both); the table keeps the same rows (stored where shown). The 6-month levels are wider.
+      const row126 = {
+        ...row,
+        id: `NSE:${c.symbol}:${last}:126`,
+        horizon_days: 126,
+        could_rise_to: r2(base * 1.2),
+        would_buy_at: r2(base * 0.9),
+        sell_at_once_at: r2(base * 0.82),
+      };
+      // A few stocks changed their call since the day before: the lists mark them (what the baseline shows).
+      const before =
+        k % 11 === 3
+          ? {
+              ...row,
+              id: `NSE:${c.symbol}:${prevDay}:63`,
+              made_on: prevDay,
+              verdict: c.verdict === "Hold" ? "Watch" : "Hold",
+              chance: r2(Math.max(0.06, c.chance - 0.1)),
+            }
+          : null;
+      callRows.push(row, row126);
+      for (const x of before ? [before, row, row126] : [row, row126])
+        out.push(
+          q(
+            `insert into calls (id, symbol, exchange, made_on, verdict, chance, horizon_days, base_cases, base_rate, sell_line, buy_line, could_rise_to, would_buy_at, sell_at_once_at, limited, sentences_json, similar_n, similar_beat, model_version) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+            x.id,
+            x.symbol,
+            x.exchange,
+            x.made_on,
+            x.verdict,
+            x.chance,
+            x.horizon_days,
+            x.base_cases,
+            x.base_rate,
+            x.sell_line,
+            x.buy_line,
+            x.could_rise_to,
+            x.would_buy_at,
+            x.sell_at_once_at,
+            x.limited ? 1 : 0,
+            x.sentences_json,
+            x.similar_n,
+            x.similar_beat,
+            x.model_version,
+          ),
+        );
     }
   });
 

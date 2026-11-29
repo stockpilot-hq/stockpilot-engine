@@ -1,6 +1,6 @@
 // GET /api/today: the day's call line (one money function, shared with the email), money left, market health, and the
 // held and watched stocks grouped by their call. Money left and the portfolio are not headline items: they ride along.
-import { BUSY_MOVE_PCT, type TodayResponse, type TodayStock } from "@stockpilot/contract";
+import { BUSY_MOVE_PCT, type TodayResponse, type TodayStock, type Verdict } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { callLine } from "../../../money/src/callline/callline";
 import { type Ctx, istDay, istText } from "../app";
@@ -95,10 +95,16 @@ export default function routes(ctx: Ctx) {
       ...watched,
       ...line.symbols,
     ]);
-    const changes = await changesOf(ctx, [
-      ...calls.filter((x) => mine(x.symbol)).map((x) => x.symbol),
-      ...line.symbols,
-    ]);
+    const changes = await changesOf(
+      ctx,
+      [...calls.filter((x) => mine(x.symbol)).map((x) => x.symbol), ...line.symbols],
+      new Map(
+        calls.map((x) => [
+          x.symbol,
+          { made_on: x.made_on, verdict: x.verdict as Verdict, chance: x.chance },
+        ]),
+      ),
+    );
     const chanceOf = new Map(calls.map((x) => [x.symbol, x.chance]));
     const stock = (symbol: string): TodayStock => ({
       symbol,
