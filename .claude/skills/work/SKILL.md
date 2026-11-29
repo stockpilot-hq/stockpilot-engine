@@ -23,7 +23,7 @@ You build one slice of stockpilot-engine, from reading the issue to a merged PR,
 
 ## If you are stuck
 
-After two honest tries at one problem, comment `blocked:` on the issue, message the lead, and work on another part of the slice while you wait. A decision the brief does not settle goes to the lead; never decide it yourself, and never widen the slice. New work you notice: tell the lead, who files it as `after-v3.1`.
+After two honest tries at one problem, comment `blocked:` on the issue, message the lead, and work on another part of the slice while you wait. A decision the brief does not settle goes to the lead with what you verified (the code you read, the numbers you ran) and your recommended default; keep building the rest, and never widen the slice. The lead decides or asks the owner (D24). New work you notice: tell the lead, who files it as `after-v3.1`.
 
 ## Never
 

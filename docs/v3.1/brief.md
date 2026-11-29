@@ -1,6 +1,6 @@
 # v3.1 brief: the decisions
 
-Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 issue and PR. An issue names the decisions it carries out; a PR says how it met them and lists any deviation. A deviation not listed, or not approved by the owner on the tracking issue, does not merge. Something new found while working becomes an issue labelled `after-v3.1`, not extra work now.
+Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 issue and PR. An issue names the decisions it carries out; a PR says how it met them and lists any deviation. A deviation not listed in its PR does not merge, and one that D24 reserves for the owner waits for the owner's answer. Something new found while working becomes an issue labelled `after-v3.1`, not extra work now.
 
 ## Product
 
@@ -37,8 +37,10 @@ Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 
 ## How the work runs
 
 - **D21 Workers build on the local stack only** (`pnpm dev:local`, `docs/local-db.md`). No session reads production.
-- **D22 Lead and workers.** One lead cloud session (`/lead`) starts at most 3 worker sessions (`/work`), one per lane, on account 2, Sonnet. Workers message the lead and each other; GitHub issues are the record; a script on the VM shows session states on the tracking issue every minute. The lead never builds, never widens scope, and never decides for the owner.
+- **D22 Lead and workers.** One lead cloud session (`/lead`) starts at most 3 worker sessions (`/work`), one per lane, on account 2, Sonnet. Workers message the lead and each other; GitHub issues are the record; a script on the VM shows slice states and quota on the tracking issue every minute. The lead never builds, never widens scope, and decides nothing D24 reserves for the owner.
 - **D23 Every PR is reviewed by a fresh subagent of its worker** (the `code-review` skill: standards, and does it do what the issue and this brief asked) before it merges.
+
+- **D24 Who decides.** The owner decides: money or a new paid service; anything only the owner can click or supply, after checking that no chat can; wider agent permissions; deleting or risking real data; removing a screen or feature; and changes to budgets, screens (D1) or the done line. The lead decides everything else. A visible change with a sensible default (a cap, wording, an order) is built and recorded as `decided`. An engineering detail in this brief (how data is laid out, sized or scheduled) may change when the lead records the measurement that justifies it.
 
 ## Done line for v3.1
 
