@@ -8,7 +8,9 @@ import { DB_LIMIT_HEADER } from "../db/limit";
 export const AS_OF_HEADER = "x-data-as-of";
 const MAX_KEPT = 200;
 /** A kept answer this young is trusted for a matching tag: the 304 is sent before the route runs, so it reads no
- * row (D12). Same age as the pointer kept in memory (publish/lib), so shared data is never staler than a read. */
+ * row (D12). The memory is per isolate: a write handled by another isolate, a Job or a publish does not clear it, so
+ * a screen can be up to this long (plus the pointer's own 30 s) behind. It also answers before the auth guard, so an
+ * expired session gets a body-less 304 for this long; no data is sent. */
 const FRESH_MS = 30_000;
 /** The routes one screen open calls (web/src/panes): Today, Holdings, Watchlist, Market & News, the Stock pane. */
 const SCREEN_PATHS =
