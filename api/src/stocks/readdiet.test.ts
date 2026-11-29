@@ -62,8 +62,10 @@ it("findStock and stockInfo read by index on an 8,000 stock universe", async () 
       detail: string;
     }[];
     for (const p of plan) expect(p.detail, sql).not.toMatch(/^SCAN (dataset_rows|stock_history)/);
-    if (!/from dataset_rows[^]*json_extract\(body, '\$\.symbol'\) (in|=)/.test(sql)) continue;
+    if (!/from dataset_rows[\s\S]*json_extract\(body, '\$\.symbol'\) (in|=)/.test(sql)) continue;
     expect(sql).toMatch(/indexed by dataset_rows_(universe|facts)_symbol/);
-    expect(plan.map((p) => p.detail).join(" "), sql).toMatch(/dataset_rows_(universe|facts)_symbol/);
+    expect(plan.map((p) => p.detail).join(" "), sql).toMatch(
+      /dataset_rows_(universe|facts)_symbol/,
+    );
   }
 });
