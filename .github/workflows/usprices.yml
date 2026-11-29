@@ -8,16 +8,16 @@ on:
         description: The Job's day, YYYY-MM-DD (empty = today, IST)
         default: ""
       kind:
-        description: Sent by the App with every dispatch; not used
+        description: Sent by the App with every dispatch
         default: ""
       subject:
-        description: Sent by the App with every dispatch; not used
+        description: Sent by the App with every dispatch
         default: ""
       from:
-        description: Sent by the App with every dispatch; not used
+        description: Sent by the App with every dispatch
         default: ""
       to:
-        description: Sent by the App with every dispatch; not used
+        description: Sent by the App with every dispatch
         default: ""
 concurrency:
   group: job-usprices
@@ -29,7 +29,7 @@ jobs:
     uses: ./.github/workflows/_job.yml
     with:
       kind: usprices
-      subject: all
+      subject: ${{ inputs.subject || 'all' }}
       day: ${{ inputs.day }}
       timeout-minutes: 15
     secrets:
