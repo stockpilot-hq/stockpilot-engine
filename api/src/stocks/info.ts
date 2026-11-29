@@ -20,6 +20,7 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
   const want = [...new Set(symbols.map((s) => s.toUpperCase()))];
   if (!want.length) return out;
   const names = new Map<string, string>();
+  // The index is named: D1 otherwise picks the primary key and reads the whole run (SQLite here does not).
   const p = (await ctx.d1
     .prepare("select run_id from pointers where dataset = 'universe'")
     .first()) as { run_id: string } | null;
@@ -27,7 +28,7 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
     const rows = await inChunks(want, async (part, marks) => {
       const r = (await ctx.d1
         .prepare(
-          `select json_extract(body, '$.symbol') as symbol, json_extract(body, '$.name') as name, json_extract(body, '$.exchange') as exchange from dataset_rows where dataset = 'universe' and run_id = ? and json_extract(body, '$.symbol') in (${marks})`,
+          `select json_extract(body, '$.symbol') as symbol, json_extract(body, '$.name') as name, json_extract(body, '$.exchange') as exchange from dataset_rows indexed by dataset_rows_universe_symbol where dataset = 'universe' and run_id = ? and json_extract(body, '$.symbol') in (${marks})`,
         )
         .bind(p.run_id, ...part)
         .all()) as { results: { symbol: string; name: string; exchange: string }[] };
@@ -48,7 +49,7 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
     const rows = await inChunks(want, async (part, marks) => {
       const r = (await ctx.d1
         .prepare(
-          `select json_extract(body, '$.symbol') as symbol, json_extract(body, '$.name') as name, json_extract(body, '$.sector') as sector from dataset_rows where dataset = 'facts' and run_id = ? and json_extract(body, '$.symbol') in (${marks})`,
+          `select json_extract(body, '$.symbol') as symbol, json_extract(body, '$.name') as name, json_extract(body, '$.sector') as sector from dataset_rows indexed by dataset_rows_facts_symbol where dataset = 'facts' and run_id = ? and json_extract(body, '$.symbol') in (${marks})`,
         )
         .bind(fp.run_id, ...part)
         .all()) as { results: { symbol: string; name: string; sector: string | null }[] };

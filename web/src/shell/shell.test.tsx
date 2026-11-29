@@ -157,6 +157,20 @@ describe("the top bar shows when Kite last synced", () => {
     expect(b.textContent).toBe("Sync");
     expect(b.getAttribute("href")).toBe("/kite/login");
   });
+  it("shows the Sync button before the first Sync, on any day", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/sync"
+          ? new Response(
+              JSON.stringify({ synced_at: null, changes: 0, steps: [], sync_dot: false }),
+            )
+          : new Response("{}", { status: 404 }),
+      ),
+    );
+    await open();
+    expect(await screen.findByTestId("top-sync")).toBeTruthy();
+  });
   it("shows no Sync button once synced", async () => {
     vi.stubGlobal(
       "fetch",
