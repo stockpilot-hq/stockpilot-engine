@@ -45,6 +45,9 @@ function recordWrites(db: SqliteD1) {
   return writes;
 }
 
+/** Routes that only write when a query asks for something: call them with one (a bare call hides the write). */
+const QUERY: Record<string, string> = { "/api/quotes": "?symbols=ARTX" };
+
 const fill = (path: string) =>
   path
     .replace(/\/:(\w+)(\{[^}]*\})?\??/g, (_m, name: string) => `/${SAMPLE[name] ?? "x"}`)
@@ -73,7 +76,7 @@ it("no GET route writes a row", async () => {
     const before = writes.length;
     try {
       await Promise.race([
-        t.app.request(path, { headers }),
+        t.app.request(path + (QUERY[path] ?? ""), { headers }),
         new Promise((_r, rej) => setTimeout(() => rej(new Error("slow")), 5000)),
       ]);
     } catch {

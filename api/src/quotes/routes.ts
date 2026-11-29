@@ -1,7 +1,7 @@
 import { QUOTE_MAX_AGE_SECONDS } from "@stockpilot/contract";
 import { Hono } from "hono";
 import type { Ctx } from "../app";
-import { readQuote, watch } from "./quotes";
+import { readQuote } from "./quotes";
 
 export default function routes(ctx: Ctx) {
   const app = new Hono();
@@ -15,7 +15,6 @@ export default function routes(ctx: Ctx) {
     const quotes = [];
     const stale: string[] = [];
     for (const s of symbols) {
-      await watch(ctx, s).catch(() => undefined); // a refused write never fails the read
       const q = await readQuote(ctx, s);
       if (q) quotes.push(q);
       else stale.push(s);
