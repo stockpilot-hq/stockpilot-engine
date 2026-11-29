@@ -3,17 +3,19 @@
 Same run id as the dataset's `dataset_rows`, so the pointer move that publishes the rows publishes the parts too.
 - `meta`: {n, rows, as_of, parts}. `n` is the slice count for a per-stock dataset (1 otherwise); `parts` lists the part names.
 - per-stock datasets (`stock`): `s0000`..`sNNNN`, slice = crc32(symbol) % n, body {rows}, sorted by symbol. Every slice is written.
+- `universe` also writes the search index: `idx0000`.. hold {symbol, name, exchange, segment, aliases, status} of every stock in symbol order.
 - small datasets (`all`): `all`, then `all1`, `all2`.. only when the rows do not fit one part; body {rows}, sorted by id.
-Each part stays under PART_BYTES of JSON (the Worker has 10 ms of CPU a request).
+Each part stays under PART_BYTES (about 50 KB) of JSON: the Worker has 10 ms of CPU a request.
 """
 import json
 import zlib
 
-PART_BYTES = 150_000  # under the door's 200 KB, with room for the row-size estimate
+PART_BYTES = 50_000  # the owner's size for a part (the door's limit is 200 KB)
 LAYOUT: dict[str, str] = {
     "calendar": "all", "funds": "all", "fund_calls": "all", "fund_holdings": "all", "market": "all", "lists": "all",
     "facts": "stock", "universe": "stock", "screen": "stock", "calls_runs": "stock",
 }
+SEARCH_KEYS = ("symbol", "name", "exchange", "segment", "aliases", "status")
 # Datasets whose parts are not their dataset rows (`calls_runs` rows are a one-line run summary; its parts are the whole
 # night's calls): the Job passes the part rows itself, and `publish` builds none from the rows.
 EXPLICIT = frozenset({"calls_runs"})
@@ -61,5 +63,9 @@ def build_parts(dataset: str, rows: list[dict], as_of: str) -> dict[str, dict] |
                 break
             n = n * 5 // 4 + 1
         parts = {f"s{k:04d}": {"rows": s} for k, s in enumerate(slices)}
+    if dataset == "universe":  # the search index (brief D4): every stock, slimmed to what a search shows, in a few parts
+        slim = [{k: r.get(k) for k in SEARCH_KEYS} for r in sorted(rows, key=lambda r: (r["symbol"], r.get("exchange", "")))]
+        for i, chunk in enumerate(_chunks(slim)):
+            parts[f"idx{i:04d}"] = {"rows": chunk}
     parts["meta"] = {"n": n, "rows": len(rows), "as_of": as_of, "parts": [p for p in parts]}
     return parts

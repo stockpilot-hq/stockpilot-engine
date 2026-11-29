@@ -25,7 +25,6 @@ from .daterange import DateRange, parse_range
 from .idempotent import stable_rows
 from .progress import Progress
 
-
 MAX_BATCH_ROWS = 1000
 MAX_BATCH_BYTES = 400_000   # fat rows (the funds' NAV histories) go in many small requests, not one of megabytes
 
@@ -109,11 +108,13 @@ def run_job(kind: str, handler: Handler, *, door: Door, subject: str = "all", da
         result = handler(ctx) or "done"
     except Exception as err:
         progress.line(f"failed: {err}", "fail")
-        client.end(run_id, ok=False, error=str(err)[:500], rows=ctx.rows_used)
+        client.end(run_id, ok=False, error=str(err)[:500])
+        client.report(kind, "error", ctx.rows_used, str(err))
         beat(door, f"job.{kind}", ok=False, error=str(err)[:300])
         raise
     progress.line(result, "ok")
-    client.end(run_id, ok=True, result=result[:500], rows=ctx.rows_used, skipped=ctx.skipped)
+    client.end(run_id, ok=True, result=result[:500])
+    client.report(kind, "refused" if ctx.skipped else "ok", ctx.rows_used, f"skipped: {ctx.skipped}" if ctx.skipped else None)
     beat(door, f"job.{kind}", ok=True)
     return run_id
 

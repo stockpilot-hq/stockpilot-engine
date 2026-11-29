@@ -53,3 +53,14 @@ def test_layout_names_the_in_scope_datasets():
 
 def test_unknown_dataset_has_no_parts():
     assert build_parts("history", [{"id": "1"}], as_of="d") is None
+
+
+def test_universe_also_writes_the_search_index_in_a_few_parts():
+    rows = [{"id": f"NSE:S{i}", "symbol": f"S{i}", "exchange": "NSE", "segment": "EQ", "name": f"Name {i}", "isin": "x", "aliases": "", "status": "listed"}
+            for i in range(2000)]
+    parts = build_parts("universe", rows, as_of="d")
+    idx = [n for n in parts if n.startswith("idx")]
+    assert idx and len(idx) < 10 and all(size(parts[n]) <= PART_BYTES for n in idx)
+    assert sum(len(parts[n]["rows"]) for n in idx) == 2000
+    assert set(parts["idx0000"]["rows"][0]) == {"symbol", "name", "exchange", "segment", "aliases", "status"}
+    assert set(idx) <= set(parts["meta"]["parts"])

@@ -126,18 +126,38 @@ def test_a_dataset_with_no_layout_writes_no_parts():
     assert w.part_calls == []
 
 
-def test_a_budget_refusal_is_skipped_not_a_failure():
+def test_a_budget_refusal_is_reported_refused_not_a_failure():
     w = FakeRuntimeWorker()
     w.refuse_parts = True
-    ends = []
+    reports = []
     orig = w.transport
+
     def spy(method, url, headers, body):
-        if url.endswith("/api/job/end"):
-            ends.append(json.loads(body))
+        if url.endswith("/api/health/job"):
+            reports.append(json.loads(body))
+            return 200, {"status": "skipped"}
         return orig(method, url, headers, body)
     run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}], source="t") and "ok",
             door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
-    assert ends[0]["status"] == "done" and ends[0]["skipped"] == "budget"
+    assert reports == [{"job": "calendar", "outcome": "refused", "rows": 1, "detail": "skipped: budget"}]
+
+
+def test_a_failed_job_reports_error_and_a_missing_route_changes_nothing():
+    w = FakeRuntimeWorker()
+    reports = []
+    orig = w.transport
+
+    def spy(method, url, headers, body):
+        if url.endswith("/api/health/job"):
+            reports.append(json.loads(body))
+            return 404, {}
+        return orig(method, url, headers, body)
+
+    def boom(ctx):
+        raise RuntimeError("boom")
+    with pytest.raises(RuntimeError):
+        run_job("calendar", boom, door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
+    assert reports[0]["outcome"] == "error" and reports[0]["detail"] == "boom"
 
 
 def test_trading_only_exits_quietly_on_a_shut_day(monkeypatch, capsys):

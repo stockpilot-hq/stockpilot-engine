@@ -72,13 +72,13 @@ Shared daily data (stock list, facts, history, calls, lists, ranks) is published
 ### What the Jobs publish (S1)
 
 Every Job's `ctx.publish(dataset, rows, ...)` also writes the dataset as parts under the Job's run id, before the
-`finish` that moves the pointer (`py/stockpilot/parts.py`; the layout is `LAYOUT` there). A Job ends with its row count
-(`/api/job/end` `rows`) and, when the door answered "skipped: budget", `skipped`; the Worker writes both to the
-controls store as the Job's health (`readHealth(c, kind)`).
+`finish` that moves the pointer (`py/stockpilot/parts.py`; the layout is `LAYOUT` there). A Job ends by posting its outcome (`ok`, `refused` when the door answered "skipped: budget", or `error`) and rows used
+to `/api/health/job`, which writes the Job's health to the controls store (`readHealth(c, kind)`).
 
 - `meta`: `{n, rows, as_of, parts}`. `parts` names every part of the run.
-- Per-stock datasets (`facts`, `universe`, `screen`, `calls_runs`): `s0000`..`sNNNN`, body `{rows}` sorted by symbol.
-  A stock's slice is `crc32(symbol as UTF-8) % meta.n`; every slice is written, even an empty one.
+- Parts are about 50 KB at most (owner's size, measured below). Per-stock datasets (`facts`, `universe`, `screen`,
+  `calls_runs`): `s0000`..`sNNNN`, body `{rows}` sorted by symbol. A stock's slice is `crc32(symbol as UTF-8) % meta.n`; every slice is written, even an empty one.
+- `universe` also writes the search index, `idx0000`.. : `{symbol, name, exchange, segment, aliases, status}` per stock.
 - Small datasets (`calendar`, `funds`, `fund_calls`, `fund_holdings`, `market`, `lists`): part `all`, body `{rows}`
   sorted by id; `all1`, `all2`.. only when the rows do not fit one part.
 - `calls_runs` parts hold the whole night's calls (one row per stock); `calls` rows are stored only for held stocks,

@@ -9,7 +9,6 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istDay, istText, rawBody } from "../app";
-import { writeHealth } from "../controls/controls";
 import {
   claimModel,
   MODEL_DAILY_CAP,
@@ -67,22 +66,6 @@ export function jobRoutes(ctx: Ctx, opts: { caps?: Record<string, number> } = {}
       error: req.data.error,
     });
     if (!r.ok) return c.json({ error: "no running Job with that id" }, 404);
-    // The Job's own result goes to the controls store (KV), so a database outage cannot hide it (brief D16).
-    // Best effort: a store that is not bound or fails must not undo the end.
-    try {
-      await writeHealth(ctx, r.kind ?? "", {
-        status: req.data.skipped ? "skipped" : req.data.status === "done" ? "ok" : "red",
-        rows: req.data.rows ?? 0,
-        at: istText(ctx.now()),
-        ...(req.data.skipped
-          ? { detail: req.data.skipped }
-          : req.data.error
-            ? { detail: req.data.error.slice(0, 300) }
-            : {}),
-      });
-    } catch {
-      // KV not bound (local app, tests) or unreachable
-    }
     return c.json({ ok: true, retry_at: r.retryAt ?? null });
   });
 

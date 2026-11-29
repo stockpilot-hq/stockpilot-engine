@@ -4,6 +4,7 @@
 Worker and never the network. Answers come back as (status, body): a 409 (duplicate) or a 429 (cap
 reached) is an answer a Job acts on, not an error.
 """
+import contextlib
 import hashlib
 import hmac
 import json
@@ -52,14 +53,18 @@ class JobClient:
             raise RuntimeError(f"begin answered {status}: {data.get('error', '')}")
         return data
 
-    def end(self, run_id: str, ok: bool, result: str | None = None, error: str | None = None,
-            rows: int | None = None, skipped: str | None = None) -> dict:
-        body = {"run_id": run_id, "status": "done" if ok else "failed", "result": result, "error": error}
-        if rows is not None:
-            body["rows"] = rows
-        if skipped:
-            body["skipped"] = skipped
-        return self._ok("/api/job/end", body)
+    def end(self, run_id: str, ok: bool, result: str | None = None, error: str | None = None) -> dict:
+        return self._ok("/api/job/end", {"run_id": run_id, "status": "done" if ok else "failed",
+                                         "result": result, "error": error})
+
+    def report(self, job: str, outcome: str, rows: int = 0, detail: str | None = None) -> None:
+        """Tell the controls store how the Job ended (brief D16): outcome is ok, refused (the write door said budget)
+        or error. Best effort: a Worker without the route yet, or a refusing database, must not fail the Job."""
+        body: dict = {"job": job, "outcome": outcome, "rows": rows}
+        if detail:
+            body["detail"] = detail[:300]
+        with contextlib.suppress(Exception):
+            self.post("/api/health/job", body)
 
     def publish_rows(self, dataset: str, run_id: str, rows: list[dict], *, source: str, fetched_at: str,
                      as_of: str) -> dict:
