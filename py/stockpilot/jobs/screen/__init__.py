@@ -3,6 +3,8 @@ industry, and say why a stock was left out. Deterministic: the same rows always 
 
 Public data only. The whole-market run is one content-hashed file per run (dataset `screen`); the pointer and the counts
 analysed and passed ride in D1 (the Worth following pane shows them). The file goes to `out/data/` for the release step."""
+import base64
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -73,6 +75,9 @@ def run(ctx, stocks: list[dict] | None = None, out_dir: Path = Path("out/data"))
     body, file = build_file(rows, as_of)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / file["name"]).write_bytes(body)
+    # The file is stored by the Worker (one gzip row) and served at /data/<name>; no release upload step.
+    ctx.client._ok("/api/publish/file", {"dataset": DATASET, "name": file["name"], "sha256": file["sha256"], "run_id": ctx.run_id,
+                                          "gz_b64": base64.b64encode(gzip.compress(body, 9, mtime=0)).decode()})
     s = summary(rows)
     from stockpilot.io.clock import ist_now, ist_text
     out = ctx.client.publish_finish(DATASET, ctx.run_id, source="nse filings, price history", fetched_at=ist_text(ist_now()),
@@ -84,17 +89,28 @@ def run(ctx, stocks: list[dict] | None = None, out_dir: Path = Path("out/data"))
     return f"screened {s['analysed']} stocks, {s['passed']} passed"
 
 
+def figures(r: dict, f: dict | None) -> dict:
+    """The four factors of one stock. The nightly forecast file carries momentum and low volatility for every stock but
+    leaves quality and sector value empty (they need facts, not prices), so those come from the facts row: quality is
+    the return on equity (return on capital employed when that is missing), value is a lower P/E (a loss-maker has none).
+    A factor the forecast file does give is kept. Higher is better for each; `rank` turns them into industry percentiles."""
+    sig, f = r.get("signals") or {}, f or {}
+    quality = sig.get("quality")
+    if quality is None:
+        quality = f.get("roe_pct") if f.get("roe_pct") is not None else f.get("roce_pct")
+    value = sig.get("sector_value")
+    if value is None and f.get("pe") is not None and f["pe"] > 0:
+        value = -f["pe"]
+    return {"quality": quality, "value": value, "momentum": sig.get("momentum"), "risk": sig.get("low_volatility")}
+
+
 def _live(ctx) -> list[dict]:
-    """Quality, value, momentum and low risk are the mechanical forecast's rank signals (0 to 1 across stocks); the
-    industry is the facts dataset's sector."""
+    """Momentum and low volatility are the mechanical forecast's rank signals (0 to 1 across stocks); the industry is the
+    facts dataset's sector, and quality and value fall back to the facts figures (see `figures`)."""
     from stockpilot.jobs.forecast import _live_mechanical
     results, _ = _live_mechanical()
     facts = ctx.client._ok("/api/job-data/facts", None, "GET").get("rows", [])
-    sector = {r["symbol"]: r.get("sector") or "" for r in facts}
-    out = []
-    for r in results:
-        sig = r.get("signals") or {}
-        out.append({"symbol": r["symbol"], "exchange": r["exchange"], "industry": sector.get(r["symbol"], ""),
-                    "quality": sig.get("quality"), "value": sig.get("sector_value"), "momentum": sig.get("momentum"),
-                    "risk": sig.get("low_volatility")})
-    return out
+    by = {(r["exchange"], r["symbol"]): r for r in facts}
+    return [{"symbol": r["symbol"], "exchange": r["exchange"],
+             "industry": (by.get((r["exchange"], r["symbol"])) or {}).get("sector") or "",
+             **figures(r, by.get((r["exchange"], r["symbol"])))} for r in results]

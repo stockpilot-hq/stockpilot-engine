@@ -16,6 +16,7 @@ import { type Datasets, defaultDatasets, forget, lookup } from "./lib";
 const IDENT = /^[a-z][a-z0-9_]*$/;
 const HELD_KEPT = 200;
 const CHUNK = 20;
+const FILE_MAX = 3_000_000; // base64 characters of one gzip file (a row in D1 holds up to 2 MB)
 
 type RunRow = {
   status: string;
@@ -201,6 +202,49 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
     if (refused > 0 && take.length === 0)
       return c.json({ error: "daily write budget reached", held_back: held.length }, 429);
     return c.json({ accepted: take.length, held_back: held.length + refused });
+  });
+
+  // For a `delivery: file` dataset's Job: the run's file as one gzip (base64), stored under its content-hashed name before
+  // the run finishes and served at /data/<name>. The name must carry the hash of the uncompressed JSON; the newest two
+  // files of the dataset are kept.
+  app.post("/api/publish/file", ctx.guard.ingest, async (c) => {
+    const b = parse(rawBody(c)) as
+      | { dataset?: string; name?: string; sha256?: string; run_id?: string; gz_b64?: string }
+      | undefined;
+    if (!b?.dataset || !b.name || !b.sha256 || !b.run_id || !b.gz_b64 || b.gz_b64.length > FILE_MAX)
+      return c.json({ error: "bad body" }, 400);
+    const ds = door(b.dataset);
+    if (!ds) return c.json({ error: "dataset not allowed" }, 403);
+    if (ds.delivery !== "file")
+      return c.json({ error: "this dataset publishes rows, not a file" }, 422);
+    if (b.name !== `${ds.name}.${b.sha256.slice(0, 12)}.json`)
+      return c.json({ error: "the file's name does not carry its hash" }, 400);
+    let text: string;
+    try {
+      const gz = Uint8Array.from(atob(b.gz_b64), (ch) => ch.charCodeAt(0));
+      text = await new Response(
+        new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip")),
+      ).text();
+    } catch {
+      return c.json({ error: "bad file" }, 400);
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    const hex = [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join("");
+    if (hex !== b.sha256) return c.json({ error: "the hash does not match the file" }, 400);
+    if (parse(text) === undefined) return c.json({ error: "bad file" }, 400);
+    await ctx.d1.batch([
+      ctx.d1
+        .prepare(
+          "insert into dataset_files (name, dataset, run_id, body, stored_at) values (?, ?, ?, ?, ?) on conflict(name) do update set run_id = excluded.run_id, body = excluded.body, stored_at = excluded.stored_at",
+        )
+        .bind(b.name, ds.name, b.run_id, b.gz_b64, istText(ctx.now())),
+      ctx.d1
+        .prepare(
+          "delete from dataset_files where dataset = ? and name not in (select name from dataset_files where dataset = ? order by stored_at desc, name limit 2)",
+        )
+        .bind(ds.name, ds.name),
+    ]);
+    return c.json({ stored: b.name });
   });
 
   app.post("/api/publish/finish", ctx.guard.ingest, async (c) => {

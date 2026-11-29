@@ -8,6 +8,18 @@ export const DATA_BASE =
   "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/data";
 export const FILE_NAME = /^[a-z][a-z0-9_]*\.[0-9a-f]{12}\.json$/;
 
+const gzipFile = (b64: string) =>
+  new Response(
+    Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)),
+    {
+      headers: {
+        "content-type": "application/json",
+        "content-encoding": "gzip",
+        "cache-control": "public, max-age=31536000, immutable",
+      },
+    },
+  );
+
 export function dataRoutes(ctx: Ctx, opts: { datasets?: Datasets; fetch?: typeof fetch } = {}) {
   const all = opts.datasets ?? defaultDatasets;
   const app = new Hono();
@@ -60,17 +72,14 @@ export function dataRoutes(ctx: Ctx, opts: { datasets?: Datasets; fetch?: typeof
         .bind(name)
         .first()) as { body: string } | null;
       if (!f) return c.json({ error: "not found" }, 404);
-      return new Response(
-        Uint8Array.from(atob(f.body), (ch) => ch.charCodeAt(0)),
-        {
-          headers: {
-            "content-type": "application/json",
-            "content-encoding": "gzip",
-            "cache-control": "public, max-age=31536000, immutable",
-          },
-        },
-      );
+      return gzipFile(f.body);
     }
+    // Every other file dataset (screen) is stored the same way, by name, in dataset_files.
+    const stored = (await ctx.d1
+      .prepare("select body from dataset_files where name = ?")
+      .bind(name)
+      .first()) as { body: string } | null;
+    if (stored) return gzipFile(stored.body);
     const base = (ctx.env as Record<string, string | undefined>).DATA_BASE_URL ?? DATA_BASE;
     const up = await (opts.fetch ?? fetch)(`${base}/${name}`);
     if (!up.ok)
