@@ -17,6 +17,7 @@ def test_only_the_allowed_workflows_are_in_github_workflows():
         "archive.yml",
         "funds.yml",
         "fundholdings.yml",
+        "fundhouseprobe.yml",
         "facts.yml",
         "history.yml",
         "universe.yml",

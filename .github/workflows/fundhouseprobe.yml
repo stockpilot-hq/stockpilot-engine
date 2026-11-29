@@ -1,0 +1,17 @@
+# Read-only probe of the fund houses' portfolio pages (R30): prints what Actions can read. Writes nothing, no secrets.
+name: fundhouseprobe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - run: uv sync --frozen --project py
+      - run: uv run --frozen --project py python tools/fund_house_probe.py
+        env:
+          PYTHONPATH: py
