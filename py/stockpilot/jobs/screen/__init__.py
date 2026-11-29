@@ -14,7 +14,11 @@ from stockpilot.analysis.screen import WEIGHTS, _percentiles
 KIND = DATASET = "screen"
 FACTORS = tuple(WEIGHTS)
 MIN_PEERS = 3
-MIN_FACTORS = 3
+# Facts reach the whole market only over several runs, so the screen ranks what exists: a stock with two of the four figures
+# (the forecast file's momentum and low volatility) is ranked, and a stock whose sector is not known yet is ranked among
+# the others of unknown sector (a wide peer group) rather than left out.
+MIN_FACTORS = 2
+UNKNOWN_INDUSTRY = "Sector not known"
 
 
 def rank(stocks: list[dict]) -> list[dict]:
@@ -25,14 +29,12 @@ def rank(stocks: list[dict]) -> list[dict]:
     for s in ordered:
         have = [f for f in FACTORS if s.get(f) is not None]
         why = None
-        if not s.get("industry"):
-            why = "no industry"
-        elif len(have) < MIN_FACTORS:
+        if len(have) < MIN_FACTORS:
             why = "too few figures"
-        rows[(s["exchange"], s["symbol"])] = {"symbol": s["symbol"], "exchange": s["exchange"], "industry": s.get("industry") or "",
+        rows[(s["exchange"], s["symbol"])] = {"symbol": s["symbol"], "exchange": s["exchange"], "industry": s.get("industry") or UNKNOWN_INDUSTRY,
                                               **{f: None for f in FACTORS}, "score": None, "rank": None, "excluded": why}
         if not why:
-            by_industry.setdefault(s["industry"], []).append(s)
+            by_industry.setdefault(s.get("industry") or UNKNOWN_INDUSTRY, []).append(s)
     for industry, members in by_industry.items():
         if len(members) < MIN_PEERS:
             for s in members:

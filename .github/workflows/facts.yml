@@ -1,4 +1,4 @@
-# The facts Job: started only by the Worker's 5-minute tick through workflow_dispatch (weekly). Public data only
+# The facts Job: started only by the Worker's 5-minute tick through workflow_dispatch (every morning, a time-boxed share of the stocks each run). Public data only
 # (NSE filings, yfinance), so no model token and no private repo. Publishes the `facts` dataset through the Worker.
 # The steps live in _job.yml, which every Job shares.
 name: facts

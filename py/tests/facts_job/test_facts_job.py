@@ -65,3 +65,20 @@ def test_history_feeds_price_sentences_and_similar_lists_same_sector_peers():
     assert "biggest_fall" in by["S0"]["sentences_json"] and "biggest_fall" not in by["S2"]["sentences_json"]
     sim = json.loads(by["S0"]["similar_json"])
     assert len(sim) == 5 and "S0" not in sim
+
+
+def test_plan_puts_new_stocks_first_then_oldest_and_merge_keeps_unreached_rows():
+    uni = [{**u, "id": f"NSE:{u['symbol']}"} for u in universe(4)]
+    prev = [{"id": "NSE:S0", "as_of": "2026-11-20"}, {"id": "NSE:S1", "as_of": "2026-11-10"}, {"id": "NSE:S9", "as_of": "2026-11-01"}]
+    assert [u["symbol"] for u in job.plan(uni, prev)] == ["S2", "S3", "S1", "S0"]
+    fresh = [{"id": "NSE:S2", "as_of": "2026-11-29"}, {"id": "NSE:S1", "as_of": "2026-11-29"}]
+    out = job.merge(prev, fresh, {u["id"] for u in uni})
+    assert [(r["id"], r["as_of"]) for r in out] == [("NSE:S0", "2026-11-20"), ("NSE:S1", "2026-11-29"), ("NSE:S2", "2026-11-29")]
+
+
+def test_collect_stops_at_the_deadline_and_publishes_what_it_has():
+    ticks = iter(range(100))
+    lines = []
+    out = job.collect(universe(10), lambda s: recs(), {}, DAY, lines.append, deadline=3, clock=lambda: next(ticks))
+    assert 0 < len(out) < 10
+    assert any("left for the next run" in x for x in lines)

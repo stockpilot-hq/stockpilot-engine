@@ -4,6 +4,8 @@ Bengali, and the raw figures behind them (value, period, source). NSE XBRL filin
 Public data only. Published as the `facts` dataset, one row per stock; a stock whose sources give nothing is left
 out and the run goes on. The Stock page reads it through the Worker's /api/facts route."""
 import json
+import os
+import time
 from collections.abc import Callable
 from datetime import date
 
@@ -94,12 +96,37 @@ def row(doc: dict, records, day: date, history: list[dict] | None = None, simila
             "not_available": "|".join(doc["not_available"])}
 
 
+# The Worker reaps a run 120 minutes after it starts, and the Action times out then too. One stock costs several seconds
+# (NSE calls spaced a second apart, filings, yfinance), so the whole market cannot fit: a run works for this long, then
+# publishes what it has joined to the stocks of earlier runs, and the next run starts with the stocks it has not done.
+BUDGET_MINUTES = 90
+
+
+def plan(universe: list[dict], previous: list[dict]) -> list[dict]:
+    """Stocks with no facts yet first, then the oldest facts first (so every stock comes round), ties by symbol."""
+    done = {r["id"]: r.get("as_of") or "" for r in previous}
+    return sorted(universe, key=lambda u: (u["id"] in done, done.get(u["id"], ""), u["symbol"]))
+
+
+def merge(previous: list[dict], fresh: list[dict], listed: set[str]) -> list[dict]:
+    """Fresh rows replace the same stock's earlier row; earlier rows of other listed stocks stay as they were (same text, so the
+    door writes nothing for them). A stock no longer listed drops out."""
+    by = {r["id"]: r for r in previous if r["id"] in listed}
+    by.update({r["id"]: r for r in fresh})
+    return [by[k] for k in sorted(by)]
+
+
 def collect(universe: list[dict], gather: Callable[[str], list], prices: dict[str, float], day: date,
             progress: Callable[[str], None] = lambda _: None,
-            history: Callable[[str], list[dict]] | None = None) -> list[dict]:
-    """universe: [{symbol, exchange, name, sector}]. One failing symbol is reported, not fatal."""
+            history: Callable[[str], list[dict]] | None = None, *, deadline: float | None = None,
+            clock: Callable[[], float] = time.monotonic) -> list[dict]:
+    """universe: [{symbol, exchange, name, sector}]. One failing symbol is reported, not fatal. With a `deadline` (on `clock`),
+    stocks not reached by then are left for the next run."""
     docs, recs, failed = {}, {}, []
-    for u in universe:
+    for n, u in enumerate(universe):
+        if deadline is not None and clock() > deadline:
+            progress(f"time budget over: {len(universe) - n} stocks left for the next run")
+            break
         try:
             r = gather(u["symbol"])
         except Exception:  # noqa: BLE001 - one stock failing leaves only that stock out
@@ -124,20 +151,31 @@ def collect(universe: list[dict], gather: Callable[[str], list], prices: dict[st
     return out
 
 
-def run(ctx, universe: list[dict] | None = None, gather=None, prices: dict | None = None) -> str:
+def run(ctx, universe: list[dict] | None = None, gather=None, prices: dict | None = None, previous: list[dict] | None = None,
+        clock: Callable[[], float] = time.monotonic) -> str:
     day = ctx.range.end
+    started = clock()
+    one = ctx.subject not in ("all", "facts")  # one stock: the load on demand asks for it
     if universe is None:
         rows = ctx.client._ok("/api/stocks/universe", None, "GET").get("rows", [])
         universe = [{"symbol": r["symbol"], "exchange": r["exchange"], "name": r["name"], "sector": ""} for r in rows
                     if r["status"] == "listed" and r["segment"] in ("NSE", "NSE_SME")]
-        if ctx.subject not in ("all", "facts"):  # one stock: the load on demand asks for it
+        if one:
             universe = [u for u in universe if u["symbol"] == ctx.subject]
+    for u in universe:
+        u["id"] = f"{u['exchange']}:{u['symbol']}"
+    if previous is None:
+        previous = [] if one else ctx.client._ok("/api/job-data/facts", None, "GET").get("rows", [])
+    universe = plan(universe, previous)
     if gather is None:
         gather, prices = _live(universe, day)
-    out = collect(universe, gather, prices or {}, day, ctx.progress.line,
-                  lambda sym: _history(ctx, sym))
+    budget = float(os.environ.get("FACTS_BUDGET_MINUTES") or BUDGET_MINUTES) * 60
+    fresh = collect(universe, gather, prices or {}, day, ctx.progress.line, lambda sym: _history(ctx, sym),
+                    deadline=started + budget, clock=clock)
+    out = fresh if one else merge(previous, fresh, {u["id"] for u in universe})
+    ctx.progress.line(f"{len(fresh)} stocks refreshed, {len(out)} with facts in all")
     ctx.publish(DATASET, out, source="nse filings, yfinance", as_of=str(day))
-    return f"published facts of {len(out)} stocks"
+    return f"published facts of {len(out)} stocks ({len(fresh)} refreshed)"
 
 
 def _history(ctx, symbol: str) -> list[dict]:
