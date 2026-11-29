@@ -30,3 +30,37 @@ it("a screen answer carries a tag, a matching tag gets 304, and a database refus
   expect(await refused.text()).toBe(await first.clone().text());
   t.db.prepare = prepare;
 });
+
+it("a matching tag on a fresh answer is a 304 that reads no row; a write by the person clears it", async () => {
+  at = new Date("2026-11-28T06:00:00Z").getTime();
+  const t = await makeApp({ now: NOW });
+  await t.app.request("/api/ping");
+  const first = await t.app.request("/api/market/indices");
+  const tag = first.headers.get("etag") as string;
+  const prepare = t.db.prepare.bind(t.db);
+  let prepared = 0;
+  t.db.prepare = ((sql: string) => {
+    prepared++;
+    return prepare(sql);
+  }) as never;
+  const ask = () => t.app.request("/api/market/indices", { headers: { "if-none-match": tag } });
+  // A 304 sent before the route runs carries no content-type; one the route produced does.
+  const early = (r: Response) => r.status === 304 && !r.headers.get("content-type");
+
+  at += 10_000;
+  const fresh = await ask();
+  expect(early(fresh)).toBe(true);
+  expect(prepared).toBe(0);
+
+  // A write request from the same person drops what was kept: the route runs again (still a 304: same answer).
+  await t.app.request("/api/market/indices", { method: "POST" });
+  const afterWrite = await ask();
+  expect(afterWrite.status).toBe(304);
+  expect(early(afterWrite)).toBe(false);
+
+  // Past the fresh window the route runs again too.
+  at += 60_000;
+  const stale = await ask();
+  expect(stale.status).toBe(304);
+  expect(early(stale)).toBe(false);
+});

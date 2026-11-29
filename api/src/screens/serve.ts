@@ -7,6 +7,9 @@ import { DB_LIMIT_HEADER } from "../db/limit";
 
 export const AS_OF_HEADER = "x-data-as-of";
 const MAX_KEPT = 200;
+/** A kept answer this young is trusted for a matching tag: the 304 is sent before the route runs, so it reads no
+ * row (D12). Same age as the pointer kept in memory (publish/lib), so shared data is never staler than a read. */
+const FRESH_MS = 30_000;
 /** The routes one screen open calls (web/src/panes): Today, Holdings, Watchlist, Market & News, the Stock pane. */
 const SCREEN_PATHS =
   /^\/api\/(today|watchlist|flags|portfolio\/(holdings|budget|mix|settings|trades)|stocks\/(info|[A-Za-z0-9._&-]+(\/chart)?)|facts\/[^/]+|calls\/[^/]+|market\/indices|news(\/stock\/[^/]+)?)$/;
@@ -24,12 +27,28 @@ export function screenServe(owner: object, now: () => Date) {
   const store = memories.get(owner) ?? new Map<string, Kept>();
   memories.set(owner, store);
   return async (c: Context, next: Next) => {
-    if (c.req.method !== "GET" || !SCREEN_PATHS.test(c.req.path)) return next();
-    await next();
     // Whose answer it is: the session cookie (none in dev). A stranger's request never matches another's key, and only
     // answers the guard let through (200) are kept.
     const person = c.req.header("cookie") ?? "dev";
+    if (c.req.method !== "GET") {
+      await next();
+      // A write by this person: what was kept for them may be out of date now.
+      if (c.req.method !== "HEAD" && c.req.method !== "OPTIONS")
+        for (const k of [...store.keys()]) if (k.startsWith(`${person}|`)) store.delete(k);
+      return;
+    }
+    if (!SCREEN_PATHS.test(c.req.path)) return next();
     const key = `${person}|${c.req.path}${new URL(c.req.url).search}`;
+    const held = store.get(key);
+    const asked = c.req.header("if-none-match");
+    if (held && asked === held.tag && now().getTime() - Date.parse(held.at) < FRESH_MS) {
+      c.res = new Response(null, {
+        status: 304,
+        headers: { etag: held.tag, "cache-control": "private, no-cache" },
+      });
+      return;
+    }
+    await next();
     const res = c.res;
     if (res.status === 200 && person && res.headers.get("content-type")?.includes("json")) {
       const body = await res.clone().text();
