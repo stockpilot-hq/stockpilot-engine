@@ -30,3 +30,11 @@ describe("core contract", () => {
     );
   });
 });
+
+import { datasetKinds } from "./kinds";
+
+describe("kinds", () => {
+  it("names a kind for every registered dataset and no other", () => {
+    expect(Object.keys(datasetKinds).sort()).toEqual(Object.keys(datasets).sort());
+  });
+});

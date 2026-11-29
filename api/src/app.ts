@@ -14,6 +14,11 @@ export type Env = {
   INGEST_HMAC_KEY?: string;
   HEALTH_SECRET?: string;
   APP_VERSION?: string;
+  /** The controls store (brief D9): a KV namespace. Absent on Node; the D1 copy answers then. */
+  CONTROLS?: {
+    get(key: string): Promise<string | null>;
+    put(key: string, value: string): Promise<void>;
+  };
 };
 
 // biome-ignore lint/suspicious/noExplicitAny: D1Database (Workers) and SqliteD1 (Node) both fit this shape

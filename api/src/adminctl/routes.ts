@@ -12,10 +12,10 @@ import {
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
-import { flags } from "../../drizzle/core";
 import { layout } from "../../drizzle/layout";
 import { type Ctx, istDay, istText } from "../app";
 import { ownerOnly } from "../auth/lib";
+import { getFlags, setFlag as setControlFlag } from "../controls/controls";
 import { scheduleRoutes } from "../schedule/routes";
 import { ENGINE_REPO } from "../schedule/tick";
 
@@ -30,14 +30,10 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
   const db = drizzle(ctx.d1);
   const github = () => opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
-  const setFlag = async (key: string, enabled: boolean) => {
-    const row = { key, enabled, updatedAt: istText(ctx.now()) };
-    await ctx.db.insert(flags).values(row).onConflictDoUpdate({ target: flags.key, set: row });
-  };
+  const setFlag = (key: string, enabled: boolean) => setControlFlag(ctx, key, enabled);
 
   app.get("/api/admin/state", ctx.guard.person, async (c) => {
-    const rows = await ctx.db.select().from(flags);
-    const fl = Object.fromEntries(rows.map((r) => [r.key, r.enabled]));
+    const fl = await getFlags(ctx);
     const pauses = (await ctx.d1.prepare("select kind from job_pauses order by kind").all()) as {
       results: { kind: string }[];
     };

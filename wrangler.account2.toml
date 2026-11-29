@@ -20,6 +20,10 @@ database_name = "stockpilot-v3"
 database_id = "2d63146e-423b-4d71-9c8f-5f7d3b5dcf8e"
 migrations_dir = "api/.generated/migrations"
 
+# Controls (release pause, flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
+[[kv_namespaces]]
+binding = "CONTROLS"
+
 [vars]
 CF_WORKER_NAME = "stockpilot-app"
 # Public OAuth client id for "Continue with Google" (no client secret exists; the ID token comes back by form post).

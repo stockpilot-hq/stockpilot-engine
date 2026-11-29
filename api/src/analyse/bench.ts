@@ -3,6 +3,7 @@
 import { BenchReport, PAUSE_RELEASES } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText, rawBody } from "../app";
+import { setFlag } from "../controls/controls";
 
 const SET_BY_BENCH = "paused_releases";
 
@@ -18,10 +19,7 @@ export async function latestReport(
 }
 
 async function setPause(ctx: Ctx, enabled: boolean) {
-  await ctx.d1
-    .prepare("insert or replace into flags (key, enabled, updated_at) values (?, ?, ?)")
-    .bind(PAUSE_RELEASES, enabled ? 1 : 0, istText(ctx.now()))
-    .run();
+  await setFlag(ctx, PAUSE_RELEASES, enabled);
 }
 
 export function benchRoutes(ctx: Ctx) {
