@@ -77,12 +77,20 @@ export type PartsResponse = z.infer<typeof PartsResponse>;
 /** The door refuses a write that would take the day past this share of D1's daily write limit (spec 194 D13). */
 export const PARTS_WRITE_SHARE = 0.6;
 
-/** KV keys of the controls store (brief D9). Flags are `flag:<key>`; health is `health:<part>`. */
+/** Workers KV allows this many puts a day (free plan, whole account). */
+export const KV_DAILY_PUTS = 1000;
+/** Part copies in KV (#256) may use this share of the day's puts, together with the Job health puts. */
+export const PARTS_KV_SHARE = 0.3;
+
+/** KV keys of the controls store (brief D9). Flags are `flag:<key>`; health is `health:<part>`; the copy of a Part is
+ * `part:<dataset>/<part>`; `kvputs:<UTC day>` counts the day's puts (Parts and health) against the share above. */
 export const CONTROL_KEYS = {
   releasePause: "pause_releases",
   flagPrefix: "flag:",
   healthPrefix: "health:",
   rollbackPrefix: "rollback:",
+  partPrefix: "part:",
+  putCountPrefix: "kvputs:",
 } as const;
 export const JobHealth = z.object({
   status: z.enum(["ok", "red", "skipped"]),

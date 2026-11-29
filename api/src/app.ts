@@ -7,6 +7,7 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import * as core from "../drizzle/core";
 import { applyPending, type Migration } from "../migrate/run";
 import { DB_LIMIT_HEADER, isDbLimit, PAUSED_TEXT } from "./db/limit";
+import type { Trace } from "./db/paused";
 import { screenServe } from "./screens/serve";
 import { countedD1, type WriteCounter } from "./writes/count";
 import { nonUrgent } from "./writes/guard";
@@ -50,6 +51,8 @@ export type Ctx = {
   now: () => Date;
   /** The app's own door, for checks that call routes as a client would. */
   call: (path: string, init?: RequestInit) => Promise<Response>;
+  /** Set on a per-request copy by a screen route that survives a refusing database (db/paused.ts). */
+  trace?: Trace;
   /** Rows written today, counted by the one D1 wrapper (api/src/writes). */
   writes: WriteCounter;
   guard: { ingest: MiddlewareHandler; secret: MiddlewareHandler; person: MiddlewareHandler };
