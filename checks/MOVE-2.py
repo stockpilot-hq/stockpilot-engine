@@ -11,6 +11,7 @@ def test_only_the_allowed_workflows_are_in_github_workflows():
     allowed = {
         "ci.yml",
         "promote.yml",
+        "deploy-account2.yml",
         "calendar.yml",
         "_job.yml",
         "archive.yml",
