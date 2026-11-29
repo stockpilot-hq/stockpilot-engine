@@ -565,3 +565,53 @@
   font-size: var(--fs-note);
   color: var(--text-2);
 }
+
+/* time-left bar, next run, ticket chips, key list */
+.ad-timed i {
+  animation: none;
+  transition: width 1s linear;
+}
+.ad-next {
+  margin: 0;
+}
+.ad-tk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0;
+}
+.ad-chip {
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-chip);
+  background: var(--c2);
+  color: var(--text);
+  font-size: var(--fs-note);
+  font-weight: 600;
+  text-decoration: none;
+}
+.ad-chip.chk-passing {
+  background: var(--tonal);
+  color: var(--on-tonal);
+}
+.ad-chip.chk-failing {
+  color: var(--down, var(--text));
+  font-weight: 700;
+}
+.ad-keys {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ad-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.ad-key.soon .ad-chip {
+  font-weight: 700;
+  outline: 1px solid currentColor;
+}

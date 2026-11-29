@@ -34,6 +34,7 @@ const overview = {
       started_at: null,
       finished_at: null,
       error: "boom",
+      expected_seconds: null,
       trail: [{ at: null, text: "step one" }],
     },
   ],
@@ -41,6 +42,8 @@ const overview = {
     { id: "e1", at: "2026-11-28T08:00:00+05:30", message: "it broke", pane: "sync", url: null },
   ],
   usage: [{ screen: "sync", button: "press", n: 3 }],
+  keys: [{ name: "SOME_KEY", expires_on: "2027-01-10", days_left: 42 }],
+  next_runs: [{ kind: "history", at: "2026-11-29T18:30:00+05:30", due: false }],
 };
 
 async function mount(fetchMock: ReturnType<typeof vi.fn>) {
@@ -85,6 +88,8 @@ it("renders the sections and Try again posts the failed Job's key", async () => 
   await mount(fetchMock);
   await screen.findByText("Kite login");
   expect(screen.getByTestId("admin-needs").textContent).toContain("Kite login");
+  expect(screen.getByTestId("admin-keys").textContent).toContain("42 days left");
+  expect(screen.getByTestId("admin-next").textContent).toContain("29/11 18:30");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
