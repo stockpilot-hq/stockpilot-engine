@@ -17,6 +17,21 @@ export function extractWhatsNew(pr: number, body: string): Line | null {
   return en && bn ? { pr, en, bn } : null;
 }
 
+export type Smoke = { ok: boolean; detail: string };
+
+/**
+ * The one post-deploy smoke: the live version is the deployed commit, and the status answers. A refusing database is
+ * not a red (`db: "refused"` is amber, D14); a version still mid-deploy is not a verdict either, so it is "pending".
+ */
+export function judgeSmoke(
+  sha: string,
+  s: { version?: string; paused?: boolean; db?: string } | null,
+): Smoke & { pending?: boolean } {
+  if (!s || typeof s.paused !== "boolean") return { ok: false, detail: "status did not answer" };
+  if (s.version !== sha) return { ok: true, pending: true, detail: `still serving ${s.version}` };
+  return { ok: true, detail: s.db === "refused" ? "up; database refusing (amber)" : "up" };
+}
+
 /** PR numbers named in commit subjects between two shas, as squash and queue merges write them. */
 export function prNumbers(subjects: string[]): number[] {
   return [
@@ -84,6 +99,14 @@ async function main(cmd: string, args: string[]) {
       await sleep(20000);
     }
     throw new Error(`production did not reach ${sha} in ${minutes} minutes`);
+  } else if (cmd === "smoke") {
+    const [sha = ""] = args;
+    const s = await fetch(`${base()}/api/status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    const r = judgeSmoke(sha, s as never);
+    console.log(`${r.ok ? "green" : "RED  "} smoke: ${r.detail}`);
+    if (!r.ok) process.exit(1);
   } else if (cmd === "checks") {
     const res = await signedPost("/api/checks/run", undefined);
     if (!res.ok) throw new Error(`check runner answered ${res.status}`);
@@ -93,7 +116,9 @@ async function main(cmd: string, args: string[]) {
     for (const r of results) console.log(`${r.ok ? "green" : "RED  "} ${r.id} ${r.detail}`);
     if (results.some((r) => !r.ok)) process.exit(1);
   } else {
-    throw new Error("usage: promote.ts paused | whatsnew <from> <to> | wait <sha> | checks");
+    throw new Error(
+      "usage: promote.ts paused | whatsnew <from> <to> | wait <sha> | smoke <sha> | checks",
+    );
   }
 }
 

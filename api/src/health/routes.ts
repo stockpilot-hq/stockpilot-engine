@@ -1,12 +1,14 @@
 import { type Colour, datasets, type HealthPart, Heartbeat, PARTS } from "@stockpilot/contract";
 import { desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { githubFromEnv } from "../../../adapters/src/github";
 import { checkResults, heartbeats, writeBudget } from "../../drizzle/core";
 import { depChecks, promiseResults } from "../../drizzle/ops";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { latest as latestBackup } from "../backup/routes";
 import { calendarStatus, loadCalendar } from "../calendar/routes";
 import { isReleasePaused } from "../controls/controls";
+import { JobOutcome, recordJobResult } from "./jobhealth";
 
 const RANK: Record<Colour, number> = { green: 0, amber: 1, red: 2 };
 
@@ -80,6 +82,24 @@ export default function routes(ctx: Ctx) {
     return c.json({ ok: true });
   });
 
+  // A Job reports its own result when it ends (D16): refused is skipped (amber), only an error is red.
+  app.post("/api/health/job", ctx.guard.ingest, async (c) => {
+    let json: unknown = null;
+    try {
+      json = JSON.parse(rawBody(c) || "null");
+    } catch {
+      // falls to the 400 below
+    }
+    const req = JobOutcome.safeParse(json);
+    if (!req.success) return c.json({ error: "bad body" }, 400);
+    const r = await recordJobResult(
+      ctx,
+      req.data,
+      githubFromEnv(ctx.env as Record<string, string | undefined>),
+    );
+    return c.json(r);
+  });
+
   app.get("/api/health", ctx.guard.secret, async (c) => {
     const parts = await healthParts(ctx);
     // The calendar's own coverage check folds into its part: too few days ahead turns it amber.
@@ -135,35 +155,50 @@ export default function routes(ctx: Ctx) {
   });
 
   // Public, no secret, no data: builders and dispatchers read check results and budgets here.
+  // The pause and version come from KV and the build, so a refusing database still answers them (brief D9):
+  // `db: "refused"` then stands in for the checks and budgets, and deploy and rollback still read the pause.
   app.get("/api/status", async (c) => {
-    const checks = Object.fromEntries(
-      (await ctx.db.select().from(checkResults)).map((r) => [r.checkId, { ok: r.ok, at: r.at }]),
-    );
-    const today = new Map(
-      (
-        await ctx.db
-          .select()
-          .from(writeBudget)
-          .where(eq(writeBudget.day, istDay(ctx.now())))
-      ).map((w) => [w.dataset, w.writes]),
-    );
-    const budgets = Object.fromEntries(
-      Object.values(datasets).map((d) => {
-        const used = today.get(d.name) ?? 0;
-        return [
-          d.name,
-          { used, limit: d.writeBudget, percent: Math.round((used / d.writeBudget) * 1000) / 10 },
-        ];
-      }),
-    );
-    const paused = { enabled: await isReleasePaused(ctx) };
-    return c.json({
-      at: istText(ctx.now()),
-      version: ctx.version,
-      paused: paused?.enabled === true,
-      checks,
-      budgets,
-    });
+    const paused = await isReleasePaused(ctx).catch(() => null);
+    if (paused === null) return c.json({ error: "pause flag unreadable" }, 503);
+    try {
+      const checks = Object.fromEntries(
+        (await ctx.db.select().from(checkResults)).map((r) => [r.checkId, { ok: r.ok, at: r.at }]),
+      );
+      const today = new Map(
+        (
+          await ctx.db
+            .select()
+            .from(writeBudget)
+            .where(eq(writeBudget.day, istDay(ctx.now())))
+        ).map((w) => [w.dataset, w.writes]),
+      );
+      const budgets = Object.fromEntries(
+        Object.values(datasets).map((d) => {
+          const used = today.get(d.name) ?? 0;
+          return [
+            d.name,
+            { used, limit: d.writeBudget, percent: Math.round((used / d.writeBudget) * 1000) / 10 },
+          ];
+        }),
+      );
+      return c.json({
+        at: istText(ctx.now()),
+        version: ctx.version,
+        paused,
+        db: "ok",
+        checks,
+        budgets,
+      });
+    } catch {
+      return c.json({
+        at: istText(ctx.now()),
+        version: ctx.version,
+        paused,
+        db: "refused",
+        checks: {},
+        budgets: {},
+      });
+    }
   });
 
   return app;
