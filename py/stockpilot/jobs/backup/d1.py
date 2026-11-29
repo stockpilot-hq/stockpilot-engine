@@ -34,10 +34,15 @@ class D1:
     def tables(self) -> list[str]:
         return [r["name"] for r in self.query("select name from sqlite_master where type = 'table' order by name")]
 
+    def order(self, table: str) -> str:
+        """A stable page order. `rowid` is an SQL error (HTTP 400) on a `without rowid` table, so use the primary key."""
+        info = self.query("select name, pk from pragma_table_info(?) where pk > 0 order by pk", [table])
+        return ", ".join(_q(r["name"]) for r in info) or "rowid"
+
     def pages(self, table: str) -> Iterator[list[dict]]:
-        offset = 0
+        offset, order = 0, self.order(table)
         while True:
-            rows = self.query(f"select * from {_q(table)} order by rowid limit {PAGE} offset {offset}")
+            rows = self.query(f"select * from {_q(table)} order by {order} limit {PAGE} offset {offset}")
             if not rows:
                 return
             yield rows

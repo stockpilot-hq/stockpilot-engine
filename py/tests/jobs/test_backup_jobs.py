@@ -136,11 +136,14 @@ def test_d1_rest_client_pages_and_quotes():
         q = j.loads(body)
         sent.append(q)
         rows = [{"a": 1}, {"a": 2}] if "offset 0" in q["sql"] else []
+        if "pragma_table_info" in q["sql"]:   # a without-rowid table: its key is (k1, k2)
+            rows = [{"name": "k1", "pk": 1}, {"name": "k2", "pk": 2}]
         return {"success": True, "result": [{"results": rows}]}
 
     d1 = D1("acct", "db", "tok", post)
     assert [len(p) for p in d1.pages('we"ird')] == [2]
-    assert '"we""ird"' in sent[0]["sql"]
+    assert '"we""ird"' in sent[1]["sql"]
+    assert 'order by "k1", "k2" limit' in sent[1]["sql"] and "rowid" not in sent[1]["sql"]   # rowid is HTTP 400 on without-rowid tables
     d1.replace("calls", [{"id": 1, "note": None}])
     assert sent[-1]["sql"] == 'insert into "calls" ("id", "note") values (?, ?)' and sent[-1]["params"] == [1, None]
     with pytest.raises(RuntimeError):
