@@ -185,6 +185,9 @@ describe("stock pane", () => {
         ma2: [],
         ma10: [],
       },
+      "/api/portfolio/holdings": { holdings: [] },
+      "/api/portfolio/trades": { trades: [] },
+      "/api/flags": { flags: {} },
       "/api/calls/NEW": { symbol: "NEW", calls: [] },
       "/api/facts/NEW": { as_of: null, facts: null },
       "/api/news/stock/NEW": { symbol: "NEW", news: [] },
@@ -204,6 +207,12 @@ describe("stock pane", () => {
     await screen.findByTestId("stock-call-none");
     await screen.findByTestId("stock-facts-empty");
     await screen.findByTestId("stock-news-empty");
+    await waitFor(() =>
+      expect(
+        vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/api/portfolio/holdings")),
+      ).toBe(true),
+    );
+    expect(unanswered).toEqual([]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
