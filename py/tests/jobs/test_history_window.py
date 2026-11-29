@@ -40,7 +40,7 @@ def test_window_is_the_last_50_trading_days_with_nulls_where_a_stock_did_not_tra
 def test_fresh_exchange_rows_are_laid_over_the_files():
     con = prices()
     fresh = {("NSE", "S0"): [{"date": date(2026, 11, 28), "close": 555.0, "prev_close": 5.0}]}
-    dates, rows = history.window_rows(con, TODAY, fresh)
+    dates, rows = history.window_rows(con, date(2026, 11, 28), fresh)
     assert dates[-1] == "2026-11-28"
     assert next(r for r in rows if r["symbol"] == "S0")["c"][-1] == 555.0
 
@@ -72,3 +72,34 @@ def test_unreadable_price_files_do_not_fail_the_job():
         return "ok"
     run_job("history", handler, door=Door("https://x.invalid", KEY, w.transport), out=io.StringIO())
     assert not any(k[0] == "history" for k in w.parts) and w.rows["history"]
+
+
+def test_a_rerun_of_an_earlier_day_ends_at_that_day():
+    con = prices()
+    dates, rows = history.window_rows(con, date(2026, 11, 20))
+    assert dates[-1] == "2026-11-20"
+    fresh = {("NSE", "S0"): [{"date": date(2026, 11, 27), "close": 1.0, "prev_close": 1.0}]}
+    assert history.window_rows(con, date(2026, 11, 20), fresh)[0][-1] == "2026-11-20"
+
+
+def test_a_fresh_row_without_prev_close_keeps_the_files_prev_close():
+    fresh = {("NSE", "S0"): [{"date": date(2026, 11, 27), "close": 150.0, "prev_close": None}]}
+    _, rows = history.window_rows(prices(), TODAY, fresh)
+    r = next(r for r in rows if r["symbol"] == "S0")
+    assert r["c"][-1] == 150.0 and r["p"] == 99.0 + 69
+
+
+def test_a_failure_publishing_parts_falls_back_to_the_rows_alone():
+    w = FakeRuntimeWorker()
+    orig = w.transport
+
+    def flaky(method, url, headers, body):
+        if url.endswith("/api/publish/parts"):
+            return 500, {}
+        return orig(method, url, headers, body)
+
+    def handler(ctx):
+        history.publish_window(ctx, TODAY, {}, [{"id": "d", "day": "d", "stocks": 3, "held_back": 0}], con=prices())
+        return "ok"
+    run_job("history", handler, door=Door("https://x.invalid", KEY, flaky), out=io.StringIO())
+    assert w.rows["history"] and not any(k[0] == "history" for k in w.parts)

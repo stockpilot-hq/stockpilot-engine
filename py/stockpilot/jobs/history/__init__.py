@@ -178,16 +178,20 @@ def window_rows(con, today: date, fresh: dict[tuple[str, str], list[dict]] | Non
     c: close per date (null where the stock did not trade), p: previous close of the last date}. `fresh` (today's exchange
     files) is laid over the price files, which can be a day behind."""
     res = con.execute(
-        "select date, exchange, coalesce(symbol, code) as sym, close, prev_close from prices "
-        "where date > ? and close is not null and close > 0",
-        [today - timedelta(days=WINDOW_LOOKBACK)]).fetchall()
+        "select date, exchange, coalesce(nullif(symbol, ''), code) as sym, close, prev_close from prices "
+        "where date > ? and date <= ? and close is not null and close > 0 and isfinite(close)",
+        [today - timedelta(days=WINDOW_LOOKBACK), today]).fetchall()
     closes: dict[tuple[str, str], dict[str, tuple]] = {}
     for d, ex, sym, c, pc in res:
         if sym:
             closes.setdefault((ex, sym), {})[str(d)] = (float(c), None if pc is None else float(pc))
     for key, rows in (fresh or {}).items():
         for r in rows:
-            closes.setdefault(key, {})[str(r["date"])] = (r["close"], r.get("prev_close"))
+            if str(r["date"]) > str(today):
+                continue  # a rerun of an earlier day never shows a later one
+            per = closes.setdefault(key, {})
+            old = per.get(str(r["date"]))
+            per[str(r["date"])] = (r["close"], r.get("prev_close") if r.get("prev_close") is not None else (old[1] if old else None))
     dates = sorted({d for per in closes.values() for d in per})[-days:]
     out = []
     for (ex, sym), per in sorted(closes.items(), key=lambda kv: (kv[0][1], kv[0][0])):
@@ -216,7 +220,11 @@ def publish_window(ctx: JobContext, today: date, good: dict, summary: list[dict]
         ctx.progress.line(f"recent closes not published: {err}", "fail")
         ctx.publish(DATASET, summary, source="exchange files", as_of=str(today))
         return
-    ctx.publish(DATASET, summary, source="exchange files", as_of=str(today), parts=rows, parts_extra={"dates": dates})
+    try:
+        ctx.publish(DATASET, summary, source="exchange files", as_of=str(today), parts=rows, parts_extra={"dates": dates})
+    except Exception as err:  # noqa: BLE001 - parts are an extra under D10: degrade to the rows alone
+        ctx.progress.line(f"history parts not published: {err}", "fail")
+        ctx.publish(DATASET, summary, source="exchange files", as_of=str(today))
 
 
 def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None,
