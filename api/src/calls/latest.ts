@@ -26,7 +26,9 @@ export function currentCalls<T extends { made_on: string; exchange: string; hori
   const day = rows.reduce((m, r) => (r.made_on > m ? r.made_on : m), "");
   const onDay = rows.filter((r) => r.made_on === day);
   const exchange = onDay.some((r) => r.exchange === "NSE") ? "NSE" : onDay[0]?.exchange;
-  return onDay.filter((r) => r.exchange === exchange).sort((a, b) => a.horizon_days - b.horizon_days);
+  return onDay
+    .filter((r) => r.exchange === exchange)
+    .sort((a, b) => a.horizon_days - b.horizon_days);
 }
 
 /** The one call a screen shows for a stock: the current day's shortest horizon. */

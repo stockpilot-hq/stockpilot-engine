@@ -29,7 +29,6 @@ import { Sec, VChip } from "../_kit/ui";
 import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
 
 const atClose = (day: string) => `${day}T15:30:00+05:30`;
-const dash = "—";
 
 /** The contract's verdict word to the screen's chip class and word. "No view yet" has none. */
 export function verdictKey(v: string): "sell" | "weak" | "buy" | "keep" | "watch" | null {
@@ -360,7 +359,9 @@ function Levels({ c }: { c: CallView }) {
       {rows.map(([k, v]) => (
         <div key={k} className="k-row">
           <dt>{k}</dt>
-          <dd className="num">{v === null ? dash : money(v, 0)}</dd>
+          <dd className="num">
+            {v === null ? <span className="k-note">{t("stock.na.level")}</span> : money(v, 0)}
+          </dd>
         </div>
       ))}
     </dl>
@@ -439,7 +440,8 @@ type Facts = NonNullable<FactsResponse["facts"]>;
 function FactsBody({ f }: { f: Facts }) {
   const t = useWords();
   const lang = getLang();
-  const n = (v: number | null, f2: (x: number) => string) => (v === null ? dash : f2(v));
+  const n = (v: number | null, f2: (x: number) => string) =>
+    v === null ? t("stock.na.fig") : f2(v);
   const rows: { k: string; v: string; sector?: string }[] = [
     {
       k: t("v2.fPe"),
@@ -632,13 +634,15 @@ function HoldingBody({ symbol, rows }: { symbol: string; rows: HoldingsResponse[
         </div>
         <div className="k-row">
           <dt>{t("stock.hold.value")}</dt>
-          <dd className="num">{value === null ? dash : money(value, 0)}</dd>
+          <dd className="num">
+            {value === null ? <span className="k-note">{t("v3.noPrice")}</span> : money(value, 0)}
+          </dd>
         </div>
         <div className="k-row">
           <dt>{gain !== null && gain < 0 ? t("stock.hold.loss") : t("stock.hold.gain")}</dt>
           <dd className={`num ${cls}`}>
             {gain === null || gainPct === null ? (
-              dash
+              <span className="k-note">{t("v3.noPrice")}</span>
             ) : (
               <>
                 {money(gain, 0)} <span className="k-note">{pct(gainPct)}</span>

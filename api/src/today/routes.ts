@@ -1,6 +1,11 @@
 // GET /api/today: the day's call line (one money function, shared with the email), money left, market health, and the
 // held and watched stocks grouped by their call. Money left and the portfolio are not headline items: they ride along.
-import { BUSY_MOVE_PCT, type TodayResponse, type TodayStock, type Verdict } from "@stockpilot/contract";
+import {
+  BUSY_MOVE_PCT,
+  type TodayResponse,
+  type TodayStock,
+  type Verdict,
+} from "@stockpilot/contract";
 import { Hono } from "hono";
 import { callLine } from "../../../money/src/callline/callline";
 import { type Ctx, istDay, istText } from "../app";

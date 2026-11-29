@@ -99,7 +99,9 @@ function Tile({ i, look }: { i: NewsCard["impacts"][number]; look: Look | undefi
                 : `◆ ${t("stock.d.mixed")}`}
           </span>
         )}
-        {look?.day == null ? null : (
+        {!look ? null : look.day == null ? (
+          <span className="k-note">{t("v3.noDay")}</span>
+        ) : (
           <span className={`num ${look.day >= 0 ? "up" : "dn"}`}>{pct(look.day)}</span>
         )}
         {i.sector_only ? null : <span className="k-note">{DOTS[i.size]}</span>}

@@ -41,5 +41,6 @@
   "class.debt_funds": "ডেট ফান্ড",
   "class.gold": "সোনা",
   "class.foreign": "মার্কিন শেয়ার (RSU)",
-  "class.other_funds": "অন্য ফান্ড"
+  "class.other_funds": "অন্য ফান্ড",
+  "noView": "এখনও মতামত নেই"
 }

@@ -14,5 +14,6 @@
   "banner.title": "This part is being fixed",
   "banner.body": "We have switched this off for now while it is made right. It will be back soon. Nothing is lost.",
   "indices.title": "Market indices",
-  "indices.none": "not given"
+  "indices.none": "not given",
+  "indices.noChange": "no day change yet"
 }

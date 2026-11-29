@@ -4,7 +4,6 @@
 import {
   BUSY_MOVE_PCT,
   type CallView,
-  confidenceLine,
   type ListRow,
   type ListsResponse,
   NOT_NOW_FOR,
@@ -17,12 +16,10 @@ import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
 import { changesOf } from "../calls/change";
 import { currentCall, latestCalls } from "../calls/latest";
-import { inChunks } from "../db/chunk";
 import { currentPointer } from "../publish/lib";
 import { NO_INFO, stockInfo } from "../stocks/info";
 
 const DAY_MS = 86400_000;
-type RawCall = Omit<CallView, "limited" | "confidence"> & { limited: number };
 
 /** The close on the day each stock was added to the watchlist, or the last one before it (a weekend or holiday). A stock
  * with no history that far back has none: the screen then shows the date alone, never a guessed move. */

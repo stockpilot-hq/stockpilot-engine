@@ -264,10 +264,16 @@ export function StockTable({
                 <td>
                   <VChip v={s.verdict} />
                 </td>
-                <td className="r num">{s.strength > 0 ? `${s.strength}%` : "—"}</td>
+                <td className="r num">
+                  {s.strength > 0 ? (
+                    `${s.strength}%`
+                  ) : (
+                    <span className="k-note">{t("v3.noView")}</span>
+                  )}
+                </td>
                 <td className="r num">
                   {s.price === null ? (
-                    "—"
+                    <span className="k-note">{t("v3.noPrice")}</span>
                   ) : (
                     <>
                       {money(s.price)} <span className="k-note">{shortDay(s.priceOn)}</span>
@@ -275,9 +281,11 @@ export function StockTable({
                   )}
                 </td>
                 <td className={`r num ${day === null ? "" : day >= 0 ? "up" : "dn"}`}>
-                  {day === null ? "—" : pct(day)}
+                  {day === null ? <span className="k-note">{t("v3.noDay")}</span> : pct(day)}
                 </td>
-                {c.includes("sector") && <td>{s.sector}</td>}
+                {c.includes("sector") && (
+                  <td>{s.sector || <span className="k-note">{t("v3.noSector")}</span>}</td>
+                )}
               </tr>
             );
           })}

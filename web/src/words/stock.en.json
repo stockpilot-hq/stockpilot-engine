@@ -249,5 +249,7 @@
   "chg.price": "Price since {day}: {p}",
   "chg.first": "First call made on {day}; nothing earlier to compare.",
   "chg.since": "Compared with the call of {day}",
-  "chg.none": "No call yet."
+  "chg.none": "No call yet.",
+  "na.fig": "not reported yet",
+  "na.level": "not available yet"
 }

@@ -6,7 +6,7 @@ import { discoverWords } from "../../areas";
 import { RS } from "../../format";
 import { WordsProvider } from "../../words";
 import { SyncDot } from "../sync/SyncDot";
-import { asOfDay, callWord, Holdings } from "./Holdings";
+import { asOfDay, callWord, dayMonth, Holdings } from "./Holdings";
 
 afterEach(() => {
   cleanup();
@@ -75,6 +75,11 @@ const stub = (routes: Record<string, () => Response>) =>
 it("words the snapshot day", () => {
   expect(asOfDay("2026-11-26T18:00:00+05:30")).toBe("Thu 26 Nov");
   expect(asOfDay(null)).toBeUndefined();
+});
+
+it("words the price's day short, for the line under a name", () => {
+  expect(dayMonth("2026-11-27")).toBe("27 Nov");
+  expect(dayMonth("not a day")).toBe("not a day");
 });
 
 it("callWord finds the group of a symbol", () => {
