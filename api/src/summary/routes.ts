@@ -3,7 +3,7 @@
 import { Hono } from "hono";
 import type { Ctx } from "../app";
 import { istDay } from "../app";
-import { inChunks } from "../db/chunk";
+import { latestCloses } from "../stocks/stocks";
 import { taskKey } from "./key";
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows are untyped; they are passed through as rows.
@@ -37,15 +37,7 @@ export default function routes(ctx: Ctx) {
       "select symbol, ex_date, kind, isin, numerator, denominator, subject from corporate_actions order by ex_date, symbol, kind",
     );
     const symbols = [...new Set(holdings.map((h) => h.symbol as string))].slice(0, 200);
-    const closes = await inChunks(symbols, (part, marks) =>
-      all(
-        ctx,
-        `select s.symbol, s.exchange, s.date, s.close from stock_history s
-           join (select symbol, max(date) as d from stock_history where symbol in (${marks}) group by symbol) m
-             on m.symbol = s.symbol and m.d = s.date`,
-        ...part,
-      ),
-    );
+    const closes = await latestCloses(ctx.d1, symbols);
     return c.json({ day: istDay(ctx.now()), holdings, trades, corporate_actions: actions, closes });
   });
 

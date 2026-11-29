@@ -60,9 +60,9 @@ export default function routes(ctx: Ctx) {
       .first()) as { amount_inr: number } | null;
     const spent = (await ctx.d1
       .prepare(
-        "select coalesce(sum(quantity * price), 0) as s from trades where side = 'buy' and kind = 'stock' and substr(trade_date, 1, 7) = ?",
+        "select coalesce(sum(quantity * price), 0) as s from trades where side = 'buy' and kind = 'stock' and trade_date >= ? and trade_date < ?",
       )
-      .bind(day.slice(0, 7))
+      .bind(`${day.slice(0, 7)}-01`, `${day.slice(0, 7)}-32`)
       .first()) as { s: number } | null;
     const moneyLeft = budget ? budget.amount_inr - (spent?.s ?? 0) : null;
 

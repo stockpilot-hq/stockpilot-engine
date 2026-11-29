@@ -34,19 +34,29 @@ class D1:
     def tables(self) -> list[str]:
         return [r["name"] for r in self.query("select name from sqlite_master where type = 'table' order by name")]
 
-    def order(self, table: str) -> str:
-        """A stable page order. `rowid` is an SQL error (HTTP 400) on a `without rowid` table, so use the primary key."""
+    def keys(self, table: str) -> list[str]:
+        """The primary key columns, in order; empty for a rowid table without one. `rowid` is an SQL error (HTTP 400) on a `without rowid` table."""
         info = self.query("select name, pk from pragma_table_info(?) where pk > 0 order by pk", [table])
-        return ", ".join(_q(r["name"]) for r in info) or "rowid"
+        return [r["name"] for r in info]
 
     def pages(self, table: str) -> Iterator[list[dict]]:
-        offset, order = 0, self.order(table)
+        """Pages by key (`where key > last`), so each page reads only its own rows; offset paging re-reads every earlier row."""
+        keys = self.keys(table)
+        cols = [_q(k) for k in keys] or ["rowid"]
+        after: list = []
         while True:
-            rows = self.query(f"select * from {_q(table)} order by {order} limit {PAGE} offset {offset}")
+            where = f" where ({', '.join(cols)}) > ({', '.join('?' * len(cols))})" if after else ""
+            extra = "" if keys else ", rowid as __rowid"
+            rows = self.query(f"select *{extra} from {_q(table)}{where} order by {', '.join(cols)} limit {PAGE}", after)
             if not rows:
                 return
+            after = [r["__rowid"] for r in rows[-1:]] if not keys else [rows[-1][k] for k in keys]
+            if not keys:
+                for r in rows:
+                    del r["__rowid"]
             yield rows
-            offset += PAGE
+            if len(rows) < PAGE:
+                return
 
     def count(self, table: str) -> int | None:
         try:
