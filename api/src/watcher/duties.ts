@@ -38,7 +38,8 @@ export const watcherDuty: Duty = {
       if (ist.getUTCHours() % 6 === 0) parts.push(`deps ${(await checkDeps(c)).length} checked`);
     }
     // Once a day at 06:00 IST: Cloudflare usage from analytics into the health record (no rows).
-    if (first && ist.getUTCHours() === 6) parts.push(await storeCloudflareUsage(c));
+    if (first && ist.getUTCHours() === 6)
+      parts.push(await storeCloudflareUsage(c, { oncePerDay: true }));
     // Nightly at 03:00 IST (first quarter of the hour): reseed the preview database. A failure is noted, not fatal.
     if (first && ist.getUTCHours() === 3) {
       parts.push(

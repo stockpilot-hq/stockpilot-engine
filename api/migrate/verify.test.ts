@@ -63,6 +63,17 @@ describe("verdict", () => {
     expect(v.state).toBe("pending");
     expect(v.description).toContain("skipped history");
   });
+  it("a real failure wins over an earlier skip", () => {
+    const v = verdict({
+      jobs: ["history", "funds"],
+      unknown: [],
+      results: [
+        { ...ok, log: "refused: budget" },
+        { job: "funds", conclusion: "failure", log: "Error: boom" },
+      ],
+    });
+    expect(v.state).toBe("failure");
+  });
   it("fails with the first errors", () => {
     const v = verdict({
       jobs: ["funds"],

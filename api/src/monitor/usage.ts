@@ -1,7 +1,7 @@
 // Cloudflare usage, read once a day from the GraphQL analytics (no database rows, brief D16) and kept in the controls
 // store as the health record `cloudflare`. A failed read is `skipped`, never red: usage is information, not a failure.
 import { type Ctx, istText } from "../app";
-import { writeHealth } from "../controls/controls";
+import { readHealth, writeHealth } from "../controls/controls";
 
 export type Usage = { rowsRead: number; rowsWritten: number; requests: number };
 type Where = Pick<Ctx, "d1" | "env" | "now">;
@@ -50,8 +50,18 @@ export async function readCloudflareUsage(
 }
 
 /** Once a day: read usage and store it as the `cloudflare` health record. Never throws. */
-export async function storeCloudflareUsage(c: Where, f?: typeof fetch): Promise<string> {
+export async function storeCloudflareUsage(
+  c: Where,
+  opts: { f?: typeof fetch; oncePerDay?: boolean } = {},
+): Promise<string> {
   const at = istText(c.now());
+  // The duty ticks several times in its quarter hour; the stored record's day makes it one read a day.
+  if (opts.oncePerDay) {
+    const last = await readHealth(c, "cloudflare").catch(() => null);
+    if (last && last.status === "ok" && last.at.slice(0, 10) === at.slice(0, 10))
+      return "cloudflare usage already stored today";
+  }
+  const f = opts.f;
   try {
     const u = await readCloudflareUsage(c.env as never, c.now(), f);
     await writeHealth(c, "cloudflare", {

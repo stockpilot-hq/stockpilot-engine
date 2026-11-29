@@ -48,6 +48,18 @@ it("a refused Job is skipped (amber) and opens no issue; a failure is red and op
   expect((await readHealth(c, "history"))?.status).toBe("red");
 });
 
+it("a body that is not JSON is a 400, not a 500", async () => {
+  const t = await makeApp({ now: NOW });
+  const raw = "{nope";
+  const { sign } = await import("../app");
+  const res = await t.app.request("/api/health/job", {
+    method: "POST",
+    body: raw,
+    headers: { "x-signature": await sign("k".repeat(40), raw) },
+  });
+  expect(res.status).toBe(400);
+});
+
 it("the job-result route takes a signed post and rejects a bad one", async () => {
   const kv = memoryKv();
   const t = await makeApp({ now: NOW, env: { CONTROLS: kv } as never });
@@ -95,8 +107,17 @@ it("Cloudflare usage is read from analytics into the health record; a failed rea
     env: { CONTROLS: memoryKv(), CF_ACCOUNT_ID: "a", CF_ANALYTICS_TOKEN: "t" },
     now: NOW,
   } as never;
-  await storeCloudflareUsage(c, f);
+  await storeCloudflareUsage(c, { f });
   expect((await readHealth(c, "cloudflare"))?.status).toBe("ok");
-  await storeCloudflareUsage(c, (async () => new Response("no", { status: 500 })) as never);
+  let calls = 0;
+  const counting = (async () => {
+    calls++;
+    return new Response("no", { status: 500 });
+  }) as never;
+  expect(await storeCloudflareUsage(c, { f: counting, oncePerDay: true })).toContain(
+    "already stored",
+  );
+  expect(calls).toBe(0);
+  await storeCloudflareUsage(c, { f: (async () => new Response("no", { status: 500 })) as never });
   expect((await readHealth(c, "cloudflare"))?.status).toBe("skipped");
 });

@@ -15,6 +15,8 @@ type Bindings = Env & {
   CF_DEPLOY_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
   CF_WORKER_NAME?: string;
+  /** Read-only analytics token: Cloudflare usage is read once a day into the health record. */
+  CF_ANALYTICS_TOKEN?: string;
   /** "1" on the one App that serves the site. The other account's copy keeps answering but runs no duties,
    *  so Jobs are dispatched once (two Cloudflare accounts, docs/cutover-v3.md). */
   SP_LIVE?: string;

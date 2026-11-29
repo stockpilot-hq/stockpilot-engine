@@ -1,15 +1,15 @@
 // A Job's own result, written into the controls store (KV) when it ends (brief D16). A Job refused by the database or the
 // write door reports `skipped` (amber), never red; only a real failure is red, and only a red that was not red before
 // opens a GitHub issue. Held in KV, so a refusing database cannot hide it.
-import { type JobHealth, JobHealth as JobHealthSchema } from "@stockpilot/contract";
+import type { JobHealth } from "@stockpilot/contract";
 import { z } from "zod";
 import type { GithubBot } from "../../../adapters/src/github";
 import { type Ctx, istText } from "../app";
 import { readHealth, writeHealth } from "../controls/controls";
+import { PRIVATE_REPO } from "../watcher/watcher";
 
 type Where = Pick<Ctx, "d1" | "env" | "now">;
 
-export const ISSUE_REPO = "stockpilot-hq/stockpilot";
 export type Colour = "green" | "amber" | "red" | "unknown";
 
 /** What a Job reports when it ends: it ran, a door refused it, or it broke. */
@@ -44,7 +44,7 @@ export async function recordJobResult(
   if (status === "red" && before?.status !== "red" && github)
     issue = await github
       .openIssue({
-        repo: ISSUE_REPO,
+        repo: PRIVATE_REPO,
         title: `Job ${o.job} failed`.slice(0, 120),
         body: `${o.detail ?? "no detail"}\n\nReported ${istText(c.now())}. One issue per episode; it stays quiet until the Job is not red and fails again.`,
         labels: ["job-red"],
@@ -68,5 +68,3 @@ export async function jobHealthLines(c: Where, jobs: readonly string[]): Promise
     }),
   );
 }
-
-export { JobHealthSchema };

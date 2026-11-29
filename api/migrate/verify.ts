@@ -72,16 +72,21 @@ export function verdict(opts: {
         `skipped ${opts.jobs.join(", ")}: database refuses writes until 5:30 am IST`,
       ),
     };
+  // A real failure wins over a skip: look at every result before reporting a skip (brief D16).
+  let skipped: Verdict | null = null;
   for (const r of opts.results) {
-    // A refusal by the database or the write door is a skip, shown amber (pending), never red (brief D13, D16).
     const why = refusal(r.log);
-    if (why) return { state: "pending", description: cut(`skipped ${r.job}, ${why}`) };
+    if (why) {
+      skipped ??= { state: "pending", description: cut(`skipped ${r.job}, ${why}`) };
+      continue;
+    }
     if (r.conclusion !== "success")
       return {
         state: "failure",
         description: cut(`${r.job} ${r.conclusion}: ${firstErrors(r.log) || "see its run"}`),
       };
   }
+  if (skipped) return skipped;
   return { state: "success", description: cut(`ran ${opts.jobs.join(", ")}`) };
 }
 

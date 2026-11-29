@@ -84,7 +84,13 @@ export default function routes(ctx: Ctx) {
 
   // A Job reports its own result when it ends (D16): refused is skipped (amber), only an error is red.
   app.post("/api/health/job", ctx.guard.ingest, async (c) => {
-    const req = JobOutcome.safeParse(JSON.parse(rawBody(c) || "null"));
+    let json: unknown = null;
+    try {
+      json = JSON.parse(rawBody(c) || "null");
+    } catch {
+      // falls to the 400 below
+    }
+    const req = JobOutcome.safeParse(json);
     if (!req.success) return c.json({ error: "bad body" }, 400);
     const r = await recordJobResult(
       ctx,
