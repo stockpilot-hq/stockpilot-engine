@@ -1,0 +1,47 @@
+"""Read-only probe: for each page in config/fund_house_sources.json, say what Actions can read there.
+Prints status, size, the sheet links the Job would pick (fund_holdings.latest_files), every link that names a portfolio,
+and API/JSON addresses a script-built page loads. Writes nothing and uses no secret. Run from the repo root:
+  uv run --frozen --project py python tools/fund_house_probe.py"""
+import json
+import re
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from stockpilot.sources import fund_holdings as fh
+from stockpilot.sources.http import HEADERS
+
+SOURCES = Path(__file__).resolve().parents[1] / "config" / "fund_house_sources.json"
+API_HINT = re.compile(r"""["'(]((?:https?:)?//[^"'\s)]+|/[A-Za-z0-9_\-./]*(?:api|Api|portfolio|Portfolio|download|Download)[^"'\s)]*)["')]""")
+
+
+def get(url: str):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=60) as r:
+            return r.status, r.headers.get("content-type", ""), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, "", b""
+    except Exception as e:  # noqa: BLE001
+        return repr(e)[:150], "", b""
+
+
+def main() -> None:
+    for house, entry in json.loads(SOURCES.read_text()).items():
+        pages, files = fh.house_sources(entry)
+        print(f"== {house}: status={entry.get('status')} pages={len(pages)} files={len(files)}")
+        for page in pages + files:
+            status, ctype, body = get(page)
+            print(f"  {page}\n    -> {status} {ctype} {len(body)} bytes")
+            if not body or page in files:
+                continue
+            html = body.decode("utf-8", errors="replace")
+            links = fh.find_links(html, page)
+            print("    picked:", fh.latest_files(links)[:10])
+            for u, t in [(u, t) for u, t in links if "portfolio" in f"{u} {t}".lower()][:15]:
+                print(f"    link: {t[:60]!r} {u}")
+            for hint in sorted(set(API_HINT.findall(html)))[:15]:
+                print(f"    hint: {hint}")
+
+
+if __name__ == "__main__":
+    main()
