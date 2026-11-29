@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { repoRoot } from "./discover";
-import { extractWhatsNew, prNumbers } from "./promote";
+import { extractWhatsNew, judgeSmoke, prNumbers } from "./promote";
 
 const yml = readFileSync(join(repoRoot, ".github/workflows/promote.yml"), "utf8");
 
@@ -18,18 +18,19 @@ describe("promote.yml", () => {
       .filter(
         (s) =>
           s.startsWith("name: ") &&
-          /(Move production|Re-run green main|What's new|Wait for|production check)/.test(s),
+          /(Move production|Re-run green main|What's new|Wait for|Smoke check)/.test(s),
       );
     expect(gated.length).toBeGreaterThanOrEqual(5);
     for (const step of gated)
       expect(step, step.split("\n")[0]).toContain("steps.pause.outputs.paused != 'true'");
   });
-  it("re-runs green main before moving production, then posts What's new and runs the checks", () => {
+  it("re-runs green main before moving production, then posts What's new and runs one smoke check", () => {
     const at = (s: string) => yml.indexOf(s);
     expect(at("Re-run green main")).toBeLessThan(at("Move production"));
     expect(at("Move production")).toBeLessThan(at("Post What's new"));
     expect(at("Post What's new")).toBeLessThan(at("Wait for Workers Builds"));
-    expect(at("Wait for Workers Builds")).toBeLessThan(at("Run every production check"));
+    expect(at("Wait for Workers Builds")).toBeLessThan(at("Smoke check"));
+    expect(yml).not.toContain("production check and store");
     expect(yml).toContain("refs/heads/production");
   });
 });
@@ -53,4 +54,17 @@ describe("What's new lines", () => {
       12, 13,
     ]);
   });
+});
+
+describe("judgeSmoke", () => {
+  it("is green when the deployed commit answers", () =>
+    expect(judgeSmoke("a", { version: "a", paused: false, db: "ok" })).toMatchObject({ ok: true }));
+  it("is not red while the database refuses", () =>
+    expect(judgeSmoke("a", { version: "a", paused: false, db: "refused" }).ok).toBe(true));
+  it("is not a verdict while another version is still serving", () =>
+    expect(judgeSmoke("a", { version: "b", paused: false })).toMatchObject({
+      ok: true,
+      pending: true,
+    }));
+  it("is red when the status does not answer", () => expect(judgeSmoke("a", null).ok).toBe(false));
 });

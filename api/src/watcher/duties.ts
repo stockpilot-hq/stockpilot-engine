@@ -4,6 +4,7 @@ import { platformFromEnv } from "../../../adapters/src/cloudflare";
 import { githubFromEnv } from "../../../adapters/src/github";
 import { checkDeps } from "../deps/deps";
 import type { Core } from "../jobs/runtime";
+import { storeCloudflareUsage } from "../monitor/usage";
 import { callReseed } from "../previewseed/call";
 import { storePromises } from "../promises/promises";
 import type { Duty } from "../schedule/duties";
@@ -25,7 +26,10 @@ export const watcherDuty: Duty = {
     const w = await watch(c, github);
     parts.push(`${w.red} red, opened ${w.opened.length}`);
     const platform = platformFromEnv(envOf(c));
-    if (platform) parts.push(`smoke: ${(await smoke(c, { github, platform })).why}`);
+    if (platform)
+      parts.push(
+        `smoke: ${(await smoke(c, { github, platform, deployFinished: () => platform.settled() })).why}`,
+      );
     const ist = new Date(c.now().getTime() + 5.5 * 3600_000);
     const first = ist.getUTCMinutes() < 15;
     if (first) {
@@ -33,6 +37,8 @@ export const watcherDuty: Duty = {
       parts.push("promises stored");
       if (ist.getUTCHours() % 6 === 0) parts.push(`deps ${(await checkDeps(c)).length} checked`);
     }
+    // Once a day at 06:00 IST: Cloudflare usage from analytics into the health record (no rows).
+    if (first && ist.getUTCHours() === 6) parts.push(await storeCloudflareUsage(c));
     // Nightly at 03:00 IST (first quarter of the hour): reseed the preview database. A failure is noted, not fatal.
     if (first && ist.getUTCHours() === 3) {
       parts.push(

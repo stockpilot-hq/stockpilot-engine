@@ -6,6 +6,8 @@ export const StatusResponse = z.object({
   at: IstTime,
   version: z.string(),
   paused: z.boolean(),
+  /** "refused" while the database takes no reads: the pause and version still answer (brief D9). */
+  db: z.enum(["ok", "refused"]).optional(),
   checks: z.record(z.string(), z.object({ ok: z.boolean(), at: IstTime })),
   budgets: z.record(
     z.string(),

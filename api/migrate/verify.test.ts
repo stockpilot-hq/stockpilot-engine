@@ -54,14 +54,14 @@ describe("verdict", () => {
     expect(verdict({ jobs: ["history"], unknown: [], results: [ok] }).state).toBe("success"));
   it("succeeds with nothing to run", () =>
     expect(verdict({ jobs: [], unknown: [], results: [] }).state).toBe("success"));
-  it("fails a refusal as not run, even at exit 0", () => {
+  it("reports a refusal as skipped (pending, never red), even at exit 0", () => {
     const v = verdict({
       jobs: ["history"],
       unknown: [],
       results: [{ ...ok, log: "refused: duplicate" }],
     });
-    expect(v.state).toBe("failure");
-    expect(v.description).toContain("not run");
+    expect(v.state).toBe("pending");
+    expect(v.description).toContain("skipped history");
   });
   it("fails with the first errors", () => {
     const v = verdict({

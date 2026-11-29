@@ -73,8 +73,9 @@ export function verdict(opts: {
       ),
     };
   for (const r of opts.results) {
+    // A refusal by the database or the write door is a skip, shown amber (pending), never red (brief D13, D16).
     const why = refusal(r.log);
-    if (why) return { state: "failure", description: cut(`${r.job} not run, ${why}`) };
+    if (why) return { state: "pending", description: cut(`skipped ${r.job}, ${why}`) };
     if (r.conclusion !== "success")
       return {
         state: "failure",
