@@ -2,8 +2,10 @@
 // Behind the shared secret the Apps Script already holds. Other areas' sections arrive through `sections`.
 import type { CalendarRow, NewsImpactRow } from "@stockpilot/contract";
 import { Hono } from "hono";
+import { adminOverview } from "../admin/overview";
 import { type Ctx, istDay } from "../app";
 import { readImpact } from "../news/impact";
+import { callParts, FATHER_FLAG, flagOn, glanceOf } from "./morning";
 import { type EmailData, renderEmail } from "./render";
 
 type Db = Ctx["d1"];
@@ -47,7 +49,7 @@ export async function upcoming(d1: Db, from: string, to: string): Promise<string
 export default function routes(ctx: Ctx) {
   const app = new Hono();
 
-  async function data(): Promise<EmailData> {
+  async function data(who: "owner" | "father"): Promise<EmailData> {
     const since = new Date(ctx.now().getTime() - 36 * 3600_000).toISOString();
     const impacts = await readImpact(ctx.d1, { since, limit: 200 });
     const p = (await ctx.d1
@@ -78,8 +80,15 @@ export default function routes(ctx: Ctx) {
         async (r) => (r.ok ? { ok: true, line: "Everything is running" } : null),
         () => null,
       );
+    const show = who === "owner" || (await flagOn(ctx, FATHER_FLAG));
+    const parts = show ? await callParts(ctx, istDay(ctx.now())).catch(() => null) : null;
+    const glance =
+      who === "owner" ? await adminOverview(ctx, () => undefined).then(glanceOf, () => null) : null;
     return {
       date: istDay(ctx.now()),
+      callLine: parts?.callLine ?? null,
+      changes: parts?.changes ?? [],
+      glance,
       mood: mood(impacts),
       comingUp,
       news: rows.map((n) => ({
@@ -95,7 +104,7 @@ export default function routes(ctx: Ctx) {
 
   for (const who of ["owner", "father"] as const)
     app.get(`/api/email/${who}`, ctx.guard.secret, async (c) =>
-      c.html(renderEmail(await data(), who)),
+      c.html(renderEmail(await data(who), who)),
     );
 
   return app;

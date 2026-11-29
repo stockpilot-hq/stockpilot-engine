@@ -16,6 +16,8 @@ export type EmailData = {
   /** Until cutover: build progress and the v3 address. Until the tag: the soak counter. */
   progress?: { line: string; link?: string } | null;
   soak?: { day: number; of: number } | null;
+  /** Owner only: Admin's At a glance, short. */
+  glance?: { needs: string[]; running: string[]; fresh: number; total: number } | null;
   /** null = health could not be reached. */
   health: { ok: boolean; line: string } | null;
 };
@@ -50,11 +52,20 @@ function news(d: EmailData): string {
 export function renderEmail(d: EmailData, who: "owner" | "father"): string {
   const owner = who === "owner";
   const parts = [
-    d.callLine ? `<p><strong>${esc(d.callLine)}</strong></p>` : "",
+    d.callLine ? `<p style="font-size:1.2em"><strong>${esc(d.callLine)}</strong></p>` : "",
     section("Market mood", d.mood ? `<p>${esc(d.mood)}</p>` : ""),
     section("In the news", news(d)),
     section("Coming up", list((d.comingUp ?? []).map(esc))),
     section("Since yesterday", list((d.changes ?? []).map(esc))),
+    owner && d.glance
+      ? section(
+          "At a glance",
+          d.glance.needs.length
+            ? list(d.glance.needs.map(esc))
+            : "<p>Nothing needs you.</p>" +
+                `<p><small>${d.glance.fresh} of ${d.glance.total} data sets fresh${d.glance.running.length ? `; running now: ${d.glance.running.map(esc).join(", ")}` : ""}</small></p>`,
+        )
+      : "",
     owner && d.progress
       ? section(
           "Build progress",
