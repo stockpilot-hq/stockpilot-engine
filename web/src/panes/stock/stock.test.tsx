@@ -40,11 +40,16 @@ const call = (o: Record<string, unknown>) => ({
   ...o,
 });
 
+/** Requests no route answered (they get a 404). A test that expects no error on screen asserts this is empty:
+ * otherwise it passes only while the 404 has not arrived yet. */
+let unanswered: string[] = [];
 function serve(routes: Record<string, unknown>) {
+  unanswered = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
       const hit = Object.entries(routes).find(([p]) => String(url).endsWith(p));
+      if (!hit) unanswered.push(String(url));
       return hit ? Response.json(hit[1]) : Response.json({ error: "none" }, { status: 404 });
     }),
   );
@@ -103,6 +108,10 @@ describe("stock pane", () => {
         ma2: [null, null],
         ma10: [null, null],
       },
+      "/api/portfolio/holdings": { holdings: [] },
+      "/api/portfolio/trades": { trades: [] },
+      "/api/watchlist": { items: [], not_now: [] },
+      "/api/flags": { flags: {} },
       "/api/calls/DEMO": { symbol: "DEMO", calls: [call({})] },
       "/api/facts/DEMO": { as_of: "2026-11-20", facts: null },
       "/api/news/stock/DEMO": {
@@ -144,6 +153,13 @@ describe("stock pane", () => {
     await screen.findByText("A new order.", { exact: false });
     // Facts have none yet: an empty state, not an error.
     await waitFor(() => expect(screen.getByTestId("stock-facts-empty")).toBeTruthy());
+    // Every section has asked for its data by now; none went unanswered.
+    await waitFor(() =>
+      expect(
+        vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/api/portfolio/holdings")),
+      ).toBe(true),
+    );
+    expect(unanswered).toEqual([]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -169,6 +185,9 @@ describe("stock pane", () => {
         ma2: [],
         ma10: [],
       },
+      "/api/portfolio/holdings": { holdings: [] },
+      "/api/portfolio/trades": { trades: [] },
+      "/api/flags": { flags: {} },
       "/api/calls/NEW": { symbol: "NEW", calls: [] },
       "/api/facts/NEW": { as_of: null, facts: null },
       "/api/news/stock/NEW": { symbol: "NEW", news: [] },
@@ -188,6 +207,12 @@ describe("stock pane", () => {
     await screen.findByTestId("stock-call-none");
     await screen.findByTestId("stock-facts-empty");
     await screen.findByTestId("stock-news-empty");
+    await waitFor(() =>
+      expect(
+        vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/api/portfolio/holdings")),
+      ).toBe(true),
+    );
+    expect(unanswered).toEqual([]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
