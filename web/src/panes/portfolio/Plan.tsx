@@ -75,6 +75,7 @@ function Mix({ plan }: { plan: PlanResponse }) {
             {fill(t("pf.mixSum"), { n: sum })}{" "}
             <button
               type="button"
+              data-write
               className="sk-btn sk-tonal"
               disabled={sum !== 100 || save.isPending}
               onClick={() => save.mutate()}

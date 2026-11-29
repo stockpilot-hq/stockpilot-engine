@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { authLimits, authLinks } from "../../drizzle/auth";
 import { type Ctx, istText } from "../app";
+import { DB_LIMIT_HEADER, isDbLimit } from "../db/limit";
 import { GOOGLE_AUTH_URL, verifyIdToken } from "./google";
 import {
   ADDRESS_LIMIT,
@@ -287,9 +288,12 @@ export default function routes(ctx: Ctx) {
           await work;
         }
       }
-    } catch {
+    } catch (err) {
       // The database refused a write (the free daily limit): say so plainly instead of a bare 500.
-      return html(unavailablePage(), 503, { "Retry-After": "3600" });
+      return html(unavailablePage(), 503, {
+        "Retry-After": "3600",
+        ...(isDbLimit(err) ? { [DB_LIMIT_HEADER]: "1" } : {}),
+      });
     }
     return html(sentPage());
   });
@@ -318,7 +322,7 @@ export default function routes(ctx: Ctx) {
     try {
       await ctx.db.delete(authLinks).where(eq(authLinks.hash, link.hash)); // single use, even if the person left
     } catch {
-      return html(unavailablePage(), 503, { "Retry-After": "3600" });
+      return html(unavailablePage(), 503, { "Retry-After": "3600", [DB_LIMIT_HEADER]: "1" });
     }
     if (!knownPerson(env, link.person)) return html(expiredPage(), 400);
     const value = await signSession(env, link.person, ctx.now().getTime());

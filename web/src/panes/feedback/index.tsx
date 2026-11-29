@@ -102,6 +102,7 @@ export function FeedbackPane() {
           </span>
           <button
             type="submit"
+            data-write
             className="sk-btn sk-tonal"
             disabled={!text.trim() || post.isPending}
           >

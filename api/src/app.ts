@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import * as core from "../drizzle/core";
 import { applyPending, type Migration } from "../migrate/run";
+import { DB_LIMIT_HEADER, isDbLimit } from "./db/limit";
 import { countedD1, type WriteCounter } from "./writes/count";
 import { nonUrgent } from "./writes/guard";
 
@@ -180,5 +181,12 @@ export function createApp(deps: {
 
   for (const area of deps.registry.areas) if (area.routes) app.route("/", area.routes(ctx));
   app.notFound((c) => c.json({ error: "not found" }, 404));
+  // The database's free daily limit: answer 503 with the header the front door's automatic hold looks for.
+  app.onError((err, c) => {
+    if (isDbLimit(err))
+      return c.json({ error: "db_limit" }, 503, { [DB_LIMIT_HEADER]: "1", "Retry-After": "3600" });
+    console.error(err);
+    return c.text("Internal Server Error", 500);
+  });
   return app;
 }

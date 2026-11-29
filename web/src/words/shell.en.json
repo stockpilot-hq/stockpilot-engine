@@ -49,5 +49,7 @@
   "verdict.weak": "Trim",
   "view": "Our view",
   "nav.stock": "A stock's page",
-  "nav.itr": "Tax return"
+  "nav.itr": "Tax return",
+  "hold.limit": "Data paused until {t}",
+  "hold.manual": "Updating, read-only, back in about {n} minutes"
 }
