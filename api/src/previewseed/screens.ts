@@ -235,7 +235,7 @@ const HELD: { symbol: string; source: "kite" | "other"; qty: number; avg: number
 const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
 
 /** Small datasets the seed also publishes as one part `all`. */
-const SMALL_PARTS = new Set(["market", "news_items"]);
+const SMALL_PARTS = new Set(["market"]);
 /** Per-stock datasets the seed also publishes as `meta` plus slices (the layout the data Jobs write). */
 const STOCK_PARTS = new Set(["universe", "facts"]);
 const pad = (n: number) => String(n).padStart(2, "0");
