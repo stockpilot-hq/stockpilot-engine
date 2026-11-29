@@ -213,3 +213,11 @@ def test_the_shipped_config_names_every_house_and_never_holds_a_made_up_address(
         assert (entry["status"] == "unfound") == (not pages and not files), house
         assert entry["note"], house
         assert all(u.startswith("https://") for u in pages + files)
+
+
+def test_latest_files_reads_two_digit_years_and_skips_fortnightly_debt_sheets():
+    base = "https://h.example/f/"
+    links = [(base + n, "Download") for n in (
+        "NIMF-MONTHLY-PORTFOLIO-31-Oct-26.xls", "NIMF-MONTHLY-PORTFOLIO-30-Nov-2024.xls",
+        "NIMF-FORTNIGHTLY-PORTFOLIO-15-Nov-26.xls", "NIMF-MONTHLY-PORTFOLIO-31-July-26.xls")]
+    assert fh.latest_files(links) == [base + "NIMF-MONTHLY-PORTFOLIO-31-Oct-26.xls"]
