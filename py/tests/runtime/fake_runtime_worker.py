@@ -14,6 +14,9 @@ class FakeRuntimeWorker:
         self.calls: list[tuple[str, str]] = []
         self.refuse_begin: tuple[int, str] | None = None
         self.fail_rows: str | None = None
+        self.parts: dict[tuple, dict] = {}
+        self.part_calls: list[dict] = []
+        self.refuse_parts = False
 
     def transport(self, method, url, headers, body):
         path = "/" + url.split("/", 3)[3]
@@ -40,6 +43,15 @@ class FakeRuntimeWorker:
                 return 400, {"error": self.fail_rows}
             self.staged.setdefault((data["dataset"], data["run_id"]), []).extend(data["rows"])
             return 200, {"accepted": len(data["rows"]), "held_back": 0}
+        if route == "/api/publish/parts":
+            self.part_calls.append(data)
+            if self.refuse_parts:
+                return 200, {"status": "skipped", "reason": "budget"}
+            stored = self.parts.setdefault((data["dataset"], data["run_id"]), {})
+            assert len(data["parts"]) == data["expected_rows"]
+            for p in data["parts"]:
+                stored[p["part"]] = p["body"]
+            return 200, {"status": "ok", "written": len(data["parts"]), "unchanged": 0}
         if route == "/api/publish/finish":
             staged = self.staged.pop((data["dataset"], data["run_id"]), [])
             self.rows[data["dataset"]] = {r["id"]: r for r in staged}

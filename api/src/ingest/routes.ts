@@ -111,5 +111,13 @@ export default function routes(ctx: Ctx) {
     return c.json({ accepted: take.length, held_back: held });
   });
 
+  // The stocks the app shows by name: the forecast Job stores a call row only for these and the day's top list (brief D7).
+  app.get("/api/ingest/watched-symbols", ctx.guard.ingest, async (c) => {
+    const rows = (await ctx.d1
+      .prepare("select id from watchlist where kind = 'stock' order by id")
+      .all()) as { results: { id: string }[] };
+    return c.json({ symbols: rows.results.map((r) => r.id.toUpperCase()) });
+  });
+
   return app;
 }

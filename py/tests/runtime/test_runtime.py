@@ -56,7 +56,7 @@ def test_a_job_begins_publishes_and_ends():
     assert w.runs["calendar|all|2026-11-27"]["status"] == "done"
     assert w.runs["calendar|all|2026-11-27"]["run_id"] == run_id
     assert list(w.rows["calendar"]) == ["x"]
-    assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3]
+    assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4]  # started, parts, published, result
     assert "usually about 12 seconds" in out.getvalue()
 
 
@@ -104,3 +104,37 @@ def test_fat_rows_go_in_several_requests():
     assert sum(len(p) for p in parts) == 100 and len(parts) > 5
     assert all(len(__import__("json").dumps(p)) < MAX_BATCH_BYTES + 60_000 for p in parts)
     assert batches([]) == [[]]
+
+
+def test_publish_writes_parts_before_the_finish_and_reports_rows():
+    w = FakeRuntimeWorker()
+    def handler(ctx):
+        ctx.publish("calendar", [{"id": "b"}, {"id": "a"}], source="t")
+        return "ok"
+    run_job("calendar", handler, door=door(w), out=io.StringIO(), run_id="calendar-20261127-aaaa0001")
+    parts = w.parts[("calendar", "calendar-20261127-aaaa0001")]
+    assert set(parts) == {"meta", "all"} and parts["meta"]["rows"] == 2
+    paths = [c[1] for c in w.calls]
+    assert paths.index("/api/publish/parts") < paths.index("/api/publish/finish")
+    end = w.runs["calendar|all|*"]
+    assert end["status"] == "done"
+
+
+def test_a_dataset_with_no_layout_writes_no_parts():
+    w = FakeRuntimeWorker()
+    run_job("history", lambda ctx: ctx.publish("history", [{"id": "1"}], source="t") and "ok", door=door(w), out=io.StringIO())
+    assert w.part_calls == []
+
+
+def test_a_budget_refusal_is_skipped_not_a_failure():
+    w = FakeRuntimeWorker()
+    w.refuse_parts = True
+    ends = []
+    orig = w.transport
+    def spy(method, url, headers, body):
+        if url.endswith("/api/job/end"):
+            ends.append(json.loads(body))
+        return orig(method, url, headers, body)
+    run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}], source="t") and "ok",
+            door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
+    assert ends[0]["status"] == "done" and ends[0]["skipped"] == "budget"

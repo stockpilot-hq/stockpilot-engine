@@ -34,6 +34,10 @@ export const JobEndRequest = z.object({
   status: z.enum(["done", "failed"]),
   result: z.string().nullable().optional(),
   error: z.string().nullable().optional(),
+  /** Rows the run wrote (dataset rows and parts); goes to the Job's health record (brief D16). */
+  rows: z.number().int().min(0).optional(),
+  /** Set when the write door refused the run's writes for the day's budget: the Job is skipped, not red (brief D13). */
+  skipped: z.string().optional(),
 });
 
 export const JobEndResponse = z.object({ ok: z.literal(true), retry_at: IstTime.nullable() });

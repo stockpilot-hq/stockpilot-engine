@@ -52,14 +52,35 @@ class JobClient:
             raise RuntimeError(f"begin answered {status}: {data.get('error', '')}")
         return data
 
-    def end(self, run_id: str, ok: bool, result: str | None = None, error: str | None = None) -> dict:
-        return self._ok("/api/job/end", {"run_id": run_id, "status": "done" if ok else "failed",
-                                         "result": result, "error": error})
+    def end(self, run_id: str, ok: bool, result: str | None = None, error: str | None = None,
+            rows: int | None = None, skipped: str | None = None) -> dict:
+        body = {"run_id": run_id, "status": "done" if ok else "failed", "result": result, "error": error}
+        if rows is not None:
+            body["rows"] = rows
+        if skipped:
+            body["skipped"] = skipped
+        return self._ok("/api/job/end", body)
 
     def publish_rows(self, dataset: str, run_id: str, rows: list[dict], *, source: str, fetched_at: str,
                      as_of: str) -> dict:
         return self._ok("/api/publish/rows", {"dataset": dataset, "run_id": run_id, "source": source,
                                               "fetched_at": fetched_at, "as_of": as_of, "rows": rows})
+
+    def publish_parts(self, dataset: str, run_id: str, parts: dict[str, object], batch: int = 100) -> dict:
+        """Write a run's parts through the door, each batch declaring its row count (brief D13). Returns
+        {"written", "unchanged", "skipped"}; `skipped` is True when the door refused a batch for the day's budget."""
+        names = list(parts)
+        out = {"written": 0, "unchanged": 0, "skipped": False}
+        for i in range(0, len(names), batch):
+            chunk = names[i:i + batch]
+            res = self._ok("/api/publish/parts", {"dataset": dataset, "run_id": run_id, "expected_rows": len(chunk),
+                                                  "parts": [{"part": n, "body": parts[n]} for n in chunk]})
+            if res.get("status") == "skipped":
+                out["skipped"] = True
+                break
+            out["written"] += res.get("written", 0)
+            out["unchanged"] += res.get("unchanged", 0)
+        return out
 
     def publish_finish(self, dataset: str, run_id: str, **extra) -> dict:
         return self._ok("/api/publish/finish", {"dataset": dataset, "run_id": run_id, **extra})
