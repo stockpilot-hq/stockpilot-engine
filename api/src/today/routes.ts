@@ -2,6 +2,7 @@
 // held and watched stocks grouped by their call. Money left and the portfolio are not headline items: they ride along.
 import {
   BUSY_MOVE_PCT,
+  type StockInfo,
   type TodayResponse,
   type TodayStock,
   type Verdict,
@@ -11,6 +12,7 @@ import { callLine } from "../../../money/src/callline/callline";
 import { type Ctx, istDay, istText } from "../app";
 import { changesOf } from "../calls/change";
 import { currentCall, latestCalls } from "../calls/latest";
+import { answer, orPaused, traced } from "../db/paused";
 import { currentPointer } from "../publish/lib";
 import { readAll } from "../publish/read";
 import { stockInfo } from "../stocks/info";
@@ -37,49 +39,84 @@ export default function routes(ctx: Ctx) {
 
   app.get("/api/today", ctx.guard.person, async (c) => {
     const day = istDay(ctx.now());
+    // While the database refuses, what needs it (our stocks, calls, news, the budget) is paused and the rest still
+    // answers from the Parts' KV copies (db/paused.ts). `rc` is this request's Ctx.
+    const rc = traced(ctx);
     const held = new Set(
-      (
-        (await ctx.d1
-          .prepare(
-            `select distinct h.symbol from holdings h join (select account, source, max(snapshot_at) as at from holdings group by account, source) m on m.account = h.account and m.source = h.source and m.at = h.snapshot_at where h.kind = 'stock'`,
-          )
-          .all()) as { results: { symbol: string }[] }
-      ).results.map((x) => x.symbol),
+      await orPaused(
+        rc,
+        async () =>
+          (
+            (await ctx.d1
+              .prepare(
+                `select distinct h.symbol from holdings h join (select account, source, max(snapshot_at) as at from holdings group by account, source) m on m.account = h.account and m.source = h.source and m.at = h.snapshot_at where h.kind = 'stock'`,
+              )
+              .all()) as { results: { symbol: string }[] }
+          ).results.map((x) => x.symbol),
+        [] as string[],
+      ),
     );
     const watched = new Set(
-      (
-        (await ctx.d1.prepare("select id from watchlist where kind = 'stock'").all()) as {
-          results: { id: string }[];
-        }
-      ).results.map((x) => x.id),
+      await orPaused(
+        rc,
+        async () =>
+          (
+            (await ctx.d1.prepare("select id from watchlist where kind = 'stock'").all()) as {
+              results: { id: string }[];
+            }
+          ).results.map((x) => x.id),
+        [] as string[],
+      ),
     );
     // Today is about our own stocks: only calls on what we hold or watch are read (every listed stock has a call), and a
     // company with a call on both exchanges appears once, on its NSE call.
     const wanted = [...new Set([...held, ...watched])];
     // The one call a stock shows everywhere (calls/latest.ts): the night's parts, the table only until published.
-    const current = await latestCalls(ctx, wanted);
+    const current = await orPaused(
+      rc,
+      () => latestCalls(rc, wanted),
+      new Map<
+        string,
+        Awaited<ReturnType<typeof latestCalls>> extends Map<string, infer V> ? V : never
+      >(),
+    );
     const calls: CallRow[] = [...current.values()].flatMap((rows) => {
       const c = currentCall(rows);
       return c ? [c] : [];
     });
     const hidden = new Set(
-      (
-        (await ctx.d1
-          .prepare("select symbol from not_now where until > ?")
-          .bind(istText(ctx.now()))
-          .all()) as { results: { symbol: string }[] }
-      ).results.map((x) => x.symbol),
+      await orPaused(
+        rc,
+        async () =>
+          (
+            (await ctx.d1
+              .prepare("select symbol from not_now where until > ?")
+              .bind(istText(ctx.now()))
+              .all()) as { results: { symbol: string }[] }
+          ).results.map((x) => x.symbol),
+        [] as string[],
+      ),
     );
-    const budget = (await ctx.d1
-      .prepare("select amount_inr from money_budgets where month = ?")
-      .bind(day.slice(0, 7))
-      .first()) as { amount_inr: number } | null;
-    const spent = (await ctx.d1
-      .prepare(
-        "select coalesce(sum(quantity * price), 0) as s from trades where side = 'buy' and kind = 'stock' and trade_date >= ? and trade_date < ?",
-      )
-      .bind(`${day.slice(0, 7)}-01`, `${day.slice(0, 7)}-32`)
-      .first()) as { s: number } | null;
+    const budget = await orPaused(
+      rc,
+      async () =>
+        (await ctx.d1
+          .prepare("select amount_inr from money_budgets where month = ?")
+          .bind(day.slice(0, 7))
+          .first()) as { amount_inr: number } | null,
+      null,
+    );
+    const spent = await orPaused(
+      rc,
+      async () =>
+        (await ctx.d1
+          .prepare(
+            "select coalesce(sum(quantity * price), 0) as s from trades where side = 'buy' and kind = 'stock' and trade_date >= ? and trade_date < ?",
+          )
+          .bind(`${day.slice(0, 7)}-01`, `${day.slice(0, 7)}-32`)
+          .first()) as { s: number } | null,
+      null,
+    );
     const moneyLeft = budget ? budget.amount_inr - (spent?.s ?? 0) : null;
 
     const line = callLine({
@@ -95,21 +132,34 @@ export default function routes(ctx: Ctx) {
     });
     const mine = (symbol: string) =>
       (held.has(symbol) || watched.has(symbol)) && !hidden.has(symbol);
-    const info = await stockInfo(ctx, [
-      ...calls.filter((x) => mine(x.symbol)).map((x) => x.symbol),
-      ...held,
-      ...watched,
-      ...line.symbols,
-    ]);
-    const changes = await changesOf(
-      ctx,
-      [...calls.filter((x) => mine(x.symbol)).map((x) => x.symbol), ...line.symbols],
-      new Map(
-        calls.map((x) => [
-          x.symbol,
-          { made_on: x.made_on, verdict: x.verdict as Verdict, chance: x.chance },
+    const info = await orPaused(
+      rc,
+      () =>
+        stockInfo(rc, [
+          ...calls.filter((x) => mine(x.symbol)).map((x) => x.symbol),
+          ...held,
+          ...watched,
+          ...line.symbols,
         ]),
-      ),
+      new Map<string, StockInfo>(),
+    );
+    const changes = await orPaused(
+      rc,
+      () =>
+        changesOf(
+          rc,
+          [...calls.filter((x) => mine(x.symbol)).map((x) => x.symbol), ...line.symbols],
+          new Map(
+            calls.map((x) => [
+              x.symbol,
+              { made_on: x.made_on, verdict: x.verdict as Verdict, chance: x.chance },
+            ]),
+          ),
+        ),
+      new Map<
+        string,
+        Awaited<ReturnType<typeof changesOf>> extends Map<string, infer V> ? V : never
+      >(),
     );
     const chanceOf = new Map(calls.map((x) => [x.symbol, x.chance]));
     const stock = (symbol: string): TodayStock => ({
@@ -150,35 +200,53 @@ export default function routes(ctx: Ctx) {
     for (const g of Object.values(groups)) g.sort((a, b) => a.symbol.localeCompare(b.symbol));
 
     // News about the company itself, on stocks we hold or watch, from the last three days (a stock once, newest first).
-    const newsRows = (
-      (await ctx.d1
-        .prepare(
-          "select symbol, direction from news_impact where relation = 'self' and sector_only = 0 and direction in ('good', 'bad') and judged_at >= ? order by judged_at desc, weight desc limit 200",
-        )
-        .bind(istText(new Date(ctx.now().getTime() - 3 * 86400000)))
-        .all()) as { results: { symbol: string; direction: "good" | "bad" }[] }
-    ).results;
+    const newsRows = await orPaused(
+      rc,
+      async () =>
+        (
+          (await ctx.d1
+            .prepare(
+              "select symbol, direction from news_impact where relation = 'self' and sector_only = 0 and direction in ('good', 'bad') and judged_at >= ? order by judged_at desc, weight desc limit 200",
+            )
+            .bind(istText(new Date(ctx.now().getTime() - 3 * 86400000)))
+            .all()) as { results: { symbol: string; direction: "good" | "bad" }[] }
+        ).results,
+      [] as { symbol: string; direction: "good" | "bad" }[],
+    );
     const newsSeen = new Set<string>();
     const news = newsRows
       .filter((r) => mine(r.symbol) && !newsSeen.has(r.symbol) && newsSeen.add(r.symbol))
       .slice(0, 8);
-    const newsInfo = await stockInfo(
-      ctx,
-      news.map((r) => r.symbol),
+    const newsInfo = await orPaused(
+      rc,
+      () =>
+        stockInfo(
+          rc,
+          news.map((r) => r.symbol),
+        ),
+      new Map<string, StockInfo>(),
     );
     const verdictOf = new Map(calls.map((x) => [x.symbol, x.verdict]));
 
-    const m = await currentPointer(ctx, "market");
-    // The night's part first; the old table only while no part is published (D10).
-    const mpart = m ? ((await readAll<Record<string, unknown>>(ctx, "market"))?.[0] ?? null) : null;
+    const m = await orPaused(rc, () => currentPointer(rc, "market"), null);
+    // The night's part first (its KV copy while the database refuses); the old table only while no part is published (D10).
+    const mpart = m
+      ? ((await orPaused(rc, () => readAll<Record<string, unknown>>(rc, "market"), null))?.[0] ??
+        null)
+      : null;
     const mrow =
       m && !mpart
-        ? ((await ctx.d1
-            .prepare(
-              "select body from dataset_rows where dataset = 'market' and run_id = ? order by seq limit 1",
-            )
-            .bind(m.runId)
-            .first()) as { body: string } | null)
+        ? await orPaused(
+            rc,
+            async () =>
+              (await ctx.d1
+                .prepare(
+                  "select body from dataset_rows where dataset = 'market' and run_id = ? order by seq limit 1",
+                )
+                .bind(m.runId)
+                .first()) as { body: string } | null,
+            null,
+          )
         : null;
     const parsed = mpart ?? (mrow ? (JSON.parse(mrow.body) as Record<string, unknown>) : null);
     const asOf = calls.reduce<string | null>((a, x) => (a && a > x.made_on ? a : x.made_on), null);
@@ -205,7 +273,7 @@ export default function routes(ctx: Ctx) {
         .filter((s) => !calls.some((x) => x.symbol === s && asOf && x.made_on >= asOf))
         .sort(),
     } as TodayResponse;
-    return c.json(out);
+    return answer(c, rc, out, ["market", "calls_runs"]);
   });
 
   return app;

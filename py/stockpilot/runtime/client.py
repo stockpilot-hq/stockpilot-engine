@@ -78,8 +78,10 @@ class JobClient:
         {"written", "unchanged", "skipped"}; `skipped` is True when the door refused a batch for the day's budget."""
         chunks: list[list[str]] = [[]]
         size = 0
-        for name, body in parts.items():
-            n = len(json.dumps(body, ensure_ascii=False, separators=(",", ":")))
+        # Largest first: the Worker copies parts to KV within a daily cap and keeps the largest ones (#256).
+        sized = sorted(((len(json.dumps(body, ensure_ascii=False, separators=(",", ":"))), name)
+                        for name, body in parts.items()), key=lambda x: -x[0])
+        for n, name in sized:
             if chunks[-1] and (len(chunks[-1]) >= batch or size + n > batch_bytes):
                 chunks.append([])
                 size = 0

@@ -10,7 +10,10 @@ import {
   type PartsResponse,
 } from "@stockpilot/contract";
 import type { Ctx } from "../app";
+import { isDbLimit } from "../db/limit";
+import { noteKv } from "../db/paused";
 import { currentPointer } from "./lib";
+import { kvPart, putParts } from "./partkv";
 
 type Memory = { parts: Map<string, unknown> };
 const memories = new WeakMap<object, Memory>();
@@ -57,6 +60,13 @@ export async function writeParts(ctx: Ctx, req: PartsRequest): Promise<PartsResp
     (n: number, r: { meta?: { changes?: number } }) => n + ((r.meta?.changes ?? 0) > 0 ? 1 : 0),
     0,
   );
+  // The same Parts in KV, for a database that refuses reads. Only the ones the database just changed.
+  await putParts(
+    ctx,
+    req.dataset,
+    req.run_id,
+    rows.filter((_, i) => ((out[i] as { meta?: { changes?: number } }).meta?.changes ?? 0) > 0),
+  );
   const mem = memoryOf(ctx);
   for (const r of rows) mem.parts.delete(keyOf(req.dataset, req.run_id, r.part));
   return { status: "ok", written, unchanged: rows.length - written };
@@ -72,10 +82,16 @@ export async function readPartAt<T = unknown>(
   const mem = memoryOf(ctx);
   const k = keyOf(dataset, run, part);
   if (mem.parts.has(k)) return mem.parts.get(k) as T;
-  const r = (await ctx.d1
-    .prepare("select body from parts where dataset = ? and run_id = ? and part = ?")
-    .bind(dataset, run, part)
-    .first()) as { body: string } | null;
+  let r: { body: string } | null;
+  try {
+    r = (await ctx.d1
+      .prepare("select body from parts where dataset = ? and run_id = ? and part = ?")
+      .bind(dataset, run, part)
+      .first()) as { body: string } | null;
+  } catch (e) {
+    if (!isDbLimit(e)) throw e;
+    return fromKv<T>(ctx, dataset, part, e); // the last good copy, whichever run it was
+  }
   if (!r) return null;
   const body = JSON.parse(r.body) as T;
   if (mem.parts.size >= MEMORY_PARTS) mem.parts.clear();
@@ -89,6 +105,29 @@ export async function readPart<T = unknown>(
   dataset: string,
   part: string,
 ): Promise<T | null> {
-  const p = await currentPointer(ctx, dataset);
-  return p ? readPartAt<T>(ctx, dataset, p.runId, part) : null;
+  try {
+    const p = await currentPointer(ctx, dataset);
+    return p ? await readPartAt<T>(ctx, dataset, p.runId, part) : null;
+  } catch (e) {
+    if (!isDbLimit(e)) throw e;
+    return fromKv<T>(ctx, dataset, part, e);
+  }
+}
+
+/** The database refuses: the Part's KV copy answers and says how old it is. No copy: the refusal stands. */
+async function fromKv<T>(
+  ctx: Ctx,
+  dataset: string,
+  part: string,
+  refusal: unknown,
+): Promise<T | null> {
+  const e = await kvPart<T>(ctx, dataset, part);
+  if (!e) {
+    // A screen that opted in (db/paused.ts) says "paused" for what it cannot show; any other route keeps the refusal.
+    if (!ctx.trace) throw refusal;
+    ctx.trace.paused = true;
+    return null;
+  }
+  noteKv(ctx, e.at);
+  return e.body;
 }

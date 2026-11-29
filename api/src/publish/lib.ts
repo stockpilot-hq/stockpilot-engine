@@ -4,6 +4,9 @@
 import { type Dataset, datasets as registry } from "@stockpilot/contract";
 import type { Context } from "hono";
 import type { Ctx } from "../app";
+import { isDbLimit } from "../db/limit";
+import { noteKv } from "../db/paused";
+import { kvHead } from "./partkv";
 
 export type Datasets = Record<string, Dataset>;
 export const defaultDatasets = registry as unknown as Datasets;
@@ -54,8 +57,33 @@ export async function currentPointer(ctx: Ctx, dataset: string): Promise<Pointer
   const mem = memoryOf(ctx);
   const hit = mem.pointers.get(dataset);
   if (hit && ctx.now().getTime() - hit.at < POINTER_TTL_MS) return hit.p;
-  const r = await ctx.d1.prepare("select * from pointers where dataset = ?").bind(dataset).first();
-  const row = r as PointerRow | null;
+  let row: PointerRow | null;
+  try {
+    row = (await ctx.d1
+      .prepare("select * from pointers where dataset = ?")
+      .bind(dataset)
+      .first()) as PointerRow | null;
+  } catch (e) {
+    if (!isDbLimit(e)) throw e;
+    // The database refuses: the dataset's KV copy says which run was last good and when (not cached here).
+    const h = await kvHead(ctx, dataset);
+    if (!h) {
+      if (!ctx.trace) throw e;
+      ctx.trace.paused = true;
+      return null;
+    }
+    noteKv(ctx, h.at);
+    return {
+      dataset,
+      runId: h.run_id,
+      previousRunId: null,
+      asOf: h.at.slice(0, 10),
+      publishedAt: h.at,
+      rows: 0,
+      file: null,
+      summary: {},
+    };
+  }
   const p: Pointer | null = row
     ? {
         dataset: row.dataset,
