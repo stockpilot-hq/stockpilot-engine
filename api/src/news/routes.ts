@@ -8,14 +8,21 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText, rawBody } from "../app";
+import { readAll } from "../publish/read";
 import { readImpact } from "./impact";
 
 const WEEK_MS = 7 * 86400_000;
+// The owner's caps (29 Nov 2026): the newest 100 stories on Market & News, and 20 per stock.
+const NEWS_CARDS = 100;
+const STOCK_CARDS = 20;
 
 export default function routes(ctx: Ctx) {
   const app = new Hono();
 
   const currentItems = async (): Promise<NewsItemRow[]> => {
+    // The `all` part when published (one row, none when held in memory); the old read only until then (brief D10).
+    const part = await readAll<NewsItemRow>(ctx, "news_items");
+    if (part) return part;
     const p = (await ctx.d1
       .prepare("select run_id from pointers where dataset = 'news_items'")
       .first()) as { run_id: string } | null;
@@ -87,16 +94,19 @@ export default function routes(ctx: Ctx) {
     const items = await currentItems();
     const impacts = await readImpact(ctx.d1, {
       since: new Date(ctx.now().getTime() - WEEK_MS).toISOString(),
+      limit: NEWS_CARDS,
     });
     const out: NewsResponse = {
-      items: items.map((i) => ({ ...i, impacts: impacts.filter((x) => x.item_id === i.id) })),
+      items: items
+        .slice(0, NEWS_CARDS)
+        .map((i) => ({ ...i, impacts: impacts.filter((x) => x.item_id === i.id) })),
     };
     return c.json(out);
   });
 
   app.get("/api/news/stock/:symbol", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
-    const impacts = await readImpact(ctx.d1, { symbols: [symbol], limit: 50 });
+    const impacts = await readImpact(ctx.d1, { symbols: [symbol], limit: STOCK_CARDS });
     const items = new Map((await currentItems()).map((i) => [i.id, i]));
     return c.json({
       symbol,
