@@ -1,6 +1,6 @@
 # v3.1 brief: the decisions
 
-Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 issue and PR. An issue names the decisions it carries out; a PR says how it met them and lists any deviation. A deviation not listed in its PR does not merge; it needs no approval from the owner: decide, record why, and rely on tests and a fresh reviewer. Something new found while working becomes an issue labelled `after-v3.1`, not extra work now.
+Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 issue and PR. An issue names the decisions it carries out; a PR says how it met them and lists any deviation. A deviation not listed in its PR does not merge; it needs no approval from the owner: decide, record why, and rely on tests and a fresh reviewer. Exceptions the owner set himself are written into the decision they change (D2, D4, D8). Something new found while working becomes an issue labelled `after-v3.1`, not extra work now.
 
 ## Product
 
@@ -14,7 +14,7 @@ Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 
 - **D5 A read never writes.** No GET route writes a row. A CI test fails if one does.
 - **D6 No price fetching in the app.** The quote duty, the `watch` writes and the quote table go. Holdings shows the price from the last Kite sync, or the last close, with its time and an "Open in Kite" link. Yahoo is read only by nightly Jobs.
 - **D7 Calls stored only where shown.** The code still ranks every stock each night, inside that night's parts. Call rows are stored only for held, watched and the day's top list, about 200 a day.
-- **D8 Per-person data and call history stay in D1**, small, keyed and indexed. News stays as small rows for 90 days, capped at the newest 100 on Market & News and 20 per stock (owner, 29 Nov).
+- **D8 Per-person data and call history stay in D1**, small, keyed and indexed. News stays as small rows for 90 days, shown capped at the newest 100 on Market & News and 20 per stock (owner, 29 Nov); older rows are kept, not deleted.
 - **D9 Controls live in KV**: release pause, flags, health. A database outage can still deploy, roll back and show a banner.
 - **D10 Expand, then contract.** Parts are added beside `dataset_rows`; for one night Jobs write both; routes switch one by one with a fallback to the old read; the old path is removed after one clean night. Production keeps working, and every merge still deploys.
 
@@ -38,8 +38,8 @@ Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 
 
 - **D21 Workers build on the local stack only** (`pnpm dev:local`, `docs/local-db.md`). No session reads production.
 - **D22 One session by default.** One cloud session with subagents builds and releases v3.1 (owner, 29 Nov). A team (a lead, `/lead`, with up to 3 workers, `/work`, one per lane, on account 2, Sonnet) is used only when planning finds two or more large independent pieces. Sessions message each other; GitHub issues are the record. A fully blocked worker pushes, reports once and ends its turn; the lead answers with the ask's status (answered, passed to owner, waiting) and wakes it only with something to act on.
-- **D23 Every PR is reviewed by a fresh subagent of its worker** (the `code-review` skill: standards, and does it do what the issue and this brief asked) before it merges.
-- **D24 Goal and limits.** The goal is v3.1 merged and working. When something is in the way, find another route: read the code, measure, try it locally, add a fallback, or take the reversible option and record why. Ask the owner only when every route is spent or the next step cannot be undone, and say what was tried. How data is laid out, sized or scheduled is engineering: change it, measure, and record the measurement. Always: no new spending, no lost data, no wider permissions, no orders, nothing private in the public repo, and no removing a screen or feature (turning one off, or dropping what a screen shows, is the owner's to decide, so build the rest and ask).
+- **D23 Every PR is reviewed by a fresh subagent of the session that built it** (the `code-review` skill: standards, and does it do what the issue and this brief asked) before it merges.
+- **D24 Goal and limits.** (The `lead` and `work` skills apply only when D22's team is used.) The goal is v3.1 merged and working. When something is in the way, find another route: read the code, measure, try it locally, add a fallback, or take the reversible option and record why. Ask the owner only when every route is spent, the next step cannot be undone, or it would remove a screen or feature, and say what was tried. How data is laid out, sized or scheduled is engineering: change it, measure, and record the measurement. Always: no new spending, no lost data, no wider permissions, no orders, nothing private in the public repo, and no removing a screen or feature (turning one off, or dropping what a screen shows, is the owner's to decide, so build the rest and ask).
 
 ## Done line for v3.1
 
