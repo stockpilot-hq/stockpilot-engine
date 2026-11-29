@@ -28,7 +28,7 @@ export default function routes(ctx: Ctx) {
     const r = (await (ids
       ? ctx.d1
           .prepare(
-            `select body from dataset_rows where dataset = 'news_items' and run_id = ? and json_extract(body, '$.id') in (${ids.map(() => "?").join(",")})`,
+            `select body from dataset_rows indexed by dataset_rows_news_item_id where dataset = 'news_items' and run_id = ? and json_extract(body, '$.id') in (${ids.map(() => "?").join(",")})`,
           )
           .bind(p.run_id, ...ids)
       : ctx.d1
