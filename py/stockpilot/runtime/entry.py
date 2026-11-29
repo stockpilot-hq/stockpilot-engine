@@ -56,19 +56,20 @@ class JobContext:
     rows_used: int = 0            # rows this run wrote: dataset rows and parts (health, brief D16)
     skipped: str | None = None    # set when the door refused a batch for the day's budget (brief D13)
 
-    def publish_parts(self, dataset: str, rows: list[dict], *, as_of: str) -> None:
+    def publish_parts(self, dataset: str, rows: list[dict], *, as_of: str) -> bool:
         """Also publish the dataset as parts (brief D4), under this run's id, before the rows' finish moves the pointer.
         A dataset with no layout writes none. A batch the door refuses for budget is not an error: the Job ends skipped."""
         parts = build_parts(dataset, rows, as_of)
         if parts is None:
-            return
+            return True
         out = self.client.publish_parts(dataset, self.run_id, parts)
         self.rows_used += out["written"]
         if out["skipped"]:
             self.skipped = "budget"
-            self.progress.line(f"{dataset}: parts skipped: budget", "info")
+            self.progress.line(f"{dataset}: parts skipped: budget; not published, the last whole run stays", "info")
         else:
             self.progress.line(f"{dataset}: {len(parts)} parts, {out['written']} written")
+        return not out["skipped"]
 
     def publish(self, dataset: str, rows: list[dict], *, source: str, as_of: str | None = None,
                 parts: list[dict] | None = None, **finish) -> dict:
@@ -76,7 +77,9 @@ class JobContext:
         batch = stable_rows(rows)
         fetched = ist_text(ist_now())
         if parts is not None or dataset not in EXPLICIT:
-            self.publish_parts(dataset, batch if parts is None else parts, as_of=as_of or str(self.range.end))
+            # Half a run of parts must never go live: a refused batch leaves the pointer on the last whole run.
+            if not self.publish_parts(dataset, batch if parts is None else parts, as_of=as_of or str(self.range.end)):
+                return {"published": False, "reason": "skipped: budget"}
         for part in batches(batch):
             self.client.publish_rows(dataset, self.run_id, part, source=source, fetched_at=fetched,
                                      as_of=as_of or str(self.range.end))
@@ -138,9 +141,15 @@ def main(argv: list[str] | None = None) -> int:
     door = Door.from_env()
     if a.trading_only:
         day = a.day or os.environ.get("JOB_DAY") or None
-        status = JobClient(door).market_status(day)
+        client = JobClient(door)
+        try:
+            status = client.market_status(day)
+        except Exception as err:  # noqa: BLE001 - a Worker that cannot answer must not stop the Job: run it
+            print(f"{a.kind}: could not ask whether the market is open ({err}); running anyway")
+            status = {"is_trading_day": True}
         if not status.get("is_trading_day"):
             print(f"{a.kind}: not a trading day ({status.get('date')}), nothing to run")
+            client.report(a.kind, "refused", 0, "skipped: not a trading day")
             return 0
     try:
         run_job(a.kind, load_handler(a.kind), door=door, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"),

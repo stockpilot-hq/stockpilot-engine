@@ -4,7 +4,6 @@ from datetime import date
 
 import pytest
 from fake_runtime_worker import KEY, FakeRuntimeWorker
-
 from stockpilot.io import Door
 from stockpilot.runtime import JobRefused, parse_range, row_id, run_job, stable_rows
 from stockpilot.runtime.progress import Progress
@@ -139,7 +138,7 @@ def test_a_budget_refusal_is_reported_refused_not_a_failure():
         return orig(method, url, headers, body)
     run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}], source="t") and "ok",
             door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
-    assert reports == [{"job": "calendar", "outcome": "refused", "rows": 1, "detail": "skipped: budget"}]
+    assert reports == [{"job": "calendar", "outcome": "refused", "rows": 0, "detail": "skipped: budget"}]
 
 
 def test_a_failed_job_reports_error_and_a_missing_route_changes_nothing():
@@ -174,3 +173,44 @@ def test_trading_only_exits_quietly_on_a_shut_day(monkeypatch, capsys):
     assert entry.main(["screen", "--trading-only"]) == 0
     assert "not a trading day" in capsys.readouterr().out
     assert w.runs == {}
+
+
+def test_a_refused_batch_leaves_the_pointer_alone():
+    w = FakeRuntimeWorker()
+    w.refuse_parts = True
+    run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}], source="t") and "ok", door=door(w), out=io.StringIO())
+    paths = [c[1] for c in w.calls]
+    assert "/api/publish/finish" not in paths and "/api/publish/rows" not in paths
+
+
+def test_parts_go_in_requests_of_about_a_megabyte():
+    from stockpilot.runtime import JobClient
+    w = FakeRuntimeWorker()
+    parts = {f"s{i:04d}": {"rows": ["x" * 40_000]} for i in range(60)}
+    out = JobClient(door(w)).publish_parts("facts", "r1", parts)
+    assert out["written"] == 60 and len(w.part_calls) >= 2
+    assert all(len(c["parts"]) <= 25 for c in w.part_calls)
+
+
+def test_the_trading_gate_reports_skipped_and_runs_anyway_when_the_worker_cannot_answer(monkeypatch, capsys):
+    from stockpilot.runtime import entry
+    w = FakeRuntimeWorker()
+    seen = []
+    orig = w.transport
+    mode = {"down": False}
+
+    def spy(method, url, headers, body):
+        if "/api/market/status" in url:
+            if mode["down"]:
+                raise OSError("down")
+            return 200, {"date": "2026-11-28", "is_trading_day": False}
+        if url.endswith("/api/health/job"):
+            seen.append(json.loads(body))
+        return orig(method, url, headers, body)
+    monkeypatch.setattr(entry.Door, "from_env", classmethod(lambda cls: Door("https://x.invalid", KEY, spy)))
+    assert entry.main(["screen", "--trading-only"]) == 0
+    assert seen == [{"job": "screen", "outcome": "refused", "rows": 0, "detail": "skipped: not a trading day"}]
+    mode["down"] = True
+    monkeypatch.setattr(entry, "load_handler", lambda kind: (lambda ctx: "ran"))
+    assert entry.main(["screen", "--trading-only"]) == 0
+    assert "running anyway" in capsys.readouterr().out and "screen|all|" in "".join(w.runs)

@@ -6,11 +6,10 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
-from fake_runtime_worker import KEY, FakeRuntimeWorker  # noqa: E402
-
-from stockpilot.io import Door  # noqa: E402
-from stockpilot.jobs import forecast  # noqa: E402
-from stockpilot.runtime import run_job  # noqa: E402
+from fake_runtime_worker import KEY, FakeRuntimeWorker
+from stockpilot.io import Door
+from stockpilot.jobs import forecast
+from stockpilot.runtime import run_job
 
 DAY = date(2026, 11, 27)
 
@@ -52,3 +51,21 @@ def test_run_stores_few_calls_and_publishes_every_call_as_parts():
     parts = next(v for k, v in w.parts.items() if k[0] == "calls_runs")
     in_parts = sum(len(b["rows"]) for n, b in parts.items() if n != "meta")
     assert in_parts == 120 and in_parts > stored
+
+
+def test_a_failed_held_or_watched_read_still_ranks_and_stores_the_top_list():
+    w = FakeRuntimeWorker()
+    posted = []
+    orig = w.transport
+
+    def spy(method, url, headers, body):
+        if url.endswith("/api/calls/publish"):
+            posted.append(json.loads(body))
+            return 200, {"written": len(posted[-1]["rows"]), "ignored": 0, "held": []}
+        if url.endswith("held-symbols") or url.endswith("watched-symbols"):
+            return 503, {}
+        return orig(method, url, headers, body)
+
+    run_job("forecast", lambda ctx: forecast.run(ctx, results(), REPORT, [], {63: 0.53}), door=Door("https://x.invalid", KEY, spy), day=str(DAY), out=io.StringIO())
+    assert sum(len(p["rows"]) for p in posted) == forecast.TOP_KEPT
+    assert any(k[0] == "calls_runs" for k in w.parts)

@@ -1,7 +1,7 @@
 import json
 import zlib
 
-from stockpilot.parts import PART_BYTES, LAYOUT, build_parts, slice_of
+from stockpilot.parts import LAYOUT, PART_BYTES, build_parts, slice_of
 
 
 def size(body):
@@ -64,3 +64,11 @@ def test_universe_also_writes_the_search_index_in_a_few_parts():
     assert sum(len(parts[n]["rows"]) for n in idx) == 2000
     assert set(parts["idx0000"]["rows"][0]) == {"symbol", "name", "exchange", "segment", "aliases", "status"}
     assert set(idx) <= set(parts["meta"]["parts"])
+
+
+def test_a_row_too_big_for_any_part_is_an_error_not_a_loop():
+    import pytest
+    with pytest.raises(ValueError, match="alone is over"):
+        build_parts("facts", [{"symbol": "BIG", "exchange": "NSE", "x": "y" * (PART_BYTES + 10)}], as_of="d")
+    with pytest.raises(ValueError, match="no symbol"):
+        build_parts("screen", [{"exchange": "NSE"}], as_of="d")

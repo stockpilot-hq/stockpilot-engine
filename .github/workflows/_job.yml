@@ -74,6 +74,9 @@ jobs:
           TRADING_ONLY: ${{ inputs.trading-only }}
           STOCKPILOT_VERSION: ${{ github.sha }}
         run: |
+          # A scheduled run can start late: take the IST day two hours back, so a run slipping past midnight still
+          # asks about the day it was scheduled for.
+          if [ "$TRADING_ONLY" = "true" ] && [ -z "$JOB_DAY" ]; then export JOB_DAY=$(TZ=Asia/Kolkata date -d '2 hours ago' +%F); fi
           args=(--subject "${SUBJECT:-all}")
           [ -n "$FROM" ] && args+=(--from "$FROM")
           [ -n "$TO" ] && args+=(--to "$TO")

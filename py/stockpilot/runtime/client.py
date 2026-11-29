@@ -71,13 +71,22 @@ class JobClient:
         return self._ok("/api/publish/rows", {"dataset": dataset, "run_id": run_id, "source": source,
                                               "fetched_at": fetched_at, "as_of": as_of, "rows": rows})
 
-    def publish_parts(self, dataset: str, run_id: str, parts: dict[str, object], batch: int = 100) -> dict:
-        """Write a run's parts through the door, each batch declaring its row count (brief D13). Returns
+    def publish_parts(self, dataset: str, run_id: str, parts: dict[str, object], batch: int = 100,
+                      batch_bytes: int = 1_000_000) -> dict:
+        """Write a run's parts through the door, each batch declaring its row count (brief D13). A batch holds at most
+        `batch` parts and about `batch_bytes` of JSON, so one request stays small for the Worker. Returns
         {"written", "unchanged", "skipped"}; `skipped` is True when the door refused a batch for the day's budget."""
-        names = list(parts)
+        chunks: list[list[str]] = [[]]
+        size = 0
+        for name, body in parts.items():
+            n = len(json.dumps(body, ensure_ascii=False, separators=(",", ":")))
+            if chunks[-1] and (len(chunks[-1]) >= batch or size + n > batch_bytes):
+                chunks.append([])
+                size = 0
+            chunks[-1].append(name)
+            size += n
         out = {"written": 0, "unchanged": 0, "skipped": False}
-        for i in range(0, len(names), batch):
-            chunk = names[i:i + batch]
+        for chunk in chunks:
             res = self._ok("/api/publish/parts", {"dataset": dataset, "run_id": run_id, "expected_rows": len(chunk),
                                                   "parts": [{"part": n, "body": parts[n]} for n in chunk]})
             if res.get("status") == "skipped":

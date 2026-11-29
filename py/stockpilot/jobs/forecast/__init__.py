@@ -126,8 +126,12 @@ def run(ctx, results: list[dict] | None = None, report: dict | None = None, past
     if rows and len(held) / len(rows) > HELD_LIMIT:
         raise RuntimeError(f"{len(held)} of {len(rows)} calls held back, over the limit")
     if symbols is None:
-        symbols = set(ctx.client._ok("/api/money/held-symbols", None, "GET").get("symbols", []))
-        symbols |= set(ctx.client._ok("/api/ingest/watched-symbols", None, "GET").get("symbols", []))
+        symbols = set()
+        for path in ("/api/money/held-symbols", "/api/ingest/watched-symbols"):
+            try:
+                symbols |= set(ctx.client._ok(path, None, "GET").get("symbols", []))
+            except Exception as err:  # noqa: BLE001 - the ranking still goes out; only the top list is stored this night
+                ctx.progress.line(f"could not read {path} ({err}); storing the top list only", "fail")
     kept = shown(ok, symbols)
     ctx.progress.line(f"{len(kept)} of {len(ok)} calls stored (held, watched, top list); all {len(ok)} in the night's parts")
     out = {"written": 0, "ignored": 0}

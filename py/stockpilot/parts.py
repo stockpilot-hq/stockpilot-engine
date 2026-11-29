@@ -34,6 +34,8 @@ def _chunks(rows: list[dict]) -> list[list[dict]]:
     size = 0
     for r in rows:
         n = _size(r) + 1
+        if n > PART_BYTES:
+            raise ValueError(f"a row is over {PART_BYTES} bytes and cannot be part of any part")
         if out[-1] and size + n > PART_BYTES:
             out.append([])
             size = 0
@@ -53,6 +55,11 @@ def build_parts(dataset: str, rows: list[dict], as_of: str) -> dict[str, dict] |
             parts["all" if i == 0 else f"all{i}"] = {"rows": chunk}
         n = 1
     else:
+        for r in rows:
+            if "symbol" not in r:
+                raise ValueError(f"{dataset}: a row has no symbol, so it has no slice: {str(r)[:80]}")
+            if _size({"rows": [r]}) > PART_BYTES:
+                raise ValueError(f"{dataset}: the row of {r['symbol']} alone is over {PART_BYTES} bytes")
         total = sum(_size(r) + 1 for r in rows)
         n = max(1, -(-total * 12 // (PART_BYTES * 10)))  # aim for 80% full slices; hash spread does the rest
         while True:
