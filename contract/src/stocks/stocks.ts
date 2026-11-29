@@ -225,3 +225,57 @@ export const HistoryRun = z.object({
   held_back: z.number().int().min(0),
 });
 export type HistoryRun = z.infer<typeof HistoryRun>;
+
+/** One line of the published stock list (the file the browser searches). A slim `universe` row: no ISIN, no id. */
+export const StockListRow = z.object({
+  symbol: z.string().min(1),
+  name: z.string().min(1),
+  exchange: z.enum(EXCHANGES),
+  segment: z.enum(SEGMENTS),
+  /** Lower-case search words joined by `|`. */
+  aliases: z.string(),
+  status: z.enum(["listed", "delisted"]),
+});
+export type StockListRow = z.infer<typeof StockListRow>;
+
+/** The stock list file's body: the run it came from and its rows, in symbol order. */
+export const StockListFile = z.object({
+  run_id: z.string().min(1),
+  as_of: z.string(),
+  rows: z.array(StockListRow),
+});
+export type StockListFile = z.infer<typeof StockListFile>;
+
+/** The most rows the stock list holds, and the fewest NSE main-board stocks a good one has. */
+export const STOCKLIST_NSE_MIN = 1500;
+
+/**
+ * Search by symbol or name: exact symbol first, then an exact alias, symbol prefix, alias prefix, then a name
+ * containing the text; delisted stocks last, BSE just after NSE. Pure over the rows: the Worker's old search
+ * endpoint and the browser's search over the published file both run this one function.
+ */
+export function searchStocks<
+  T extends Pick<StockListRow, "symbol" | "name" | "aliases" | "exchange" | "status">,
+>(rows: readonly T[], q: string, limit = 20): T[] {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return [];
+  const score = (u: T) => {
+    const sym = u.symbol.toLowerCase();
+    const aliases = u.aliases.split("|");
+    let s: number | null = null;
+    if (sym === needle) s = 0;
+    else if (aliases.includes(needle)) s = 1;
+    else if (sym.startsWith(needle)) s = 2;
+    else if (aliases.some((a) => a.startsWith(needle))) s = 3;
+    else if (u.name.toLowerCase().includes(needle)) s = 4;
+    return s === null
+      ? null
+      : s + (u.status === "delisted" ? 10 : 0) + (u.exchange === "BSE" ? 0.5 : 0);
+  };
+  return rows
+    .map((u) => ({ u, s: score(u) }))
+    .filter((x): x is { u: T; s: number } => x.s !== null)
+    .sort((a, b) => a.s - b.s || a.u.symbol.localeCompare(b.u.symbol))
+    .slice(0, limit)
+    .map((x) => x.u);
+}

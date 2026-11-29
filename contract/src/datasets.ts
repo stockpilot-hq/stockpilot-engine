@@ -17,7 +17,13 @@ import { LISTS_MIN_TOP, ListRow, listRowCheck } from "./lists/lists";
 import { DividendsRun, UsPricesRun } from "./money/money";
 import { NewsItemRow } from "./news/news";
 import { RecordRun } from "./record/record";
-import { HistoryRun, UniverseRow, universeRowCheck } from "./stocks/stocks";
+import {
+  HistoryRun,
+  STOCKLIST_NSE_MIN,
+  StockListRow,
+  UniverseRow,
+  universeRowCheck,
+} from "./stocks/stocks";
 import { MarketRow, marketRowCheck } from "./today/today";
 
 /** One line per dataset (decisions §2 Publishing). Python validates rows against `row`'s generated
@@ -314,6 +320,20 @@ export const datasets = {
       (run.rows ?? []).filter((r) => r.exchange === "NSE" && r.status === "listed").length >= 1500
         ? null
         : "fewer than 1,500 NSE stocks listed",
+  },
+  stocklist: {
+    name: "stocklist",
+    job: "universe",
+    table: "stocklist",
+    schedule: "with the universe Job, every morning at 07:30 IST",
+    freshnessHours: 48,
+    checks: { row: [], run: ["at least 1,500 stocks"] },
+    visibility: "public",
+    recomputable: true,
+    writeBudget: 10,
+    row: StockListRow,
+    delivery: "file",
+    runCheck: (run) => (run.rowCount < STOCKLIST_NSE_MIN ? "fewer than 1,500 stocks" : null),
   },
   feedback: {
     name: "feedback",

@@ -14,7 +14,7 @@ Status: building
 ## Next
 - [x] Check C-047-1 (`checks/C-047-1.py`): universe keeps delisted and renamed stocks (old name kept as alias).
 - [x] Check C-040-4 (`checks/C-040-4.py`): `backfill_all` in the history Job (subject `backfill`), unexplained jumps held back, 2% threshold.
-- [x] Chart file: `GET /api/stocks/:symbol/chart` (`api/src/stocks/chart.ts`, shape `ChartResponse`): split-adjusted prices, 2- and 10-month averages. Search index is the universe dataset behind `/api/stocks/search`.
+- [x] Chart file: `GET /api/stocks/:symbol/chart` (`api/src/stocks/chart.ts`, shape `ChartResponse`): split-adjusted prices, 2- and 10-month averages. Search index is the universe dataset behind `/api/stocks/search` (kept for old clients). R35: the `universe` Job also publishes the `stocklist` file dataset (gzip, `/data/stocklist.<hash>.json`, one database row); the web search loads it once a day and searches in the browser with `searchStocks` (contract), the same ranking.
 - [x] Facts Job and checks C-048-1, C-171-2.
 - [x] Quotes duty wired in `api/src/schedule/duties.ts` (`quotesDuty`, one line in a shared file). Typed web client entries come from `routes` through `tools/contract-gen/gen.ts` on its own, no edit needed.
 - [x] Facts: `price_sentences` fed from two years of history rows through `/api/stocks/:symbol/history`; similar companies (`similar_json`, five same-sector peers nearest by market cap) in the row, contract and `/api/facts/:symbol` (`similar`).
