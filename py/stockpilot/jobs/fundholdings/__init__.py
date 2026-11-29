@@ -53,7 +53,7 @@ def collect(fetch: Callable[[str], bytes | None], sources: dict,
             continue
         try:
             urls, notes = fh.resolve_urls(fetch, sources.get(h))
-            houses[h] = fh.load_house(fetch, urls, funds)
+            houses[h] = fh.load_house(fetch, urls, funds, amc=h)
             houses[h]["failed"] += notes
         except Exception as err:  # noqa: BLE001 - one house failing leaves only that house out
             houses[h] = {"matched": [], "unmatched": [], "failed": [repr(err)]}

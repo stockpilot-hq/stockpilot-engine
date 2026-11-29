@@ -25,6 +25,19 @@ def get(url: str):
         return repr(e)[:150], "", b""
 
 
+def end_to_end(house: str, entry) -> None:
+    """The Job's own path for one house: resolve files, read them, match to AMFI funds. Prints counts and unmatched titles."""
+    from stockpilot.sources import fund_universe as fu
+    from stockpilot.sources.http import fetch
+    funds = fu.group_funds(fu.parse_navall(fetch(fu.NAVALL_URL)))
+    urls, notes = fh.resolve_urls(fetch, entry)
+    got = fh.load_house(fetch, urls, funds, amc=house)
+    print(f"  END-TO-END {house}: urls={urls} notes={notes}\n    matched={len(got['matched'])} unmatched={len(got['unmatched'])} failed={len(got['failed'])}")
+    print("    unmatched sample:", [t[:70] for t in got["unmatched"][:12]])
+    for m in got["matched"][:3]:
+        print(f"    matched: {m['name'][:60]!r} as_of={m['as_of']} rows={len(m['rows'])} pct_sum={round(sum(r['pct_nav'] or 0 for r in m['rows']), 1)}")
+
+
 def main() -> None:
     for house, entry in json.loads(SOURCES.read_text()).items():
         pages, files = fh.house_sources(entry)
@@ -55,6 +68,8 @@ def main() -> None:
                 print(f"    link: {t[:60]!r} {u}")
             for hint in sorted(set(API_HINT.findall(html)))[:15]:
                 print(f"    hint: {hint}")
+            if picked and house.startswith("Nippon"):
+                end_to_end(house, entry)
 
 
 if __name__ == "__main__":

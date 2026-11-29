@@ -25,9 +25,11 @@ HOUSES = ["SBI Mutual Fund", "ICICI Prudential Mutual Fund", "HDFC Mutual Fund",
           "Kotak Mahindra Mutual Fund", "Aditya Birla Sun Life Mutual Fund", "UTI Mutual Fund", "Axis Mutual Fund",
           "Mirae Asset Mutual Fund", "DSP Mutual Fund"]
 
+_CODE = re.compile(r"^[A-Z]{2,6}\d{1,6}$")       # a scheme code such as RLMF001 is not a scheme name
 ISIN = re.compile(r"^IN[A-Z0-9]{9}\d$")
 _MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 _DATE_TEXT = re.compile(r"(\d{1,2})(?:st|nd|rd|th)?[\s\-/.]+([A-Za-z]{3,9})[\s\-/.,]+(\d{4})")
+_DATE_MDY = re.compile(r"([A-Za-z]{3,9})\s+(\d{1,2})\s*,\s*(\d{4})")      # "October 31,2026"
 _DATE_NUM = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})")
 
 
@@ -48,6 +50,12 @@ def _date_in(text: str) -> date | None:
     if m and m[2][:3].lower() in _MONTHS:
         try:
             return date(int(m[3]), _MONTHS[m[2][:3].lower()], int(m[1]))
+        except ValueError:
+            pass
+    m = _DATE_MDY.search(text)
+    if m and m[1][:3].lower() in _MONTHS:
+        try:
+            return date(int(m[3]), _MONTHS[m[1][:3].lower()], int(m[2]))
         except ValueError:
             pass
     m = _DATE_NUM.search(text)
@@ -81,7 +89,8 @@ def parse_sheet(rows: list[dict[str, str]]) -> dict | None:
     above = [str(v).strip() for r in rows[:head] for v in r.values() if str(v).strip()]
     as_of = next((d for d in map(_date_in, above) if d), None)
     amc = next((t for t in above if "mutual fund" in t.lower() and len(t) < 80), None)
-    title = next((t for t in above if t != amc and not _date_in(t) and not re.search(r"portfolio|statement|as (on|at)", t, re.I)), None)
+    title = next((t for t in above if t != amc and not _date_in(t) and not _CODE.match(t) and t.lower() != "index"
+                  and not re.search(r"portfolio|statement|as (on|at)", t, re.I)), None)
     out = []
     for r in rows[head + 1:]:
         isin = str(r.get(cols["isin"], "")).strip().upper()
@@ -89,6 +98,11 @@ def parse_sheet(rows: list[dict[str, str]]) -> dict | None:
             continue
         out.append({"isin": isin, "name": str(r.get(cols["name"], "")).strip(), "quantity": _num(r.get(cols.get("quantity"))),
                     "value_lakh": _num(r.get(cols.get("value_lakh"))), "pct_nav": _num(r.get(cols.get("pct_nav")))})
+    weights = [r["pct_nav"] for r in out if r["pct_nav"] is not None]
+    if weights and 0 < sum(weights) <= 1.5:        # some houses store percent cells as fractions (0.032 for 3.2%)
+        for r in out:
+            if r["pct_nav"] is not None:
+                r["pct_nav"] = round(r["pct_nav"] * 100, 4)
     return {"title": title, "amc": amc, "as_of": as_of, "rows": out}
 
 
@@ -250,7 +264,7 @@ def match_fund(portfolio: dict, funds: list[dict]) -> dict | None:
     return near[0] if len(near) == 1 and not exact else None
 
 
-def load_house(fetch, urls: list[str], funds: list[dict]) -> dict:
+def load_house(fetch, urls: list[str], funds: list[dict], amc: str | None = None) -> dict:
     """Read a house's files. `fetch(url)` returns bytes or None. Returns matched portfolios (with fund id), the titles that
     matched no fund, and the urls that gave nothing readable."""
     matched, unmatched, failed = [], [], []
@@ -264,7 +278,7 @@ def load_house(fetch, urls: list[str], funds: list[dict]) -> dict:
             failed.append(url)
             continue
         for p in portfolios:
-            f = match_fund(p, funds)
+            f = match_fund(p if p["amc"] else {**p, "amc": amc}, funds)
             if f is None:
                 unmatched.append(p["title"] or "(untitled)")
             else:
@@ -336,7 +350,7 @@ def main(argv=None):
     houses = {}
     for h in HOUSES:
         urls, notes = resolve_urls(get, sources.get(h))
-        houses[h] = load_house(get, urls, funds)
+        houses[h] = load_house(get, urls, funds, amc=h)
         houses[h]["failed"] += notes
         for n in notes:
             print(f"{h}: {n}")
