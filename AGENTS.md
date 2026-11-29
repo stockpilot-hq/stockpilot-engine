@@ -39,8 +39,8 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
   `/login/bot` gives a one-hour session as person `bot`. It needs the production host, which this session cannot reach.
 
 **Facts read from the repo**
-- Jobs run the code on the `production` branch, not the branch you dispatch (`.github/workflows/_job.yml` checks out
-  `production`), so a Job change is live only after the merge is promoted.
+- Jobs through `.github/workflows/_job.yml` run the commit they were dispatched at (the log's first line names it), so a
+  re-run uses fixed code. The standalone workflows (news, backup, fundcall, postmortem) still check out `production`.
 - `main` runs `promote`, which moves `production`; `verify` then runs the Jobs named by a `Checks: history funds`
   trailer on the merged PR and posts the `verify` commit status.
 - While the database refuses writes (until 5:30 am IST), `verify` runs no Job and the status stays pending.

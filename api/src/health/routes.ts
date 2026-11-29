@@ -100,6 +100,12 @@ export default function routes(ctx: Ctx) {
     return c.json(r);
   });
 
+  // Today's write count, for the Job retry chain: a retry never takes the day past 60% of the limit (D13).
+  app.get("/api/health/writes", ctx.guard.ingest, async (c) => {
+    const { used, limit } = await ctx.writes.status();
+    return c.json({ used, limit });
+  });
+
   app.get("/api/health", ctx.guard.secret, async (c) => {
     const parts = await healthParts(ctx);
     // The calendar's own coverage check folds into its part: too few days ahead turns it amber.

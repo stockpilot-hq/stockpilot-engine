@@ -48,9 +48,9 @@ class JobClient:
             body["rerun"] = True
         status, data = self.post("/api/job/begin", body)
         if status in (409, 423):
-            raise JobRefused(status, data.get("error", "refused"))
+            raise JobRefused(status, data.get("error") or data.get("reason") or "refused")
         if status >= 300:
-            raise RuntimeError(f"begin answered {status}: {data.get('error', '')}")
+            raise RuntimeError(f"begin answered {status}: {data.get('error') or data.get('reason') or ''}")
         return data
 
     def end(self, run_id: str, ok: bool, result: str | None = None, error: str | None = None) -> dict:

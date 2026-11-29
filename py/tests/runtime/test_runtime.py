@@ -214,3 +214,21 @@ def test_the_trading_gate_reports_skipped_and_runs_anyway_when_the_worker_cannot
     monkeypatch.setattr(entry, "load_handler", lambda kind: (lambda ctx: "ran"))
     assert entry.main(["screen", "--trading-only"]) == 0
     assert "running anyway" in capsys.readouterr().out and "screen|all|" in "".join(w.runs)
+
+
+def test_a_failure_in_a_retry_chain_reports_nothing_so_one_issue_opens_after_the_last(monkeypatch):
+    monkeypatch.setenv("STOCKPILOT_RETRY", "1")
+    w = FakeRuntimeWorker()
+    reports = []
+    orig = w.transport
+
+    def spy(method, url, headers, body):
+        if url.endswith("/api/health/job"):
+            reports.append(json.loads(body))
+        return orig(method, url, headers, body)
+
+    def boom(ctx):
+        raise RuntimeError("boom")
+    with pytest.raises(RuntimeError):
+        run_job("calendar", boom, door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
+    assert reports == []
