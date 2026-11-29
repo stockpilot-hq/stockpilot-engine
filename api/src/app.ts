@@ -168,11 +168,9 @@ export function createApp(deps: {
     await next();
     c.res.headers.set(CONTRACT_HEADER, CONTRACT_VERSION);
   });
-  // Boot work never turns a database refusal into an outage. `/api/status` skips it (it answers from the controls
-  // store). A failed boot is logged with its cause and tried again on the next request; reads go on without it
+  // Boot work never turns a database refusal into an outage. A failed boot is logged with its cause and tried again on the next request; reads go on without it
   // (a cold start still serves Parts). A write is held back by the failure, so no write runs on an old schema.
   app.use("*", async (c, next) => {
-    if (c.req.path === "/api/status") return next();
     ready ??= boot();
     try {
       await ready;
@@ -180,6 +178,9 @@ export function createApp(deps: {
       ready = undefined;
       console.error(`boot failed: ${causeText(err)}`);
       if (c.req.method !== "GET" && c.req.method !== "HEAD") throw err;
+      // Only the database's limit lets reads go on without the boot work. Anything else (a step that may not run) is a
+      // real update in progress.
+      if (!isDbLimit(err)) return c.json({ error: "updating" }, 503);
     }
     await next();
   });

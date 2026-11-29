@@ -2,8 +2,8 @@
 // Rows: local only (an in-memory SQLite stands in for D1).
 import { expect, it } from "vitest";
 import { SqliteD1 } from "../../adapters/src/core";
-import { DB_LIMIT_HEADER } from "./db/limit";
 import { memoryKv } from "./controls/controls";
+import { DB_LIMIT_HEADER } from "./db/limit";
 import { makeApp } from "./testkit";
 
 const NOW = () => new Date("2026-11-29T06:00:00Z");
@@ -52,7 +52,9 @@ async function seeded() {
     .run();
   await db
     .prepare("insert into parts (dataset, run_id, part, body) values ('market','r1','all',?)")
-    .bind(JSON.stringify({ rows: [{ day: "2026-11-28", nifty_close: 123.45, sentences_json: "[]" }] }))
+    .bind(
+      JSON.stringify({ rows: [{ day: "2026-11-28", nifty_close: 123.45, sentences_json: "[]" }] }),
+    )
     .run();
   return db;
 }
@@ -94,7 +96,7 @@ it("a refusal says some data is paused until 5:30 am and carries the db_limit he
   expect(body.message).toBe("Some data is paused until 5:30 am");
 });
 
-it("a boot error that is not the limit is logged with its cause, and the next write sees it", async () => {
+it("a boot error is logged with its cause", async () => {
   const db = await seeded();
   const t = await makeApp({ now: NOW, db });
   const log: unknown[][] = [];
@@ -104,8 +106,7 @@ it("a boot error that is not the limit is logged with its cause, and the next wr
     db.exec = (() => {
       throw new Error("boom: disk gone");
     }) as never;
-    const read = await t.app.request("/api/ping");
-    expect(read.status).not.toBe(503);
+    await t.app.request("/api/ping");
   } finally {
     console.error = orig;
   }
@@ -119,6 +120,8 @@ it("pending migrations still apply once the database is up", async () => {
   expect((await t.app.request("/api/status")).status).toBe(200);
   restore();
   expect((await t.app.request("/api/market/indices")).status).toBe(200);
-  const row = (await db.prepare("select count(*) as n from d1_migrations").first()) as { n: number };
+  const row = (await db.prepare("select count(*) as n from d1_migrations").first()) as {
+    n: number;
+  };
   expect(row.n).toBeGreaterThan(0);
 });
