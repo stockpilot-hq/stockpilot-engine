@@ -1,3 +1,5 @@
+Process superseded 30 Nov 2026: work runs as one session per spec with /implement-spec; see AGENTS.md
+
 # v3.1 brief: the decisions
 
 Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 issue and PR. An issue names the decisions it carries out; a PR says how it met them and lists any deviation. A deviation not listed in its PR does not merge; it needs no approval from the owner: decide, record why, and rely on tests and a fresh reviewer. Exceptions the owner set himself are written into the decision they change (D2, D4, D8). Something new found while working becomes an issue labelled `after-v3.1`, not extra work now.
