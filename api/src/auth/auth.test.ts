@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { makeAuthApp } from "./testkit";
 import { areaNames, loadRegistry } from "../../migrate/discover";
+import { makeAuthApp } from "./testkit";
 
 describe("auth area", () => {
   it("is discovered before every other area, so its guard and headers reach their routes", () => {
