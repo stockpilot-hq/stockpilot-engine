@@ -112,7 +112,9 @@ def run_job(kind: str, handler: Handler, *, door: Door, subject: str = "all", da
     except Exception as err:
         progress.line(f"failed: {err}", "fail")
         client.end(run_id, ok=False, error=str(err)[:500])
-        client.report(kind, "error", ctx.rows_used, str(err))
+        # Under the retry chain (_job.yml) the red is reported once, after the last retry fails, so one issue opens.
+        if os.environ.get("STOCKPILOT_RETRY") != "1":
+            client.report(kind, "error", ctx.rows_used, str(err))
         beat(door, f"job.{kind}", ok=False, error=str(err)[:300])
         raise
     progress.line(result, "ok")
