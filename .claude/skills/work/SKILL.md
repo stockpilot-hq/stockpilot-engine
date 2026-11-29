@@ -1,6 +1,6 @@
 ---
 name: work
-description: Build one slice issue end to end as a worker on the lead's team. Use when the prompt is "/work #<issue>; lead: <session id>".
+description: Build one slice issue end to end as a worker on the lead's team. Use when the prompt says to work an issue with the work skill, naming the lead's session id.
 ---
 
 You build one slice of stockpilot-engine, from reading the issue to a merged PR, in this one session. The issue is your to-do list; the brief (`docs/v3.1/brief.md`) is your contract; the lead (session id in your prompt) is your teammate for questions. Build context freely: read whatever code you need.
