@@ -16,7 +16,7 @@ export function PingPane() {
   return (
     <section>
       <h1>{t("ping.title")}</h1>
-      <button type="button" disabled={press.isPending} onClick={() => press.mutate()}>
+      <button type="button" data-write disabled={press.isPending} onClick={() => press.mutate()}>
         {press.isPending ? t("ping.pressing") : t("ping.press")}
       </button>
       {press.isError && <p role="alert">{t("ping.failed")}</p>}

@@ -101,6 +101,7 @@ export function Month({ sectors, total }: { sectors: Map<string, number>; total:
               />
               <button
                 type="button"
+                data-write
                 className="sk-btn sk-tonal"
                 onClick={() => {
                   setEdit(false);

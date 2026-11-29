@@ -606,3 +606,20 @@ ul {
 .chip.fresh.stale {
   color: var(--warn);
 }
+
+/* Hold (the front door's read-only switch): a bar on top, held write buttons grey and inert. */
+.hold-banner {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--warn-bg, #fde68a);
+  color: var(--warn, #451a03);
+  text-align: center;
+  font-weight: 500;
+}
+html[data-hold="on"] [data-write] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

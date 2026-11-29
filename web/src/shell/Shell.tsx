@@ -18,6 +18,7 @@ import {
   type ThemeChoice,
 } from "../theme/theme";
 import { useWords } from "../words";
+import { HoldBanner } from "./hold";
 import { Icon } from "./icons";
 import { fetchLayout, type LayoutRow, railItems, splitRail } from "./layout";
 
@@ -174,6 +175,7 @@ export function Shell({ panes, syncedAt }: { panes: Pane[]; syncedAt?: string })
         </div>
       </header>
       <main id="page" className="page" tabIndex={-1}>
+        <HoldBanner />
         <WhatsNew lang={lang} />
         <Screens.Provider value={items}>
           <Outlet />

@@ -42,7 +42,12 @@ export function SyncPane() {
       )}
       <h2>{t("sync.refresh.title")}</h2>
       <p>{t("sync.refresh.about")}</p>
-      <button type="button" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+      <button
+        type="button"
+        data-write
+        disabled={refresh.isPending}
+        onClick={() => refresh.mutate()}
+      >
         {refresh.isPending ? t("sync.refresh.pressing") : t("sync.refresh.press")}
       </button>
       {refresh.isSuccess && <output>{t("sync.refresh.started")}</output>}

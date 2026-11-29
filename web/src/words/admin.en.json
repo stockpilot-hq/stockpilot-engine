@@ -42,5 +42,11 @@
   "sec.stock.news": "News",
   "sec.stock.similar": "Similar companies",
   "sec.stock.changed": "What changed",
-  "sec.watchlist.added": "Date added and move since"
+  "sec.watchlist.added": "Date added and move since",
+  "hold.on": "Hold the app",
+  "hold.off": "Release",
+  "hold.live": "Read-only hold is on",
+  "hold.p": "For data moves only. Writes stop, reading goes on, and it ends by itself.",
+  "hold.minutes": "Minutes",
+  "hold.state": "Hold: until {t}"
 }

@@ -15,6 +15,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
+import { istClock, useHold } from "../../shell/hold";
 import { useWords } from "../../words";
 import { Toast } from "../_kit/Toast";
 import { Seg } from "../_kit/ui";
@@ -855,6 +856,69 @@ function PauseReleases({ state, again }: { state: AdminState | undefined; again:
   );
 }
 
+/** Owner only: the front door's read-only hold. Always has an end time (minutes, capped at 4 hours by the front door). */
+function HoldSwitch() {
+  const t = useWords();
+  const qc = useQueryClient();
+  const hold = useHold();
+  const [minutes, setMinutes] = useState(15);
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => call<{ person: string }>("/api/me"),
+    retry: false,
+  });
+  const set = useMutation({
+    mutationFn: (on: boolean) =>
+      call("/api/admin/hold", "POST", on ? { on, minutes, why: "Admin" } : { on }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["hold"] }),
+    onError: (e) => watch.say(String((e as Error).message)),
+  });
+  if (me.data?.person !== "owner") return null;
+  return (
+    <div className={`ad-release${hold.on ? " on" : ""}`} data-testid="hold-switch">
+      <span>
+        <b>
+          {hold.on && hold.until
+            ? t("admin.hold.state").replace("{t}", istClock(hold.until))
+            : t("admin.hold.on")}
+        </b>
+        <span className="k-note">{t("admin.hold.p")}</span>
+      </span>
+      {hold.on ? (
+        <button
+          type="button"
+          className="sk-btn"
+          disabled={set.isPending}
+          onClick={() => set.mutate(false)}
+        >
+          {t("admin.hold.off")}
+        </button>
+      ) : (
+        <>
+          <label>
+            <span className="k-note">{t("admin.hold.minutes")} </span>
+            <input
+              type="number"
+              min={1}
+              max={240}
+              value={minutes}
+              onChange={(e) => setMinutes(Number(e.target.value))}
+            />
+          </label>
+          <button
+            type="button"
+            className="sk-btn"
+            disabled={set.isPending}
+            onClick={() => set.mutate(true)}
+          >
+            {t("admin.hold.on")}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function AdminPane() {
   const t = useWords();
   const a = useAdmin();
@@ -870,6 +934,7 @@ function AdminPane() {
         </div>
         <PauseReleases state={a.state.data} again={a.again} />
       </header>
+      <HoldSwitch />
       <div className="ad-view">
         <Seg
           label={t("console.view")}
