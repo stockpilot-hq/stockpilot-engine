@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { makeAuthApp } from "./testkit";
 import { areaNames, loadRegistry } from "../../migrate/discover";
 
 describe("auth area", () => {
@@ -44,4 +45,11 @@ describe("person guard", () => {
     });
     expect((await app.request("/api/x")).status).toBe(401);
   });
+});
+
+it("a published data file path is not behind the sign-in redirect (Jobs read it signed out)", async () => {
+  const t = await makeAuthApp();
+  const res = await t.app.request("/data/screen.0123456789ab.json");
+  expect(res.status).not.toBe(302);
+  expect(res.headers.get("location")).toBeNull();
 });
