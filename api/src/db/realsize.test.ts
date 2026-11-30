@@ -2,6 +2,7 @@
 // database refuses more, so a query that binds a whole list fails here, not on the night of the switch.
 import type { StockInfoResponse, TodayResponse, WatchlistResponse } from "@stockpilot/contract";
 import { expect, it } from "vitest";
+import { publishParts, stockParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 import { chunks, inChunks } from "./chunk";
 
@@ -14,24 +15,22 @@ async function big() {
   await t.app.request("/api/ping");
   const r = t.db.raw;
   r.exec("begin");
-  r.prepare(
-    "insert into pointers values ('universe','u1',null,'2026-11-27','2026-11-28',?,null,'{}')",
-  ).run(N);
+  const universe = Array.from({ length: N }, (_, i) => ({
+    id: `NSE:${sym(i)}`,
+    symbol: sym(i),
+    exchange: "NSE",
+    segment: "NSE",
+    name: `Name ${sym(i)}`,
+    isin: "",
+    aliases: "",
+    status: "listed",
+  }));
+  publishParts(r, "universe", "u1", stockParts(universe, "2026-11-27"), {
+    asOf: "2026-11-27",
+    rows: N,
+  });
   for (let i = 0; i < N; i++) {
     const s = sym(i);
-    r.prepare("insert into dataset_rows values ('universe','u1',?,?)").run(
-      i,
-      JSON.stringify({
-        id: `NSE:${s}`,
-        symbol: s,
-        exchange: "NSE",
-        segment: "NSE",
-        name: `Name ${s}`,
-        isin: "",
-        aliases: "",
-        status: "listed",
-      }),
-    );
     r.prepare(
       "insert into stock_history (symbol,exchange,date,close,prev_close) values (?,?,?,?,?)",
     ).run(s, "NSE", "2026-11-27", 100 + i, 99 + i);
@@ -121,14 +120,13 @@ it("the chart serves a stored long series followed by the newer days, and the na
       "insert into stock_history (symbol,exchange,date,close,prev_close) values ('AAA','NSE','2026-12-01',600,599)",
     )
     .run();
-  t.db.raw
-    .prepare(
-      "insert into pointers values ('facts','f1',null,'2026-11-27','2026-11-28',1,null,'{}')",
-    )
-    .run();
-  t.db.raw
-    .prepare("insert into dataset_rows values ('facts','f1',0,?)")
-    .run(JSON.stringify({ symbol: "AAA", name: "Alpha Ltd" }));
+  publishParts(
+    t.db.raw,
+    "facts",
+    "f1",
+    stockParts([{ symbol: "AAA", name: "Alpha Ltd" }], "2026-11-27"),
+    { asOf: "2026-11-27", rows: 1 },
+  );
   const ch = (await (await t.app.request("/api/stocks/AAA/chart")).json()) as { c: number[] };
   expect(ch.c.length).toBe(401);
   const info = (await (

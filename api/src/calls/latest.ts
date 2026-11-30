@@ -49,7 +49,7 @@ export async function callHistory(ctx: Ctx, symbols: string[], limit = 200): Pro
       .all()) as { results: Raw[] };
     return r.results;
   });
-  const parts = (await readStocks<Raw>(ctx, "calls_runs", list)) ?? [];
+  const parts = await readStocks<Raw>(ctx, "calls_runs", list);
   const byId = new Map<string, Raw>();
   for (const r of stored) byId.set(r.id, r);
   for (const r of parts) byId.set(r.id, r);
@@ -69,7 +69,7 @@ export async function latestCalls(ctx: Ctx, symbols: string[]): Promise<Map<stri
   if (!list.length) return out;
   // The parts first: they hold every stock's call and cost a slice read. The table (a join over every stored day) is read
   // only for stocks the parts do not cover, which is every stock until the first night's parts are published (D10).
-  const parts = (await readStocks<Raw>(ctx, "calls_runs", list)) ?? [];
+  const parts = await readStocks<Raw>(ctx, "calls_runs", list);
   const covered = new Set(parts.map((r) => r.symbol));
   const rest = list.filter((s) => !covered.has(s));
   const stored = await inChunks(rest, async (part, marks) => {

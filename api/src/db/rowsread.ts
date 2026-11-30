@@ -22,6 +22,32 @@ export class MeasuredD1 extends SqliteD1 {
   }
   reset() {
     this.log = [];
+    this.done = 0;
+    this.deepest = 0;
+  }
+
+  // Sequential round trips. Every call to the database (a statement's all/first/run/raw, a batch, an exec) is one
+  // trip. A trip that starts after another one finished is one deeper; trips started together (Promise.all) share a
+  // depth. `trips` is the deepest chain a request made: what it waits for, one trip after another.
+  private done = 0;
+  private deepest = 0;
+  get trips(): number {
+    return this.deepest;
+  }
+  private async trip<T>(f: () => Promise<T>): Promise<T> {
+    const depth = this.done + 1;
+    this.deepest = Math.max(this.deepest, depth);
+    try {
+      return await f();
+    } finally {
+      this.done = Math.max(this.done, depth);
+    }
+  }
+  override async batch(statements: Parameters<SqliteD1["batch"]>[0]) {
+    return this.trip(() => super.batch(statements));
+  }
+  override async exec(sql: string) {
+    return this.trip(() => super.exec(sql));
   }
 
   /** A real table or view. A subquery's alias is not: the plan lists the tables inside it on their own lines. */
@@ -117,9 +143,10 @@ export class MeasuredD1 extends SqliteD1 {
   // biome-ignore lint/suspicious/noExplicitAny: the wrapper forwards whatever the real statement takes
   prepare(sql: string): any {
     const stmt = super.prepare(sql);
-    if (!SELECT.test(sql)) return stmt;
-    const seen = (binds: unknown[], returned: number) =>
-      this.log.push({ sql, rows: this.estimate(sql, binds, returned) });
+    const select = SELECT.test(sql);
+    const seen = (binds: unknown[], returned: number) => {
+      if (select) this.log.push({ sql, rows: this.estimate(sql, binds, returned) });
+    };
     const wrap = (target: typeof stmt, binds: unknown[]) =>
       new Proxy(target, {
         get: (t, k, r) => {
@@ -131,26 +158,32 @@ export class MeasuredD1 extends SqliteD1 {
                 a.map((x) => (x === undefined ? null : typeof x === "boolean" ? Number(x) : x)),
               );
           if (k === "all")
-            return async (...x: unknown[]) => {
-              const out = await (v as (...y: unknown[]) => Promise<{ results: unknown[] }>).apply(
-                t,
-                x,
-              );
-              seen(binds, out.results.length);
-              return out;
-            };
+            return (...x: unknown[]) =>
+              this.trip(async () => {
+                const out = await (v as (...y: unknown[]) => Promise<{ results: unknown[] }>).apply(
+                  t,
+                  x,
+                );
+                seen(binds, out.results.length);
+                return out;
+              });
           if (k === "first")
-            return async (...x: unknown[]) => {
-              const out = await (v as (...y: unknown[]) => Promise<unknown>).apply(t, x);
-              seen(binds, out ? 1 : 0);
-              return out;
-            };
+            return (...x: unknown[]) =>
+              this.trip(async () => {
+                const out = await (v as (...y: unknown[]) => Promise<unknown>).apply(t, x);
+                seen(binds, out ? 1 : 0);
+                return out;
+              });
           if (k === "raw")
-            return async (...x: unknown[]) => {
-              const out = await (v as (...y: unknown[]) => Promise<unknown[]>).apply(t, x);
-              seen(binds, out.length);
-              return out;
-            };
+            return (...x: unknown[]) =>
+              this.trip(async () => {
+                const out = await (v as (...y: unknown[]) => Promise<unknown[]>).apply(t, x);
+                seen(binds, out.length);
+                return out;
+              });
+          if (k === "run")
+            return (...x: unknown[]) =>
+              this.trip(() => (v as (...y: unknown[]) => Promise<unknown>).apply(t, x));
           return typeof v === "function" ? v.bind(t) : v;
         },
       });
