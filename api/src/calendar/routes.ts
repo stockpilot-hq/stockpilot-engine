@@ -9,20 +9,15 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istDay } from "../app";
+import { readDataset } from "../publish/read";
 import { type Calendar, daysCovered, isTradingDay } from "./calendar";
 
-/** The current calendar: the rows of the `calendar` dataset's current run, or an empty calendar. */
-export async function loadCalendar(ctx: Pick<Ctx, "d1">): Promise<Calendar> {
-  const p = (await ctx.d1
-    .prepare("select run_id from pointers where dataset = 'calendar'")
-    .first()) as { run_id: string } | null;
-  if (!p) return { rows: [] };
-  const r = (await ctx.d1
-    .prepare("select body from dataset_rows where dataset = 'calendar' and run_id = ? order by seq")
-    .bind(p.run_id)
-    .all()) as { results: { body: string }[] };
-  const entries = r.results.map((x) => calendarEntry(JSON.parse(x.body) as CalendarRow));
-  return { rows: entries.filter((e) => e !== null) };
+/** The current calendar: the rows of the `calendar` dataset's current run, or an empty calendar before its first run.
+ * A row no entry can be built from is left out. Takes what a request or a cron duty has; the read module needs only
+ * the database and the clock. */
+export async function loadCalendar(ctx: Pick<Ctx, "d1" | "now">): Promise<Calendar> {
+  const rows = await readDataset<CalendarRow>(ctx as Ctx, "calendar");
+  return { rows: rows.map((r) => calendarEntry(r)).filter((e) => e !== null) };
 }
 
 export function calendarStatus(cal: Calendar, today: string): CalendarStatus {

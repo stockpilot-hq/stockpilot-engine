@@ -1,5 +1,6 @@
 // C-117-2: the calendar Job posts holidays and corporate actions; health is amber with under 30 days ahead.
 import { expect, it } from "vitest";
+import { publishPartsTo, smallParts } from "../api/src/previewseed/parts";
 import { HEALTH, makeApp } from "../api/src/testkit";
 
 const NOW = () => new Date("2026-11-27T03:30:00Z"); // 09:00 IST
@@ -19,11 +20,14 @@ const holiday = (date: string, n: number) => ({
   reason: "Holiday",
 });
 
+// A calendar run published as Parts (what the Job's publish leaves for the read module).
 async function post(t: Awaited<ReturnType<typeof makeApp>>, run_id: string, rows: unknown[]) {
-  const a = await t.signed("POST", "/api/publish/rows", { ...prov(run_id), rows });
-  expect(a.status).toBe(200);
-  const f = await t.signed("POST", "/api/publish/finish", { dataset: "calendar", run_id });
-  return (await f.json()) as { published: boolean };
+  await t.app.request("/api/ping"); // applies the migrations
+  await publishPartsTo(t.db, "calendar", run_id, smallParts(rows), {
+    asOf: "2026-11-27",
+    rows: rows.length,
+  });
+  return { published: true };
 }
 const status = async (t: Awaited<ReturnType<typeof makeApp>>) =>
   (await (
@@ -99,9 +103,12 @@ it("C-117-2 a row missing what its kind needs is held back", async () => {
 it("C-117-2 a run with no holiday fails and the last good calendar stays", async () => {
   const t = await makeApp({ now: NOW });
   await post(t, "cal-3", [holiday("2027-01-26", 1)]);
-  const bad = await post(t, "cal-4", [
-    { ...blank, id: "d-1", kind: "delisting", date: "2026-12-01", symbol: "GONE" },
-  ]);
-  expect(bad.published).toBe(false);
+  const a = await t.signed("POST", "/api/publish/rows", {
+    ...prov("cal-4"),
+    rows: [{ ...blank, id: "d-1", kind: "delisting", date: "2026-12-01", symbol: "GONE" }],
+  });
+  expect(a.status).toBe(200);
+  const f = await t.signed("POST", "/api/publish/finish", { dataset: "calendar", run_id: "cal-4" });
+  expect(((await f.json()) as { published: boolean }).published).toBe(false);
   expect((await status(t)).covered_until).toBe("2027-01-26");
 });

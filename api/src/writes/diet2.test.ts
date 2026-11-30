@@ -1,4 +1,4 @@
-// R23 write diet, second part: the door, the money settings, Kite sync and the preview seed write only what changed.
+// R23 write diet, second part: the money settings, Kite sync and the preview seed write only what changed.
 import { datasets } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { SqliteD1 } from "../../../adapters/src/core";
@@ -23,32 +23,6 @@ async function counted() {
   };
   return { ...t, spent, d1: () => c };
 }
-
-it("the ingest door writes a row once: the same row again costs nothing, a changed one is replaced", async () => {
-  const t = await counted();
-  const hold = {
-    account: "main",
-    source: "kite",
-    snapshot_at: "2026-11-26T15:40:00+05:30",
-    kind: "stock",
-    symbol: "AAA",
-    isin: null,
-    quantity: 1,
-    avg_price: 2,
-  };
-  // `holdings` is a table of the v2 copy: replaced by key, no day budget
-  const post = (row: object) =>
-    t.signed("POST", "/api/ingest", { dataset: "holdings", run_id: "m-1", rows: [row] });
-  const first = await t.spent(() => post(hold));
-  expect(first).toBeGreaterThan(0);
-  expect(await t.spent(() => post(hold))).toBe(0);
-  const spent = await t.spent(() => post({ ...hold, quantity: 5 }));
-  expect(spent).toBeGreaterThan(0);
-  const rows = (await t.db.prepare("select quantity from holdings").all()) as {
-    results: { quantity: number }[];
-  };
-  expect(rows.results.map((r) => r.quantity)).toEqual([5]);
-});
 
 it("the money budget and mix write only the months and classes that changed", async () => {
   const t = await counted();
@@ -153,18 +127,4 @@ it("the preview seed copies a small set from production and is kept for the week
     await prev.signed("POST", "/api/previewseed/reseed", { force: true })
   ).json()) as { seeded: unknown[] };
   expect(forced.seeded.length).toBeGreaterThan(0);
-});
-
-it("a day-budgeted ingest dataset writes an unchanged row once, too", async () => {
-  const t = await counted();
-  const row = { day: "2026-11-25", payload: "{}" };
-  const post = () =>
-    t.signed("POST", "/api/ingest", { dataset: "archived_days", run_id: "m-2", rows: [row] });
-  expect((await post()).status).toBe(200);
-  const again = await t.spent(post);
-  expect(again).toBeLessThanOrEqual(2); // the door's own day-budget row
-  const n = (await t.db.prepare("select count(*) as n from archived_days").first()) as {
-    n: number;
-  };
-  expect(n.n).toBe(1);
 });

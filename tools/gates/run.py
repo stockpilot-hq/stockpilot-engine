@@ -1,4 +1,4 @@
-"""Run one CI gate. Usage: python tools/gates/run.py <privacy|never-order|workflow-triggers|contract-additive|trace>
+"""Run one CI gate. Usage: python tools/gates/run.py <privacy|never-order|no-legacy|workflow-triggers|contract-additive|trace>
 
 Prints problems (never matched text) and exits 1 on any. On the merge queue (no PR in the event) the PR-only gates pass:
 the PR already passed them, and the queue's own run still has to finish green so `gate` is not skipped.
@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from gates import contract_additive, never_order, privacy, trace, workflow_triggers  # noqa: E402
+from gates import contract_additive, never_order, no_legacy, privacy, trace, workflow_triggers  # noqa: E402
 
 SCHEMA_DIR = "contract/schema"  # where the contract generator writes JSON Schema
 PRODUCTION_REF = "origin/production"
@@ -53,6 +53,10 @@ def gate_never_order(ev):
     return [str(f) for f in never_order.scan_files(ROOT, never_order.tracked_files(ROOT))]
 
 
+def gate_no_legacy(ev):
+    return [str(f) for f in no_legacy.scan_files(ROOT, no_legacy.tracked_files(ROOT))]
+
+
 def gate_workflow_triggers(ev):
     return workflow_triggers.check_dir(ROOT / ".github/workflows")
 
@@ -72,7 +76,7 @@ def gate_trace(ev):
 
 
 GATES = {
-    "privacy": gate_privacy, "never-order": gate_never_order, "workflow-triggers": gate_workflow_triggers,
+    "privacy": gate_privacy, "never-order": gate_never_order, "no-legacy": gate_no_legacy, "workflow-triggers": gate_workflow_triggers,
     "contract-additive": gate_contract_additive, "trace": gate_trace,
 }
 

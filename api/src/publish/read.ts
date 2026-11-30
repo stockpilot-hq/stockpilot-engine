@@ -7,6 +7,7 @@
 // side, so a read is one trip for `meta` (the pointer is read in the same statement, and kept 30 s in memory) and one for all the
 // slices, never one per slice; a repeat read in the same isolate costs no trip at all.
 import type { Ctx } from "../app";
+import { currentPointer } from "./lib";
 import { readCurrent, readPartAt } from "./parts";
 
 type Rows<T> = { rows: T[] };
@@ -18,6 +19,44 @@ export async function readDataset<T = Record<string, unknown>>(
 ): Promise<T[]> {
   const p = await readCurrent<Rows<T>>(ctx, dataset, "all");
   return p && Array.isArray(p.body.rows) ? p.body.rows : [];
+}
+
+/** Every row of a dataset with the date of its run, whichever way it is laid out: the part `all` (and `all1`.. when a
+ * dataset outgrew one part), or the slices of a per-stock dataset. The parts are read side by side. `as_of` is null before
+ * the first run. A heavy field kept out of the list (a fund's NAVs) is read by `readDetail`. */
+export async function readList<T = Record<string, unknown>>(
+  ctx: Ctx,
+  dataset: string,
+): Promise<{ as_of: string | null; rows: T[] }> {
+  const meta = await readCurrent<{ n?: number; as_of?: string; parts?: string[] }>(
+    ctx,
+    dataset,
+    "meta",
+  );
+  if (!meta) {
+    // A dataset written as one part `all` and no `meta`. The pointer is asked only when a run exists.
+    const rows = await readDataset<T>(ctx, dataset);
+    return {
+      as_of: rows.length ? ((await currentPointer(ctx, dataset))?.asOf ?? null) : null,
+      rows,
+    };
+  }
+  const listed = meta.body.parts?.filter((p) => /^(all\d*|s\d{4})$/.test(p));
+  const names =
+    listed ??
+    (meta.body.n && meta.body.n > 0
+      ? Array.from({ length: meta.body.n }, (_, i) => `s${String(i).padStart(4, "0")}`)
+      : ["all"]);
+  const parts = await slices<Rows<T>>(ctx, dataset, meta.run, names);
+  return { as_of: meta.body.as_of ?? null, rows: parts.flatMap((p) => p.rows) };
+}
+
+/** Every row of a dataset (`readList` without the date). Empty before the first run. */
+export async function readRows<T = Record<string, unknown>>(
+  ctx: Ctx,
+  dataset: string,
+): Promise<T[]> {
+  return (await readList<T>(ctx, dataset)).rows;
 }
 
 const TABLE = (() => {
@@ -38,27 +77,6 @@ export function crc32(text: string): number {
 
 export const sliceName = (key: string, n: number, prefix = "s") =>
   `${prefix}${String(crc32(key) % n).padStart(4, "0")}`;
-
-/** A small dataset with its date: every list chunk of the current run (`all`, `all1`..) and the run's `as_of`, in one
- * trip. A dataset with no run reads as `{as_of: null, rows: []}`. A heavy field kept out of the list (a fund's NAVs) is
- * read by `readDetail`. */
-export async function readList<T = Record<string, unknown>>(
-  ctx: Ctx,
-  dataset: string,
-): Promise<{ as_of: string | null; rows: T[] }> {
-  const got = (await ctx.d1
-    .prepare(
-      "select p.as_of as as_of, a.body as body from pointers p left join parts a on a.dataset = p.dataset and a.run_id = p.run_id and (a.part = 'all' or a.part glob 'all[0-9]*') where p.dataset = ?",
-    )
-    .bind(dataset)
-    .all()) as { results: { as_of: string; body: string | null }[] };
-  const first = got.results[0];
-  if (!first) return { as_of: null, rows: [] };
-  const rows = got.results.flatMap((r) =>
-    r.body === null ? [] : (JSON.parse(r.body) as Rows<T>).rows,
-  );
-  return { as_of: first.as_of, rows };
-}
 
 /** One row's heavy field (`readList` leaves it out): the detail slice `d0000`.. of its id, or null when the run has none
  * for this id. One trip for the slice, and one for `meta` on a cold isolate. */
@@ -117,6 +135,54 @@ export async function readEveryStock<T = Record<string, unknown>>(
   if (!at) return [];
   const names = Array.from({ length: at.n }, (_, i) => `s${String(i).padStart(4, "0")}`);
   return (await slices<Rows<T>>(ctx, dataset, at.run, names)).flatMap((p) => p.rows);
+}
+
+/** The day the dataset's current run is as of, or null before its first run. */
+export async function readAsOf(ctx: Ctx, dataset: string): Promise<string | null> {
+  return (await currentPointer(ctx, dataset))?.asOf ?? null;
+}
+
+/** Every dataset with a published run (the run record, not the data). */
+export async function readPublished(ctx: Ctx): Promise<string[]> {
+  const r = (await ctx.d1.prepare("select dataset from pointers order by dataset").all()) as {
+    results: { dataset: string }[];
+  };
+  return r.results.map((x) => x.dataset);
+}
+
+async function rowsAtRun(
+  ctx: Ctx,
+  dataset: string,
+  run: string,
+): Promise<Record<string, unknown>[]> {
+  const meta = await readPartAt<{ n: number }>(ctx, dataset, run, "meta");
+  if (!meta) {
+    const all = await readPartAt<Rows<Record<string, unknown>>>(ctx, dataset, run, "all");
+    return all?.rows ?? [];
+  }
+  const names = Array.from({ length: meta.n }, (_, i) => `s${String(i).padStart(4, "0")}`);
+  return (await slices<Rows<Record<string, unknown>>>(ctx, dataset, run, names)).flatMap(
+    (p) => p.rows,
+  );
+}
+
+/** A dataset's current run and the run before it, for change marks: the rows of each (the previous is null when there
+ * was none or its Parts are gone). A dataset with no run reads as null. */
+export async function readRuns(
+  ctx: Ctx,
+  dataset: string,
+): Promise<{
+  runId: string;
+  current: Record<string, unknown>[];
+  previous: Record<string, unknown>[] | null;
+} | null> {
+  const p = await currentPointer(ctx, dataset);
+  if (!p) return null;
+  const [current, previous] = await Promise.all([
+    rowsAtRun(ctx, dataset, p.runId),
+    p.previousRunId ? rowsAtRun(ctx, dataset, p.previousRunId) : Promise.resolve(null),
+  ]);
+  return { runId: p.runId, current, previous: previous && previous.length ? previous : null };
 }
 
 export type HistoryRow = {

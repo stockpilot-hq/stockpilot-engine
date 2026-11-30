@@ -1,7 +1,6 @@
 import type { FundRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { keyedParts } from "../previewseed/parts";
-import { publishPartsTo } from "../previewseed/publishasync";
+import { keyedParts, publishPartsTo } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
 const fund = (n: number, over: Partial<FundRow> = {}): FundRow => ({
@@ -42,7 +41,7 @@ const stamp = {
 async function withFunds(rows: FundRow[]) {
   const t = await makeApp();
   await t.app.request("/api/ping"); // applies the migrations
-  await publishPartsTo(t.db, "funds", keyedParts(rows, "2026-11-28", "navs_json", 50), {
+  await publishPartsTo(t.db, "funds", "funds-1", keyedParts(rows, "2026-11-28", "navs_json", 50), {
     asOf: "2026-11-28",
     rows: rows.length,
   });

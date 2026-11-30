@@ -1,7 +1,6 @@
 import type { FundCallRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { smallParts } from "../previewseed/parts";
-import { publishPartsTo } from "../previewseed/publishasync";
+import { publishPartsTo, smallParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
 const row = (id: string, over: Partial<FundCallRow> = {}): FundCallRow => ({
@@ -47,7 +46,7 @@ describe("fund calls route", () => {
       ),
     ];
     await t.app.request("/api/ping"); // applies the migrations
-    await publishPartsTo(t.db, "fund_calls", smallParts(rows), {
+    await publishPartsTo(t.db, "fund_calls", "fund_calls-1", smallParts(rows), {
       asOf: "2026-11-28",
       rows: rows.length,
     });

@@ -1,9 +1,0 @@
-# Write-only ingest Worker (T12). Deploy from the private side; INGEST_KEY is a Worker secret.
-name = "stockpilot-ingest"
-main = "worker.js"
-compatibility_date = "2026-11-01"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "stockpilot"
-database_id = "1c803236-8efc-4ead-b183-76be75dca970"

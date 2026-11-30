@@ -4,8 +4,7 @@ import { SqliteD1 } from "../../../adapters/src/core";
 import { fakeGithub } from "../../../adapters/src/github";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp } from "../app";
-import { keyedParts } from "../previewseed/parts";
-import { publishPartsTo } from "../previewseed/publishasync";
+import { keyedParts, publishPartsTo } from "../previewseed/parts";
 import { KEY, makeApp } from "../testkit";
 import { analyseRoutes } from "./routes";
 
@@ -110,20 +109,19 @@ describe("analyse routes", () => {
       call: { call: string };
     };
     expect(got.call.call).toBe("watch");
-    const inputs = (await (await t.signed("GET", "/api/fundcall/inputs/f1")).json()) as {
-      fund: unknown;
-    };
-    expect(inputs.fund).toBeNull();
     await publishPartsTo(
       t.db,
       "funds",
+      "funds-1",
       keyedParts([{ id: "f1", name: "Alpha", navs_json: "[]" }], "2026-11-28", "navs_json"),
       { asOf: "2026-11-28", rows: 1 },
     );
-    const fed = (await (await t.signed("GET", "/api/fundcall/inputs/f1")).json()) as {
-      fund: Record<string, unknown>;
-    };
-    expect(fed.fund).toEqual({ id: "f1", name: "Alpha" });
+    const inputs = async (id: string) =>
+      (await (await t.signed("GET", `/api/fundcall/inputs/${id}`)).json()) as {
+        fund: Record<string, unknown> | null;
+      };
+    expect((await inputs("f1")).fund).toEqual({ id: "f1", name: "Alpha" }); // no NAV history
+    expect((await inputs("f2")).fund).toBeNull();
     const cols = (await t.db
       .prepare("select name from pragma_table_info('fund_analyse_calls')")
       .all()) as { results: { name: string }[] };

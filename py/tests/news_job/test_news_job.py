@@ -15,6 +15,17 @@ class Model:
         return json.dumps(self.answer)
 
 
+class FakeClient:
+    """The Worker's door as the news Job sees it: the items already published, read back for retention."""
+
+    def __init__(self, published):
+        self.published = published
+
+    def _ok(self, path, body=None, method="POST"):
+        assert (path, method) == ("/api/news/items", "GET")
+        return {"rows": self.published}
+
+
 def it(i, source, n=1, link="https://x/a"):
     return {"id": i, "title": f"t{i}", "source": source, "published_at": "2026-11-28T09:00:00+05:30", "source_count": n, "link": link}
 
@@ -51,7 +62,7 @@ def test_a_run_publishes_a_capped_number_of_items_and_a_missing_feed_is_not_a_fa
 
     lines, sent = [], []
     ctx = SimpleNamespace(progress=SimpleNamespace(line=lambda m, *a: lines.append(m)), range=SimpleNamespace(end="2026-11-28"),
-                          publish=lambda ds, rows, **kw: sent.append(rows), client=None)
+                          publish=lambda ds, rows, **kw: sent.append(rows), client=FakeClient([]))
 
     def fetch(url):
         return None if "livemint" in url or "nse" in url or "bse" in url else b"<rss><channel></channel></rss>"
@@ -79,3 +90,40 @@ def test_only_items_naming_a_listed_stock_are_judged_and_a_spent_budget_stops_th
             raise OverDailyCap("news_tag")
     m = Spent()
     assert impact.judge([it(str(n), "NSE") for n in range(25)], m, "t") == ([], []) and m.calls == 1
+
+
+def run_publishing(published, fetched):
+    """One run of the Job against a Worker that already holds `published`; what it hands to publish: (rows, parts)."""
+    from types import SimpleNamespace
+
+    from stockpilot.jobs import news
+
+    sent = []
+    ctx = SimpleNamespace(progress=SimpleNamespace(line=lambda *a: None), range=SimpleNamespace(end="2026-11-28"),
+                          publish=lambda ds, rows, **kw: sent.append((ds, rows, kw.get("parts"))), client=FakeClient(published))
+    news.nc.parse_rss = lambda text, name: fetched if name == "Mint" else []
+    news.run(ctx, fetch=lambda url: b"<rss/>", universe=[], now=NOW)
+    return sent[0]
+
+
+def row(i, at, weight=2):
+    return {"id": i, "link": f"https://x/{i}", "title": f"t{i}", "source": "Mint", "published_at": at, "source_count": 1, "weight": weight}
+
+
+def story(i, at):
+    return {"title": f"story {i}", "link": f"https://x/{i}", "source": "Mint", "published_at": at}
+
+
+def test_the_part_keeps_earlier_items_for_90_days_and_drops_older_ones(monkeypatch):
+    old = row("old", "2026-08-20T09:00:00+05:30")      # 100 days before NOW
+    kept = row("kept", "2026-09-10T09:00:00+05:30")    # 79 days before NOW
+    ds, rows, parts = run_publishing([old, kept], [story(1, "2026-11-28T09:00:00+05:30")])
+    assert ds == "news_items"
+    assert "kept" in {r["id"] for r in parts} and "old" not in {r["id"] for r in parts}
+    assert {r["title"] for r in parts} >= {"story 1"} and len(parts) == 2
+    assert {r["title"] for r in rows} == {"story 1"}  # the run's own items; the Part is the whole
+
+
+def test_an_item_published_again_is_not_doubled():
+    ds, rows, parts = run_publishing([row("x", "2026-11-27T09:00:00+05:30")], [])
+    assert [r["id"] for r in parts] == ["x"]

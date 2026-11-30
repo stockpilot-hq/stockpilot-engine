@@ -1,7 +1,6 @@
 import { type FundHoldingsRow, fundHoldings, fundOverlap } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { keyedParts } from "../previewseed/parts";
-import { publishPartsTo } from "../previewseed/publishasync";
+import { keyedParts, publishPartsTo } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
 const row = (n: number): FundHoldingsRow => ({
@@ -41,16 +40,22 @@ describe("fund overlap (C-076-1)", () => {
 });
 
 describe("fund holdings routes", () => {
-  it("answers empty first, then lists without holdings and gives one fund whole", async () => {
+  it("answers empty before any run is published", async () => {
     const t = await makeApp();
     expect(
       ((await (await t.app.request("/api/fund-holdings")).json()) as { funds: [] }).funds,
     ).toEqual([]);
     expect((await t.app.request("/api/fund-holdings/nope")).status).toBe(404);
+  });
+
+  it("lists without holdings and gives one fund whole", async () => {
+    const t = await makeApp();
+    await t.app.request("/api/ping"); // applies the migrations
     const rows = Array.from({ length: 25 }, (_, i) => row(i + 1));
     await publishPartsTo(
       t.db,
       "fund_holdings",
+      "fund_holdings-1",
       keyedParts(rows, "2026-11-28", "holdings_json", 10),
       {
         asOf: "2026-11-28",
@@ -66,6 +71,7 @@ describe("fund holdings routes", () => {
       fund: { holdings: unknown[] };
     };
     expect(one.fund.holdings).toHaveLength(4);
+    expect((await t.app.request("/api/fund-holdings/nope")).status).toBe(404);
   });
   it("fails a run of fewer than 20 funds", async () => {
     const t = await makeApp();

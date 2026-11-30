@@ -7,7 +7,6 @@ Status: building
 - `api/src/portfolio/routes.ts`: signed-in `GET /api/portfolio/{holdings,trades,corporate-actions}` (raw rows, newest snapshot per source; the browser computes). Owner-only `GET /api/portfolio/settings`, `PUT /api/portfolio/{budget,mix}` (403 for anyone else).
 - `api/drizzle/portfolio.ts` + `api/src/portfolio/migrations/`: `money_budgets`, `money_mix`.
 - `contract/src/portfolio/portfolio.ts`: shapes for all of the above.
-- `tools/migrate/settings.ts`: v2 budgets and target mix map.
 - `api/src/money/routes.ts`: signed-in `GET /api/money/tax?fy=` (gains booked, net by pool, tax, tax-free room left); shape in `contract/src/money/money.ts`.
 - `GET /api/money/xirr`: portfolio and per-stock XIRR from INR stock trades and newest `stock_history` close; Nifty read from symbol `NIFTY 50` there (null until that history exists); shape `XirrResponse`.
 - Tax route returns `harvest` (newest stored closes, today's date); `GET /api/money/risk` (concentration + Nifty -10%), `RiskResponse` in contract.

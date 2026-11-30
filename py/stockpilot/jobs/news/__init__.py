@@ -1,12 +1,14 @@
 """The news Job, every 15 minutes: collect public news, rank by source weight, judge each new item once per stock, and
 publish. Public data only: no holdings or watchlist ever reaches it.
 
-Items are published as the `news_items` dataset (ranked); impact rows go to the Worker's append-only door
+Items are published as the `news_items` Part, which keeps the items of the last 90 days (as many as fit one Part,
+newest first); impact rows go to the Worker's append-only door
 `/api/news/impact`, where every consumer reads them. `news_rank.spread()` is gone: a sector tag never makes a row."""
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from stockpilot.model import client as model_client
+from stockpilot.parts import PART_BYTES_OF, _size
 from stockpilot.runtime import JobContext
 from stockpilot.sources import news_collect as nc
 
@@ -21,6 +23,24 @@ MAX_JUDGED_PER_RUN = 30
 MODEL_KIND = "news_tag"
 # One run publishes at most this many ranked items: 96 runs a day at this size stay inside the dataset's day write budget.
 MAX_PUBLISHED = 50
+
+
+KEEP_DAYS = 90
+
+
+def keep_recent(published: list[dict], fresh: list[dict], now: datetime) -> list[dict]:
+    """The Part's rows: this run's items over what was published before, those inside KEEP_DAYS, newest first, as many
+    as fit one Part (the oldest go first)."""
+    cutoff = (now - timedelta(days=KEEP_DAYS)).isoformat()
+    by_id = {r["id"]: r for r in published}
+    by_id.update({r["id"]: r for r in fresh})
+    out, size = [], 0
+    for r in sorted((r for r in by_id.values() if r["published_at"] >= cutoff), key=lambda r: r["published_at"], reverse=True):
+        size += _size(r) + 1
+        if size > PART_BYTES_OF[ITEMS] - 100:  # the Part's own braces and key
+            break
+        out.append(r)
+    return out
 
 
 def item_row(i: dict) -> dict:
@@ -69,7 +89,10 @@ def run(ctx: JobContext, *, fetch=None, model=None, article=None, universe=None,
         except Exception:  # noqa: BLE001 - one dead feed must not stop the others
             ctx.progress.line(f"feed {name} failed", "fail")
     items = rank_items([{**g, "id": g["group_id"]} for g in nc.group_items(reports)], now)
-    ctx.publish(ITEMS, [item_row(i) for i in items[:MAX_PUBLISHED]], source="nse, bse, publisher feeds", as_of=str(ctx.range.end))
+    fresh = [item_row(i) for i in items[:MAX_PUBLISHED]]
+    published = ctx.client._ok("/api/news/items", None, "GET").get("rows", [])
+    ctx.publish(ITEMS, fresh, source="nse, bse, publisher feeds", as_of=str(ctx.range.end),
+                parts=keep_recent(published, fresh, now))
     judged = 0
     if model is None and os.environ.get(model_client.TOKEN_ENV):
         model = GatedModel(ctx)
