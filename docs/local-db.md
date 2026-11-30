@@ -54,10 +54,10 @@ scale. CI does the same in `api/src/budget.test.ts`.
 
 ## Parts: how to add one, how to read one
 
-Shared daily data (stock list, facts, history, calls, lists, ranks) is published as parts: a few JSON rows keyed
-`(dataset, run, part)` in the `parts` table, each body under 200 KB (brief D4, ADR 0010).
+Published data (stock list, facts, history, calls, lists, ranks) is published as parts: a few JSON rows keyed
+`(dataset, run, part)` in the `parts` table, each body under 200 KB (brief D4, ADR 0011).
 
-- **Name its kind first.** Add the dataset to `datasetKinds` in `contract/src/core/kinds.ts`. Only `shared_daily`
+- **Name its kind first.** Add the dataset to `datasetKinds` in `contract/src/core/kinds.ts`. Only `published_data`
   datasets take parts; a test fails if a registered dataset has no kind.
 - **Write.** A Job posts a signed `POST /api/publish/parts` with `{ dataset, run_id, expected_rows, parts: [{ part, body }] }`
   (at most 100 parts a batch). `expected_rows` is how many rows the batch will write; the door answers
@@ -102,3 +102,17 @@ namespace on the first deploy.
   budget, so the slice that fixes it takes it off the list.
 - `api/src/readnowrite.test.ts`: every GET route the app registers is called, and none may write a row (brief D5). Routes that
   still write are named in `WRITES_TODAY` the same way.
+
+## The full stack in GitHub Actions (v3.2 #298)
+
+`.github/workflows/fullstack.yml` starts on a push to the integration branch and by hand. On one runner it starts this local app
+(`SEED=large`, made-up owner data) on its own database, runs every Job against it with real public sources
+(`python -m stockpilot.fullstack jobs`; order in `plan()`), runs the row-budget and round-trip tests, and shoots the five screens
+at 1440 and 400 px with open times (`pnpm shots:local --five`, `SHOTS_URL` points it at the running app). No Cloudflare call is made.
+
+- **Results are text.** The job summary and a comment on the open PR give per-Job rows written, test counts and timings. The shots
+  go to the `fullstack-shots` branch (`git fetch origin fullstack-shots`). No artifact download, no dispatch needed.
+- **Model Jobs** answer from fixed text (`STOCKPILOT_FAKE_MODEL`, `stockpilot/model/fake.py`) off `main`; the real model on a sample
+  of about 10 stocks runs only on `main` (the `models` environment allows nothing else).
+- `mechanical` never rewrites the public releases here (`STOCKPILOT_NO_RELEASE_UPLOAD`); `bench` is not run.
+- Every Job's run ends with a `rows written: N` progress line; the summary reads it.

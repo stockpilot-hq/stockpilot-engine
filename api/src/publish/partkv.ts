@@ -1,6 +1,6 @@
 // The second place of every Part (#256). Parts live in the database, so a real daily limit refuses their reads too.
 // When a Part is published it is also put in the controls KV under `part:<dataset>/<part>`; a Part read the database
-// refuses is answered from that copy. Only shared daily datasets are Parts, so no per-person data ever gets here.
+// refuses is answered from that copy. Only published data is Parts, so no owner data ever gets here.
 //
 // KV allows 1,000 puts a day. Part copies and Job health puts share 30% of it: `kvputs:<UTC day>` (KV's day turns at
 // 00:00 UTC, which is 5:30 am IST) counts both, and a batch that would pass the cap puts its largest Parts first and

@@ -93,7 +93,7 @@ it("a Job health put counts against the same budget", async () => {
   expect(JSON.parse(s.store.get("kvputs:2026-11-29") as string).used).toBe(2); // the health put and the count's own put
 });
 
-it("no per-person data reaches KV: only shared daily datasets are Parts, and only part keys are written", async () => {
+it("no per-person data reaches KV: only published data is Parts, and only part keys are written", async () => {
   const s = spyKv();
   const t = await makeApp({ now: NOW, env: { CONTROLS: s.kv } as never });
   const res = await post(t, batch([{ part: "all", body: { rows: [] } }], { dataset: "feedback" }));

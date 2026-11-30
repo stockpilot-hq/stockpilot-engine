@@ -1,4 +1,4 @@
-// C-022-2: the app applies pending expand migrations before serving its first request on a new version.
+// C-022-2: the app applies pending migrations before serving its first request on a new version.
 import { describe, expect, it } from "vitest";
 import { SqliteD1 } from "../adapters/src/core";
 import { loadRegistry } from "../api/migrate/discover";
@@ -32,12 +32,12 @@ describe("C-022-2 migrate before the first request", () => {
     expect(t.results).toHaveLength(1);
   });
 
-  it("answers 'updating' and serves nothing when a pending step is not expand-only", async () => {
+  it("answers 'updating' and serves nothing when a pending step fails", async () => {
     const db = new SqliteD1();
     const registry = await loadRegistry();
     const bad = {
       ...registry,
-      migrations: [...registry.migrations, { name: "29990101000000_bad.sql", sql: "drop table ping;" }],
+      migrations: [...registry.migrations, { name: "29990101000000_bad.sql", sql: "insert into nope values (1);" }],
     };
     const res = await createApp({ d1: db, env: {}, registry: bad, version: "v3" }).request("/api/ping");
     expect(res.status).toBe(503);

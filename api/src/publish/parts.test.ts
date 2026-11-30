@@ -45,11 +45,11 @@ it("a part with the same body writes nothing the second time", async () => {
   expect(await (await post(t, changed)).json()).toEqual({ status: "ok", written: 1, unchanged: 0 });
 });
 
-it("refuses a part over 200 KB, a non-shared-daily dataset, and an unsigned call", async () => {
+it("refuses a part over 200 KB, an owner data dataset, and an unsigned call", async () => {
   const t = await makeApp({ now: NOW });
   const big = batch([{ part: "all", body: "x".repeat(PART_MAX_BYTES + 1) }]);
   expect((await post(t, big)).status).toBe(400);
-  expect((await post(t, batch([{ part: "all", body: 1 }], { dataset: "news_items" }))).status).toBe(
+  expect((await post(t, batch([{ part: "all", body: 1 }], { dataset: "documents" }))).status).toBe(
     400,
   );
   expect(

@@ -55,7 +55,7 @@ def test_a_job_begins_publishes_and_ends():
     assert w.runs["calendar|all|2026-11-27"]["status"] == "done"
     assert w.runs["calendar|all|2026-11-27"]["run_id"] == run_id
     assert list(w.rows["calendar"]) == ["x"]
-    assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4]  # started, parts, published, result
+    assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4, 5]  # started, parts, published, result, rows written
     assert "usually about 12 seconds" in out.getvalue()
 
 
@@ -117,6 +117,18 @@ def test_publish_writes_parts_before_the_finish_and_reports_rows():
     assert paths.index("/api/publish/parts") < paths.index("/api/publish/finish")
     end = w.runs["calendar|all|*"]
     assert end["status"] == "done"
+
+
+def test_every_job_run_ends_with_a_line_naming_the_rows_it_wrote():
+    w = FakeRuntimeWorker()
+
+    def handler(ctx):
+        ctx.publish("calendar", [{"id": "b"}, {"id": "a"}], source="t")
+        return "ok"
+    out = io.StringIO()
+    run_job("calendar", handler, door=door(w), out=out)
+    last = [json.loads(x) for x in out.getvalue().splitlines()][-1]
+    assert last["text"].startswith("rows written: ") and int(last["text"].split(": ")[1]) >= 2
 
 
 def test_a_dataset_with_no_layout_writes_no_parts():

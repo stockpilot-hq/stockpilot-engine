@@ -24,7 +24,7 @@ story,check_id,ticket,kind,what
 20,C-020-1,PANES,contract,each pane answer carries its dataset's updated time
 21,C-021-1,PUBLISH,contract,a run that fails its checks leaves the last good run served with its date
 22,C-022-1,PANES,preview e2e,a mismatched contract version shows the updating state
-22,C-022-2,SKELAPI,contract,the app applies pending expand migrations before serving its first request on a new version
+22,C-022-2,SKELAPI,contract,the app applies pending migrations before serving its first request on a new version
 23,C-023-1,MARKS,contract,a row changed between the previous and current run carries a mark; opening it clears it for both people
 23,C-023-2,MARKS,preview e2e,"marks, the What changed strip and Mark all seen work"
 23,C-023-3,MARKS,contract,"a changed verdict or chance marks the stock; news without a change shows the newspaper icon, not a mark"
@@ -188,7 +188,7 @@ story,check_id,ticket,kind,what
 136,C-136-1,OPS,production health,a forced red rolls back production and pauses releases
 137,C-137-1,SKELAPI,production health,lane branches start no build; each preview branch gets its own address on the preview D1
 137,C-137-2,FIXTURES,contract,the preview reads production's public files; private tables hold only made-up rows; the nightly reseed restores them
-138,C-138-1,SKELAPI,contract,the migration runner refuses a drop in an expand step
+138,C-138-1,SKELAPI,contract,"migrations run through one plain forward-only runner, each step once, in name order"
 139,C-139-1,CIGATES,unit,a removed or narrowed contract field fails against production's schema
 140,C-140-1,CIGATES,unit,"the privacy check catches planted fixtures in a diff, title and body"
 141,C-141-1,CIGATES,unit,the never-order check runs on every PR
