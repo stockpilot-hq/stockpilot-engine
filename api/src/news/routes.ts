@@ -8,6 +8,7 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText, rawBody } from "../app";
+import { readDataset } from "../publish/read";
 import { readImpact } from "./impact";
 
 const WEEK_MS = 7 * 86400_000;
@@ -18,27 +19,11 @@ const STOCK_CARDS = 20;
 export default function routes(ctx: Ctx) {
   const app = new Hono();
 
-  // News is near-live (brief D3, D8): small rows read by key with a LIMIT, never the whole run. Items are the run's
-  // first rows by seq (the Job writes them ranked), or the named ids.
-  const currentItems = async (ids?: string[]): Promise<NewsItemRow[]> => {
-    const p = (await ctx.d1
-      .prepare("select run_id from pointers where dataset = 'news_items'")
-      .first()) as { run_id: string } | null;
-    if (!p) return [];
-    const r = (await (ids
-      ? ctx.d1
-          .prepare(
-            `select body from dataset_rows indexed by dataset_rows_news_item_id where dataset = 'news_items' and run_id = ? and json_extract(body, '$.id') in (${ids.map(() => "?").join(",")})`,
-          )
-          .bind(p.run_id, ...ids)
-      : ctx.d1
-          .prepare(
-            "select body from dataset_rows where dataset = 'news_items' and run_id = ? order by seq limit ?",
-          )
-          .bind(p.run_id, NEWS_CARDS)
-    ).all()) as { results: { body: string }[] };
-    return r.results.map((x) => JSON.parse(x.body) as NewsItemRow);
-  };
+  // The published items (the `news_items` Part, up to 90 days), newest first. Items are small and the Part is one row read.
+  const newest = async (): Promise<NewsItemRow[]> =>
+    (await readDataset<NewsItemRow>(ctx, "news_items")).sort((a, b) =>
+      a.published_at < b.published_at ? 1 : a.published_at > b.published_at ? -1 : 0,
+    );
 
   app.post("/api/news/impact", ctx.guard.ingest, async (c) => {
     let body: unknown;
@@ -94,8 +79,13 @@ export default function routes(ctx: Ctx) {
     return c.json({ item_ids: r.results.map((x) => x.item_id) });
   });
 
+  // The news Job reads the published items back to keep the ones still inside 90 days.
+  app.get("/api/news/items", ctx.guard.ingest, async (c) =>
+    c.json({ rows: await readDataset<NewsItemRow>(ctx, "news_items") }),
+  );
+
   app.get("/api/news", ctx.guard.person, async (c) => {
-    const items = await currentItems();
+    const items = await newest();
     const impacts = await readImpact(ctx.d1, {
       since: new Date(ctx.now().getTime() - WEEK_MS).toISOString(),
       limit: NEWS_CARDS,
@@ -112,7 +102,7 @@ export default function routes(ctx: Ctx) {
     const symbol = c.req.param("symbol").toUpperCase();
     const impacts = await readImpact(ctx.d1, { symbols: [symbol], limit: STOCK_CARDS });
     const items = new Map(
-      (await currentItems([...new Set(impacts.map((x) => x.item_id))])).map((i) => [i.id, i]),
+      (await readDataset<NewsItemRow>(ctx, "news_items")).map((i) => [i.id, i]),
     );
     return c.json({
       symbol,
