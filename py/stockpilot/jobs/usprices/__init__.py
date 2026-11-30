@@ -8,23 +8,21 @@ Public market data only."""
 import itertools
 import json
 import time
-import urllib.error
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 
 from stockpilot.runtime import JobContext
+from stockpilot.sources import yahoo
 
 KIND = DATASET = "usprices"
 MOVE_LIMIT = 0.4
-HOSTS = ("query1.finance.yahoo.com", "query2.finance.yahoo.com")
-ROUNDS = 4          # each round tries every host; between rounds wait 10, 20, 40 s (Yahoo answers shared runner IPs with 429)
 PAUSE = 2.0         # between symbols, so a burst does not earn a 429
 
 
 def chart_url(symbol: str, start: date, end: date) -> str:
     p1 = int(datetime(start.year, start.month, start.day, tzinfo=UTC).timestamp())
     p2 = int(datetime(end.year, end.month, end.day, 23, 59, tzinfo=UTC).timestamp())
-    return (f"https://{HOSTS[0]}/v8/finance/chart/{symbol}"
+    return (f"https://{yahoo.HOSTS[0]}/v8/finance/chart/{symbol}"
             f"?period1={p1}&period2={p2}&interval=1d")
 
 
@@ -45,22 +43,6 @@ def unexplained_move(rows: list[dict], limit: float = MOVE_LIMIT) -> dict | None
     return None
 
 
-def resilient(fetch_json: Callable[[str], object], sleep: Callable[[float], None] = time.sleep) -> Callable[[str], object]:
-    """Retries one chart URL across both Yahoo hosts with a growing wait; raises the last error when all rounds fail."""
-    def get(url: str) -> object:
-        last: Exception | None = None
-        for rnd in range(ROUNDS):
-            for host in HOSTS:
-                try:
-                    return fetch_json(url.replace(HOSTS[0], host))
-                except (OSError, urllib.error.URLError) as e:  # HTTPError (429, 5xx) is an OSError
-                    last = e
-            if rnd < ROUNDS - 1:
-                sleep(10 * 2 ** rnd)
-        raise last  # type: ignore[misc]
-    return get
-
-
 def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
         sleep: Callable[[float], None] = time.sleep) -> str:
     if fetch_json is None:
@@ -69,7 +51,7 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
         def one(url):
             blob = raw(url, attempts=1)
             return json.loads(blob) if blob else None
-        fetch_json = resilient(one, sleep)
+        fetch_json = yahoo.resilient(one, sleep)
     today = ctx.range.end
     want = ctx.client._ok("/api/money/us-symbols", None, "GET")
     symbols = want.get("symbols", [])
@@ -78,7 +60,7 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
         return "no dollar shares held"
     ctx.client._ok("/api/money/fx-refresh", {"since": want["fx_since"]})
     start = date.fromisoformat(want["since"])
-    posted, held, empty, total = 0, {}, 0, 0
+    posted, held, empty, total, missed = 0, {}, 0, 0, []
     for i, symbol in enumerate(symbols):
         if i:
             sleep(PAUSE)
@@ -86,10 +68,12 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
             rows = closes(fetch_json(chart_url(symbol, start, today)))
         except (OSError, ValueError, KeyError, IndexError) as e:  # one symbol's feed failing must not stop the rest
             empty += 1
+            missed.append(symbol)
             ctx.progress.line(f"{symbol}: {e}", "fail")
             continue
         if not rows:
             empty += 1
+            missed.append(symbol)
             ctx.progress.line(f"{symbol}: no prices", "fail")
             continue
         bad = unexplained_move(rows)
@@ -101,7 +85,9 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
         posted += 1
         total += len(rows)
     if posted == 0:
-        raise RuntimeError(f"no prices posted: {len(held)} held back, {empty} without prices")
+        raise RuntimeError(f"no prices posted: {len(held)} held back, {empty} without prices"
+                           + (f" ({', '.join(missed)})" if missed else ""))
     ctx.publish(DATASET, [{"id": str(today), "day": str(today), "symbols": posted, "rows": total, "held_back": len(held)}],
                 source="yahoo chart", as_of=str(today))
-    return f"posted {posted} symbols, held back {len(held)}"
+    out = f"posted {posted} symbols, held back {len(held)}"
+    return yahoo.report_missed(ctx.progress, out, missed)

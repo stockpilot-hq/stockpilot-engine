@@ -7,6 +7,8 @@ import {
   type JobHealth,
   JobHealth as JobHealthSchema,
   PAUSE_RELEASES,
+  type PauseLogEntry,
+  PauseLogEntry as PauseLogEntrySchema,
 } from "@stockpilot/contract";
 import { type Ctx, istText } from "../app";
 import { noteHealthPut } from "../publish/partkv";
@@ -14,7 +16,7 @@ import { noteHealthPut } from "../publish/partkv";
 /** The two calls of a Workers KV namespace that the controls use; a `Map`-backed one stands in elsewhere. */
 export type KvLike = {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
 };
 export const memoryKv = (): KvLike => {
   const m = new Map<string, string>();
@@ -145,4 +147,101 @@ export async function readHealth(c: Where, job: string): Promise<JobHealth | nul
   if (!raw) return null;
   const p = JobHealthSchema.safeParse(JSON.parse(raw));
   return p.success ? p.data : null;
+}
+
+const PAUSE_LOG_KEEP = 20;
+
+/** The last changes of the release pause, newest first. Held in KV so it reads with the database down. */
+export async function readPauseLog(c: Pick<Ctx, "env">): Promise<PauseLogEntry[]> {
+  try {
+    const raw = await kvOf(c)?.get(CONTROL_KEYS.pauseLog);
+    if (!raw) return [];
+    const p = PauseLogEntrySchema.array().safeParse(JSON.parse(raw));
+    return p.success ? p.data : [];
+  } catch {
+    return [];
+  }
+}
+
+const BENCH_CLAIM = "paused_releases";
+
+/** Does the bench's claim on the pause stand (it set the pause that is on)? False when unreadable: then it lifts nothing. */
+export async function hasBenchClaim(c: Pick<Ctx, "d1">): Promise<boolean> {
+  try {
+    const r = (await c.d1
+      .prepare("select value from bench_state where key = ?")
+      .bind(BENCH_CLAIM)
+      .first()) as { value: string } | null;
+    return r?.value === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Record that the bench set the pause (or that it no longer owns it). Best effort: without the claim the bench lifts nothing. */
+export async function setBenchClaim(c: Pick<Ctx, "d1">, on: boolean): Promise<void> {
+  try {
+    await c.d1
+      .prepare("insert or replace into bench_state (key, value) values (?, ?)")
+      .bind(BENCH_CLAIM, on ? "1" : "0")
+      .run();
+  } catch {
+    // the database refuses or the table is not there yet
+  }
+}
+
+/**
+ * Set or clear the release pause and record who, when and why: the one path for the owner's switch, the agents' door,
+ * the watcher and the bench. A change clears the bench's claim (the bench takes it again after its own change).
+ * Returns true when the pause flipped. When it already stood as asked nothing is written or logged, so repeated
+ * reports (a red bench every run) cannot flood the log or disturb the bench's claim.
+ * The record is best effort once the pause itself is written; a missing store keeps the log empty.
+ */
+export async function changeReleasePause(
+  c: Where,
+  change: { paused: boolean; actor: string; reason: string },
+): Promise<boolean> {
+  if ((await isReleasePaused(c)) === change.paused) return false;
+  await setReleasePause(c, change.paused);
+  await setBenchClaim(c, false);
+  const kv = kvOf(c);
+  if (!kv) return true;
+  const entry: PauseLogEntry = {
+    paused: change.paused,
+    actor: change.actor,
+    at: istText(c.now()),
+    reason: change.reason,
+  };
+  try {
+    const log = [entry, ...(await readPauseLog(c))].slice(0, PAUSE_LOG_KEEP);
+    await kv.put(CONTROL_KEYS.pauseLog, JSON.stringify(log));
+  } catch {
+    // the pause is set; the log line is lost
+  }
+  return true;
+}
+
+/** A flag write by a named actor. The release pause goes through `changeReleasePause` (log, claim); other flags are plain. */
+export async function writeFlag(
+  c: Where,
+  key: string,
+  enabled: boolean,
+  who: { actor: string; reason: string },
+): Promise<void> {
+  if (key === PAUSE_RELEASES) await changeReleasePause(c, { paused: enabled, ...who });
+  else await setFlag(c, key, enabled);
+}
+
+/** Remember a pause-door nonce. False when it was seen already. KV has no put-if-absent, so two calls in the same instant can both pass. */
+export async function claimPauseNonce(
+  c: Where,
+  nonce: string,
+  ttlSeconds: number,
+): Promise<boolean> {
+  const kv = kvOf(c);
+  if (!kv) throw new Error("controls store (KV) is not bound");
+  const key = `${CONTROL_KEYS.pauseNoncePrefix}${nonce}`;
+  if ((await kv.get(key)) !== null) return false;
+  await kv.put(key, istText(c.now()), { expirationTtl: ttlSeconds });
+  return true;
 }

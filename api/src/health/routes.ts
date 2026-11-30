@@ -9,6 +9,7 @@ import { latest as latestBackup } from "../backup/routes";
 import { calendarStatus, loadCalendar } from "../calendar/routes";
 import { isReleasePaused } from "../controls/controls";
 import { JobOutcome, recordJobResult } from "./jobhealth";
+import { raiseLateJobs } from "./late";
 
 const RANK: Record<Colour, number> = { green: 0, amber: 1, red: 2 };
 
@@ -92,11 +93,10 @@ export default function routes(ctx: Ctx) {
     }
     const req = JobOutcome.safeParse(json);
     if (!req.success) return c.json({ error: "bad body" }, 400);
-    const r = await recordJobResult(
-      ctx,
-      req.data,
-      githubFromEnv(ctx.env as Record<string, string | undefined>),
-    );
+    const github = githubFromEnv(ctx.env as Record<string, string | undefined>);
+    const r = await recordJobResult(ctx, req.data, github);
+    // The missed-run check rides on every Job's own report: no timer of its own (#272).
+    if (github) await raiseLateJobs(ctx, github).catch(() => []);
     return c.json(r);
   });
 

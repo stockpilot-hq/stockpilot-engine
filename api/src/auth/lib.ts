@@ -246,6 +246,11 @@ export function safeNext(next: unknown): string {
 // ---- guards for other areas --------------------------------------------------------------------------------------
 
 type Next = () => Promise<void>;
+
+/** The signed-in person a guard set on the request; "owner" in dev mode, where guards let everyone in without one. */
+export const personOf = (c: { get(key: "person"): string | undefined }): string =>
+  c.get("person") ?? "owner";
+
 /** Owner-only writes (feedback review, money settings): the father gets 403, a stranger 401. */
 export const ownerOnly =
   (ctx: Ctx) =>

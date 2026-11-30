@@ -135,7 +135,15 @@ One execution of a scheduled job, archived with its brief, calls and dashboard.
 (v1) A job an owner asked for from a dashboard button, queued in KV. In v2 this is a **Job**.
 
 **Tick**:
-The one timed command, every 10 minutes. It answers the queue, then runs the one job that is due. A job that did not finish is due again at the next tick, which is how a late source is retried.
+The Worker's 5-minute timer. It queues the Worker's own duties and dispatches queued button Jobs and retries; it no longer starts the nightly Jobs, which run from their own GitHub Actions schedules. It is not the one timed command any more. A button Job that did not finish is dispatched again by a later tick.
+
+**Door**:
+A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports and datasets), the bench door, the release-pause door. A request carries a signature made with a shared key; the pause door also needs a reason, a fresh timestamp and a nonce.
+_Avoid_: webhook, API key
+
+**Part**:
+One stored piece of a shared daily dataset: a few JSON rows per dataset, keyed by dataset, run and part, each under 200 KB, so a screen reads one to three rows instead of thousands (ADR 0010).
+_Avoid_: chunk, shard
 
 **Rerun**:
 A request to run a job again, from the Rerun button or the doctor. It leaves a file the next tick reads; the tick runs the whole job again.

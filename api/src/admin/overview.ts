@@ -7,6 +7,7 @@ import { latest as latestBackup } from "../backup/routes";
 import { type Calendar, isTradingDay } from "../calendar/calendar";
 import { loadCalendar } from "../calendar/routes";
 import { TICKET_REPO } from "../feedback/feedback";
+import { lateJobs, lateText } from "../health/late";
 import { expectedSeconds } from "../jobs/runtime";
 import { tracker } from "../secrets/routes";
 
@@ -167,6 +168,8 @@ export function adminRoutes(
       });
     for (const f of freshness.filter((f) => f.state === "stale"))
       needs.push({ id: `stale-${f.dataset}`, kind: "stale", text: `${f.dataset} is out of date.` });
+    for (const l of await lateJobs(ctx).catch(() => []))
+      needs.push({ id: `late-${l.job}`, kind: "late", text: lateText(l) });
     // Waiting prototypes: the owner's answer is needed. A GitHub hiccup leaves the rest of the list intact.
     const bot = botOf();
     if (bot) {

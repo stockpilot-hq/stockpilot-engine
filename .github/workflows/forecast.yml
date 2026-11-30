@@ -27,6 +27,7 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+  actions: write  # _job.yml's retry job starts retry.yml; a called workflow cannot ask for more than its caller grants
 jobs:
   forecast:
     uses: ./.github/workflows/_job.yml

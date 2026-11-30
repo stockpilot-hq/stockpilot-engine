@@ -1,8 +1,10 @@
-# The record Job: started only by the Worker's 5-minute tick through workflow_dispatch (every trading night). Public data only
+# The record Job: scheduled below (GitHub Actions), or started by hand with workflow_dispatch (every trading night). Public data only
 # (the calls, price history, the Nifty), so no model token and no private repo. Publishes the `record` dataset through the Worker.
 # The steps live in _job.yml, which every Job shares.
 name: record
 on:
+  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 00:30 IST on trading nights, after forecast and lists.
+    - cron: '0 19 * * 1-5'
   workflow_dispatch:
     inputs:
       kind:
@@ -25,6 +27,7 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+  actions: write  # _job.yml's retry job starts retry.yml; a called workflow cannot ask for more than its caller grants
 jobs:
   record:
     uses: ./.github/workflows/_job.yml
@@ -35,5 +38,6 @@ jobs:
       from: ${{ inputs.from }}
       to: ${{ inputs.to }}
       timeout-minutes: 15
+      trading-only: ${{ github.event_name == 'schedule' }}
     secrets:
       INGEST_HMAC_KEY: ${{ secrets.INGEST_HMAC_KEY }}

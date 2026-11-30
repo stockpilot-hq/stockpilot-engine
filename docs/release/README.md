@@ -5,3 +5,13 @@
 ## The deploy decision
 
 `api/migrate/deploy-decision.ts` is the one decision, used by `promote.yml` and `deploy-account2.yml`: pause flag off is `go`, on is `skip` (nothing is uploaded), unreadable or a crashing reader is `fail` (the run fails). It reads the flag from `/api/status`, which answers from the controls store while the database refuses. It runs after `pnpm install`, so it is built before it runs, and no shell step wraps it. No workflow on a timer reads production (`tools/gates/workflow_triggers.py`).
+
+## Pausing from an agent
+
+`POST /api/door/release-pause` (no cookie) is signed like every Job door call: `x-signature` is HMAC-SHA256 hex of the raw body under the Job door key. The body is `{paused, reason, ts, nonce}` and may carry `actor` (default `agent`). `reason` is 5 to 300 characters, `ts` is unix seconds within 300 seconds of the App's clock, `nonce` is 16 to 64 characters of `A-Za-z0-9_-` and works once. Refusals: 401 unsigned or wrongly signed, 400 missing reason, timestamp or nonce or a stale timestamp, 409 nonce reused, 503 no controls store. Everything is kept in KV, so it works while the database refuses. KV holds the flag (`pause_releases`), the last 20 changes in `pause_log` (newest first: `paused`, `actor`, `at`, `reason`) and each nonce for 11 minutes. The owner's Admin switch writes the same log with the signed-in person as actor. The pause is off by default and nothing flips it on a timer.
+
+### Resuming after a fix-forward: the `release-pause` workflow
+
+A red smoke rolls back and pauses releases. The session that fixed it forward puts releases back on with the `release-pause` workflow (Actions, Run workflow, or `gh workflow run release-pause.yml -f state=off -f reason="..."`). Inputs: `state` (`on` pauses, `off` resumes) and `reason` (required, 5 to 300 characters; an empty one is refused before any request is sent). The workflow signs the body with the Job door key (`INGEST_HMAC_KEY`, the secret every Job uses), adds a timestamp and a fresh nonce, and posts it to the door above. It starts only by hand, never on a timer, and needs no new secret.
+
+Every pause or resume is on the log with who, when and why, whoever made it: the owner's Admin switch (the signed-in person), this workflow (the dispatching GitHub user), the bench (`bench`) and the post-deploy watcher (`watcher`). Admin shows the last five next to the switch. The bench keeps a claim on a pause only when it set it: a red bench sets the claim, a green one lifts the pause only while the claim stands, and any other change (Admin, this workflow, the watcher) clears it. So a pause set by an agent or the owner stays until one of them lifts it.

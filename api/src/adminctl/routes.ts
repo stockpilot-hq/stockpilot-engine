@@ -5,17 +5,26 @@ import {
   datasets,
   FlagWrite,
   JobPauseAdminRequest,
+  PAUSE_DOOR_WINDOW_SECONDS,
   PAUSE_RELEASES,
   RecomputeRequest,
+  ReleasePauseDoorRequest,
   ReleasePauseRequest,
 } from "@stockpilot/contract";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { layout } from "../../drizzle/layout";
-import { type Ctx, istDay, istText } from "../app";
-import { ownerOnly } from "../auth/lib";
-import { getFlags, setFlag as setControlFlag } from "../controls/controls";
+import { type Ctx, istDay, istText, rawBody } from "../app";
+import { ownerOnly, personOf } from "../auth/lib";
+import {
+  changeReleasePause,
+  claimPauseNonce,
+  getFlags,
+  kvOf,
+  readPauseLog,
+  writeFlag,
+} from "../controls/controls";
 import { scheduleRoutes } from "../schedule/routes";
 import { ENGINE_REPO } from "../schedule/tick";
 
@@ -30,7 +39,6 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
   const db = drizzle(ctx.d1);
   const github = () => opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
-  const setFlag = (key: string, enabled: boolean) => setControlFlag(ctx, key, enabled);
 
   app.get("/api/admin/state", ctx.guard.person, async (c) => {
     const fl = await getFlags(ctx);
@@ -44,6 +52,7 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       paused_kinds: pauses.results.map((r) => r.kind),
       flags: fl,
       layout: parsed?.success ? parsed.data : null,
+      pause_log: (await readPauseLog(ctx)).slice(0, 5),
     } as AdminState;
     return c.json(state);
   });
@@ -51,7 +60,50 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   app.put("/api/admin/release-pause", ctx.guard.person, async (c) => {
     const req = ReleasePauseRequest.safeParse(await json(c));
     if (!req.success) return c.json({ error: "bad body" }, 400);
-    await setFlag(PAUSE_RELEASES, req.data.paused);
+    await changeReleasePause(ctx, {
+      paused: req.data.paused,
+      actor: personOf(c),
+      reason: "Admin switch",
+    });
+    return c.json({ paused: req.data.paused });
+  });
+
+  // An agent's pause or resume, signed with the Job door key. The reason, a fresh timestamp and a nonce never seen
+  // before are all required: a captured request cannot be sent again. Everything it needs lives in KV, so it works
+  // while the database refuses (the usual time to want a pause).
+  app.post("/api/door/release-pause", ctx.guard.ingest, async (c) => {
+    let body: unknown;
+    try {
+      body = JSON.parse(rawBody(c));
+    } catch {
+      return c.json({ error: "bad body" }, 400);
+    }
+    const req = ReleasePauseDoorRequest.safeParse(body);
+    if (!req.success) {
+      const field = req.error.issues[0]?.path[0];
+      const what: Record<string, string> = {
+        reason: "reason required: say why, in 5 to 300 characters",
+        ts: "timestamp required (unix seconds)",
+        nonce: "nonce required: 16 to 64 letters, digits, - or _",
+        paused: "paused must be true or false",
+      };
+      return c.json({ error: what[String(field)] ?? "bad body" }, 400);
+    }
+    if (!kvOf(ctx)) return c.json({ error: "the controls store is not available" }, 503);
+    const nowS = Math.floor(ctx.now().getTime() / 1000);
+    if (Math.abs(nowS - req.data.ts) > PAUSE_DOOR_WINDOW_SECONDS)
+      return c.json(
+        { error: `stale timestamp: must be within ${PAUSE_DOOR_WINDOW_SECONDS} seconds of now` },
+        400,
+      );
+    // A request may be valid for up to twice the window (timestamp ahead, then behind), so the nonce outlives that.
+    if (!(await claimPauseNonce(ctx, req.data.nonce, 2 * PAUSE_DOOR_WINDOW_SECONDS + 60)))
+      return c.json({ error: "nonce already used: sign a new request" }, 409);
+    await changeReleasePause(ctx, {
+      paused: req.data.paused,
+      actor: req.data.actor ?? "agent",
+      reason: req.data.reason,
+    });
     return c.json({ paused: req.data.paused });
   });
 
@@ -72,7 +124,10 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   app.put("/api/admin/flags", ctx.guard.person, async (c) => {
     const req = FlagWrite.safeParse(await json(c));
     if (!req.success) return c.json({ error: "bad body" }, 400);
-    await setFlag(req.data.key, req.data.enabled);
+    await writeFlag(ctx, req.data.key, req.data.enabled, {
+      actor: personOf(c),
+      reason: "Admin flag write",
+    });
     return c.json(req.data);
   });
 
