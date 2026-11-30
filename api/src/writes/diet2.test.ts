@@ -6,22 +6,21 @@ import { fakeRows } from "../../../tools/fake/generate";
 import { storeSync } from "../kite/sync";
 import { seedPreview } from "../previewseed/seed";
 import { makeApp } from "../testkit";
-import { countedD1 } from "./count";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");
 
-/** An app whose counter never flushes by itself, so the rows a call writes are read exactly. */
+/** An app, plus a way to read how many table rows a call changed (SQLite's own count, over the one connection). */
 async function counted() {
   const db = new SqliteD1();
-  const c = countedD1(db, { now: NOW, flushRows: 1e9, flushMs: 1e12 });
   const t = await makeApp({ now: NOW, db });
   await t.app.request("/api/ping");
+  const total = () => (db.raw.prepare("select total_changes() as n").get() as { n: number }).n;
   const spent = async (f: () => Promise<unknown>) => {
-    const before = await c.counter.used();
+    const before = total();
     await f();
-    return (await c.counter.used()) - before;
+    return total() - before;
   };
-  return { ...t, spent, d1: () => c };
+  return { ...t, spent };
 }
 
 it("the ingest door writes a row once: the same row again costs nothing, a changed one is replaced", async () => {
@@ -103,7 +102,7 @@ it("a Kite sync with the same holdings keeps the last snapshot and writes only t
     gtts: [],
   };
   let at = NOW().getTime();
-  const sync = () => storeSync({ d1: t.d1(), now: () => new Date(at) }, data);
+  const sync = () => storeSync({ d1: t.db, now: () => new Date(at) }, data);
   const first = await t.spent(sync);
   at += 3600_000;
   const second = await t.spent(sync);

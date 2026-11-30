@@ -57,12 +57,9 @@ it("C-116-2 a press while GitHub refuses leaves the Job queued for the tick to d
   expect((await t.tick(IST("10:01"))).redispatched).toEqual(["analyse|ABC|2026-11-26"]);
 });
 
-it("C-116-2 a press needs a signed-in person, and a paused kind refuses", async () => {
+it("C-116-2 a press needs a signed-in person", async () => {
   const t = await scheduleApp({ datasets: [], now: () => IST("10:00"), env: { SP_ENV: "prod" } });
   expect((await t.press({ kind: "analyse", subject: "ABC" })).status).toBe(401);
-  const u = await scheduleApp({ datasets: [], now: () => IST("10:00") });
-  await u.db.prepare("insert into job_pauses (kind, paused_at) values ('analyse', 'x')").run();
-  expect((await u.press({ kind: "analyse", subject: "ABC" })).status).toBe(423);
 });
 
 it("C-116-2 a stuck documents Refresh is dispatched again to the private repo", async () => {

@@ -17,7 +17,7 @@ def dispatch_inputs(path):
 
 # A Job dispatch workflow runs a Job, directly through stockpilot.runtime or by calling _job.yml.
 JOBS = sorted(p for p in WORKFLOWS.glob("*.yml")
-              if p.name not in ("_job.yml", "retry.yml") and ("stockpilot.runtime" in p.read_text() or "_job.yml" in p.read_text()))
+              if p.name != "_job.yml" and ("stockpilot.runtime" in p.read_text() or "_job.yml" in p.read_text()))
 
 
 def test_there_are_job_workflows_to_check():
@@ -57,11 +57,3 @@ def test_a_schedule_never_sets_rerun():
         for line in flat.splitlines():
             if "--rerun" in line:
                 assert 'rerun" = "true"' in line.replace("'", '"') or "= true" in line or "=true" in line, (p.name, line)
-
-
-def test_the_retry_chain_never_sets_rerun():
-    for name in ("retry.yml", "_job.yml"):
-        for line in (WORKFLOWS / name).read_text().splitlines():
-            if "gh workflow run" in line:
-                assert "rerun" not in line, name
-    assert "rerun" not in dispatch_inputs(WORKFLOWS / "retry.yml")

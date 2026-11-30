@@ -3,11 +3,9 @@ import { AdminRetry, type AdminTicket, type Dataset, datasets } from "@stockpilo
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText } from "../app";
-import { latest as latestBackup } from "../backup/routes";
 import { type Calendar, isTradingDay } from "../calendar/calendar";
 import { loadCalendar } from "../calendar/routes";
 import { TICKET_REPO } from "../feedback/feedback";
-import { lateJobs, lateText } from "../health/late";
 import { expectedSeconds } from "../jobs/runtime";
 import { tracker } from "../secrets/routes";
 
@@ -30,13 +28,6 @@ const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
  * rule the 5-minute tick uses). A kind with no `run` entry only starts on a press: `at` is null.
  * `due` means today's start time has passed and the kind has no run today yet: the next tick starts it.
  */
-/** When the last backup and drill ran and whether they passed; counts and detail stay out of this answer. */
-async function backupTimes(ctx: Ctx) {
-  const got = (await latestBackup(ctx)) as Record<string, { at: string; ok: boolean } | null>;
-  const pick = (k: string) => (got[k] ? { at: istText(new Date(got[k].at)), ok: got[k].ok } : null);
-  return { backup: pick("backup"), drill: pick("drill") };
-}
-
 export function nextRuns(a: {
   now: Date;
   calendar: Calendar;
@@ -153,10 +144,6 @@ export function adminRoutes(
         kind: "job",
         text: `${r.kind} failed on ${r.day}. Try again below.`,
       });
-    for (const a of await all(ctx, "select subject from watcher_alerts where closed_at is null"))
-      needs.push({ id: `alert-${a.subject}`, kind: "alert", text: `${a.subject} needs a look.` });
-    for (const d of await all(ctx, "select dep, detail from dep_checks where ok = 0"))
-      needs.push({ id: `dep-${d.dep}`, kind: "dependency", text: `${d.dep}: ${d.detail}` });
     for (const f of await all(
       ctx,
       "select id, text from feedback where status = 'received' order by created_at",
@@ -168,8 +155,6 @@ export function adminRoutes(
       });
     for (const f of freshness.filter((f) => f.state === "stale"))
       needs.push({ id: `stale-${f.dataset}`, kind: "stale", text: `${f.dataset} is out of date.` });
-    for (const l of await lateJobs(ctx).catch(() => []))
-      needs.push({ id: `late-${l.job}`, kind: "late", text: lateText(l) });
     // Waiting prototypes: the owner's answer is needed. A GitHub hiccup leaves the rest of the list intact.
     const bot = botOf();
     if (bot) {
@@ -205,8 +190,6 @@ export function adminRoutes(
       usage,
       keys,
       next_runs,
-      backup: await backupTimes(ctx),
-      writes: await ctx.writes.status(),
     });
   });
 

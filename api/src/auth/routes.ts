@@ -27,7 +27,6 @@ import {
   ownerOnly,
   people,
   personForEmail,
-  publicOrigin,
   readCookie,
   SESSION_SECONDS,
   safeNext,
@@ -80,7 +79,7 @@ export default function routes(ctx: Ctx) {
       const origin = c.req.header("Origin");
       const same =
         origin !== undefined && origin !== "null"
-          ? origin === new URL(c.req.url).origin || origin === publicOrigin(env)
+          ? origin === new URL(c.req.url).origin
           : c.req.header("Sec-Fetch-Site") === "same-origin";
       if (!same) return c.json({ error: "cross_site" }, 403);
     }
@@ -152,7 +151,7 @@ export default function routes(ctx: Ctx) {
   // ---- Continue with Google: implicit flow, ID token by form post, no client secret ----
   const googleReady = () =>
     cookieKey(env) !== null && Object.keys(people(env)).length > 0 && !!env.GOOGLE_CLIENT_ID;
-  const originOf = (c: { req: { url: string } }) => publicOrigin(env) ?? new URL(c.req.url).origin;
+  const originOf = (c: { req: { url: string } }) => new URL(c.req.url).origin;
   // SameSite=None so the cookie rides Google's cross-site POST back to us; HttpOnly, Secure, host-only.
   const nonceCookieName = `${cookieName(env)}_g`;
   const nonceCookie = (value: string, maxAge: number) =>
@@ -276,12 +275,7 @@ export default function routes(ctx: Ctx) {
       );
       const who = wellFormed ? await personForEmail(env, email) : null;
       if (who && addrOk) {
-        const work = issueLink(
-          who,
-          people(env)[who] as string,
-          next,
-          publicOrigin(env) ?? new URL(c.req.url).origin,
-        );
+        const work = issueLink(who, people(env)[who] as string, next, new URL(c.req.url).origin);
         try {
           c.executionCtx.waitUntil(work);
         } catch {

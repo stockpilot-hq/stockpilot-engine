@@ -33,11 +33,6 @@ export const jobLocks = sqliteTable("job_locks", {
   expiresAt: text("expires_at").notNull(),
 });
 
-export const jobPauses = sqliteTable("job_pauses", {
-  kind: text("kind").primaryKey(),
-  pausedAt: text("paused_at").notNull(),
-});
-
 export const modelUsage = sqliteTable(
   "model_usage",
   {

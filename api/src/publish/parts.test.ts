@@ -1,4 +1,4 @@
-import { D1_DAILY_WRITES, PART_MAX_BYTES } from "@stockpilot/contract";
+import { PART_MAX_BYTES } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { makeApp } from "../testkit";
 import { readPart, readPartAt } from "./parts";
@@ -60,24 +60,6 @@ it("refuses a part over 200 KB, an owner data dataset, and an unsigned call", as
       })
     ).status,
   ).toBe(401);
-});
-
-it("reports skipped: budget, not an error, when the batch would pass 60% of the day's writes", async () => {
-  const t = await makeApp({ now: NOW });
-  await t.app.request("/api/ping");
-  await t.db
-    .prepare("insert or replace into write_count (day, rows, updated_at) values (?, ?, ?)")
-    .bind("2026-11-29", D1_DAILY_WRITES * 0.6 - 1, "x")
-    .run();
-  const res = await post(
-    t,
-    batch([
-      { part: "a", body: 1 },
-      { part: "b", body: 2 },
-    ]),
-  );
-  expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ status: "skipped", reason: "budget" });
 });
 
 it("readPart follows the pointer and a second read costs no row", async () => {

@@ -3,12 +3,6 @@ import { IsoDate, IstTime } from "../core/time";
 
 /** The most rows a dataset may publish as rows. Over it, a run publishes one file (decisions §2). */
 export const ROWS_LIMIT = 1000;
-/** Share of D1's daily writes (free plan: 100,000) the publishing door may use. The rest is kept for
- * people's own writes: stars, Not now, feedback, Sync. */
-export const D1_DAILY_WRITES = 100_000;
-export const DOOR_WRITE_SHARE = 0.8;
-/** Past this many rows written in an IST day, non-urgent writes (Job re-runs, rehearsals, refills) are refused. */
-export const NON_URGENT_WRITE_LIMIT = 80_000;
 
 /** Provenance every batch carries: where the rows came from, when they were fetched, what date they describe. */
 const Provenance = {

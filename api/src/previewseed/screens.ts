@@ -292,7 +292,7 @@ export async function seedScreens(
   const last = lastTradingDay(today);
   const prevDay = lastTradingDay(new Date(Date.parse(last) - 86400000).toISOString().slice(0, 10));
   const days = tradingDays(last, 320);
-  const at = `${last}T15:30:00+05:30`;
+  const _at = `${last}T15:30:00+05:30`;
   const stamp = istText(now);
   const q = (sql: string, ...v: unknown[]) => d1.prepare(sql).bind(...v);
   const out: unknown[] = [];

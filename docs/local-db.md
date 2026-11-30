@@ -88,8 +88,8 @@ to `/api/health/job`, which writes the Job's health to the controls store (`read
 
 ## Controls (KV)
 
-The release pause, the flags and each Job's health live in the `CONTROLS` KV namespace (`api/src/controls/`):
-`getFlags`, `setFlag`, `isReleasePaused`, `setReleasePause`, `writeHealth`, `readHealth`. Every flag write also goes to the
+The flags and each Job's health live in the `CONTROLS` KV namespace (`api/src/controls/`):
+`getFlags`, `setFlag`, `writeHealth`, `readHealth`. Every flag write also goes to the
 D1 `flags` table, a copy kept for one release; a read falls back to it when KV holds nothing or fails. The local app and the
 tests run with no KV bound, so the copy answers there. `wrangler*.toml` bind `CONTROLS` without an id: wrangler creates the
 namespace on the first deploy.

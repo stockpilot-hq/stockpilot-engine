@@ -9,8 +9,6 @@ import { applyPending, type Migration } from "../migrate/run";
 import { DB_LIMIT_HEADER, isDbLimit, PAUSED_TEXT } from "./db/limit";
 import type { Trace } from "./db/paused";
 import { screenServe } from "./screens/serve";
-import { countedD1, type WriteCounter } from "./writes/count";
-import { nonUrgent } from "./writes/guard";
 
 export type Env = {
   INGEST_HMAC_KEY?: string;
@@ -53,8 +51,6 @@ export type Ctx = {
   call: (path: string, init?: RequestInit) => Promise<Response>;
   /** Set on a per-request copy by a screen route that survives a refusing database (db/paused.ts). */
   trace?: Trace;
-  /** Rows written today, counted by the one D1 wrapper (api/src/writes). */
-  writes: WriteCounter;
   guard: { ingest: MiddlewareHandler; secret: MiddlewareHandler; person: MiddlewareHandler };
   /** Sign-in installs the real person guard here. Guards already handed to areas pick it up at once. */
   setPersonGuard: (guard: MiddlewareHandler) => void;
@@ -119,10 +115,7 @@ export function createApp(deps: {
   const now = deps.now ?? (() => new Date());
   const version = deps.version ?? deps.env.APP_VERSION ?? "dev";
   const app = new Hono();
-  // Every write below goes through this wrapper, which counts the rows the database reports written.
-  const counted = countedD1(deps.d1, { now });
-  deps.d1 = counted;
-  const db = drizzle(counted, { schema: core });
+  const db = drizzle(deps.d1, { schema: core });
 
   const ingest: MiddlewareHandler = async (c, next) => {
     const raw = await c.req.raw.clone().text();
@@ -150,22 +143,15 @@ export function createApp(deps: {
     registry: deps.registry,
     now,
     call: async (path, init) => app.request(path, init),
-    writes: counted.counter,
     guard: { ingest, secret, person },
     setPersonGuard: (guard) => {
       personImpl = guard;
     },
   };
 
-  // Before the first request on a new version: apply pending migrations, note the deploy.
+  // Before the first request on a new version: apply pending migrations.
   let ready: Promise<void> | undefined;
-  const boot = async () => {
-    await applyPending(deps.d1, deps.registry.migrations);
-    await deps.d1
-      .prepare("insert or ignore into deploys (version, first_seen_at) values (?, ?)")
-      .bind(version, istText(now()))
-      .run();
-  };
+  const boot = () => applyPending(deps.d1, deps.registry.migrations).then(() => undefined);
   // Every answer says which contract it speaks, so a page left open on an older one can show "updating".
   app.use("*", async (c, next) => {
     await next();
@@ -184,18 +170,6 @@ export function createApp(deps: {
       // Only the database's limit lets reads go on without the boot work. Anything else (a step that may not run) is a
       // real update in progress.
       if (!isDbLimit(err)) return c.json({ error: "updating" }, 503);
-    }
-    await next();
-  });
-
-  // Past the guard line, non-urgent writes (Job re-runs, rehearsals, refills) are refused; sign-in, Sync and the morning Jobs go on.
-  app.use("*", async (c, next) => {
-    if (await nonUrgent(c.req.raw)) {
-      if (await counted.counter.guarding())
-        return c.json(
-          { error: "write guard: today's database writes are nearly spent, try tomorrow" },
-          503,
-        );
     }
     await next();
   });

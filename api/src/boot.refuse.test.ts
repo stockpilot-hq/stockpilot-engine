@@ -61,17 +61,6 @@ async function seeded() {
   return db;
 }
 
-it("a fresh App with the database refusing still answers /api/status with the flag and db: refused", async () => {
-  const kv = memoryKv();
-  await kv.put("pause_releases", "1");
-  const db = await seeded();
-  refuse(db, "all");
-  const t = await makeApp({ now: NOW, db, env: { CONTROLS: kv } as never });
-  const res = await t.app.request("/api/status");
-  expect(res.status).toBe(200);
-  expect(await res.json()).toMatchObject({ paused: false, db: "refused", version: "v1" });
-});
-
 it("a cold start with the boot work refused serves the five screens from Parts, never a 503 'updating'", async () => {
   const db = await seeded();
   refuse(db, "boot");
@@ -119,7 +108,6 @@ it("pending migrations still apply once the database is up", async () => {
   const db = new SqliteD1();
   const restore = refuse(db, "all");
   const t = await makeApp({ now: NOW, db, env: { CONTROLS: memoryKv() } as never });
-  expect((await t.app.request("/api/status")).status).toBe(200);
   restore();
   expect((await t.app.request("/api/market/indices")).status).toBe(200);
   const row = (await db.prepare("select count(*) as n from d1_migrations").first()) as {

@@ -1,5 +1,5 @@
 # The reusable workflow every Job uses (decisions §2 Schedules, §6 Jobs). It starts nothing by itself:
-# a dispatch-only workflow (calendar.yml, archive.yml, ...) calls it with the Job's kind and dates.
+# a dispatch-only workflow (calendar.yml, history.yml, ...) calls it with the Job's kind and dates.
 # Public data only, so no model token and no private repo.
 name: _job
 on:
@@ -26,7 +26,7 @@ on:
         type: string
         default: ""
       rerun:
-        description: Run again a Job locked as failed and out of tries (hand dispatch only; schedules and the retry chain leave it off)
+        description: Run again a Job locked as failed and out of tries (hand dispatch only)
         type: boolean
         default: false
       timeout-minutes:
@@ -39,28 +39,16 @@ on:
     secrets:
       INGEST_HMAC_KEY:
         required: true
-      # Only the archive Job reads these (D1 over REST); empty elsewhere.
-      CF_ACCOUNT_ID:
-        required: false
-      D1_PRODUCTION_ID:
-        required: false
-      CF_D1_ARCHIVE_TOKEN:
-        required: false
 permissions:
   contents: read
 jobs:
   job:
     runs-on: ubuntu-latest
-    outputs:
-      detail: ${{ steps.detail.outputs.detail }}  # how a failed run ended, for retry.yml's `detail` input
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
       STOCKPILOT_API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
       STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
       JOB_DAY: ${{ inputs.day }}
-      CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-      D1_PRODUCTION_ID: ${{ secrets.D1_PRODUCTION_ID }}
-      CF_D1_ARCHIVE_TOKEN: ${{ secrets.CF_D1_ARCHIVE_TOKEN }}
     steps:
       # Jobs run the commit they were dispatched at, not whatever `production` points at (the run log names it).
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -80,7 +68,6 @@ jobs:
           TRADING_ONLY: ${{ inputs.trading-only }}
           RERUN: ${{ inputs.rerun }}
           STOCKPILOT_VERSION: ${{ github.sha }}
-          STOCKPILOT_RETRY: "1"  # a failure is reported by the retry chain after the last retry (retry.yml)
         run: |
           # A scheduled run can start late: take the IST day two hours back, so a run slipping past midnight still
           # asks about the day it was scheduled for.
@@ -92,54 +79,3 @@ jobs:
           [ "$RERUN" = "true" ] && args+=(--rerun)
           set -o pipefail
           uv run --frozen --project py python -m stockpilot.runtime "$KIND" "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/job.log"
-      # The Job's own failure line (or the log's last line), one line of at most 300 characters. retry.yml reads it, so a
-      # budget skip is never retried.
-      - name: Read the failure detail
-        id: detail
-        if: failure()
-        run: |
-          detail=$(python3 - "$RUNNER_TEMP/job.log" <<'PY' 2>/dev/null || true
-          import json, sys
-          last = fail = ""
-          for l in open(sys.argv[1], errors="replace"):
-              l = l.strip()
-              if not l:
-                  continue
-              last = l
-              try:
-                  r = json.loads(l)
-                  if r.get("state") == "fail":
-                      fail = str(r.get("text", ""))
-              except ValueError:
-                  pass
-          print(" ".join((fail or last).split())[:300])
-          PY
-          )
-          echo "detail=$detail" >> "$GITHUB_OUTPUT"
-  # A failed Job is run again after 15 minutes and then 60 (retry.yml). Skipped when a chain for it is already running,
-  # so a retry that fails does not start another chain.
-  retry:
-    needs: job
-    if: failure() && needs.job.result == 'failure'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      WORKFLOW: ${{ github.workflow_ref }}
-    steps:
-      - name: Start the retry chain
-        env:
-          KIND: ${{ inputs.kind }}
-          SUBJECT: ${{ inputs.subject }}
-          DAY: ${{ inputs.day }}
-          FROM: ${{ inputs.from }}
-          TO: ${{ inputs.to }}
-          DETAIL: ${{ needs.job.outputs.detail }}
-        run: |
-          file=$(echo "$WORKFLOW" | sed -E 's|.*/\.github/workflows/([^@]+)@.*|\1|')
-          busy=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow retry.yml --status in_progress --json displayTitle --jq "[.[] | select(.displayTitle == \"retry $file $SUBJECT\")] | length")
-          queued=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow retry.yml --status queued --json displayTitle --jq "[.[] | select(.displayTitle == \"retry $file $SUBJECT\")] | length")
-          if [ "$busy" != "0" ] || [ "$queued" != "0" ]; then echo "a retry chain for $file $SUBJECT is already running"; exit 0; fi
-          # --ref must be a branch; retry.yml's checkout uses the dispatched commit through its own inputs, not production's head.
-          gh workflow run retry.yml --repo "$GITHUB_REPOSITORY" --ref production -f workflow="$file" -f kind="$KIND" -f subject="$SUBJECT" -f day="$DAY" -f from="$FROM" -f to="$TO" -f detail="$DETAIL"

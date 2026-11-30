@@ -47,7 +47,7 @@ def server(tmp_path):
     try:
         for _ in range(100):
             try:
-                get(f"{url}/api/status")
+                get(f"{url}/api/health", {"x-health-secret": HEALTH})
                 break
             except OSError:
                 time.sleep(0.3)

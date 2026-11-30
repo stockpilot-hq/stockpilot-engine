@@ -12,7 +12,7 @@ import {
 import { Hono } from "hono";
 import { type Ctx, istDay, rawBody } from "../app";
 
-const SLACK = 7;
+const _SLACK = 7;
 
 export default function routes(ctx: Ctx) {
   const app = new Hono();

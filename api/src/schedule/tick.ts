@@ -4,7 +4,7 @@ import { type Dataset, DISPATCH_GRACE_MINUTES, JOB_MAX_ATTEMPTS } from "@stockpi
 import type { GithubBot } from "../../../adapters/src/github";
 import { istDay, istText } from "../app";
 import { loadCalendar } from "../calendar/routes";
-import { type Core, isPaused, type JobRow, LOCK_TTL_MINUTES } from "../jobs/runtime";
+import { type Core, type JobRow, LOCK_TTL_MINUTES } from "../jobs/runtime";
 import { dueRuns } from "./plan";
 
 export const ENGINE_REPO = "stockpilot-hq/stockpilot-engine";
@@ -117,7 +117,6 @@ export async function tick(core: Core, deps: TickDeps): Promise<TickResult> {
   );
   const calendar = await loadCalendar(core);
   for (const due of dueRuns({ datasets: deps.datasets, calendar, now, keys })) {
-    if (await isPaused(core, due.kind)) continue;
     if (!(await queueJob(core, due))) continue;
     if (
       await send(
@@ -145,7 +144,6 @@ export async function tick(core: Core, deps: TickDeps): Promise<TickResult> {
       .all()) as { results: JobRow[] }
   ).results;
   for (const row of stuck) {
-    if (await isPaused(core, row.kind)) continue;
     if (await send(row, row.key)) out.redispatched.push(row.key);
   }
 
@@ -190,7 +188,6 @@ export async function tick(core: Core, deps: TickDeps): Promise<TickResult> {
       .all()) as { results: JobRow[] }
   ).results;
   for (const row of retry) {
-    if (await isPaused(core, row.kind)) continue;
     // Back to queued first: only the tick that won this update dispatches, and a Job that begins
     // takes the queued row as its own.
     const won = await core.d1

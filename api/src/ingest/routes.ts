@@ -1,11 +1,9 @@
-// The ingest door (from v2's web/ingest): write-only, HMAC-signed, held to each dataset's day budget.
+// The ingest door (from v2's web/ingest): write-only, HMAC-signed.
 
 import { datasets, IngestRequest, migrationDatasets } from "@stockpilot/contract";
-import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { writeBudget } from "../../drizzle/core";
-import { type Ctx, istDay, rawBody } from "../app";
+import { type Ctx, rawBody } from "../app";
 import { replaceUnlessSame } from "../writes/unchanged";
 
 const IDENT = /^[a-z][a-z0-9_]*$/;
@@ -76,18 +74,9 @@ export default function routes(ctx: Ctx) {
       const p = (ds.row as z.ZodObject).safeParse(r);
       return p.success ? [p.data as Record<string, unknown>] : [];
     });
-    let held = req.data.rows.length - good.length;
+    const held = req.data.rows.length - good.length;
 
-    const day = istDay(ctx.now());
-    const [saved] = await ctx.db
-      .select()
-      .from(writeBudget)
-      .where(and(eq(writeBudget.day, day), eq(writeBudget.dataset, ds.name)));
-    const used = saved?.writes ?? 0;
-    const take = good.slice(0, Math.max(0, ds.writeBudget - used));
-    held += good.length - take.length;
-    if (take.length === 0 && good.length > 0)
-      return c.json({ error: "daily write budget reached", held_back: held }, 429);
+    const take = good;
 
     if (take.length > 0) {
       const cols = Object.keys((ds.row as z.ZodObject).shape);
@@ -101,11 +90,6 @@ export default function routes(ctx: Ctx) {
           );
           return ctx.d1.prepare(u.sql).bind(...u.binds);
         }),
-        ctx.d1
-          .prepare(
-            "insert into write_budget (day, dataset, writes) values (?, ?, ?) on conflict(day, dataset) do update set writes = writes + excluded.writes",
-          )
-          .bind(day, ds.name, take.length),
       ]);
     }
     return c.json({ accepted: take.length, held_back: held });

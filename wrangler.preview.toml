@@ -16,7 +16,7 @@ database_name = "stockpilot-v3-preview"
 database_id = "b35298af-8666-425c-b0e0-3054f487a017"
 migrations_dir = "api/.generated/migrations"
 
-# Controls (release pause, flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
+# Controls (flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
 [[kv_namespaces]]
 binding = "CONTROLS"
 

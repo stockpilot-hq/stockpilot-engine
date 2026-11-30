@@ -1,5 +1,5 @@
-# Production: one Worker serves the web build as static assets and the API on one origin.
-# Workers Builds deploys the `production` branch (docs/adr/0009-v3-cloudflare-wiring.md).
+# Account 1 (preview only): one Worker serves the web build as static assets and the API on one origin.
+# Production is `wrangler.account2.toml`, deployed by `promote.yml`.
 name = "stockpilot-app"
 main = "api/src/worker.ts"
 compatibility_date = "2026-11-01"
@@ -18,7 +18,7 @@ database_name = "stockpilot-v3"
 database_id = "99ae8d3c-cd34-4134-817a-8f42acf4eee7"
 migrations_dir = "api/.generated/migrations"
 
-# Controls (release pause, flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
+# Controls (flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
 [[kv_namespaces]]
 binding = "CONTROLS"
 

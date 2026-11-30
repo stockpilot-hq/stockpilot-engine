@@ -55,10 +55,6 @@ export type JobRow = {
 export const getJob = async (ctx: Core, key: string) =>
   (await ctx.d1.prepare("select * from job_runs where key = ?").bind(key).first()) as JobRow | null;
 
-export const isPaused = async (ctx: Core, kind: string) =>
-  (await ctx.d1.prepare("select 1 as p from job_pauses where kind = ?").bind(kind).first()) !==
-  null;
-
 /** Median seconds of the kind's last five finished runs, or null with none. */
 export async function expectedSeconds(ctx: Core, kind: string): Promise<number | null> {
   const r = (await ctx.d1
@@ -93,7 +89,6 @@ export async function beginJob(ctx: Core, b: Begin): Promise<BeginResult> {
   const now = ctx.now();
   const nowText = istText(now);
   const key = jobKey(b.kind, b.subject, b.day);
-  if (await isPaused(ctx, b.kind)) return { ok: false, status: 423, error: `${b.kind} is paused` };
 
   const existing = await getJob(ctx, key);
   if (existing) {

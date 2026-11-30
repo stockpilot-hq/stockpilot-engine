@@ -10,7 +10,7 @@ import {
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
-import { getJob, isPaused, jobKey } from "../jobs/runtime";
+import { getJob, jobKey } from "../jobs/runtime";
 import { readEveryStock } from "../publish/read";
 import { dispatchJob, queueJob } from "../schedule/tick";
 import { buildChart } from "./chart";
@@ -223,7 +223,6 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     if (!SYMBOL.test(symbol)) return c.json({ error: "not a stock symbol" }, 400);
     const existing = await loadState(ctx, symbol);
     if (existing && existing.state !== "failed") return c.json(existing);
-    if (await isPaused(ctx, LOAD_KIND)) return c.json({ error: `${LOAD_KIND} is paused` }, 423);
     const bot = opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
     if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
     const day = istDay(ctx.now());

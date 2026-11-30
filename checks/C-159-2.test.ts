@@ -6,7 +6,7 @@ describe("C-159-2 the check runner stores every result", () => {
   it("stores one result per registered production check, last one auditing the rest", async () => {
     const { registry, signed, withSecret } = await makeApp();
     const ids = registry.areas.flatMap((a) => a.checks ?? []).map((k) => k.id).sort();
-    expect(ids).toEqual(expect.arrayContaining(["C-121-1", "C-135-1", "C-137-1", "C-159-2"]));
+    expect(ids).toEqual(expect.arrayContaining(["C-121-1", "C-137-1", "C-159-2"]));
     const run = (await (await signed("POST", "/api/checks/run")).json()) as { results: { id: string; ok: boolean; detail: string }[] };
     expect(run.results.map((r) => r.id).sort()).toEqual(ids);
     expect(run.results.at(-1)?.id).toBe("C-159-2");

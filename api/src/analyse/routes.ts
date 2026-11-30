@@ -4,7 +4,7 @@ import { AnalyseCall, analyseCallCheck } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
-import { expectedSeconds, getJob, isPaused, jobKey } from "../jobs/runtime";
+import { expectedSeconds, getJob, jobKey } from "../jobs/runtime";
 import { readImpact } from "../news/impact";
 import { dispatchJob, queueJob } from "../schedule/tick";
 import { findStock, readHistory } from "../stocks/stocks";
@@ -159,7 +159,6 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
         key,
         expected_seconds: await expectedSeconds(ctx, KIND),
       });
-    if (await isPaused(ctx, KIND)) return c.json({ error: `${KIND} is paused` }, 423);
     const bot = opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
     if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
     if (existing)

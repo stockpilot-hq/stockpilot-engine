@@ -39,32 +39,3 @@ it("C-112-2 a big dataset keeps only its pointer and summary in D1", async () =>
   });
   expect(wrong.status).toBe(422);
 });
-
-it("C-112-2 past its write budget the door refuses a dataset; people's writes still land", async () => {
-  const t = await publishApp();
-  // `tiny` may write 5 rows a day.
-  expect((await t.rows("tiny", "a", items(5))).status).toBe(200);
-  const refused = await t.rows("tiny", "b", items(2));
-  expect(refused.status).toBe(429);
-  // The refused run cannot publish.
-  const fin = await t.finish("tiny", "b");
-  expect(fin.status).toBe(422);
-  // A person's own write (the Ping button) still lands.
-  const ping = await t.app.request("/api/ping", { method: "POST" });
-  expect(ping.status).toBe(200);
-  expect(((await t.db.prepare("select count(*) as n from ping").first()) as { n: number }).n).toBe(
-    1,
-  );
-});
-
-it("C-112-2 the door keeps a share of D1's daily writes for people", async () => {
-  const t = await publishApp();
-  await t.read("roomy"); // applies the migrations
-  const day = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-  await t.db
-    .prepare("insert into write_budget (day, dataset, writes) values (?, 'elsewhere', 80000)")
-    .bind(day)
-    .run();
-  expect((await t.rows("roomy", "a", items(2))).status).toBe(429);
-  expect((await t.app.request("/api/ping", { method: "POST" })).status).toBe(200);
-});

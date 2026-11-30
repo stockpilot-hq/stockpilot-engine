@@ -1,5 +1,5 @@
 // Cron duties. The Jobs' schedules moved to GitHub Actions (brief D15), so no duty here starts a Job. What is left runs
-// until its slice retires it: quotes (S2, D6), watcher (S3), secrets, feedback. One Worker cron every 5 minutes puts one message per due duty on a
+// until its slice retires it: quotes (S2, D6), secrets, feedback. One Worker cron every 5 minutes puts one message per due duty on a
 // Cloudflare Queue; the consumer runs each in its own invocation with its own heartbeat, so one failing or
 // slow duty stops nothing else and each stays inside the 10 ms CPU limit.
 import { istText } from "../app";
@@ -7,7 +7,6 @@ import { feedbackDuty } from "../feedback/duty";
 import type { Core } from "../jobs/runtime";
 import { quotesDuty } from "../quotes/duty";
 import { runSecretsDuty } from "../secrets/duty";
-import { watcherDuty } from "../watcher/duties";
 
 export type Duty = {
   id: string;
@@ -21,10 +20,9 @@ export type Queue = { send(message: DutyMessage): Promise<void> };
 
 const notYet = (what: string) => async () => `${what} is not built yet`;
 
-/** The duties. Later tickets replace `run` for quotes, watcher and digest; add a duty by adding a line. */
+/** The duties. Later tickets replace `run` for quotes and digest; add a duty by adding a line. */
 export const DUTIES: Duty[] = [
   quotesDuty,
-  watcherDuty,
   {
     id: "secrets",
     everyMinutes: 60,

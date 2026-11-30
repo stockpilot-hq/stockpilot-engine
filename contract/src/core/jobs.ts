@@ -14,8 +14,6 @@ export const JobKind = z.enum([
   "news_collect",
   "history_backfill",
   "nightly",
-  "backup",
-  "drill",
   "ping",
   "calendar",
   "funds",

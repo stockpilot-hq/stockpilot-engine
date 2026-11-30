@@ -1,5 +1,5 @@
 // Core tables. Each later area keeps its own schema file at api/src/<area>/schema.ts.
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const ping = sqliteTable("ping", {
   id: text("id").primaryKey(),
@@ -19,16 +19,6 @@ export const jobs = sqliteTable(
     finishedAt: text("finished_at"),
   },
   (t) => [index("jobs_kind_started").on(t.kind, t.startedAt)],
-);
-
-export const writeBudget = sqliteTable(
-  "write_budget",
-  {
-    day: text("day").notNull(),
-    dataset: text("dataset").notNull(),
-    writes: integer("writes").notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.day, t.dataset] })],
 );
 
 export const heartbeats = sqliteTable("heartbeats", {
@@ -52,9 +42,4 @@ export const checkResults = sqliteTable("check_results", {
   ok: integer("ok", { mode: "boolean" }).notNull(),
   at: text("at").notNull(),
   detail: text("detail").notNull(),
-});
-
-export const deploys = sqliteTable("deploys", {
-  version: text("version").primaryKey(),
-  firstSeenAt: text("first_seen_at").notNull(),
 });

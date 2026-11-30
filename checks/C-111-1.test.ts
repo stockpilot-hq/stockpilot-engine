@@ -6,7 +6,7 @@ import { JobKind } from "../contract/src/core/jobs";
 import { datasets } from "../contract/src/datasets";
 
 describe("C-111-1 dataset registry", () => {
-  it("names a producer, table or file, schedule, freshness promise, checks, recompute flag and write budget for every dataset", () => {
+  it("names a producer, table or file, schedule, freshness promise, checks, recompute flag for every dataset", () => {
     for (const [key, ds] of Object.entries(datasets) as [
       string,
       (typeof datasets)[keyof typeof datasets],
@@ -18,7 +18,6 @@ describe("C-111-1 dataset registry", () => {
       expect(ds.freshnessHours, `${key} freshness`).toBeGreaterThan(0);
       expect(ds.checks.row.length + ds.checks.run.length, `${key} checks`).toBeGreaterThan(0);
       expect(typeof ds.recomputable, `${key} recompute`).toBe("boolean");
-      expect(ds.writeBudget, `${key} write budget`).toBeGreaterThan(0);
       expect(typeof ds.row.safeParse, `${key} row schema`).toBe("function");
     }
   });

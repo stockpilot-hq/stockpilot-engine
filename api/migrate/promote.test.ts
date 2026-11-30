@@ -2,29 +2,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { repoRoot } from "./discover";
-import { extractWhatsNew, judgeSmoke, prNumbers, runSmoke } from "./promote";
+import { extractWhatsNew, prNumbers } from "./promote";
 
 const yml = readFileSync(join(repoRoot, ".github/workflows/promote.yml"), "utf8");
 
 describe("promote.yml", () => {
-  it("no deploy path consults the release pause while it is switched off", () => {
-    const wf = join(repoRoot, ".github/workflows");
-    for (const file of ["promote.yml", "deploy-account2.yml"]) {
-      const live = readFileSync(join(wf, file), "utf8")
-        .split("\n")
-        .filter((l) => !l.trim().startsWith("#"))
-        .join("\n");
-      expect(live, file).not.toMatch(/deploy-decision|steps\.decide|api\/status/);
-    }
-  });
-  it("re-runs green main before moving production, then posts What's new and runs one smoke check", () => {
-    const at = (s: string) => yml.indexOf(s);
-    expect(at("Re-run green main")).toBeLessThan(at("Move production"));
-    expect(at("Move production")).toBeLessThan(at("Post What's new"));
-    expect(at("Post What's new")).toBeLessThan(at("Wait for Workers Builds"));
-    expect(at("Wait for Workers Builds")).toBeLessThan(at("Smoke check"));
-    expect(yml).not.toContain("production check and store");
-    expect(yml).toContain("refs/heads/production");
+  it("is a plain deploy of green main: no pause, smoke, status or verify step", () => {
+    const live = yml
+      .split("\n")
+      .filter((l) => !l.trim().startsWith("#"))
+      .join("\n");
+    expect(live).not.toMatch(/smoke|verify|deploy-decision|api\/status|refs\/heads\/production/);
+    expect(live).toContain("wrangler deploy --config wrangler.account2.toml");
   });
 });
 
@@ -46,63 +35,5 @@ describe("What's new lines", () => {
     expect(prNumbers(["Add pane (#12)", "fix (#13)", "no number", "Add pane (#12)"])).toEqual([
       12, 13,
     ]);
-  });
-});
-
-describe("judgeSmoke", () => {
-  it("is green when the deployed commit answers", () =>
-    expect(judgeSmoke("a", { version: "a", paused: false, db: "ok" })).toMatchObject({ ok: true }));
-  it("is not red while the database refuses", () =>
-    expect(judgeSmoke("a", { version: "a", paused: false, db: "refused" }).ok).toBe(true));
-  it("is not a verdict while another version is still serving", () =>
-    expect(judgeSmoke("a", { version: "b", paused: false })).toMatchObject({
-      ok: true,
-      pending: true,
-    }));
-  it("is red when the status does not answer", () => expect(judgeSmoke("a", null).ok).toBe(false));
-});
-
-describe("the deploy smoke check", () => {
-  const up = { version: "abc", paused: false, db: "ok" };
-  it("green does not roll back", async () => {
-    const reds: string[] = [];
-    const r = await runSmoke("abc", {
-      status: async () => up,
-      onRed: async (d) => void reds.push(d),
-      sleep: async () => {},
-    });
-    expect(r.ok).toBe(true);
-    expect(reds).toHaveLength(0);
-  });
-  it("red on both runs rolls back and pauses through onRed, once", async () => {
-    const reds: string[] = [];
-    const r = await runSmoke("abc", {
-      status: async () => null,
-      onRed: async (d) => void reds.push(d),
-      sleep: async () => {},
-    });
-    expect(r.ok).toBe(false);
-    expect(reds).toEqual(["smoke: status did not answer"]);
-  });
-  it("red that clears on the second run does not roll back", async () => {
-    let n = 0;
-    const reds: string[] = [];
-    const r = await runSmoke("abc", {
-      status: async () => (++n === 1 ? null : up),
-      onRed: async (d) => void reds.push(d),
-      sleep: async () => {},
-    });
-    expect(r.ok).toBe(true);
-    expect(reds).toHaveLength(0);
-  });
-  it("a database that refuses is amber, not red", async () => {
-    const r = await runSmoke("abc", {
-      status: async () => ({ ...up, db: "refused" }),
-      onRed: async () => {
-        throw new Error("must not roll back");
-      },
-      sleep: async () => {},
-    });
-    expect(r.ok).toBe(true);
   });
 });

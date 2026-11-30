@@ -2,10 +2,8 @@
 // 200 KB. `writeParts` is the one writer (the ingest door calls it); `readPart` is the one reader: one row by key, kept
 // in this isolate's memory by run, so a repeat read costs no database row at all.
 import {
-  D1_DAILY_WRITES,
   kindOf,
   PART_MAX_BYTES,
-  PARTS_WRITE_SHARE,
   type PartsRequest,
   type PartsResponse,
 } from "@stockpilot/contract";
@@ -30,8 +28,7 @@ const keyOf = (dataset: string, run: string, part: string) => `${dataset}/${run}
 
 export class PartError extends Error {}
 
-/** Write a batch of parts. A part already stored with the same body writes nothing. Refuses, as "skipped: budget", a
- * batch that would take the day past its share of the write limit (spec 194 D13). */
+/** Write a batch of parts. A part already stored with the same body writes nothing. */
 export async function writeParts(ctx: Ctx, req: PartsRequest): Promise<PartsResponse> {
   if (kindOf(req.dataset) !== "published_data")
     throw new PartError(`${req.dataset} is not published data`);
@@ -43,8 +40,6 @@ export async function writeParts(ctx: Ctx, req: PartsRequest): Promise<PartsResp
   });
   if (rows.length > req.expected_rows)
     throw new PartError(`batch has ${rows.length} parts, declared ${req.expected_rows}`);
-  if ((await ctx.writes.used()) + req.expected_rows > D1_DAILY_WRITES * PARTS_WRITE_SHARE)
-    return { status: "skipped", reason: "budget" };
 
   // One statement per part: a row with the same body is left alone (no write), otherwise it is replaced.
   const out = await ctx.d1.batch(

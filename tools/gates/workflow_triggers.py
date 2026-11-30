@@ -17,7 +17,7 @@ import re
 
 import yaml
 
-EXEMPT = {"ci.yml", "promote.yml", "verify.yml"}  # verify.yml follows promote (workflow_run, main only)
+EXEMPT = {"ci.yml", "promote.yml"}
 FULLSTACK = {"fullstack.yml"}  # v3.2 #298: a push to the named integration branch, or by hand; no Cloudflare, explicit permissions
 REUSABLE = {"_job.yml"}  # called by the dispatch-only workflows; starts nothing by itself
 MAIN_GUARD = "refs/heads/main"
@@ -28,13 +28,11 @@ PRODUCTION_READ = re.compile(
 
 
 # Started by hand or by another workflow, never by a timer. Every Job (calendar ... usprices) is started by hand until launch
-# (v3.2, #297); analyse, bench, fundcall and postmortem need a model (v3.2, #251); archive goes with `dataset_rows` (v3.1c);
-# backup is started by the private repo's nightly step; the rest are tools.
+# (v3.2, #297); analyse, bench, fundcall and postmortem need a model (v3.2, #251); the rest are tools.
 MANUAL = {
     "calendar.yml", "dividends.yml", "facts.yml", "forecast.yml", "fundholdings.yml", "funds.yml", "history.yml", "lists.yml",
     "market.yml", "mechanical.yml", "news.yml", "record.yml", "screen.yml", "universe.yml", "usprices.yml",
-    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "archive.yml", "backup.yml", "deploy-account2.yml",
-    "frontdoor.yml", "fundhouseprobe.yml", "move.yml", "retry.yml",
+    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml",
 }
 
 

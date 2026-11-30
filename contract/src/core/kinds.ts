@@ -104,7 +104,7 @@ export const PartName = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,63}$/);
 export const PartsRequest = z.object({
   dataset: z.string().min(1),
   run_id: z.string().min(1),
-  /** Rows this batch will write, declared up front: the door refuses a batch that takes the day past its share. */
+  /** Rows this batch will write, declared up front: a batch with more parts than declared is refused. */
   expected_rows: z.number().int().min(1).max(500),
   parts: z
     .array(z.object({ part: PartName, body: z.unknown() }))
@@ -112,18 +112,12 @@ export const PartsRequest = z.object({
     .max(100),
 });
 export type PartsRequest = z.infer<typeof PartsRequest>;
-export const PartsResponse = z.discriminatedUnion("status", [
-  z.object({
-    status: z.literal("ok"),
-    written: z.number().int().min(0),
-    unchanged: z.number().int().min(0),
-  }),
-  z.object({ status: z.literal("skipped"), reason: z.literal("budget") }),
-]);
+export const PartsResponse = z.object({
+  status: z.literal("ok"),
+  written: z.number().int().min(0),
+  unchanged: z.number().int().min(0),
+});
 export type PartsResponse = z.infer<typeof PartsResponse>;
-/** The door refuses a write that would take the day past this share of D1's daily write limit (spec 194 D13). */
-export const PARTS_WRITE_SHARE = 0.6;
-
 /** Workers KV allows this many puts a day (free plan, whole account). */
 export const KV_DAILY_PUTS = 1000;
 /** Part copies in KV (#256) may use this share of the day's puts, together with the Job health puts. */
@@ -132,14 +126,8 @@ export const PARTS_KV_SHARE = 0.3;
 /** KV keys of the controls store (brief D9). Flags are `flag:<key>`; health is `health:<part>`; the copy of a Part is
  * `part:<dataset>/<part>`; `kvputs:<UTC day>` counts the day's puts (Parts and health) against the share above. */
 export const CONTROL_KEYS = {
-  releasePause: "pause_releases",
-  /** The last changes of the pause: who, when, why. Newest first. */
-  pauseLog: "pause_log",
-  /** A pause-door nonce already used (expires after the replay window). */
-  pauseNoncePrefix: "pause_nonce:",
   flagPrefix: "flag:",
   healthPrefix: "health:",
-  rollbackPrefix: "rollback:",
   partPrefix: "part:",
   putCountPrefix: "kvputs:",
 } as const;

@@ -3,7 +3,6 @@
 import { createApp, type Env } from "./app";
 import { registry, version } from "./generated/registry";
 import { type DutyMessage, enqueueDuties, handleBatch } from "./schedule/duties";
-import { countedD1 } from "./writes/count";
 
 type Bindings = Env & {
   DB: unknown;
@@ -18,7 +17,7 @@ type Bindings = Env & {
   /** Read-only analytics token: Cloudflare usage is read once a day into the health record. */
   CF_ANALYTICS_TOKEN?: string;
   /** "1" on the one App that serves the site. The other account's copy keeps answering but runs no duties,
-   *  so Jobs are dispatched once (two Cloudflare accounts, docs/cutover-v3.md). */
+   *  so Jobs are dispatched once (the other account serves preview only). */
   SP_LIVE?: string;
 };
 let app: ReturnType<typeof createApp> | undefined;
@@ -41,7 +40,7 @@ export default {
     env: Bindings,
   ): Promise<void> {
     await handleBatch(batch, {
-      d1: countedD1(env.DB),
+      d1: env.DB as never,
       env,
       version,
       now: () => new Date(),

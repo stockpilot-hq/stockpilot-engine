@@ -2,16 +2,14 @@
 // staged, and become what screens read only when the run finishes and its checks pass, by moving the
 // dataset's pointer in one write. A failed run leaves the last good run served.
 import {
-  D1_DAILY_WRITES,
   type Dataset,
-  DOOR_WRITE_SHARE,
   PartsRequest,
   PublishFinishRequest,
   PublishRowsRequest,
   ROWS_LIMIT,
 } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { type Ctx, istDay, istText, rawBody } from "../app";
+import { type Ctx, istText, rawBody } from "../app";
 import { type Datasets, defaultDatasets, forget, lookup } from "./lib";
 import { PartError, writeParts } from "./parts";
 
@@ -58,13 +56,6 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
     const ds = lookup(all, name);
     return ds && IDENT.test(ds.table) ? ds : undefined;
   };
-  const doorUsedToday = async (day: string) => {
-    const r = (await ctx.d1
-      .prepare("select coalesce(sum(writes), 0) as n from write_budget where day = ?")
-      .bind(day)
-      .first()) as { n: number } | null;
-    return r?.n ?? 0;
-  };
   const run = async (dataset: string, runId: string) =>
     (await ctx.d1
       .prepare(
@@ -88,7 +79,6 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
     if (ds.delivery === "file")
       return c.json({ error: "this dataset publishes one file per run, not rows" }, 422);
 
-    const day = istDay(ctx.now());
     const existing = await run(ds.name, b.run_id);
     if (existing && existing.status !== "running")
       return c.json({ error: "run already finished" }, 409);
@@ -106,18 +96,6 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
       else held.push({ seq: base + i, reason: v.reason, row: r });
     });
 
-    const dayUsed =
-      (
-        (await ctx.d1
-          .prepare("select writes from write_budget where day = ? and dataset = ?")
-          .bind(day, ds.name)
-          .first()) as { writes: number } | null
-      )?.writes ?? 0;
-    const room = Math.max(0, ds.writeBudget - dayUsed);
-    const doorRoom = Math.max(
-      0,
-      Math.floor(D1_DAILY_WRITES * DOOR_WRITE_SHARE) - (await doorUsedToday(day)),
-    );
     const keptHeld = held.slice(0, HELD_KEPT);
     // Rows identical to the same seq of the run being served are not written again: the run holds only what changed,
     // and `finish` carries the rest forward. Once a row has been held back the run stages everything (a held row's seq
@@ -145,18 +123,7 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
         for (const r of part)
           if (bodies.get(r.seq) === JSON.stringify(r.row)) sameBefore.add(r.seq);
       }
-    // The budget counts rows that are written; rows identical to the served run cost nothing and always go through.
-    let budgetLeft = Math.max(0, Math.min(room, doorRoom) - keptHeld.length);
-    const take: typeof good = [];
-    for (const r of good) {
-      if (sameBefore.has(r.seq)) take.push(r);
-      else if (budgetLeft > 0) {
-        take.push(r);
-        budgetLeft--;
-      }
-    }
-    const refused = good.length - take.length;
-    const staged = take.filter((r) => !sameBefore.has(r.seq));
+    const staged = good.filter((r) => !sameBefore.has(r.seq));
 
     const statements = [
       ctx.d1
@@ -186,24 +153,13 @@ export function publishRoutes(ctx: Ctx, all: Datasets = defaultDatasets) {
     statements.push(
       ctx.d1
         .prepare(
-          "update runs set accepted = accepted + ?, held = held + ?, refused = refused + ? where dataset = ? and run_id = ?",
+          "update runs set accepted = accepted + ?, held = held + ? where dataset = ? and run_id = ?",
         )
-        .bind(take.length, held.length, refused, ds.name, b.run_id),
+        .bind(good.length, held.length, ds.name, b.run_id),
     );
-    const spent = staged.length + keptHeld.length;
-    if (spent > 0)
-      statements.push(
-        ctx.d1
-          .prepare(
-            "insert into write_budget (day, dataset, writes) values (?, ?, ?) on conflict(day, dataset) do update set writes = writes + excluded.writes",
-          )
-          .bind(day, ds.name, spent),
-      );
     await ctx.d1.batch(statements);
 
-    if (refused > 0 && take.length === 0)
-      return c.json({ error: "daily write budget reached", held_back: held.length }, 429);
-    return c.json({ accepted: take.length, held_back: held.length + refused });
+    return c.json({ accepted: good.length, held_back: held.length });
   });
 
   // For a `delivery: file` dataset's Job: the run's file as one gzip (base64), stored under its content-hashed name before

@@ -28,7 +28,7 @@ import {
 import { MarketRow, marketRowCheck } from "./today/today";
 
 /** One line per dataset (decisions §2 Publishing). Python validates rows against `row`'s generated
- * JSON Schema; the door enforces `writeBudget` per day. */
+ * JSON Schema. */
 export type Dataset = {
   /** Registry key, also the ingest door's `dataset` value. */
   name: string;
@@ -44,8 +44,6 @@ export type Dataset = {
   /** `private` datasets (holdings, trades, tax, feedback) never leave the owner's store: previews fill them with made-up rows only. Every registry entry states it (checks/C-203-1 fails otherwise). */
   visibility?: "public" | "private";
   recomputable: boolean;
-  /** Most D1 rows this dataset may write in a day (a row costs 1 + its indexes). */
-  writeBudget: number;
   row: z.ZodType;
   /** `rows` (default, up to 1,000 per run) or `file`: one content-hashed file per run, only its pointer and summary in D1. */
   delivery?: "rows" | "file";
@@ -57,7 +55,7 @@ export type Dataset = {
     rows?: Record<string, unknown>[];
     summary: Record<string, unknown>;
   }) => string | null;
-  /** Most rows one run may publish as rows when the default (ROWS_LIMIT) is too small: the screens read these rows from D1 (the universe, the facts), so they cannot be a file. Never above `writeBudget`. */
+  /** Most rows one run may publish as rows when the default (ROWS_LIMIT) is too small: the screens read these rows from D1 (the universe, the facts), so they cannot be a file. */
   rowsLimit?: number;
   /** Share of a run's rows that may be held back before the run fails (default 0.2). */
   heldBackLimit?: number;
@@ -75,7 +73,6 @@ export const datasets = {
     checks: { row: ["id is not empty", "at is IST"], run: [] },
     visibility: "public",
     recomputable: false,
-    writeBudget: 200,
     row: PingRow,
   },
   documents: {
@@ -87,7 +84,6 @@ export const datasets = {
     checks: { row: ["account and source are present", "date is a date"], run: [] },
     visibility: "private",
     recomputable: false,
-    writeBudget: 1000,
     row: RawTrade,
   },
   calendar: {
@@ -99,7 +95,6 @@ export const datasets = {
     checks: { row: ["kind is known", "date is a date"], run: ["at least one holiday listed"] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 1000,
     row: CalendarRow,
     rowCheck: calendarRowCheck,
     run: { at: "07:00", on: "every" },
@@ -115,7 +110,6 @@ export const datasets = {
     checks: { row: ["at least two NAVs", "costs are not negative"], run: ["at least 100 funds"] },
     visibility: "private",
     recomputable: true,
-    writeBudget: 2700,
     row: FundRow,
     rowCheck: fundRowCheck,
     run: { at: "21:00", on: "every" },
@@ -133,7 +127,6 @@ export const datasets = {
     },
     visibility: "private",
     recomputable: true,
-    writeBudget: 1500,
     row: FundCallRow,
     rowCheck: fundCallRowCheck,
     run: { at: "21:00", on: "every" },
@@ -149,7 +142,6 @@ export const datasets = {
     checks: { row: ["at least one holding"], run: ["at least 20 funds"] },
     visibility: "private",
     recomputable: true,
-    writeBudget: 2700,
     row: FundHoldingsRow,
     rowCheck: fundHoldingsRowCheck,
     run: { at: "22:00", on: "every" },
@@ -167,7 +159,6 @@ export const datasets = {
     },
     visibility: "public",
     recomputable: true,
-    writeBudget: 5000,
     rowsLimit: 5000,
     row: FactsRow,
     rowCheck: factsRowCheck,
@@ -183,7 +174,6 @@ export const datasets = {
     checks: { row: [], run: ["at least 100 stocks"] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 10,
     row: ScreenRow,
     delivery: "file",
     run: { at: "22:30", on: "trading" },
@@ -198,7 +188,6 @@ export const datasets = {
     checks: { row: ["id is not empty"], run: [] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 10,
     row: CallsRun,
     run: { at: "23:00", on: "trading" },
   },
@@ -214,7 +203,6 @@ export const datasets = {
     },
     visibility: "public",
     recomputable: true,
-    writeBudget: 4000,
     row: ListRow,
     rowCheck: listRowCheck,
     runCheck: (run) =>
@@ -231,7 +219,6 @@ export const datasets = {
     checks: { row: ["id is not empty"], run: [] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 10,
     row: RecordRun,
     run: { at: "23:30", on: "trading" },
   },
@@ -244,7 +231,6 @@ export const datasets = {
     checks: { row: ["at least one figure", "every sentence has Bengali"], run: [] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 10,
     row: MarketRow,
     rowCheck: marketRowCheck,
     run: { at: "22:00", on: "trading" },
@@ -258,7 +244,6 @@ export const datasets = {
     checks: { row: ["id is not empty"], run: [] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 700,
     row: DividendsRun,
     run: { at: "06:45", on: "every" },
   },
@@ -271,7 +256,6 @@ export const datasets = {
     checks: { row: ["id is not empty"], run: [] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 300,
     row: UsPricesRun,
     run: { at: "06:30", on: "every" },
   },
@@ -284,7 +268,6 @@ export const datasets = {
     checks: { row: ["id, link and title are present"], run: [] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 6000,
     row: NewsItemRow,
   },
   history: {
@@ -296,7 +279,6 @@ export const datasets = {
     checks: { row: ["id is not empty"], run: [] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 50,
     row: HistoryRun,
     run: { at: "21:00", on: "trading" },
   },
@@ -309,7 +291,6 @@ export const datasets = {
     checks: { row: ["id is not empty"], run: [] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 10,
     row: MechanicalRun,
     run: { at: "21:30", on: "trading" },
   },
@@ -325,7 +306,6 @@ export const datasets = {
     },
     visibility: "public",
     recomputable: true,
-    writeBudget: 30000,
     rowsLimit: 12000,
     row: UniverseRow,
     rowCheck: universeRowCheck,
@@ -344,7 +324,6 @@ export const datasets = {
     checks: { row: [], run: ["at least 1,500 stocks"] },
     visibility: "public",
     recomputable: true,
-    writeBudget: 10,
     row: StockListRow,
     delivery: "file",
     runCheck: (run) => (run.rowCount < STOCKLIST_NSE_MIN ? "fewer than 1,500 stocks" : null),
@@ -359,7 +338,6 @@ export const datasets = {
     checks: { row: ["text is not empty", "status is known"], run: [] },
     visibility: "private",
     recomputable: false,
-    writeBudget: 500,
     row: FeedbackRow,
   },
 } as const satisfies Record<string, Dataset>;

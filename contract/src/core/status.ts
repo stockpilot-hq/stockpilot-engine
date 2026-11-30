@@ -1,21 +1,6 @@
 import { z } from "zod";
 import { IstTime } from "./time";
 
-/** Public and free of data: builders and dispatchers read it, so it carries no private value. */
-export const StatusResponse = z.object({
-  at: IstTime,
-  version: z.string(),
-  paused: z.boolean(),
-  /** "refused" while the database takes no reads: the pause and version still answer (brief D9). */
-  db: z.enum(["ok", "refused"]).optional(),
-  checks: z.record(z.string(), z.object({ ok: z.boolean(), at: IstTime })),
-  budgets: z.record(
-    z.string(),
-    z.object({ used: z.number().int(), limit: z.number().int(), percent: z.number() }),
-  ),
-});
-export type StatusResponse = z.infer<typeof StatusResponse>;
-
 export const ChecksRunResponse = z.object({
   results: z.array(z.object({ id: z.string(), ok: z.boolean(), detail: z.string() })),
 });

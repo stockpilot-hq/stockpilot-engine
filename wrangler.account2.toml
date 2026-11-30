@@ -1,7 +1,5 @@
-# Production on the second Cloudflare account (its own free daily database allowance). Same Worker as
-# wrangler.toml; only the database differs. Deployed by `.github/workflows/deploy-account2.yml`; the
-# account comes from CLOUDFLARE_ACCOUNT_ID in the `account2` environment. The front door picks the account
-# with its APP_ORIGIN variable (docs/cutover-v3.md).
+# Production (Cloudflare account 2; its own free daily database allowance). Deployed by `promote.yml` from green `main`;
+# the account comes from CLOUDFLARE_ACCOUNT_ID in the `account2` environment.
 name = "stockpilot-app"
 main = "api/src/worker.ts"
 compatibility_date = "2026-11-01"
@@ -20,7 +18,7 @@ database_name = "stockpilot-v3"
 database_id = "2d63146e-423b-4d71-9c8f-5f7d3b5dcf8e"
 migrations_dir = "api/.generated/migrations"
 
-# Controls (release pause, flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
+# Controls (flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
 [[kv_namespaces]]
 binding = "CONTROLS"
 

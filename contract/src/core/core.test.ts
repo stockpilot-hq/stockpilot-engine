@@ -11,7 +11,6 @@ describe("core contract", () => {
     );
   });
   it("registers the ping dataset with a write budget and a producing job", () => {
-    expect(datasets.ping.writeBudget).toBeGreaterThan(0);
     expect(JobKind.safeParse(datasets.ping.job).success).toBe(true);
   });
   it("drops the job kinds decisions drop", () => {
