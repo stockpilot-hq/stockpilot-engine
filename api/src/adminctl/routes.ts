@@ -26,8 +26,8 @@ import {
   readPauseLog,
   writeFlag,
 } from "../controls/controls";
+import { ENGINE_REPO } from "../schedule/dispatch";
 import { scheduleRoutes } from "../schedule/routes";
-import { ENGINE_REPO } from "../schedule/tick";
 
 const DAY = 86_400_000;
 const json = async (c: { req: { json: () => Promise<unknown> } }) =>

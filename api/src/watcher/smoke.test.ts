@@ -80,7 +80,7 @@ it("a part that was due after the deploy and has not beaten still counts as red"
   const t = await opsApp();
   const platform = fakePlatform();
   await beat(t, {
-    part: "duty.quotes",
+    part: "job.ping",
     version: "v0",
     at: before,
     ok: true,

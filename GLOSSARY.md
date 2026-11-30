@@ -135,7 +135,7 @@ One execution of a scheduled job, archived with its brief, calls and dashboard.
 (v1) A job an owner asked for from a dashboard button, queued in KV. In v2 this is a **Job**.
 
 **Tick**:
-The Worker's 5-minute timer. It queues the Worker's own duties and dispatches queued button Jobs and retries; it no longer starts the nightly Jobs, which run from their own GitHub Actions schedules. It is not the one timed command any more. A button Job that did not finish is dispatched again by a later tick.
+(Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker has no cron trigger and runs no duty; a Job starts only by `workflow_dispatch`, by hand or from a button.
 
 **Door**:
 A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports and datasets) and the bench door. A request carries a signature made with a shared key.

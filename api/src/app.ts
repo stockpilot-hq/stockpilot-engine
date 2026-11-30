@@ -161,10 +161,15 @@ export function createApp(deps: {
   let ready: Promise<void> | undefined;
   const boot = async () => {
     await applyPending(deps.d1, deps.registry.migrations);
-    await deps.d1
+    const deploy = await deps.d1
       .prepare("insert or ignore into deploys (version, first_seen_at) values (?, ?)")
       .bind(version, istText(now()))
       .run();
+    // A preview is reseeded with the invented CI seed once per deploy (v3.2, #297): no nightly duty does it.
+    if ((deps.env as { SP_ENV?: string }).SP_ENV === "preview" && deploy.meta.changes > 0) {
+      const { seedScreens } = await import("./previewseed/screens");
+      await seedScreens(deps.d1, { now });
+    }
   };
   // Every answer says which contract it speaks, so a page left open on an older one can show "updating".
   app.use("*", async (c, next) => {

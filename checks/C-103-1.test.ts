@@ -10,7 +10,7 @@ const put = (t: Awaited<ReturnType<typeof scheduleApp>>, b: unknown) =>
   });
 
 it("C-103-1 a paused kind refuses begin and press; other kinds run; resume restores it", async () => {
-  const t = await scheduleApp({ datasets: [], now: () => new Date("2026-11-26T10:00:00+05:30") });
+  const t = await scheduleApp({ now: () => new Date("2026-11-26T10:00:00+05:30") });
   expect((await put(t, { kind: "analyse", paused: true })).status).toBe(200);
   expect((await t.begin({ kind: "analyse", run_id: "r1" })).status).toBe(423);
   expect((await t.press({ kind: "analyse", subject: "ABC" })).status).toBe(423);

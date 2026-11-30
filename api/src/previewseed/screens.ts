@@ -296,7 +296,6 @@ export async function seedScreens(
   const last = lastTradingDay(today);
   const prevDay = lastTradingDay(new Date(Date.parse(last) - 86400000).toISOString().slice(0, 10));
   const days = tradingDays(last, 320);
-  const at = `${last}T15:30:00+05:30`;
   const stamp = istText(now);
   const q = (sql: string, ...v: unknown[]) => d1.prepare(sql).bind(...v);
   const out: unknown[] = [];
@@ -319,7 +318,6 @@ export async function seedScreens(
   for (const t of [
     "stock_history",
     "stock_series",
-    "quote_cache",
     "calls",
     "holdings",
     "trades",
@@ -529,20 +527,6 @@ export async function seedScreens(
         );
     }
   });
-
-  // The first three stocks have a live price now: a quote a few minutes old.
-  for (const c of cos.slice(0, 3)) {
-    out.push(
-      q(
-        "insert into quote_cache (symbol, price, prev_close, at, at_ms) values (?,?,?,?,?)",
-        c.symbol,
-        r2(c.price * 1.004),
-        c.price,
-        stamp,
-        now.getTime(),
-      ),
-    );
-  }
 
   point(
     "facts",

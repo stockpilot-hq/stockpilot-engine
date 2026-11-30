@@ -8,7 +8,7 @@ import { type Ctx, istDay, istText } from "../app";
 import { loadCalendar } from "../calendar/routes";
 import { syncDot } from "../calendar/syncdot";
 import { getJob, isPaused, jobKey } from "../jobs/runtime";
-import { queueJob } from "../schedule/tick";
+import { queueJob } from "../schedule/dispatch";
 import { lastSync, storeSync } from "./sync";
 
 export const PRIVATE_REPO = "stockpilot-hq/stockpilot";

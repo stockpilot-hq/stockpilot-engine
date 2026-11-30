@@ -4,7 +4,7 @@
 import type { GithubBot } from "../../../adapters/src/github";
 import type { Ctx } from "../app";
 import { readHealth } from "../controls/controls";
-import { ENGINE_REPO } from "../schedule/tick";
+import { ENGINE_REPO } from "../schedule/dispatch";
 
 type Where = Pick<Ctx, "d1" | "env" | "now">;
 

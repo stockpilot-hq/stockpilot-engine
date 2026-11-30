@@ -20,7 +20,7 @@ def screen(n=40):
 
 def test_sections_and_reasons():
     calls = [{"symbol": "S05", "exchange": "NSE", "verdict": "Buy", "chance": 0.6}, {"symbol": "S06", "exchange": "NSE", "verdict": "Hold", "chance": 0.45}]
-    rows = build(screen(), calls, [{"symbol": "S09", "move_pct": -4.2}], AT)
+    rows = build(screen(), calls, AT)
     by = {}
     for r in rows:
         by.setdefault(r["list"], []).append(r)
@@ -28,7 +28,7 @@ def test_sections_and_reasons():
     assert [r["symbol"] for r in by["just_missed"]][:2] == ["S10", "S11"] and len(by["just_missed"]) == 10
     assert [r["symbol"] for r in by["has_view"]] == ["S05"]
     assert [r["symbol"] for r in by["falling"]] == ["S37", "S38", "S39"]
-    assert by["busy_today"][0]["symbol"] == "S09"
+    assert "busy_today" not in by  # no near-live quotes in the app (v3.2, #297)
     for r in rows:
         assert r["id"] == f"{r['list']}:{r['symbol']}" and r["updated_at"] == AT
         reasons = json.loads(r["reasons_json"])
@@ -43,7 +43,7 @@ def test_a_symbol_on_both_exchanges_takes_one_place():
     for rank, r in enumerate((r for r in rows if r["rank"]), 1):
         r["rank"] = rank
     calls = [{"symbol": "S05", "exchange": e, "verdict": "Buy", "chance": 0.6} for e in ("NSE", "BSE")]
-    out = build(rows, calls, [], AT)
+    out = build(rows, calls, AT)
     ids = [r["id"] for r in out]
     assert len(ids) == len(set(ids))
     top = [r for r in out if r["list"] == "top10"]
@@ -54,7 +54,7 @@ def test_a_symbol_on_both_exchanges_takes_one_place():
 def test_has_view_is_short_and_only_ranked_stocks():
     calls = [{"symbol": f"S{i:02d}", "exchange": "NSE", "verdict": "Buy", "chance": 0.6} for i in range(40)]
     calls.append({"symbol": "OUT", "exchange": "NSE", "verdict": "Buy", "chance": 0.9})
-    view = [r["symbol"] for r in build(screen(), calls, [], AT) if r["list"] == "has_view"]
+    view = [r["symbol"] for r in build(screen(), calls, AT) if r["list"] == "has_view"]
     assert view == [f"S{i:02d}" for i in range(20)]
 
 

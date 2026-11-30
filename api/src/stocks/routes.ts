@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { getJob, isPaused, jobKey } from "../jobs/runtime";
-import { dispatchJob, queueJob } from "../schedule/tick";
+import { dispatchJob, queueJob } from "../schedule/dispatch";
 import { buildChart } from "./chart";
 import { stockInfo } from "./info";
 import {

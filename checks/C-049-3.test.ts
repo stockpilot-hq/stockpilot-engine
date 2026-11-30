@@ -1,7 +1,6 @@
 // C-049-3: the lists Job is scheduled by GitHub Actions (brief D15) and each list carries its updated time.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DUTIES } from "../api/src/schedule/duties";
 import { makeApp } from "../api/src/testkit";
 import { datasets } from "../contract/src/index";
 
@@ -18,9 +17,8 @@ const row = (list: string, symbol: string, position: number) => ({
 });
 
 describe("C-049-3 the lists Job", () => {
-  it("is started by its own workflow (by hand until launch, #297), not by a Worker duty", () => {
+  it("is started by its own workflow, by hand until launch (#297)", () => {
     expect(datasets.lists.job).toBe("lists");
-    expect(DUTIES.some((d) => d.id === "lists")).toBe(false);
     const wf = readFileSync(new URL("../.github/workflows/lists.yml", import.meta.url), "utf8");
     expect(wf).toContain("workflow_dispatch:");
     expect(wf).not.toMatch(/^\s*schedule:/m);

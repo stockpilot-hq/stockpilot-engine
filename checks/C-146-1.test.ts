@@ -1,9 +1,7 @@
-// C-146-1: the fake-data generator's output passes the contract and seeds the preview D1.
+// C-146-1: the fake-data generator's output passes the contract.
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { seedPreview } from "../api/src/previewseed/seed";
-import { makeApp } from "../api/src/testkit";
 import { datasets } from "../contract/src/index";
 import { fakeRows } from "../tools/fake/generate";
 
@@ -34,17 +32,6 @@ describe("C-146-1 fake-data generator", () => {
     for (const ds of Object.values(datasets)) {
       for (const r of fakeRows(ds.row as z.ZodObject, 10, 3))
         expect(ds.row.safeParse(r).success).toBe(true);
-    }
-  });
-  it("seeds the preview D1 with rows that read back through the contract", async () => {
-    const { app, db } = await makeApp();
-    await app.request("/api/ping"); // the first request applies the migrations
-    const out = await seedPreview(db, { datasets, publicSource: async () => null, seed: 11 });
-    expect(out.length).toBe(Object.keys(datasets).length);
-    for (const ds of Object.values(datasets)) {
-      const { results } = await db.prepare(`select * from ${ds.table}`).all();
-      expect(results.length).toBeGreaterThan(0);
-      for (const r of results) expect(ds.row.safeParse(r).success).toBe(true);
     }
   });
 });

@@ -1,7 +1,13 @@
 // Test helpers: the real app over an in-memory SQLite D1, signed calls as a Job would make them.
+import { drizzle } from "drizzle-orm/d1";
 import { SqliteD1 } from "../../adapters/src/core";
+import * as core from "../drizzle/core";
 import { loadRegistry } from "../migrate/discover";
-import { createApp, type Env, sign } from "./app";
+import { type Ctx, createApp, type Env, sign } from "./app";
+
+/** The pieces of a request context that plain logic (no HTTP) needs, from a bare D1. */
+export const ctxFor = (d1: unknown, now: () => Date): Ctx =>
+  ({ db: drizzle(d1 as never, { schema: core }), now }) as unknown as Ctx;
 
 export const KEY = "k".repeat(40);
 export const HEALTH = "h".repeat(24);

@@ -1,8 +1,7 @@
 // Lists: Worth following (the lists dataset with each stock's call), the screen's counts, the watchlist, star and
 // Not now. A star and a Not now are direct row writes here, with no Job row (checks/C-052-1); Not now rows end after
-// a week or a month and Undo removes them (checks/C-053-1). The Job-only route gives the lists Job today's movers.
+// a week or a month and Undo removes them (checks/C-053-1).
 import {
-  BUSY_MOVE_PCT,
   type CallView,
   type ListRow,
   type ListsResponse,
@@ -126,19 +125,9 @@ export default function routes(ctx: Ctx) {
     return answer(c, rc, out, ["lists"]);
   });
 
-  /** What the lists Job reads (Job only): the latest screen file, the latest calls, and today's movers among the quotes we hold. */
+  /** What the lists Job reads (Job only): the latest screen file, and the latest calls. */
   app.get("/api/lists/inputs", ctx.guard.ingest, async (c) => {
     const screen = await currentPointer(ctx, "screen");
-    const movers = (
-      (await ctx.d1
-        .prepare(
-          "select symbol, price, prev_close from quote_cache where prev_close is not null and prev_close > 0",
-        )
-        .all()) as { results: { symbol: string; price: number; prev_close: number }[] }
-    ).results
-      .map((q) => ({ symbol: q.symbol, move_pct: (q.price / q.prev_close - 1) * 100 }))
-      .filter((q) => Math.abs(q.move_pct) >= BUSY_MOVE_PCT)
-      .sort((a, b) => Math.abs(b.move_pct) - Math.abs(a.move_pct));
     const calls = (
       (await ctx.d1
         .prepare(
@@ -151,7 +140,6 @@ export default function routes(ctx: Ctx) {
     return c.json({
       screen: screen?.file ? { file: `/data/${screen.file}`, as_of: screen.asOf } : null,
       calls,
-      movers,
     });
   });
 
