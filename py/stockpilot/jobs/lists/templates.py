@@ -10,8 +10,6 @@ TEMPLATES: dict[str, dict[str, str]] = {
     "missed": {"en": "Just missed the Top 10: ranked {rank}.", "bn": "সেরা ১০-এর ঠিক বাইরে: {rank} নম্বরে।"},
     "has_view": {"en": "We have a view: {verdict}, a {chance} in 100 chance of beating the Nifty.", "bn": "আমাদের মতামত আছে: {verdict}, নিফটিকে হারানোর সম্ভাবনা ১০০-তে {chance}।"},
     "falling": {"en": "Its price has been falling for months, in the weakest tenth of its industry.", "bn": "কয়েক মাস ধরে এর দাম পড়ছে, নিজের শিল্পের সবচেয়ে দুর্বল দশমাংশে।"},
-    "busy_up": {"en": "Up {move}% from yesterday's close.", "bn": "গতকালের বন্ধের দামের চেয়ে {move}% বেশি।"},
-    "busy_down": {"en": "Down {move}% from yesterday's close.", "bn": "গতকালের বন্ধের দামের চেয়ে {move}% কম।"},
 }
 FIELD = re.compile(r"\{(\w+)\}")
 

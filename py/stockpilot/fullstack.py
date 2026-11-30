@@ -141,7 +141,7 @@ def render_summary(results: list[Result], tests: dict, timings: list[dict], fake
 
 def _run_job(step: Step, base_url: str, key: str) -> tuple[bool, str, float]:
     env = {**os.environ, "STOCKPILOT_API_URL": base_url, "STOCKPILOT_INGEST_KEY": key,
-           "STOCKPILOT_NO_RELEASE_UPLOAD": "1", "STOCKPILOT_RETRY": "1", **step.env}
+           "STOCKPILOT_NO_RELEASE_UPLOAD": "1", **step.env}
     started = time.monotonic()
     try:
         done = subprocess.run(["uv", "run", "--frozen", "--project", "py", "python", "-m", "stockpilot.runtime", step.kind,

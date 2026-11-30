@@ -22,7 +22,6 @@ import { watch } from "../_kit/watch";
 import { Screens } from "./Screens";
 
 type Run = AdminOverview["runs"][number];
-type NextRun = AdminOverview["next_runs"][number];
 type Fresh = AdminOverview["freshness"][number];
 type Monitor = Record<string, number | string>;
 
@@ -398,7 +397,6 @@ function JobCard({
   kind,
   run,
   fresh,
-  next,
   now,
   i,
   again,
@@ -406,7 +404,6 @@ function JobCard({
   kind: string;
   run?: Run;
   fresh?: Fresh;
-  next?: NextRun;
   now: string;
   i: number;
   again: () => void;
@@ -467,15 +464,6 @@ function JobCard({
           </dd>
         </div>
       </dl>
-      {next ? (
-        <p className="k-note ad-next num" data-testid="admin-next">
-          {next.due
-            ? t("console.nextDue")
-            : next.at
-              ? t("console.nextRun").replace("{t}", dayTime(next.at))
-              : t("console.nextPress")}
-        </p>
-      ) : null}
       {fresh?.schedule ? <p className="k-note ad-sched">{fresh.schedule}</p> : null}
       {run?.status === "failed" && run.error ? <p className="ad-err">{run.error}</p> : null}
       <div className="ad-acts">
@@ -597,7 +585,6 @@ function Jobs({ d, again }: { d: AdminOverview; again: () => void }) {
             i={i}
             run={d.runs.find((r) => r.kind === k)}
             fresh={d.freshness.find((f) => f.job === k)}
-            next={d.next_runs.find((n) => n.kind === k)}
             now={d.at}
             again={again}
           />

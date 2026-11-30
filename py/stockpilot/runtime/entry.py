@@ -56,33 +56,27 @@ class JobContext:
     expected_seconds: int | None = None
     published: list[str] = field(default_factory=list)
     rows_used: int = 0            # rows this run wrote: dataset rows and parts (health, spec 194 D16)
-    skipped: str | None = None    # set when the door refused a batch for the day's budget (spec 194 D13)
     admin_detail: str | None = None  # item names for Admin's Job health only, never the log (private-list Jobs, #281)
 
     def publish_parts(self, dataset: str, rows: list[dict], *, as_of: str, extra: dict | None = None) -> bool:
         """Also publish the dataset as parts (brief D4), under this run's id, before the rows' finish moves the pointer.
-        A dataset with no layout writes none. A batch the door refuses for budget is not an error: the Job ends skipped."""
+        A dataset with no layout writes none."""
         parts = build_parts(dataset, rows, as_of, extra)
         if parts is None:
             return True
         out = self.client.publish_parts(dataset, self.run_id, parts)
         self.rows_used += out["written"]
-        if out["skipped"]:
-            self.skipped = "budget"
-            self.progress.line(f"{dataset}: parts skipped: budget; not published, the last whole run stays", "info")
-        else:
-            self.progress.line(f"{dataset}: {len(parts)} parts, {out['written']} written")
-        return not out["skipped"]
+        self.progress.line(f"{dataset}: {len(parts)} parts, {out['written']} written")
+        return True
 
     def publish(self, dataset: str, rows: list[dict], *, source: str, as_of: str | None = None,
                 parts: list[dict] | None = None, parts_extra: dict | None = None, **finish) -> dict:
         """Send the rows (de-duplicated, in id order) and finish the dataset's run; the pointer moves when its checks pass."""
         batch = stable_rows(rows)
         fetched = ist_text(ist_now())
-        # Half a run of parts must never go live: a refused batch leaves the pointer on the last whole run.
-        if (parts is not None or dataset not in EXPLICIT) and not self.publish_parts(
-                dataset, batch if parts is None else parts, as_of=as_of or str(self.range.end), extra=parts_extra):
-            return {"published": False, "reason": "skipped: budget"}
+        if parts is not None or dataset not in EXPLICIT:
+            self.publish_parts(dataset, batch if parts is None else parts, as_of=as_of or str(self.range.end),
+                               extra=parts_extra)
         for part in batches(batch):
             self.client.publish_rows(dataset, self.run_id, part, source=source, fetched_at=fetched,
                                      as_of=as_of or str(self.range.end))
@@ -121,9 +115,7 @@ def run_job(kind: str, handler: Handler, *, door: Door, subject: str = "all", da
             public, detail = (str(err), err.private) if isinstance(err, PrivateItemsError) else (type(err).__name__, f"{type(err).__name__}: {err}")
         progress.line(f"failed: {public}", "fail")
         client.end(run_id, ok=False, error=public[:500])
-        # Under the retry chain (_job.yml) the red is reported once, after the last retry fails, so one issue opens.
-        if os.environ.get("STOCKPILOT_RETRY") != "1":
-            client.report(kind, "error", ctx.rows_used, detail)
+        client.report(kind, "error", ctx.rows_used, detail)
         beat(door, f"job.{kind}", ok=False, error=public[:300])
         if private:
             raise RuntimeError(public) from None
@@ -131,11 +123,8 @@ def run_job(kind: str, handler: Handler, *, door: Door, subject: str = "all", da
     progress.line(result, "ok")
     progress.line(f"rows written: {ctx.rows_used}")  # the full-stack run reads this line (v3.2 #298)
     client.end(run_id, ok=True, result=result[:500])
-    client.report(kind, "refused" if ctx.skipped else "ok", ctx.rows_used,
-                  f"skipped: {ctx.skipped}" if ctx.skipped else ctx.admin_detail)
+    client.report(kind, "ok", ctx.rows_used, ctx.admin_detail)
     beat(door, f"job.{kind}", ok=True)
-    if ctx.skipped:
-        announce_skip(kind, ctx.skipped)
     return run_id
 
 

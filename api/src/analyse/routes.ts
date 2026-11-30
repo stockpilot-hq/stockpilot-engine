@@ -7,7 +7,7 @@ import { type Ctx, istDay, istText, rawBody } from "../app";
 import { expectedSeconds, getJob, jobKey } from "../jobs/runtime";
 import { readImpact } from "../news/impact";
 import { readDataset, readStocks } from "../publish/read";
-import { dispatchJob, queueJob } from "../schedule/tick";
+import { dispatchJob, queueJob } from "../schedule/dispatch";
 import { findStock, readHistory } from "../stocks/stocks";
 import { benchRoutes } from "./bench";
 import { fundcallRoutes } from "./fundcall";

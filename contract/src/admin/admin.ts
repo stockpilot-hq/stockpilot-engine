@@ -51,13 +51,6 @@ export const AdminKey = z.object({
   expires_on: z.string().nullable(),
   days_left: z.number().nullable(),
 });
-/** When a Job kind starts next on its own; `at` is null for a kind that only runs on a press. */
-export const AdminNextRun = z.object({
-  kind: z.string(),
-  at: IstTime.nullable(),
-  due: z.boolean(),
-});
-
 export const AdminOverview = z.object({
   at: IstTime,
   needs_you: z.array(AdminNeed),
@@ -66,7 +59,6 @@ export const AdminOverview = z.object({
   problems: z.array(AdminProblem),
   usage: z.array(AdminUsage),
   keys: z.array(AdminKey).default([]),
-  next_runs: z.array(AdminNextRun).default([]),
 });
 export type AdminOverview = z.infer<typeof AdminOverview>;
 

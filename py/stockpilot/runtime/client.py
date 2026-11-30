@@ -77,7 +77,7 @@ class JobClient:
                       batch_bytes: int = 1_000_000) -> dict:
         """Write a run's parts through the door, each batch declaring its row count (spec 194 D13). A batch holds at most
         `batch` parts and about `batch_bytes` of JSON, so one request stays small for the Worker. Returns
-        {"written", "unchanged", "skipped"}; `skipped` is True when the door refused a batch for the day's budget."""
+        {"written", "unchanged"}."""
         chunks: list[list[str]] = [[]]
         size = 0
         # Largest first: the Worker copies parts to KV within a daily cap and keeps the largest ones (#256).
@@ -89,13 +89,10 @@ class JobClient:
                 size = 0
             chunks[-1].append(name)
             size += n
-        out = {"written": 0, "unchanged": 0, "skipped": False}
+        out = {"written": 0, "unchanged": 0}
         for chunk in chunks:
             res = self._ok("/api/publish/parts", {"dataset": dataset, "run_id": run_id, "expected_rows": len(chunk),
                                                   "parts": [{"part": n, "body": parts[n]} for n in chunk]})
-            if res.get("status") == "skipped":
-                out["skipped"] = True
-                break
             out["written"] += res.get("written", 0)
             out["unchanged"] += res.get("unchanged", 0)
         return out

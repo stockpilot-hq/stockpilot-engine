@@ -46,7 +46,7 @@ function recordWrites(db: SqliteD1) {
 }
 
 /** Routes that only write when a query asks for something: call them with one (a bare call hides the write). */
-const QUERY: Record<string, string> = { "/api/quotes": "?symbols=ARTX" };
+const QUERY: Record<string, string> = {};
 
 const fill = (path: string) =>
   path

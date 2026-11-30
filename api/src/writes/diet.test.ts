@@ -1,8 +1,6 @@
 // R23 write diet: unchanged rows are not written again.
 import { expect, it } from "vitest";
 import { items, publishApp } from "../publish/testkit";
-import { watch, writeQuotes } from "../quotes/quotes";
-import { runDuty } from "../schedule/duties";
 import { storeHistory } from "../stocks/stocks";
 import { makeApp } from "../testkit";
 
@@ -145,82 +143,4 @@ it("publishing: a run sent while another run was served is not carried onto the 
   expect(done.status).toBe(422);
   const served = (await (await t.read("small")).json()) as { rows: { n: number }[] };
   expect(served.rows.map((r) => r.n)).toEqual([1, 2, 3, 4]);
-});
-
-it("quotes: opening a stock again within the hour writes nothing, and an unmoved quote is refreshed only when old", async () => {
-  const t = await makeApp({ now: NOW });
-  await t.app.request("/api/ping");
-  let at = NOW().getTime();
-  const core = { d1: t.db, now: () => new Date(at) };
-  await watch(core, "AAA");
-  at += 10 * 60_000;
-  await watch(core, "AAA");
-  const asked = () =>
-    (
-      t.db.raw.prepare("select asked_ms from quote_watch where symbol='AAA'").get() as {
-        asked_ms: number;
-      }
-    ).asked_ms;
-  expect(asked()).toBe(NOW().getTime());
-  at += 60 * 60_000;
-  await watch(core, "AAA");
-  expect(asked()).toBe(at);
-
-  const q = [{ symbol: "AAA", price: 10, prev_close: 9 }];
-  at = NOW().getTime();
-  await writeQuotes(core, q);
-  const stamp = () =>
-    (
-      t.db.raw.prepare("select at_ms from quote_cache where symbol='AAA'").get() as {
-        at_ms: number;
-      }
-    ).at_ms;
-  expect(stamp()).toBe(at);
-  at += 5 * 60_000;
-  await writeQuotes(core, q);
-  expect(stamp()).toBe(NOW().getTime()); // same price, young stamp: no write
-  await writeQuotes(core, [{ symbol: "AAA", price: 11, prev_close: 9 }]);
-  expect(stamp()).toBe(at); // moved: written
-  at += 9 * 60_000;
-  await writeQuotes(core, [{ symbol: "AAA", price: 11, prev_close: 9 }]);
-  expect(stamp()).toBe(at); // old enough that it would soon fall out of the age limit: refreshed
-});
-
-it("a duty whose outcome is unchanged does not rewrite its heartbeat each run, but a failure always does", async () => {
-  const t = await makeApp({ now: NOW });
-  await t.app.request("/api/ping");
-  let at = NOW().getTime();
-  const core = { d1: t.db, env: {}, version: "v1", now: () => new Date(at) } as never;
-  let fail = false;
-  const duties = [
-    {
-      id: "x",
-      everyMinutes: 5,
-      run: async () => {
-        if (fail) throw new Error("boom");
-        return "ok";
-      },
-    },
-  ];
-  const beat = () =>
-    t.db.raw.prepare("select at, ok from heartbeats where part='duty.x'").get() as {
-      at: string;
-      ok: number;
-    };
-  await runDuty(core, "x", duties);
-  const first = beat().at;
-  at += 5 * 60_000;
-  await runDuty(core, "x", duties);
-  expect(beat().at).toBe(first);
-  at += 5 * 60_000;
-  fail = true;
-  await runDuty(core, "x", duties);
-  expect(beat().ok).toBe(0);
-  at += 5 * 60_000;
-  fail = false;
-  await runDuty(core, "x", duties);
-  expect(beat().ok).toBe(1);
-  at += 20 * 60_000;
-  await runDuty(core, "x", duties);
-  expect(beat().at).not.toBe(first);
 });

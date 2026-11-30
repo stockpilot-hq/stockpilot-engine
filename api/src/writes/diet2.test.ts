@@ -1,10 +1,7 @@
-// R23 write diet, second part: the money settings, Kite sync and the preview seed write only what changed.
-import { datasets } from "@stockpilot/contract";
+// R23 write diet, second part: the money settings and Kite sync write only what changed.
 import { expect, it } from "vitest";
 import { SqliteD1 } from "../../../adapters/src/core";
-import { fakeRows } from "../../../tools/fake/generate";
 import { storeSync } from "../kite/sync";
-import { seedPreview } from "../previewseed/seed";
 import { makeApp } from "../testkit";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");
@@ -95,35 +92,4 @@ it("a Kite sync with the same holdings keeps the last snapshot and writes only t
     n: number;
   };
   expect(after.n).toBe(2);
-});
-
-it("the preview seed copies a small set from production and is kept for the week", async () => {
-  const t = await counted();
-  const universe = datasets.universe;
-  const many = fakeRows(universe.row as never, 1000, 7);
-  const seeded = await seedPreview(t.db as never, {
-    datasets: { universe },
-    publicSource: async () => many,
-    now: NOW,
-  });
-  expect(seeded).toEqual([{ dataset: "universe", from: "production", rows: 300 }]);
-
-  const prev = await makeApp({
-    now: NOW,
-    env: { SP_ENV: "preview", PRODUCTION_URL: "https://x.invalid" } as never,
-  });
-  const first = (await (await prev.signed("POST", "/api/previewseed/reseed", {})).json()) as {
-    seeded: unknown[];
-    skipped?: string;
-  };
-  expect(first.seeded.length).toBeGreaterThan(0);
-  const again = (await (await prev.signed("POST", "/api/previewseed/reseed", {})).json()) as {
-    seeded: unknown[];
-    skipped?: string;
-  };
-  expect(again).toEqual({ seeded: [], skipped: "seeded this week" });
-  const forced = (await (
-    await prev.signed("POST", "/api/previewseed/reseed", { force: true })
-  ).json()) as { seeded: unknown[] };
-  expect(forced.seeded.length).toBeGreaterThan(0);
 });

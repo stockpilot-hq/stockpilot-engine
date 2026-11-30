@@ -1,6 +1,5 @@
-// Test helpers for the scheduler: the real app over SQLite with a fake GitHub bot and small test datasets.
-import type { CalendarRow, Dataset } from "@stockpilot/contract";
-import { z } from "zod";
+// Test helpers for pressing a Job button: the real app over SQLite with a fake GitHub bot.
+import type { CalendarRow } from "@stockpilot/contract";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { type FakeGithub, fakeGithub } from "../../../adapters/src/github";
 import { loadRegistry } from "../../migrate/discover";
@@ -10,38 +9,9 @@ import type { Core } from "../jobs/runtime";
 import { publishPartsTo, smallParts } from "../previewseed/parts";
 import { KEY } from "../testkit";
 import { scheduleRoutes } from "./routes";
-import { tick } from "./tick";
-
-const base = {
-  table: "ping",
-  schedule: "in tests",
-  freshnessHours: 24,
-  checks: { row: [], run: [] },
-  recomputable: true,
-  row: z.object({ id: z.string() }),
-};
-export const morning: Dataset = {
-  ...base,
-  name: "morning",
-  job: "ping",
-  run: { at: "09:00", on: "trading" },
-};
-export const daily: Dataset = {
-  ...base,
-  name: "calendar",
-  job: "calendar",
-  run: { at: "07:00", on: "every" },
-};
 
 export async function scheduleApp(
-  opts: {
-    now?: () => Date;
-    /** The datasets the tick schedules (default: the morning Job, plus the calendar with `withDaily`). */
-    datasets?: Dataset[];
-    withDaily?: boolean;
-    failDispatch?: () => boolean;
-    env?: Partial<Env>;
-  } = {},
+  opts: { now?: () => Date; failDispatch?: () => boolean; env?: Partial<Env> } = {},
 ) {
   const db = new SqliteD1();
   const github: FakeGithub = fakeGithub({ failDispatch: opts.failDispatch });
@@ -63,9 +33,6 @@ export async function scheduleApp(
   // The first request applies the migrations.
   await app.request("/api/ping");
   const core = (now: Date): Core => ({ d1: db, env, now: () => now, version: "v1" });
-  const datasets = Object.fromEntries(
-    (opts.datasets ?? [morning, ...(opts.withDaily ? [daily] : [])]).map((d) => [d.name, d]),
-  );
   const signed = async (method: string, path: string, body?: unknown) => {
     const raw = body === undefined ? "" : JSON.stringify(body);
     return app.request(path, {
@@ -79,7 +46,6 @@ export async function scheduleApp(
     db,
     github,
     core,
-    tick: (now: Date) => tick(core(now), { github, datasets }),
     press: (body: Record<string, unknown>) =>
       app.request("/api/job/press", {
         method: "POST",

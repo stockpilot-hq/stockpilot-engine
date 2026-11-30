@@ -7,5 +7,4 @@ drop table if exists rollbacks;
 drop table if exists write_count;
 drop table if exists write_budget;
 drop table if exists job_pauses;
-drop table if exists deploys;
 drop table if exists bench_state;

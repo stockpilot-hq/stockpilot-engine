@@ -73,15 +73,6 @@ def test_locked_reads_skipped_and_runs_nothing(run):
     assert "skipped: locked" in out and f"commit {SHA[:12]}" in out
 
 
-def test_budget_skip_reads_skipped_and_names_the_commit(run):
-    w = FakeRuntimeWorker()
-    w.refuse_parts = True
-    code, _, reports, out = run(publishes, w)
-    assert code == 0
-    assert reports[0]["outcome"] == "refused" and reports[0]["detail"] == "skipped: budget"
-    assert f"commit {SHA[:12]}" in out
-
-
 def test_failure_reports_error_and_names_the_commit(run):
     def boom(ctx):
         raise RuntimeError("source down")
@@ -131,14 +122,6 @@ def test_a_locked_skip_is_a_warning_with_a_one_line_summary(run, summary):
     _, _, _, out = run(lambda ctx: None, w)
     assert _warns(out, "calendar", "locked: another calendar Job is running")
     assert summary() == "Skipped: calendar: locked: another calendar Job is running\n"
-
-
-def test_a_budget_skip_is_a_warning_with_a_one_line_summary(run, summary):
-    w = FakeRuntimeWorker()
-    w.refuse_parts = True
-    code, _, _, out = run(publishes, w)
-    assert code == 0 and _warns(out, "calendar", "budget")
-    assert summary() == "Skipped: calendar: budget\n"
 
 
 def test_a_shut_market_skip_is_a_warning_with_a_one_line_summary(run, summary):

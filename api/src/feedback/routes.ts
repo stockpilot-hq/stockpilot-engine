@@ -52,7 +52,7 @@ export function feedbackRoutes(ctx: Ctx, botOf: () => GithubBot | undefined) {
     );
   });
   // Only the owner decides. The ticket is opened here by code; if the bot is down the ask stays
-  // Reviewed and the next pass (followTickets' caller) opens it.
+  // Reviewed with no ticket; pressing Review again opens it.
   app.post("/api/feedback/:id/review", ownerOnly(ctx), async (c) => {
     const body = FeedbackReview.safeParse(await c.req.json().catch(() => undefined));
     if (!body.success) return c.json({ error: "bad body" }, 400);

@@ -16,7 +16,6 @@ class FakeRuntimeWorker:
         self.fail_rows: str | None = None
         self.parts: dict[tuple, dict] = {}
         self.part_calls: list[dict] = []
-        self.refuse_parts = False
         self.rows_limit = 1000                 # the door's ROWS_LIMIT: rows accepted in one run, across all its requests
 
     def transport(self, method, url, headers, body):
@@ -49,8 +48,6 @@ class FakeRuntimeWorker:
             return 200, {"accepted": len(data["rows"]), "held_back": 0}
         if route == "/api/publish/parts":
             self.part_calls.append(data)
-            if self.refuse_parts:
-                return 200, {"status": "skipped", "reason": "budget"}
             stored = self.parts.setdefault((data["dataset"], data["run_id"]), {})
             assert len(data["parts"]) == data["expected_rows"]
             for p in data["parts"]:
