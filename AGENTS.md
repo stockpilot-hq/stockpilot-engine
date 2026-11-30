@@ -53,11 +53,11 @@ Work flows spec, tickets, code, with Matt's skills.
 
 - `/to-spec` publishes a spec issue. `/to-tickets` creates its tickets as sub-issues with blocking edges.
 - One spec is active at a time; specs run in order. A cloud session runs `/implement-spec <spec issue>` and works every wave with subagents on one integration branch. When its account's usage runs out, a session on another account runs the same line and carries on from the tickets and the integration branch. No session starts other sessions.
-- When `/implement-spec` has finished and its code review is fixed, the same session merges its PR through the merge queue (auto-merge) once CI is green. The owner judges the running app, not the code. Merging to main deploys to production; a short outage is acceptable.
+- When `/implement-spec` has finished and its code review is fixed, the same session merges its PR once CI is green: enable auto-merge, and it merges when the `gate` check passes. The owner judges the running app, not the code. Merging to main deploys to production; a short outage is acceptable.
   The deploy runs one decision first (`api/migrate/deploy-decision.ts`): release pause on skips it, an unreadable flag fails the run, and a red smoke check after the deploy rolls back and pauses releases. Details in `docs/release/README.md`.
+- Cloud sessions run on the `stockpilot-engine` environment, one per Claude account; how to create it is in `docs/agents/cloud-environment.md`.
 - Start from `origin/main` after `git fetch origin main`; local `main` in a cloud clone can be stale. Base implementer worktrees and code reviews on `origin/main` or the integration branch, never local `main`.
 - Inside a worktree, run one plain command per call; the worktree sandbox refuses compound commands (`;`, chains, heredocs) that name git.
-- Merge through the merge queue: enable auto-merge on the PR; a direct merge is refused by the repo rules.
 - When a spec closes, also close the issues its "Source:" line names.
 - Retros use `/retro` only, once per finished spec.
 
