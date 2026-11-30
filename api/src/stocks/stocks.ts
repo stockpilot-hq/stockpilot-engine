@@ -6,50 +6,23 @@ import {
   type UniverseRow,
   universeRowCheck,
 } from "@stockpilot/contract";
-import type { D1Like } from "../app";
+import type { Ctx, D1Like } from "../app";
+import { readEveryStock, readStocks } from "../publish/read";
 
-// One isolate keeps the last universe it read, keyed by the run it came from. Reading the pointer is one row;
-// reading the universe is thousands, so only a new run (or a cold isolate) pays for it.
-let cached: { key: string; rows: UniverseRow[] } | null = null;
-
-export async function loadUniverse(d1: D1Like): Promise<UniverseRow[]> {
-  const p = (await d1
-    .prepare("select run_id, published_at, rows from pointers where dataset = 'universe'")
-    .first()) as { run_id: string; published_at: string; rows: number } | null;
-  if (!p) return [];
-  const key = `${p.run_id}|${p.published_at}|${p.rows}`;
-  if (cached?.key === key) return cached.rows;
-  const r = (await d1
-    .prepare("select body from dataset_rows where dataset = 'universe' and run_id = ? order by seq")
-    .bind(p.run_id)
-    .all()) as { results: { body: string }[] };
-  const rows = r.results
-    .map((x) => JSON.parse(x.body) as UniverseRow)
-    .filter((u) => !universeRowCheck(u));
-  cached = { key, rows };
-  return rows;
+/** Every stock of the universe Parts whose row passes its check. Empty before the first run. */
+export async function loadUniverse(ctx: Ctx): Promise<UniverseRow[]> {
+  return (await readEveryStock<UniverseRow>(ctx, "universe")).filter((u) => !universeRowCheck(u));
 }
 
 /** Search by symbol or name (the one ranking, in the contract, shared with the browser's search). */
 export const searchUniverse = (rows: UniverseRow[], q: string, limit = 20): UniverseRow[] =>
   searchStocks(rows, q, limit);
 
-/** One stock by symbol, read through the symbol index (dataset_rows_universe_symbol): a handful of rows, not the universe. */
-export async function findStock(d1: D1Like, symbol: string): Promise<UniverseRow | null> {
-  const want = symbol.toUpperCase();
-  const p = (await d1
-    .prepare("select run_id from pointers where dataset = 'universe'")
-    .first()) as { run_id: string } | null;
-  if (!p) return null;
-  const r = (await d1
-    .prepare(
-      "select body from dataset_rows indexed by dataset_rows_universe_symbol where dataset = 'universe' and run_id = ? and json_extract(body, '$.symbol') = ? order by seq",
-    )
-    .bind(p.run_id, want)
-    .all()) as { results: { body: string }[] };
-  const hits = r.results
-    .map((x) => JSON.parse(x.body) as UniverseRow)
-    .filter((u) => !universeRowCheck(u));
+/** One stock by symbol, from its slice of the universe Parts; the NSE row when it trades on both exchanges. */
+export async function findStock(ctx: Ctx, symbol: string): Promise<UniverseRow | null> {
+  const hits = (await readStocks<UniverseRow>(ctx, "universe", [symbol.toUpperCase()])).filter(
+    (u) => !universeRowCheck(u),
+  );
   return hits.find((u) => u.exchange === "NSE") ?? hits[0] ?? null;
 }
 

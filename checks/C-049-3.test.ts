@@ -29,13 +29,21 @@ describe("C-049-3 the lists Job", () => {
   it("each list answers with its updated time and the screen's real counts", async () => {
     const t = await makeApp();
     const top = Array.from({ length: 10 }, (_, i) => row("top10", `S${i}`, i + 1));
+    const rows = [...top, row("busy_today", "S3", 1)];
     await t.signed("POST", "/api/publish/rows", {
       dataset: "lists",
       run_id: "l1",
       source: "test",
       fetched_at: at,
       as_of: at,
-      rows: [...top, row("busy_today", "S3", 1)],
+      rows,
+    });
+    // The screens read the Part (the Job publishes it beside the rows until the door drops them, #306).
+    await t.signed("POST", "/api/publish/parts", {
+      dataset: "lists",
+      run_id: "l1",
+      expected_rows: 1,
+      parts: [{ part: "all", body: { rows } }],
     });
     expect(
       (await t.signed("POST", "/api/publish/finish", { dataset: "lists", run_id: "l1" })).status,

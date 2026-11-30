@@ -6,6 +6,7 @@ import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { expectedSeconds, getJob, isPaused, jobKey } from "../jobs/runtime";
 import { readImpact } from "../news/impact";
+import { readDataset, readStocks } from "../publish/read";
 import { dispatchJob, queueJob } from "../schedule/tick";
 import { findStock, readHistory } from "../stocks/stocks";
 import { benchRoutes } from "./bench";
@@ -37,21 +38,6 @@ const shape = (r: Stored) => ({
   risks: JSON.parse(r.risks) as unknown,
 });
 
-async function pointerRows(ctx: Ctx, dataset: string, where = "", bind: unknown[] = []) {
-  const p = (await ctx.d1
-    .prepare("select run_id from pointers where dataset = ?")
-    .bind(dataset)
-    .first()) as { run_id: string } | null;
-  if (!p) return [];
-  const r = (await ctx.d1
-    .prepare(
-      `select body from dataset_rows where dataset = ? and run_id = ? ${where} order by seq limit 600`,
-    )
-    .bind(dataset, p.run_id, ...bind)
-    .all()) as { results: { body: string }[] };
-  return r.results.map((x) => JSON.parse(x.body) as Record<string, unknown>);
-}
-
 export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
   app.route("/", benchRoutes(ctx));
@@ -60,7 +46,7 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   app.get("/api/analyse/inputs/:symbol", ctx.guard.ingest, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
     if (!SYMBOL.test(symbol)) return c.json({ error: "bad symbol" }, 400);
-    const entry = await findStock(ctx.d1, symbol);
+    const entry = await findStock(ctx, symbol);
     const exchange = entry?.exchange ?? "NSE";
     const from = new Date(ctx.now().getTime() - HISTORY_DAYS * 86400_000)
       .toISOString()
@@ -69,16 +55,17 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       date: r.date,
       close: r.close,
     }));
-    const [facts] = await pointerRows(ctx, "facts", "and json_extract(body, '$.symbol') = ?", [
-      symbol,
-    ]);
+    const [facts] = await readStocks<Record<string, unknown>>(ctx, "facts", [symbol]);
     const impacts = await readImpact(ctx.d1, {
       symbols: [symbol],
       since: new Date(ctx.now().getTime() - NEWS_WEEKS * 7 * 86400_000).toISOString(),
       limit: 20,
     });
     const items = new Map(
-      (await pointerRows(ctx, "news_items")).map((i) => [i.id as string, i.title as string]),
+      (await readDataset<{ id: string; title: string }>(ctx, "news_items")).map((i) => [
+        i.id,
+        i.title,
+      ]),
     );
     const news = impacts
       .filter((i) => !i.sector_only)

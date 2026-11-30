@@ -6,6 +6,7 @@
 import { istDay, istText } from "../app";
 import { crc32 } from "../publish/read";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
+import { smallParts, stockParts } from "./parts";
 
 type D1 = {
   prepare(sql: string): { bind(...v: unknown[]): unknown };
@@ -234,10 +235,13 @@ const HELD: { symbol: string; source: "kite" | "other"; qty: number; avg: number
 ];
 const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
 
-/** Small datasets the seed also publishes as one part `all`. */
+/** Small datasets the seed publishes as one part `all`. */
 const SMALL_PARTS = new Set(["market"]);
-/** Per-stock datasets the seed also publishes as `meta` plus slices (the layout the data Jobs write). */
+/** Per-stock datasets the seed publishes as `meta` plus slices (the layout the data Jobs write). */
 const STOCK_PARTS = new Set(["universe", "facts"]);
+/** Datasets whose routes still read the old `dataset_rows` store: facts (#303), news_items (#301), funds (#302). The seed
+ * writes their rows as well until those tickets move the routes; #306 drops the store. Every other dataset is Parts only. */
+const STILL_ROWS = new Set(["facts", "news_items", "funds"]);
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The newest weekday on or before this IST day. */
@@ -334,53 +338,34 @@ export async function seedScreens(
   out.push(q("delete from news_impact where id like 'demo-%'"));
   const point = (dataset: string, rows: unknown[], asOf: string) => {
     const run = `demo-${dataset}`;
-    // Small datasets are also published as the one part `all` (the layout the data Jobs write; brief D4, D10).
-    if (SMALL_PARTS.has(dataset))
+    // The layout the data Jobs write (brief D4): one part `all`, or `meta` plus slices.
+    const published = SMALL_PARTS.has(dataset)
+      ? smallParts(rows)
+      : STOCK_PARTS.has(dataset)
+        ? stockParts(rows as { symbol: string }[], asOf)
+        : [];
+    for (const p of published)
       out.push(
         q(
           "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
           dataset,
           run,
-          "all",
-          JSON.stringify({ rows }),
+          p.part,
+          JSON.stringify(p.body),
         ),
       );
-    if (STOCK_PARTS.has(dataset)) {
-      const n = Math.max(1, Math.ceil(rows.length / 500));
-      const slices: unknown[][] = Array.from({ length: n }, () => []);
-      for (const r of rows) slices[crc32(String((r as { symbol: string }).symbol)) % n]?.push(r);
-      out.push(
-        q(
-          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
-          dataset,
-          run,
-          "meta",
-          JSON.stringify({ n, rows: rows.length, as_of: asOf }),
-        ),
-      );
-      slices.forEach((rs, i) =>
+    if (STILL_ROWS.has(dataset))
+      rows.forEach((r, i) =>
         out.push(
           q(
-            "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
+            "insert into dataset_rows (dataset, run_id, seq, body) values (?,?,?,?)",
             dataset,
             run,
-            `s${String(i).padStart(4, "0")}`,
-            JSON.stringify({ rows: rs }),
+            i,
+            JSON.stringify(r),
           ),
         ),
       );
-    }
-    rows.forEach((r, i) =>
-      out.push(
-        q(
-          "insert into dataset_rows (dataset, run_id, seq, body) values (?,?,?,?)",
-          dataset,
-          run,
-          i,
-          JSON.stringify(r),
-        ),
-      ),
-    );
     out.push(
       q(
         "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values (?,?,?,?,?,?,?,?)",

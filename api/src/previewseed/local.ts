@@ -53,17 +53,6 @@ if (process.env.REFUSE === "1") {
     );
   // Worth is closed by default until the owner opens it; the flags live in KV, which still answers.
   await controls.put("flag:all", JSON.stringify({ [bannerKey("worth")]: false }));
-  // The seed holds the lists as table rows; the Job also publishes them as a Part, which is what KV copies.
-  const lists = (await db
-    .prepare(
-      "select body from dataset_rows where dataset = 'lists' and run_id = (select run_id from pointers where dataset = 'lists') order by seq",
-    )
-    .all()) as { results: { body: string }[] };
-  if (lists.results.length)
-    await controls.put(
-      "part:lists/all",
-      `{"run_id":"seed","at":${JSON.stringify(at)},"body":{"rows":[${lists.results.map((r) => r.body).join(",")}]}}`,
-    );
   const limit = () => {
     throw new Error("D1_ERROR: daily read limit reached");
   };
