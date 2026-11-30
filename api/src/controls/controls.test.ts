@@ -50,7 +50,11 @@ it("the first KV write keeps the flags the D1 copy already held", async () => {
   await setFlag({ d1: t.db, env: {}, now: NOW } as never, "pane.x", true); // before KV existed
   const c = core(t);
   await setFlag(c, "banner.market", false);
-  expect(await getFlags(c)).toEqual({ "pane.x": true, "banner.market": false });
+  expect(await getFlags(c)).toEqual({
+    "pane.x": true,
+    "banner.market": false,
+    pause_releases: false, // switched off
+  });
 });
 
 it.skip("a KV that throws falls back to the copy", async () => {

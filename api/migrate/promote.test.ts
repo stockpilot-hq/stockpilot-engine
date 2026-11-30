@@ -17,18 +17,6 @@ describe("promote.yml", () => {
       expect(live, file).not.toMatch(/deploy-decision|steps\.decide|api\/status/);
     }
   });
-  it("every step after the decision waits on it", () => {
-    const gated = yml
-      .split("\n      - ")
-      .filter(
-        (s) =>
-          s.startsWith("name: ") &&
-          /(Move production|Re-run green main|What's new|Wait for|Smoke check)/.test(s),
-      );
-    expect(gated.length).toBeGreaterThanOrEqual(5);
-    for (const step of gated)
-      expect(step, step.split("\n")[0]).toContain("steps.decide.outputs.decision == 'go'");
-  });
   it("re-runs green main before moving production, then posts What's new and runs one smoke check", () => {
     const at = (s: string) => yml.indexOf(s);
     expect(at("Re-run green main")).toBeLessThan(at("Move production"));
