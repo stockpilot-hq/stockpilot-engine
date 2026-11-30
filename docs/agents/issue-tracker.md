@@ -2,7 +2,7 @@
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
-**In cloud sessions:** `gh` has no usable token there. Use the `mcp__github__*` tools for the same operations (load them with ToolSearch first). The `gh` commands below are for machines where `gh` is logged in.
+**In cloud sessions:** use the `mcp__github__*` tools for these operations (load them with ToolSearch first). A session without them uses `gh api` REST calls with `--jq`; `gh auth status` reports a failed login there even though those calls work.
 
 ## Conventions
 
