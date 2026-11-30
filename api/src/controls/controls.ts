@@ -163,6 +163,11 @@ export async function readPauseLog(c: Pick<Ctx, "env">): Promise<PauseLogEntry[]
   }
 }
 
+/** The public face of a pause log actor: a role, never a name. The repo and its Actions logs are public, so a
+ * signed-in person (the Admin switch logs their name) reads as "owner"; the full actor stays in the log for Admin. */
+export const pauseRole = (actor: string): "agent" | "bench" | "watcher" | "owner" =>
+  actor === "agent" || actor === "bench" || actor === "watcher" ? actor : "owner";
+
 const BENCH_CLAIM = "paused_releases";
 
 /** Does the bench's claim on the pause stand (it set the pause that is on)? False when unreadable: then it lifts nothing. */

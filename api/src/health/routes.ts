@@ -7,7 +7,7 @@ import { depChecks, promiseResults } from "../../drizzle/ops";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { latest as latestBackup } from "../backup/routes";
 import { calendarStatus, loadCalendar } from "../calendar/routes";
-import { isReleasePaused, readPauseLog } from "../controls/controls";
+import { isReleasePaused, pauseRole, readPauseLog } from "../controls/controls";
 import { JobOutcome, recordJobResult } from "./jobhealth";
 import { raiseLateJobs } from "./late";
 
@@ -168,7 +168,9 @@ export default function routes(ctx: Ctx) {
     if (paused === null) return c.json({ error: "pause flag unreadable" }, 503);
     // Who paused, when and why (newest log entry), so a deploy skipped by the pause can say so. KV, so it answers too.
     const last = paused ? (await readPauseLog(ctx))[0] : undefined;
-    const pause = last ? { pause: { actor: last.actor, at: last.at, reason: last.reason } } : {};
+    const pause = last
+      ? { pause: { actor: pauseRole(last.actor), at: last.at, reason: last.reason } }
+      : {};
     try {
       const checks = Object.fromEntries(
         (await ctx.db.select().from(checkResults)).map((r) => [r.checkId, { ok: r.ok, at: r.at }]),

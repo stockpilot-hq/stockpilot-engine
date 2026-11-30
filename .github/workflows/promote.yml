@@ -38,9 +38,6 @@ jobs:
         id: decide
         # The tool is built (installed) above, so it exists when it runs. A crash fails the step; nothing hides it.
         run: pnpm --silent --filter @stockpilot/api exec tsx migrate/deploy-decision.ts
-      - name: Skipped, releases are paused
-        if: steps.decide.outputs.decision == 'skip'
-        run: echo "Pause releases is on; production does not move."
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         if: steps.decide.outputs.decision == 'go'
       - name: Re-run green main

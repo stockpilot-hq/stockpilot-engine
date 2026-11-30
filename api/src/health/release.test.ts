@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import { fakeGithub } from "../../../adapters/src/github";
-import { changeReleasePause, memoryKv, readHealth, setReleasePause } from "../controls/controls";
+import {
+  changeReleasePause,
+  memoryKv,
+  readHealth,
+  readPauseLog,
+  setReleasePause,
+} from "../controls/controls";
 import { renderEmail } from "../email/render";
 import { readCloudflareUsage, storeCloudflareUsage } from "../monitor/usage";
 import { makeApp } from "../testkit";
@@ -43,6 +49,22 @@ it("a paused status names who paused, when and why, from the pause log, even wit
     paused: true,
     pause: { actor: "agent" },
   });
+});
+
+it("the public status shows a role, never a signed-in person's name", async () => {
+  const kv = memoryKv();
+  const t = await makeApp({ now: NOW, env: { CONTROLS: kv } as never });
+  await t.app.request("/api/ping");
+  const c = { d1: t.db, env: { CONTROLS: kv }, now: NOW } as never;
+  await changeReleasePause(c, { paused: true, actor: "someone-signed-in", reason: "owner switch" });
+  const body = await (await t.app.request("/api/status")).text();
+  expect(JSON.parse(body).pause.actor).toBe("owner");
+  expect(body).not.toContain("someone-signed-in");
+  await changeReleasePause(c, { paused: false, actor: "bench", reason: "bench is green again" });
+  await changeReleasePause(c, { paused: true, actor: "bench", reason: "bench went red" });
+  expect(JSON.parse(await (await t.app.request("/api/status")).text()).pause.actor).toBe("bench");
+  // the log itself keeps the full actor, for Admin
+  expect((await readPauseLog(c))[2]?.actor).toBe("someone-signed-in");
 });
 
 it("an unpaused status carries no pause note", async () => {
