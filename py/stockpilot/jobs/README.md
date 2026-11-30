@@ -77,16 +77,40 @@ Trading-day total: about 55,000 rows written if every dataset rewrites in full, 
 room; the nightly Jobs run in sequence from 15:30 UTC, so a late one can be skipped for budget. Writing Parts only
 (v3.1c drops `dataset_rows`) roughly halves that. A skipped trading-only run writes nothing.
 
+## Missed-run check (#272)
+
+Each Job reports its result when it ends, and the Worker keeps the last one per Job (the "Job health"). A Job is **late**
+when its last result is older than its schedule allows: the latest scheduled slot plus 3 hours of grace (GitHub starts
+scheduled runs late), or, for news, more than 3 hours of silence. The table is `JOB_SCHEDULES` in
+`api/src/health/late.ts`; a test pins each cron in it to the workflow's own, so a changed schedule fails CI until both agree.
+
+- Admin lists every late Job under "Needs you", tagged `late`. A Job that never reported shows there too.
+- One issue per late Job that has reported before is opened on this repo, labelled `job-late`, titled
+  "Job <name> missed its run". None opens while one with that title is open; close it once the Job has run.
+- It adds no timer. The issue is raised when any Job reports its result (news does so every 15 minutes in market hours);
+  Admin lists it when the page is read. It reads only the per-Job health (KV), no dataset rows.
+- A trading-only Job that skips on a holiday still reports ("skipped: not a trading day"), so a holiday is not late.
+
+## Running any Job by hand
+
+Every Job workflow has `workflow_dispatch`, with the optional inputs `subject`, `day`, `from`, `to`. The workflow file name
+is the Job name plus `.yml` (`history.yml`). From a cloud session `gh` has no token: use the GitHub tools
+(`mcp__github__actions_run_trigger`, method `run_workflow`, `workflow_id` the file name, `ref` `main`), then read the run
+with `mcp__github__actions_list` and its log with `mcp__github__get_job_logs`. A Job runs the commit it was dispatched at.
+Dispatch one and read its log before the next; never in a loop. Each run writes to production, so a cloud session
+dispatches only when the owner asked for it.
+
 ## Full hand run, in this order
 
-Each depends on the one before it. Start one with `gh workflow run <name>.yml` (inputs `subject`, `day`, `from`, `to` are
-optional); the cloud session reads the result from the run log. Run it once, not in a loop.
+Each step needs the one before it. Dispatch as above; wait for a step's Jobs to finish green or skipped before the next
+step. Rows are those of the table above (written per run, Parts and `dataset_rows` together); a whole pass is about
+57,000 rows written, under the 60,000 line with little room, so run it once and not again the same day.
 
-1. calendar, universe, usprices, dividends
-2. history, mechanical
-3. market, screen, forecast
-4. lists, record
-5. funds, fundholdings, facts
-6. news
+1. calendar, universe, usprices, dividends (about 12,300 rows)
+2. history, mechanical (about 16,000)
+3. market, screen, forecast (about 16,100)
+4. lists, record (about 800)
+5. funds, fundholdings, facts (about 11,000)
+6. news (up to about 400)
 
 analyse, bench, fundcall and postmortem are skipped.
