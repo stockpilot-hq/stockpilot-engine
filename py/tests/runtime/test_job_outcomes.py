@@ -100,7 +100,66 @@ def test_a_shut_market_day_still_names_the_commit(run):
     assert code == 0 and reports[0]["detail"] == "skipped: not a trading day" and f"commit {SHA[:12]}" in out
 
 
-@pytest.mark.parametrize("route", ["/api/publish/rows", "/api/publish/parts", "/api/publish/finish", "/api/job/end"])
+@pytest.fixture
+def summary(monkeypatch, tmp_path):
+    path = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(path))
+    return lambda: path.read_text() if path.exists() else ""
+
+
+def _warns(out, kind, reason):
+    return f"::warning title={kind} skipped::{kind} skipped: {reason}" in out
+
+
+def test_a_duplicate_skip_is_a_warning_with_a_one_line_summary(run, summary):
+    w = FakeRuntimeWorker()
+    run(publishes, w)
+    code, _, reports, out = run(publishes, w)
+    reason = reports[0]["detail"].removeprefix("skipped: ")
+    assert code == 0 and reason.startswith("duplicate") and _warns(out, "calendar", reason)
+    assert summary() == f"Skipped: calendar: {reason}\n"
+
+
+def test_a_locked_skip_is_a_warning_with_a_one_line_summary(run, summary):
+    w = FakeRuntimeWorker()
+    w.refuse_begin = (423, "locked: another calendar Job is running")
+    _, _, _, out = run(lambda ctx: None, w)
+    assert _warns(out, "calendar", "locked: another calendar Job is running")
+    assert summary() == "Skipped: calendar: locked: another calendar Job is running\n"
+
+
+def test_a_budget_skip_is_a_warning_with_a_one_line_summary(run, summary):
+    w = FakeRuntimeWorker()
+    w.refuse_parts = True
+    code, _, _, out = run(publishes, w)
+    assert code == 0 and _warns(out, "calendar", "budget")
+    assert summary() == "Skipped: calendar: budget\n"
+
+
+def test_a_shut_market_skip_is_a_warning_with_a_one_line_summary(run, summary):
+    def shut(url, body):
+        if "/api/market/status" in url:
+            return 200, {"date": "2026-11-28", "is_trading_day": False}
+    _, _, _, out = run(publishes, args=("screen", "--trading-only"), mutate=shut)
+    assert _warns(out, "screen", "not a trading day")
+    assert summary() == "Skipped: screen: not a trading day\n"
+
+
+def test_a_skip_is_not_a_failure_no_error_annotation_and_exit_zero(run, summary):
+    w = FakeRuntimeWorker()
+    w.refuse_begin = (423, "locked: x")
+    code, _, reports, out = run(lambda ctx: None, w)
+    assert code == 0 and "::error" not in out and reports[0]["outcome"] == "refused"
+
+
+def test_a_failure_is_not_a_skip_no_warning(run, summary):
+    def boom(ctx):
+        raise RuntimeError("source down")
+    _, _, _, out = run(boom)
+    assert "::warning" not in out and summary() == ""
+
+
+@pytest.mark.parametrize("route", ["/api/publish/rows","/api/publish/parts", "/api/publish/finish", "/api/job/end"])
 def test_a_refused_publish_prints_its_reason_on_every_path(run, route):
     def refuse(url, body):
         if url.endswith(route):

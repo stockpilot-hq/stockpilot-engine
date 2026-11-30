@@ -123,7 +123,19 @@ def run_job(kind: str, handler: Handler, *, door: Door, subject: str = "all", da
     client.end(run_id, ok=True, result=result[:500])
     client.report(kind, "refused" if ctx.skipped else "ok", ctx.rows_used, f"skipped: {ctx.skipped}" if ctx.skipped else None)
     beat(door, f"job.{kind}", ok=True)
+    if ctx.skipped:
+        announce_skip(kind, ctx.skipped)
     return run_id
+
+
+def announce_skip(kind: str, reason: str) -> None:
+    """A skipped run is not a failure, but it must not look like a green run that worked: a warning annotation and one
+    summary line with the reason (GitHub reads both from the log; elsewhere they are plain lines)."""
+    print(f"::warning title={kind} skipped::{kind} skipped: {reason}", flush=True)
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a") as f:
+            f.write(f"Skipped: {kind}: {reason}\n")
 
 
 def load_handler(kind: str) -> Handler:
@@ -167,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
         if not status.get("is_trading_day"):
             print(f"{a.kind}: not a trading day ({status.get('date')}), nothing to run")
             client.report(a.kind, "refused", 0, "skipped: not a trading day")
+            announce_skip(a.kind, "not a trading day")
             return 0
     try:
         run_job(a.kind, load_handler(a.kind), door=door, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"),
@@ -176,10 +189,7 @@ def main(argv: list[str] | None = None) -> int:
         # and tell the controls store, so a refusal never reads as a green run that did work (and Admin keeps it amber).
         print(f"{a.kind}: skipped: {err.reason} ({err.status})", flush=True)
         JobClient(door).report(a.kind, "refused", 0, f"skipped: {err.reason}")
-        gh = os.environ.get("GITHUB_STEP_SUMMARY")
-        if gh:
-            with open(gh, "a") as f:
-                f.write(f"Skipped: {a.kind} refused by the Worker ({err.reason}).\n")
+        announce_skip(a.kind, err.reason)
         return 0
     except Exception as err:
         print(f"{a.kind}: failed: {err}", file=sys.stderr, flush=True)

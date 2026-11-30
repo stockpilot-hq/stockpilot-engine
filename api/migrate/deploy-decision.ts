@@ -35,12 +35,35 @@ export const readStatusPause =
     throw new Error("status did not answer");
   };
 
+export type PauseNote = { actor: string; at: string; reason: string };
+
+/** What a deploy skipped by the pause says: a title and one line naming who paused, when and why (from the pause log). */
+export function skipNotice(note: PauseNote | undefined): { title: string; line: string } {
+  const title = "Deploy skipped: releases are paused";
+  const line = note
+    ? `Deploy skipped: releases paused by ${note.actor} at ${note.at}: ${note.reason}`
+    : `${title} (the pause log has no entry)`;
+  return { title, line };
+}
+
+/** A GitHub warning annotation (amber, not a failure) for the notice. */
+export const skipAnnotation = (n: { title: string; line: string }) =>
+  `::warning title=${n.title}::${n.line}`;
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const apiUrl = process.env.API_URL;
   const decision = apiUrl ? await decideFromReader(readStatusPause(apiUrl)) : "fail";
   console.log(`deploy decision: ${decision}`);
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(process.env.GITHUB_OUTPUT, `decision=${decision}\n`);
+  if (decision === "skip" && apiUrl) {
+    // One more read for the pause log; best effort, a skip is a skip with or without the names.
+    const note = (await fetchStatus(apiUrl))?.pause;
+    const n = skipNotice(note);
+    console.log(skipAnnotation(n));
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${n.line}\n`);
+  }
   if (decision === "fail") {
     console.error("The pause flag could not be read; the run fails and nothing is uploaded.");
     process.exit(1);

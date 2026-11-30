@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { fakeGithub } from "../../../adapters/src/github";
-import { memoryKv, readHealth, setReleasePause } from "../controls/controls";
+import { changeReleasePause, memoryKv, readHealth, setReleasePause } from "../controls/controls";
 import { renderEmail } from "../email/render";
 import { readCloudflareUsage, storeCloudflareUsage } from "../monitor/usage";
 import { makeApp } from "../testkit";
@@ -22,6 +22,33 @@ it("a refusing database still answers the pause, so deploy and rollback still re
   const res = await t.app.request("/api/status");
   expect(res.status).toBe(200);
   expect(await res.json()).toMatchObject({ paused: true, db: "refused", version: "v1" });
+});
+
+it("a paused status names who paused, when and why, from the pause log, even with the database refusing", async () => {
+  const kv = memoryKv();
+  const t = await makeApp({ now: NOW, env: { CONTROLS: kv } as never });
+  await t.app.request("/api/ping");
+  const c = { d1: t.db, env: { CONTROLS: kv }, now: NOW } as never;
+  await changeReleasePause(c, {
+    paused: true,
+    actor: "agent",
+    reason: "red smoke on the last deploy",
+  });
+  expect(await (await t.app.request("/api/status")).json()).toMatchObject({
+    paused: true,
+    pause: { actor: "agent", reason: "red smoke on the last deploy" },
+  });
+  refuse(t);
+  expect(await (await t.app.request("/api/status")).json()).toMatchObject({
+    paused: true,
+    pause: { actor: "agent" },
+  });
+});
+
+it("an unpaused status carries no pause note", async () => {
+  const t = await makeApp({ now: NOW, env: { CONTROLS: memoryKv() } as never });
+  await t.app.request("/api/ping");
+  expect(await (await t.app.request("/api/status")).json()).not.toHaveProperty("pause");
 });
 
 it("an unreadable pause is a 503, never 'not paused'", async () => {

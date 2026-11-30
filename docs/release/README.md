@@ -4,7 +4,7 @@
 
 ## The deploy decision
 
-`api/migrate/deploy-decision.ts` is the one decision, used by `promote.yml` and `deploy-account2.yml`: pause flag off is `go`, on is `skip` (nothing is uploaded), unreadable or a crashing reader is `fail` (the run fails). It reads the flag from `/api/status`, which answers from the controls store while the database refuses. It runs after `pnpm install`, so it is built before it runs, and no shell step wraps it. No workflow on a timer reads production (`tools/gates/workflow_triggers.py`).
+`api/migrate/deploy-decision.ts` is the one decision, used by `promote.yml` and `deploy-account2.yml`: pause flag off is `go`, on is `skip` (nothing is uploaded), unreadable or a crashing reader is `fail` (the run fails). It reads the flag from `/api/status`, which answers from the controls store while the database refuses. It runs after `pnpm install`, so it is built before it runs, and no shell step wraps it. A `skip` shows as a warning annotation and a step-summary line naming who paused, when and why (the newest `pause_log` entry, which `/api/status` carries while paused); it is not a failure. A skipped Job shows the same with its reason (`announce_skip` in `py/stockpilot/runtime/entry.py`) and starts no retry chain. No workflow on a timer reads production (`tools/gates/workflow_triggers.py`).
 
 ## Pausing from an agent
 
