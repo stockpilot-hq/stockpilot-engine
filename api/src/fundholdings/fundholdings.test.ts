@@ -1,5 +1,7 @@
 import { type FundHoldingsRow, fundHoldings, fundOverlap } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
+import { keyedParts } from "../previewseed/parts";
+import { publishPartsTo } from "../previewseed/publishasync";
 import { makeApp } from "../testkit";
 
 const row = (n: number): FundHoldingsRow => ({
@@ -46,13 +48,15 @@ describe("fund holdings routes", () => {
     ).toEqual([]);
     expect((await t.app.request("/api/fund-holdings/nope")).status).toBe(404);
     const rows = Array.from({ length: 25 }, (_, i) => row(i + 1));
-    expect(
-      (await t.signed("POST", "/api/publish/rows", { ...stamp, run_id: "h1", rows })).status,
-    ).toBe(200);
-    expect(
-      (await t.signed("POST", "/api/publish/finish", { dataset: "fund_holdings", run_id: "h1" }))
-        .status,
-    ).toBe(200);
+    await publishPartsTo(
+      t.db,
+      "fund_holdings",
+      keyedParts(rows, "2026-11-28", "holdings_json", 10),
+      {
+        asOf: "2026-11-28",
+        rows: rows.length,
+      },
+    );
     const list = (await (await t.app.request("/api/fund-holdings")).json()) as {
       funds: Record<string, unknown>[];
     };

@@ -3,21 +3,12 @@
 import type { FundCallRow } from "@stockpilot/contract";
 import { Hono } from "hono";
 import type { Ctx } from "../app";
+import { readList } from "../publish/read";
 
 export async function loadFundCalls(
-  ctx: Pick<Ctx, "d1">,
+  ctx: Ctx,
 ): Promise<{ as_of: string | null; rows: FundCallRow[] }> {
-  const p = (await ctx.d1
-    .prepare("select run_id, as_of from pointers where dataset = 'fund_calls'")
-    .first()) as { run_id: string; as_of: string } | null;
-  if (!p) return { as_of: null, rows: [] };
-  const r = (await ctx.d1
-    .prepare(
-      "select body from dataset_rows where dataset = 'fund_calls' and run_id = ? order by seq",
-    )
-    .bind(p.run_id)
-    .all()) as { results: { body: string }[] };
-  return { as_of: p.as_of, rows: r.results.map((x) => JSON.parse(x.body) as FundCallRow) };
+  return readList<FundCallRow>(ctx, "fund_calls");
 }
 
 export default function routes(ctx: Ctx) {

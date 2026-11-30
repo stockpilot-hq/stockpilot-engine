@@ -24,6 +24,30 @@ export function stockParts<T extends { symbol: string }>(rows: T[], asOf: string
 /** A small dataset: the one part `all`. */
 export const smallParts = (rows: unknown[]): PartBody[] => [{ part: "all", body: { rows } }];
 
+/** A small dataset whose rows carry one heavy field read for one row at a time (a fund's NAVs or holdings; py/stockpilot/
+ * parts.py DETAIL): the list part `all` without the field, and detail slices `d0000`.. of {id, field}, the slice of a
+ * row being crc32(id) % n. `perSlice` rows go in a slice. */
+export function keyedParts<T extends { id: string }>(
+  rows: T[],
+  asOf: string,
+  field: string,
+  perSlice = SLICE_ROWS,
+): PartBody[] {
+  const n = Math.max(1, Math.ceil(rows.length / perSlice));
+  const slices: unknown[][] = Array.from({ length: n }, () => []);
+  for (const r of rows)
+    slices[crc32(r.id) % n]?.push({ id: r.id, [field]: (r as Record<string, unknown>)[field] });
+  const listed = rows.map((r) => {
+    const { [field]: _heavy, ...rest } = r as Record<string, unknown>;
+    return rest;
+  });
+  return [
+    { part: "meta", body: { n, rows: rows.length, as_of: asOf, parts: ["all"] } },
+    { part: "all", body: { rows: listed } },
+    ...slices.map((rs, i) => ({ part: `d${String(i).padStart(4, "0")}`, body: { rows: rs } })),
+  ];
+}
+
 /** Publish a dataset as these parts and a pointer to the run, straight into a local database (tests and seeds). */
 export function publishParts(
   raw: DatabaseSync,

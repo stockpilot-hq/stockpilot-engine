@@ -16,6 +16,10 @@ LAYOUT: dict[str, str] = {
     "calendar": "all", "funds": "all", "fund_calls": "all", "fund_holdings": "all", "market": "all", "lists": "all",
     "facts": "stock", "universe": "stock", "screen": "stock", "calls_runs": "stock", "history": "stock",
 }
+# Small datasets whose rows carry one heavy field that is read for one row at a time: the list parts (`all`, `all1`..)
+# leave it out, and detail slices `d0000`.. hold {id, field}, slice = crc32(id) % n (`meta.n`). A fund's NAV history,
+# a fund's holdings.
+DETAIL = {"funds": "navs_json", "fund_holdings": "holdings_json"}
 SEARCH_KEYS = ("symbol", "name", "exchange", "segment", "aliases", "status")
 # Datasets whose parts are not their dataset rows (`calls_runs` rows are a one-line run summary; its parts are the whole
 # night's calls): the Job passes the part rows itself, and `publish` builds none from the rows.
@@ -45,6 +49,25 @@ def _chunks(rows: list[dict]) -> list[list[dict]]:
     return out
 
 
+def _detail(parts: dict[str, dict], rows: list[dict], field: str) -> int:
+    """Add the detail slices of `field` to `parts`; returns their count."""
+    heavy = [{"id": r["id"], field: r.get(field)} for r in sorted(rows, key=lambda r: str(r["id"]))]
+    for r in heavy:
+        if _size({"rows": [r]}) > PART_BYTES:
+            raise ValueError(f"the {field} of {r['id']} alone is over {PART_BYTES} bytes")
+    n = max(1, -(-sum(_size(r) + 1 for r in heavy) * 12 // (PART_BYTES * 10)))
+    while True:
+        slices: list[list[dict]] = [[] for _ in range(n)]
+        for r in heavy:
+            slices[slice_of(str(r["id"]), n)].append(r)
+        if all(_size({"rows": s}) <= PART_BYTES for s in slices):
+            break
+        n = n * 5 // 4 + 1
+    for k, s in enumerate(slices):
+        parts[f"d{k:04d}"] = {"rows": s}
+    return n
+
+
 def build_parts(dataset: str, rows: list[dict], as_of: str, extra: dict | None = None) -> dict[str, dict] | None:
     """The parts of one run, keyed by part name, or None for a dataset that is not published as parts. `extra` is added to
     every per-stock part body beside `rows` (history: the shared `dates`) and counted against the size limit."""
@@ -53,9 +76,11 @@ def build_parts(dataset: str, rows: list[dict], as_of: str, extra: dict | None =
         return None
     parts: dict[str, dict] = {}
     if kind == "all":
-        for i, chunk in enumerate(_chunks(sorted(rows, key=lambda r: str(r.get("id", ""))))):
+        field = DETAIL.get(dataset)
+        listed = [{k: v for k, v in r.items() if k != field} for r in rows] if field else rows
+        for i, chunk in enumerate(_chunks(sorted(listed, key=lambda r: str(r.get("id", ""))))):
             parts["all" if i == 0 else f"all{i}"] = {"rows": chunk}
-        n = 1
+        n = _detail(parts, rows, field) if field else 1
     else:
         for r in rows:
             if "symbol" not in r:
