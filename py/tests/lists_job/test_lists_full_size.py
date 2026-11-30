@@ -1,6 +1,5 @@
-"""#258: the lists Job was refused with 413 because the door takes at most ROWS_LIMIT (1000) rows per run, across all
-the run's requests, and the `has_view` list then held every Buy/Watch call (hundreds, once every stock had a call).
-Batching cannot help a per-run cap, so the lists are bounded by their own caps. This runs the Job at full universe size."""
+"""#258: the `has_view` list once held every Buy/Watch call (hundreds, once every stock had a call), so the lists are
+bounded by their own caps. This runs the Job at full universe size and checks the run stays small, as Parts."""
 import io
 import sys
 from pathlib import Path
@@ -22,12 +21,12 @@ def full_inputs():
     return screen, calls
 
 
-def test_lists_at_full_universe_size_publish_under_the_door_limit():
+def test_lists_at_full_universe_size_publish_a_small_run_as_parts():
     w = FakeRuntimeWorker()
     screen, calls = full_inputs()
     run_job("lists", lambda ctx: lists.run(ctx, screen, calls), door=Door("https://x.invalid", KEY, w.transport),
             day="2026-11-30", out=io.StringIO())
     assert w.runs["lists|all|2026-11-30"]["status"] == "done"
     published = w.rows["lists"]
-    assert 0 < len(published) < w.rows_limit
+    assert 0 < len(published) < 1000
     assert len(published) == 10 + 10 + lists.VIEW_MAX + lists.FALLING_MAX

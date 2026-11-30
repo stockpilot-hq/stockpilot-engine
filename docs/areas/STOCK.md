@@ -25,7 +25,7 @@ Status: building
 - Added `history.yml` and `universe.yml` to the allowed list in `checks/MOVE-2.py`, as calendar and archive did before; the planner-label gate that guarded this was dropped on main.
 - `checks/C-145-1.py::test_ping_path_runs_on_node_and_sqlite` timed out locally (API start >10s in the sandbox); not this area, left alone.
 
-- Facts rows use flat columns plus JSON text for sentences and figures (a row's fields are table columns), like funds; no drizzle file needed (dataset_rows holds the rows).
+- Facts rows use flat columns plus JSON text for sentences and figures (a row's fields are table columns), like funds; no drizzle file needed (the rows are Parts).
 - Added `facts.yml` to the allowed list in `checks/MOVE-2.py` and `facts` to the job kinds in `contract/src/core/jobs.ts` (shared files, one line each).
 
 - Charts: the Worker builds them on request from `stock_series` (one JSON row per held or watched stock, filled from the price-file release by the history Job's `series` subject, also run by the daily run for stocks with none) plus the newer days in `stock_history`. A row a day for the long history would spend the daily D1 write limit.

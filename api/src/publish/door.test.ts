@@ -19,12 +19,6 @@ it("a publish writes Parts and the run record, and nothing else", async () => {
   expect((await t.publish("roomy", "a", items(3))).status).toBe(200);
   const written = tables(t.sql.slice(before));
   expect([...written].sort()).toEqual(["parts", "pointers"]);
-  const stores = (await t.db
-    .prepare(
-      "select name from sqlite_master where type = 'table' and name in ('dataset_rows','held_rows','runs')",
-    )
-    .all()) as { results: unknown[] };
-  expect(stores.results).toEqual([]); // the old store is gone
 });
 
 it("the door no longer takes rows", async () => {

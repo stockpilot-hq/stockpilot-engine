@@ -1,6 +1,6 @@
 """Published data as parts (brief D4, ADR 0011): the layout a Job publishes and the Worker reads.
 
-Same run id as the dataset's `dataset_rows`, so the pointer move that publishes the rows publishes the parts too.
+Every part of a run carries the run's id; the finish that ends the run moves the dataset's run record to it, which publishes the parts.
 - `meta`: {n, rows, as_of, parts}. `n` is the slice count for a per-stock dataset (1 otherwise); `parts` lists the part names.
 - per-stock datasets (`stock`): `s0000`..`sNNNN`, slice = crc32(symbol) % n, body {rows}, sorted by symbol. Every slice is written.
 - `universe` also writes the search index: `idx0000`.. hold {symbol, name, exchange, segment, aliases, status} of every stock in symbol order.

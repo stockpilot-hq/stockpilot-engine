@@ -138,19 +138,23 @@ One execution of a scheduled job, archived with its brief, calls and dashboard.
 (Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker has no cron trigger and runs no duty; a Job starts only by `workflow_dispatch`, by hand or from a button.
 
 **Door**:
-A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports and datasets) and the bench door. A request carries a signature made with a shared key.
+A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports), the publish door (Parts and files only, then a finish), the ingest door (kept records) and the bench door. A request carries a signature made with a shared key.
 _Avoid_: webhook, API key
 
 **Part**:
 One stored piece of a published data set: a few JSON rows per dataset, keyed by dataset, run and part, each under 200 KB, so a screen reads one to three rows instead of thousands (ADR 0011).
 _Avoid_: chunk, shard
 
+**Run record**:
+The one small row per published dataset (the `pointers` table) that says which run is served: its run, the run before it, its date, its row count, its file and its summary (a night's calls written, the history window). A Job's finish moves it in one write; nothing else about a run is stored (ADR 0011).
+_Avoid_: pointer, run row, run bookkeeping
+
 **Owner data**:
 What a person entered or the owner's documents gave: watchlist, not-now list, marks and their seen state, holdings, trades, broker syncs, documents, corporate actions, outside-India holdings, feedback, budgets, layout, settings. Kept; changed only by a plain one-step migration (ADR 0011).
 _Avoid_: per-person data, user data
 
 **Record**:
-What was said on a day: calls, call scores, model analyses, postmortems, nightly notes, news judgements, archived days, long-term marks, past orders. Kept like owner data; never rebuilt (ADR 0011).
+What was said on a day: calls, call scores, fund calls of each night, model analyses, postmortems, nightly notes, news judgements, archived days, long-term marks, past orders. Kept like owner data; never rebuilt (ADR 0011).
 _Avoid_: history (price history is a different kind)
 
 **Published data**:

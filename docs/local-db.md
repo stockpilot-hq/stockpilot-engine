@@ -59,11 +59,13 @@ Published data (stock list, facts, history, calls, lists, ranks) is published as
 
 - **Name its kind first.** Add the dataset to `datasetKinds` in `contract/src/core/kinds.ts`. Only `published_data`
   datasets take parts; a test fails if a registered dataset has no kind.
-- **Write.** A Job posts a signed `POST /api/publish/parts` with `{ dataset, run_id, expected_rows, parts: [{ part, body }] }`
-  (at most 100 parts a batch). `expected_rows` is how many rows the batch will write; the door answers
-  `{ status: "skipped", reason: "budget" }` (HTTP 200, not an error) when that would take the day past 60% of the write
-  limit, and 400 for a part over 200 KB. A part already stored with the same body writes nothing. Parts of one run share
-  the run id the dataset's pointer moves to when the run is published, so a screen sees the new parts only then.
+- **Write.** A Job posts a signed `POST /api/publish/parts` with `{ dataset, run_id, parts: [{ part, body }] }` (at most
+  100 parts a batch; 400 for a part over 200 KB), then ends the run with `POST /api/publish/finish` (`source`,
+  `fetched_at`, `as_of`, `rows`, an optional `summary`). A part already stored with the same body writes nothing. Finish
+  checks the run (its row and run checks, read back from its Parts) and moves the dataset's run record (`pointers`) to
+  it in one write, so a screen sees the new Parts only then; the Parts of runs older than the previous one are dropped
+  in the same batch. A file dataset (`screen`, `stocklist`) sends its file to `/api/publish/file` and finishes with
+  `file`. There is no row route: the door takes Parts and files only.
 - **Read.** In a route, `readPart(ctx, "facts", "s0042")` (`api/src/publish/parts.ts`) returns the parsed part of the
   dataset's current run, or `null`. It is one row read, and none when this isolate already holds it (kept by run, so a new
   run is never served stale). `readPartAt(ctx, dataset, run, part)` names the run.
@@ -71,9 +73,12 @@ Published data (stock list, facts, history, calls, lists, ranks) is published as
 
 ### What the Jobs publish (S1)
 
-Every Job's `ctx.publish(dataset, rows, ...)` also writes the dataset as parts under the Job's run id, before the
-`finish` that moves the pointer (`py/stockpilot/parts.py`; the layout is `LAYOUT` there). A Job ends by posting its outcome (`ok`, `refused` when the door answered "skipped: budget", or `error`) and rows used
-to `/api/health/job`, which writes the Job's health to the controls store (`readHealth(c, kind)`).
+Every Job's `ctx.publish(dataset, rows, ...)` writes the dataset as parts under the Job's run id, before the `finish` that
+moves the run record (`py/stockpilot/parts.py`; the layout is `LAYOUT` there). A dataset whose one row is the run's own
+summary (`calls_runs`, `record_runs`, `history`, `mechanical`, `dividends`, `usprices`) keeps it in the run record's
+summary. What was said on a day (the fund calls of a night) goes to its kept table with `ctx.record`. A Job ends by posting
+its outcome (`ok` or `error`) and rows used to `/api/health/job`, which writes the Job's health to the controls store
+(`readHealth(c, kind)`).
 
 - `meta`: `{n, rows, as_of, parts}`. `parts` names every part of the run.
 - Parts are about 50 KB at most (owner's size, measured below). Per-stock datasets (`facts`, `universe`, `screen`,

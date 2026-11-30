@@ -9,7 +9,6 @@ const post = (t: Awaited<ReturnType<typeof makeApp>>, body: unknown) =>
 const batch = (parts: { part: string; body: unknown }[], extra = {}) => ({
   dataset: "facts",
   run_id: "r1",
-  expected_rows: parts.length,
   parts,
   ...extra,
 });

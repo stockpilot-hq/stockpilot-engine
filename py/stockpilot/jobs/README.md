@@ -34,38 +34,18 @@ The `record`, `fundholdings`, `funds`, `mechanical` and `universe` schedules wer
 used to start them, is gone.
 
 Dispatch only, on purpose: analyse, bench, fundcall, postmortem (they need models, v3.2 #251; also `disabled_manually` in
-GitHub), archive (goes with `dataset_rows`, v3.1c), backup (started by the private repo's nightly step).
+GitHub), backup (started by the private repo's nightly step).
 
 `facts` is `disabled_manually` on GitHub's side. A workflow file cannot re-enable itself: run
 `gh workflow enable facts.yml` (or the Actions tab, Enable workflow) once after merge.
 
 ## Rows against the daily budget
 
-Cloudflare free: 5,000,000 read and 100,000 written a day per account. The ingest door refuses a write that would take the
-day past 60% (60,000 written) and the Job then reports "skipped: budget". Estimates, not measurements, for the dual-write
-period (every row is written to Parts and to `dataset_rows`); the first full hand run replaces them with real counts.
-Reads by Jobs through the door are small (the door looks up the run, not the dataset).
-
-| Job | Runs a day | Rows written a run (Parts + `dataset_rows`) |
-| --- | --- | --- |
-| universe | 1 | about 8,000 |
-| facts | 1 | about 8,000 |
-| history | 1 on trading days | about 8,000 |
-| mechanical | 1 on trading days | about 8,000 |
-| screen | 1 on trading days | about 8,000 |
-| forecast | 1 on trading days | about 8,000 (calls kept only where shown, about 200) |
-| usprices | 1 | about 3,000 |
-| funds | 1 | about 1,500 |
-| dividends | 1 | about 1,000 |
-| lists | 1 on trading days | about 500 |
-| calendar, record | 1 each | about 300 each |
-| market | 1 on trading days | about 100 |
-| fundholdings | 1 a week | about 1,500 |
-| news | 44 on a weekday, 24 at the weekend | a run writes only new items; at most 200 judged items a day, so about 400 a day with their impact rows |
-
-Trading-day total: about 55,000 rows written if every dataset rewrites in full, under the door's 60,000 line with little
-room; the nightly Jobs run in sequence from 15:30 UTC, so a late one can be skipped for budget. Writing Parts only
-(v3.1c drops `dataset_rows`) roughly halves that. A skipped trading-only run writes nothing.
+Cloudflare free: 5,000,000 read and 100,000 written a day per account. A Job writes Parts and files through the publish
+door and nothing else (ADR 0011): a full publish of every dataset is about 950 `parts` rows, plus one run-record row per
+dataset (and the same number of old Parts dropped at the next finish). `calls_runs` is the largest at 528 Parts. The
+records a Job keeps (calls, scores, the fund calls of a night, documents trades) are small rows written only where new.
+Every Job's last log line, `rows written: N`, is its own count; the full-stack run reads it.
 
 ## Logs on a public repo: counts, not names (#281)
 
@@ -111,8 +91,7 @@ Schedules and the retry chain never set it.
 ## Full hand run, in this order
 
 Each step needs the one before it. Dispatch as above; wait for a step's Jobs to finish green or skipped before the next
-step. Rows are those of the table above (written per run, Parts and `dataset_rows` together); a whole pass is about
-57,000 rows written, under the 60,000 line with little room, so run it once and not again the same day.
+step. A whole pass writes about a thousand rows of Parts plus the small records, far under the day's write budget.
 
 1. calendar, universe, usprices, dividends (about 12,300 rows)
 2. history, mechanical (about 16,000)

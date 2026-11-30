@@ -147,7 +147,7 @@ def test_a_failure_is_not_a_skip_no_warning(run, summary):
     assert "::warning" not in out and summary() == ""
 
 
-@pytest.mark.parametrize("route", ["/api/publish/rows","/api/publish/parts", "/api/publish/finish", "/api/job/end"])
+@pytest.mark.parametrize("route", ["/api/publish/parts", "/api/publish/finish", "/api/job/end"])
 def test_a_refused_publish_prints_its_reason_on_every_path(run, route):
     def refuse(url, body):
         if url.endswith(route):
