@@ -37,6 +37,28 @@ def test_check_state_reads_check_runs_never_prose():
     assert gather.check_state([]) == "none"
 
 
+def run(name, conclusion, at, rid):
+    return {"id": rid, "name": name, "conclusion": conclusion, "started_at": f"2026-11-30T10:{at}:00Z"}
+
+
+def test_check_state_ignores_a_run_cancelled_by_a_newer_run_of_the_same_check():
+    import gather
+    old = run("gate", "cancelled", "00", 1)
+    assert gather.check_state([old, run("gate", "success", "05", 2)]) == "green"
+    assert gather.check_state([run("gate", "success", "05", 2), old]) == "green"
+    assert gather.check_state([old, run("gate", "success", "05", 2), run("py", "success", "05", 3)]) == "green"
+    assert gather.check_state([old, run("gate", None, "05", 2)]) == "pending"
+    assert gather.check_state([old, run("gate", "failure", "05", 2)]) == "red"
+
+
+def test_check_state_keeps_a_failure_or_an_unsuperseded_cancel_red():
+    import gather
+    assert gather.check_state([run("gate", "cancelled", "00", 1)]) == "red"
+    assert gather.check_state([run("gate", "cancelled", "00", 1), run("py", "success", "05", 2)]) == "red"
+    assert gather.check_state([run("gate", "failure", "00", 1), run("gate", "success", "05", 2)]) == "green"
+    assert gather.check_state([run("gate", "success", "00", 1), run("gate", "cancelled", "05", 2)]) == "red"
+
+
 def test_collect_reads_issues_comments_prs_and_check_runs_through_the_api():
     import gather
     body = "Key `ZED`.\n\n## Owned paths\n\n- `z/**`\n"

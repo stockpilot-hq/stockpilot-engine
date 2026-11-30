@@ -1,12 +1,12 @@
 // The watcher duty (decisions §6) and post-deploy smoke (§5 Safety). Every 15 minutes: one issue per
 // trouble episode, as stockpilot-bot; and a red inside the first hour of a version rolls it back.
-import { type Colour, PAUSE_RELEASES } from "@stockpilot/contract";
+import type { Colour } from "@stockpilot/contract";
 import { drizzle } from "drizzle-orm/d1";
 import type { Platform } from "../../../adapters/src/cloudflare";
 import type { GithubBot } from "../../../adapters/src/github";
 import * as core from "../../drizzle/core";
 import { type Ctx, istText } from "../app";
-import { claimRollback, setFlag } from "../controls/controls";
+import { changeReleasePause, claimRollback } from "../controls/controls";
 import { healthParts } from "../health/routes";
 import type { Core } from "../jobs/runtime";
 
@@ -168,7 +168,11 @@ export async function rollBack(
   } catch {
     // The database refuses: go on. Pausing and rolling back must not wait for it.
   }
-  await setFlag(c, PAUSE_RELEASES, true);
+  await changeReleasePause(c, {
+    paused: true,
+    actor: "watcher",
+    reason: "A release went red in its first hour and was rolled back",
+  });
   let error: string | null = null;
   try {
     if (!deps.platform) throw new Error("no platform token");

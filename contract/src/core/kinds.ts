@@ -86,6 +86,10 @@ export const PARTS_KV_SHARE = 0.3;
  * `part:<dataset>/<part>`; `kvputs:<UTC day>` counts the day's puts (Parts and health) against the share above. */
 export const CONTROL_KEYS = {
   releasePause: "pause_releases",
+  /** The last changes of the pause: who, when, why. Newest first. */
+  pauseLog: "pause_log",
+  /** A pause-door nonce already used (expires after the replay window). */
+  pauseNoncePrefix: "pause_nonce:",
   flagPrefix: "flag:",
   healthPrefix: "health:",
   rollbackPrefix: "rollback:",

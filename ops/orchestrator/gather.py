@@ -81,8 +81,22 @@ def withdrawn(comments):
     return gone
 
 
+def _run_order(r):
+    return (r.get("started_at") or "", r.get("id") or 0)
+
+
 def check_state(check_runs):
-    """check_runs: GitHub check-run list for the PR head. green only when every run succeeded."""
+    """check_runs: GitHub check-run list for the PR head. green only when every run succeeded.
+
+    A check that ran again counts by its newest run only, so a run cancelled because a newer one superseded it is not
+    red (#204). A cancelled run with nothing newer behind it stays red.
+    """
+    latest = {}
+    for i, r in enumerate(check_runs):
+        key = r.get("name") or f"#unnamed{i}"
+        if key not in latest or _run_order(r) > _run_order(latest[key]):
+            latest[key] = r
+    check_runs = list(latest.values())
     if not check_runs:
         return "none"
     if any(r.get("conclusion") in ("failure", "cancelled", "timed_out") for r in check_runs):

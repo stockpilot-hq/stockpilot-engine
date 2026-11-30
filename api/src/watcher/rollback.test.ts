@@ -4,7 +4,7 @@
 import { PAUSE_RELEASES } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { fakePlatform } from "../../../adapters/src/cloudflare";
-import { isReleasePaused, memoryKv } from "../controls/controls";
+import { isReleasePaused, memoryKv, readPauseLog } from "../controls/controls";
 import { makeApp } from "../testkit";
 import { opsApp } from "./testkit";
 import { rollBack } from "./watcher";
@@ -71,4 +71,18 @@ it("while the database refuses, a second red neither rolls back nor opens a seco
   expect(b.rolledBack).toBe(false);
   expect(platform.rollbacks).toHaveLength(1);
   expect(issues).toHaveLength(1);
+});
+
+it("the rollback's pause is on the pause log as the watcher", async () => {
+  const kv = memoryKv();
+  const t = await makeApp({ env: { CONTROLS: kv } as never });
+  await t.app.request("/api/ping");
+  await rollBack(
+    { d1: t.db, env: { CONTROLS: kv }, now: () => new Date(), version: "v1" } as never,
+    { github: { openIssue: async () => 1 } as never, platform: fakePlatform() },
+    "red",
+  );
+  const [entry] = await readPauseLog({ env: { CONTROLS: kv } } as never);
+  expect(entry).toMatchObject({ paused: true, actor: "watcher" });
+  expect(entry?.reason).toContain("rolled back");
 });

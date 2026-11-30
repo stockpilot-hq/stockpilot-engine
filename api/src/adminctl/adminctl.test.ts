@@ -3,6 +3,7 @@ import { SqliteD1 } from "../../../adapters/src/core";
 import { fakeGithub } from "../../../adapters/src/github";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp } from "../app";
+import { memoryKv } from "../controls/controls";
 import { KEY, makeApp } from "../testkit";
 import { adminRoutes } from "./routes";
 
@@ -73,4 +74,18 @@ it("Move: without the dispatcher's bot key the button says so", async () => {
     headers: { "content-type": "application/json" },
   });
   expect(res.status).toBe(503);
+});
+
+it("Admin state returns the last pause changes, newest first, and a pause_releases flag write is logged too", async () => {
+  const { app } = await makeApp({ env: { CONTROLS: memoryKv() } as never });
+  const h = { "content-type": "application/json" };
+  const put = (path: string, body: unknown) =>
+    app.request(path, { method: "PUT", body: JSON.stringify(body), headers: h });
+  await put("/api/admin/release-pause", { paused: true });
+  await put("/api/admin/flags", { key: "pause_releases", enabled: false });
+  const s = (await (await app.request("/api/admin/state")).json()) as {
+    pause_log: { paused: boolean; actor: string; reason: string }[];
+  };
+  expect(s.pause_log.map((e) => e.paused)).toEqual([false, true]);
+  expect(s.pause_log[0]?.reason).toBeTruthy();
 });
