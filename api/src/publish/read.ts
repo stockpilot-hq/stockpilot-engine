@@ -7,6 +7,7 @@
 // side, so a read is one trip for `meta` (the pointer is read in the same statement, and kept 30 s in memory) and one for all the
 // slices, never one per slice; a repeat read in the same isolate costs no trip at all.
 import type { Ctx } from "../app";
+import { currentPointer } from "./lib";
 import { readCurrent, readPartAt } from "./parts";
 
 type Rows<T> = { rows: T[] };
@@ -79,6 +80,54 @@ export async function readEveryStock<T = Record<string, unknown>>(
   if (!at) return [];
   const names = Array.from({ length: at.n }, (_, i) => `s${String(i).padStart(4, "0")}`);
   return (await slices<Rows<T>>(ctx, dataset, at.run, names)).flatMap((p) => p.rows);
+}
+
+/** The day the dataset's current run is as of, or null before its first run. */
+export async function readAsOf(ctx: Ctx, dataset: string): Promise<string | null> {
+  return (await currentPointer(ctx, dataset))?.asOf ?? null;
+}
+
+/** Every dataset with a published run (the run record, not the data). */
+export async function readPublished(ctx: Ctx): Promise<string[]> {
+  const r = (await ctx.d1.prepare("select dataset from pointers order by dataset").all()) as {
+    results: { dataset: string }[];
+  };
+  return r.results.map((x) => x.dataset);
+}
+
+async function rowsAtRun(
+  ctx: Ctx,
+  dataset: string,
+  run: string,
+): Promise<Record<string, unknown>[]> {
+  const meta = await readPartAt<{ n: number }>(ctx, dataset, run, "meta");
+  if (!meta) {
+    const all = await readPartAt<Rows<Record<string, unknown>>>(ctx, dataset, run, "all");
+    return all?.rows ?? [];
+  }
+  const names = Array.from({ length: meta.n }, (_, i) => `s${String(i).padStart(4, "0")}`);
+  return (await slices<Rows<Record<string, unknown>>>(ctx, dataset, run, names)).flatMap(
+    (p) => p.rows,
+  );
+}
+
+/** A dataset's current run and the run before it, for change marks: the rows of each (the previous is null when there
+ * was none or its Parts are gone). A dataset with no run reads as null. */
+export async function readRuns(
+  ctx: Ctx,
+  dataset: string,
+): Promise<{
+  runId: string;
+  current: Record<string, unknown>[];
+  previous: Record<string, unknown>[] | null;
+} | null> {
+  const p = await currentPointer(ctx, dataset);
+  if (!p) return null;
+  const [current, previous] = await Promise.all([
+    rowsAtRun(ctx, dataset, p.runId),
+    p.previousRunId ? rowsAtRun(ctx, dataset, p.previousRunId) : Promise.resolve(null),
+  ]);
+  return { runId: p.runId, current, previous: previous && previous.length ? previous : null };
 }
 
 export type HistoryRow = {

@@ -7,6 +7,7 @@ import { loadRegistry } from "../../migrate/discover";
 import { createApp, type Env, istText, sign } from "../app";
 import { jobRoutes } from "../jobs/routes";
 import type { Core } from "../jobs/runtime";
+import { publishPartsTo, smallParts } from "../previewseed/parts";
 import { KEY } from "../testkit";
 import { scheduleRoutes } from "./routes";
 import { tick } from "./tick";
@@ -96,20 +97,15 @@ export async function scheduleApp(
         new_shares: null,
         new_symbol: null,
       };
-      await db
-        .prepare(
-          "insert or replace into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values ('calendar', 'c1', null, '2026-11-26', 'x', ?, null, '{}')",
-        )
-        .bind(rows.length)
-        .run();
-      await db.prepare("delete from dataset_rows where dataset = 'calendar'").run();
-      for (const [i, r] of rows.entries())
-        await db
-          .prepare(
-            "insert into dataset_rows (dataset, run_id, seq, body) values ('calendar', 'c1', ?, ?)",
-          )
-          .bind(i, JSON.stringify({ ...blank, ...r }))
-          .run();
+      await db.prepare("delete from parts where dataset = 'calendar'").run();
+      await db.prepare("delete from pointers where dataset = 'calendar'").run();
+      await publishPartsTo(
+        db,
+        "calendar",
+        "c1",
+        smallParts(rows.map((r) => ({ ...blank, ...r }))),
+        { asOf: "2026-11-26", rows: rows.length },
+      );
     },
     /** Mark a keyed Job failed with a retry time and an attempt count. */
     async fail(key: string, retryAt: string | null, error: string, attempts: number) {
