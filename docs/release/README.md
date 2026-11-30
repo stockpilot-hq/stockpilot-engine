@@ -5,3 +5,7 @@
 ## The deploy decision
 
 `api/migrate/deploy-decision.ts` is the one decision, used by `promote.yml` and `deploy-account2.yml`: pause flag off is `go`, on is `skip` (nothing is uploaded), unreadable or a crashing reader is `fail` (the run fails). It reads the flag from `/api/status`, which answers from the controls store while the database refuses. It runs after `pnpm install`, so it is built before it runs, and no shell step wraps it. No workflow on a timer reads production (`tools/gates/workflow_triggers.py`).
+
+## Pausing from an agent
+
+`POST /api/door/release-pause` (no cookie) is signed like every Job door call: `x-signature` is HMAC-SHA256 hex of the raw body under the Job door key. The body is `{paused, reason, ts, nonce}` and may carry `actor` (default `agent`). `reason` is 5 to 300 characters, `ts` is unix seconds within 300 seconds of the App's clock, `nonce` is 16 to 64 characters of `A-Za-z0-9_-` and works once. Refusals: 401 unsigned or wrongly signed, 400 missing reason, timestamp or nonce or a stale timestamp, 409 nonce reused, 503 no controls store. Everything is kept in KV, so it works while the database refuses. KV holds the flag (`pause_releases`), the last 20 changes in `pause_log` (newest first: `paused`, `actor`, `at`, `reason`) and each nonce for 11 minutes. The owner's Admin switch writes the same log with the signed-in person as actor. The pause is off by default and nothing flips it on a timer.
