@@ -192,17 +192,20 @@ export async function setBenchClaim(c: Pick<Ctx, "d1">, on: boolean): Promise<vo
 
 /**
  * Set or clear the release pause and record who, when and why: the one path for the owner's switch, the agents' door,
- * the watcher and the bench. Any change clears the bench's claim (the bench takes it again after its own change).
+ * the watcher and the bench. A change clears the bench's claim (the bench takes it again after its own change).
+ * Returns true when the pause flipped. When it already stood as asked nothing is written or logged, so repeated
+ * reports (a red bench every run) cannot flood the log or disturb the bench's claim.
  * The record is best effort once the pause itself is written; a missing store keeps the log empty.
  */
 export async function changeReleasePause(
   c: Where,
   change: { paused: boolean; actor: string; reason: string },
-): Promise<void> {
+): Promise<boolean> {
+  if ((await isReleasePaused(c)) === change.paused) return false;
   await setReleasePause(c, change.paused);
   await setBenchClaim(c, false);
   const kv = kvOf(c);
-  if (!kv) return;
+  if (!kv) return true;
   const entry: PauseLogEntry = {
     paused: change.paused,
     actor: change.actor,
@@ -215,6 +218,18 @@ export async function changeReleasePause(
   } catch {
     // the pause is set; the log line is lost
   }
+  return true;
+}
+
+/** A flag write by a named actor. The release pause goes through `changeReleasePause` (log, claim); other flags are plain. */
+export async function writeFlag(
+  c: Where,
+  key: string,
+  enabled: boolean,
+  who: { actor: string; reason: string },
+): Promise<void> {
+  if (key === PAUSE_RELEASES) await changeReleasePause(c, { paused: enabled, ...who });
+  else await setFlag(c, key, enabled);
 }
 
 /** Remember a pause-door nonce. False when it was seen already. KV has no put-if-absent, so two calls in the same instant can both pass. */

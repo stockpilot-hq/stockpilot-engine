@@ -57,12 +57,13 @@ export function benchRoutes(ctx: Ctx) {
       .run();
     const red = req.data.red.length > 0;
     if (red) {
-      await changeReleasePause(ctx, {
+      const flipped = await changeReleasePause(ctx, {
         paused: true,
         actor: "bench",
         reason: `Bench red: ${req.data.red.join("; ")}`.slice(0, 300),
       });
-      await setBenchClaim(ctx, true); // after the change, which clears any claim
+      // Claim only a pause the bench itself switched on: one already on belongs to whoever set it.
+      if (flipped) await setBenchClaim(ctx, true); // after the change, which clears any claim
     } else if (await hasBenchClaim(ctx)) {
       await changeReleasePause(ctx, {
         paused: false,

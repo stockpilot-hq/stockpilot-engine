@@ -69,10 +69,20 @@ it("the Admin switch clears the bench claim", async () => {
   expect(await isReleasePaused(s.ctx)).toBe(true);
 });
 
-it("a red bench after an agent's pause takes the claim, and its green lifts the pause", async () => {
+it("a red bench while an agent's pause is on leaves the claim alone, so its green never lifts that pause", async () => {
   const s = await setup();
   await s.agentDoor(true);
   await s.signed("POST", "/api/bench/report", report(["red"]));
+  await s.signed("POST", "/api/bench/report", report());
+  expect(await isReleasePaused(s.ctx)).toBe(true);
+  expect((await readPauseLog(s.ctx)).map((e) => e.actor)).toEqual(["agent"]);
+});
+
+it("repeated red reports log one pause and keep the bench's claim", async () => {
+  const s = await setup();
+  await s.signed("POST", "/api/bench/report", report(["red"]));
+  await s.signed("POST", "/api/bench/report", report(["red again"]));
+  expect(await readPauseLog(s.ctx)).toHaveLength(1);
   await s.signed("POST", "/api/bench/report", report());
   expect(await isReleasePaused(s.ctx)).toBe(false);
 });

@@ -16,14 +16,14 @@ import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { layout } from "../../drizzle/layout";
 import { type Ctx, istDay, istText, rawBody } from "../app";
-import { ownerOnly } from "../auth/lib";
+import { ownerOnly, personOf } from "../auth/lib";
 import {
   changeReleasePause,
   claimPauseNonce,
   getFlags,
   kvOf,
   readPauseLog,
-  setFlag as setControlFlag,
+  writeFlag,
 } from "../controls/controls";
 import { scheduleRoutes } from "../schedule/routes";
 import { ENGINE_REPO } from "../schedule/tick";
@@ -39,12 +39,6 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
   const db = drizzle(ctx.d1);
   const github = () => opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
-  const setFlag = (key: string, enabled: boolean, actor: string) =>
-    key === PAUSE_RELEASES
-      ? changeReleasePause(ctx, { paused: enabled, actor, reason: "Admin flag write" })
-      : setControlFlag(ctx, key, enabled);
-  const personOf = (c: unknown) =>
-    (c as { get(k: string): string | undefined }).get("person") ?? "owner";
 
   app.get("/api/admin/state", ctx.guard.person, async (c) => {
     const fl = await getFlags(ctx);
@@ -130,7 +124,10 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   app.put("/api/admin/flags", ctx.guard.person, async (c) => {
     const req = FlagWrite.safeParse(await json(c));
     if (!req.success) return c.json({ error: "bad body" }, 400);
-    await setFlag(req.data.key, req.data.enabled, personOf(c));
+    await writeFlag(ctx, req.data.key, req.data.enabled, {
+      actor: personOf(c),
+      reason: "Admin flag write",
+    });
     return c.json(req.data);
   });
 
