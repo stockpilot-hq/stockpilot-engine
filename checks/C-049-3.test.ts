@@ -18,11 +18,12 @@ const row = (list: string, symbol: string, position: number) => ({
 });
 
 describe("C-049-3 the lists Job", () => {
-  it("is started by its own workflow's schedule, not by a Worker duty", () => {
+  it("is started by its own workflow (by hand until launch, #297), not by a Worker duty", () => {
     expect(datasets.lists.job).toBe("lists");
     expect(DUTIES.some((d) => d.id === "lists")).toBe(false);
     const wf = readFileSync(new URL("../.github/workflows/lists.yml", import.meta.url), "utf8");
-    expect(wf).toMatch(/schedule:[\s\S]*- cron:/);
+    expect(wf).toContain("workflow_dispatch:");
+    expect(wf).not.toMatch(/^\s*schedule:/m);
   });
 
   it("each list answers with its updated time and the screen's real counts", async () => {
