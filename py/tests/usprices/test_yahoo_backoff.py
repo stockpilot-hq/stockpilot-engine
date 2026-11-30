@@ -185,3 +185,35 @@ def test_usprices_stop_early_and_name_every_symbol_not_read():
     with pytest.raises(RuntimeError, match="AAA, BBB, CCC, DDD"):
         run("usprices", up, feed, symbols=syms)
     assert len(calls) == 3 * 4 * 2
+
+
+def test_a_server_error_never_counts_as_a_refusal_and_resets_the_count():
+    def feed(url):
+        if "/s5xx" in url:
+            raise urllib.error.HTTPError(url, 500, "Server Error", {}, None)  # type: ignore[arg-type]
+        raise too_many(url)
+
+    get = dv.yahoo.resilient(feed, lambda s: None)
+    for name in ("a", "b", "s5xx", "c", "d"):
+        with pytest.raises(urllib.error.HTTPError):
+            get(f"https://query1.finance.yahoo.com/{name}")
+    with pytest.raises(dv.yahoo.Refused):
+        get("https://query1.finance.yahoo.com/e")
+
+
+def test_usprices_refusal_message_and_count():
+    feed = up.yahoo.resilient(refused_feed([]), lambda s: None)
+    with pytest.raises(RuntimeError, match="refusing this runner") as e:
+        run("usprices", up, feed, symbols=("AAA", "BBB", "CCC", "DDD"))
+    assert "4 without prices" in str(e.value)
+
+
+def test_usprices_keep_what_was_read_when_yahoo_starts_refusing_midway():
+    def raw(url):
+        if "AAA" in url:
+            return us_chart()
+        raise too_many(url)
+
+    r = run("usprices", up, up.yahoo.resilient(raw, lambda s: None), symbols=("AAA", "BBB", "CCC", "DDD", "EEE"))
+    assert r.posted == ["AAA"]
+    assert "missed BBB, CCC, DDD, EEE" in r.log
