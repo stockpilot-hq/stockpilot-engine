@@ -102,3 +102,17 @@ namespace on the first deploy.
   budget, so the slice that fixes it takes it off the list.
 - `api/src/readnowrite.test.ts`: every GET route the app registers is called, and none may write a row (brief D5). Routes that
   still write are named in `WRITES_TODAY` the same way.
+
+## The full stack in GitHub Actions (v3.2 #298)
+
+`.github/workflows/fullstack.yml` starts on a push to the integration branch and by hand. On one runner it starts this local app
+(`SEED=large`, made-up owner data) on its own database, runs every Job against it with real public sources
+(`python -m stockpilot.fullstack jobs`; order in `plan()`), runs the row-budget and round-trip tests, and shoots the five screens
+at 1440 and 400 px with open times (`pnpm shots:local --five`, `SHOTS_URL` points it at the running app). No Cloudflare call is made.
+
+- **Results are text.** The job summary and a comment on the open PR give per-Job rows written, test counts and timings. The shots
+  go to the `fullstack-shots` branch (`git fetch origin fullstack-shots`). No artifact download, no dispatch needed.
+- **Model Jobs** answer from fixed text (`STOCKPILOT_FAKE_MODEL`, `stockpilot/model/fake.py`) off `main`; the real model on a sample
+  of about 10 stocks runs only on `main` (the `models` environment allows nothing else).
+- `mechanical` never rewrites the public releases here (`STOCKPILOT_NO_RELEASE_UPLOAD`); `bench` is not run.
+- Every Job's run ends with a `rows written: N` progress line; the summary reads it.

@@ -129,6 +129,7 @@ def run_job(kind: str, handler: Handler, *, door: Door, subject: str = "all", da
             raise RuntimeError(public) from None
         raise
     progress.line(result, "ok")
+    progress.line(f"rows written: {ctx.rows_used}")  # the full-stack run reads this line (v3.2 #298)
     client.end(run_id, ok=True, result=result[:500])
     client.report(kind, "refused" if ctx.skipped else "ok", ctx.rows_used,
                   f"skipped: {ctx.skipped}" if ctx.skipped else ctx.admin_detail)

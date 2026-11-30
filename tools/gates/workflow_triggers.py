@@ -1,5 +1,6 @@
 """Workflow-triggers gate: every workflow except ci.yml and promote.yml starts only by workflow_dispatch (v3.2, #297: Jobs start by hand only until launch, so
-no workflow carries a `schedule`). No push, pull_request or other event may start one.
+no workflow carries a `schedule`). The one exception to "dispatch only" is fullstack.yml (v3.2 #298): a push to a named
+integration branch plus workflow_dispatch, with explicit `permissions` and no Cloudflare secret or address. No other push, pull_request or other event may start one.
 
 A workflow that ever runs on a `schedule` (or a reusable workflow it calls) never reads production: no `curl`/`wget`, no call to
 the smoke, status, check or deploy-decision tools, and no `/api/status` or `/api/checks` route (the Cloudflare read budget).
@@ -17,8 +18,10 @@ import re
 import yaml
 
 EXEMPT = {"ci.yml", "promote.yml", "verify.yml"}  # verify.yml follows promote (workflow_run, main only)
+FULLSTACK = {"fullstack.yml"}  # v3.2 #298: a push to the named integration branch, or by hand; no Cloudflare, explicit permissions
 REUSABLE = {"_job.yml"}  # called by the dispatch-only workflows; starts nothing by itself
 MAIN_GUARD = "refs/heads/main"
+CLOUDFLARE = re.compile(r"secrets\.(CF_|D1_|INGEST_HMAC_KEY|SP_)|vars\.APP_URL|workers\.dev|CLOUDFLARE|wrangler")
 PRODUCTION_READ = re.compile(
     r"\b(curl|wget)\b|migrate/(promote|deploy-decision)\.ts|/api/(status|checks|health|admin)\b|tools/check-status"
 )
@@ -64,7 +67,7 @@ def _permission_problems(name, doc, docs):
 
 
 def _schedule_problems(name, doc):
-    if name in MANUAL or name in EXEMPT or name in REUSABLE:
+    if name in MANUAL or name in EXEMPT or name in REUSABLE or name in FULLSTACK:
         return [f"{name}: a manual workflow has a schedule; Jobs start by hand only (#297), delete its `schedule`"] if _crons(doc) and name in MANUAL else []
     return [f"{name}: not classified; add it to MANUAL in tools/gates/workflow_triggers.py"]
 
@@ -76,6 +79,21 @@ def _triggers(doc):
     if isinstance(on, list):
         return set(on)
     return set(on or {})
+
+
+def _fullstack_problems(name, doc, text):
+    out = []
+    on = doc.get("on", doc.get(True)) or {}
+    push = on.get("push") if isinstance(on, dict) else None
+    branches = (push or {}).get("branches") if isinstance(push, dict) else None
+    if not branches or any("*" in str(b) for b in branches):
+        out.append(f"{name}: `push` must name the integration branch(es) without a wildcard")
+    if not isinstance(doc.get("permissions"), dict):
+        out.append(f"{name}: declare top-level `permissions:` (the default workflow token is read-only)")
+    hit = CLOUDFLARE.search(text)
+    if hit:
+        out.append(f"{name}: uses Cloudflare or the production app ({hit.group(0)!r}); the full-stack run makes no Cloudflare call")
+    return out
 
 
 def _env_name(job):
@@ -116,6 +134,10 @@ def check(files):
         if name in REUSABLE:
             ok = got == {"workflow_call"}
             allowed = "workflow_call"
+        elif name in FULLSTACK:
+            ok = got == {"push", "workflow_dispatch"}
+            allowed = "push (named branches) and workflow_dispatch"
+            problems.extend(_fullstack_problems(name, doc, text))
         else:
             ok = got == {"workflow_dispatch"}
             allowed = "workflow_dispatch"
