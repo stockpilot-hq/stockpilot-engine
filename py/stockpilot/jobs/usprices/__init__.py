@@ -63,32 +63,28 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
         except yahoo.Refused as e:  # Yahoo refuses this runner: stop, and name every symbol not read
             empty += len(symbols) - i
             missed.extend(symbols[i:])
-            ctx.progress.line(f"{symbol}: {e}; stopping, the rest were not tried", "fail")
+            ctx.progress.line(f"{e}; stopping, {len(symbols) - i} not tried", "fail")  # counts only: the symbols are held
             refused = True
             break
-        except (OSError, ValueError, KeyError, IndexError) as e:  # one symbol's feed failing must not stop the rest
+        except (OSError, ValueError, KeyError, IndexError):  # one symbol's feed failing must not stop the rest
             empty += 1
             missed.append(symbol)
-            ctx.progress.line(f"{symbol}: {e}", "fail")
             continue
         if not rows:
             empty += 1
             missed.append(symbol)
-            ctx.progress.line(f"{symbol}: no prices", "fail")
             continue
         bad = unexplained_move(rows)
         if bad:
             held[symbol] = bad
-            ctx.progress.line(f"{symbol} held back: moved {bad['from']} to {bad['to']} on {bad['date']}", "fail")
             continue
         ctx.client._ok("/api/money/us-prices", {"symbol": symbol, "rows": rows})
         posted += 1
         total += len(rows)
     if posted == 0:
-        raise RuntimeError(("Yahoo is refusing this runner: " if refused else "")
-                           + f"no prices posted: {len(held)} held back, {empty} without prices"
-                           + (f" ({', '.join(missed)})" if missed else ""))
+        raise yahoo.no_data_error(("Yahoo is refusing this runner: " if refused else "")
+                                  + f"no prices posted: {len(held)} held back, {empty} without prices", missed, list(held))
     ctx.publish(DATASET, [{"id": str(today), "day": str(today), "symbols": posted, "rows": total, "held_back": len(held)}],
                 source="yahoo chart", as_of=str(today))
     out = f"posted {posted} symbols, held back {len(held)}"
-    return yahoo.report_missed(ctx.progress, out, missed)
+    return yahoo.report_missed(ctx, out, missed, list(held))

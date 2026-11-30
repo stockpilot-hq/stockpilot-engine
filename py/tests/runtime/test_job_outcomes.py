@@ -6,7 +6,6 @@ import json
 
 import pytest
 from fake_runtime_worker import KEY, FakeRuntimeWorker
-
 from stockpilot.io import Door
 from stockpilot.runtime import entry
 

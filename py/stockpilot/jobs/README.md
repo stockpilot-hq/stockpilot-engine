@@ -67,6 +67,14 @@ Trading-day total: about 55,000 rows written if every dataset rewrites in full, 
 room; the nightly Jobs run in sequence from 15:30 UTC, so a late one can be skipped for budget. Writing Parts only
 (v3.1c drops `dataset_rows`) roughly halves that. A skipped trading-only run writes nothing.
 
+## Logs on a public repo: counts, not names (#281)
+
+Every Job kind is classed in `py/stockpilot/runtime/itemclass.py` (a test lists every kind and fails on an unclassed one).
+A Job whose items come from the owners' own lists (`usprices`, `dividends`: the stocks they hold) prints counts only,
+failure lines and error text included: read, missed, held back. The names go to Admin's Job health in the report the Job
+sends through the signed door (`ctx.admin_detail`, or `PrivateItemsError.private` on a failure). An unclassed kind counts
+as private.
+
 ## Missed-run check (#272)
 
 Each Job reports its result when it ends, and the Worker keeps the last one per Job (the "Job health"). A Job is **late**
