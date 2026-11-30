@@ -28,7 +28,7 @@ def test_every_job_kind_is_classed():
 
 
 def test_jobs_whose_items_come_from_the_owners_lists_are_private():
-    assert {k for k in job_kinds() if item_class(k) == PRIVATE} == {"usprices", "dividends"}
+    assert {k for k in job_kinds() if item_class(k) == PRIVATE} == {"usprices", "dividends", "history"}
 
 
 def test_a_kind_nobody_classed_is_treated_as_private():

@@ -110,6 +110,12 @@ def _warns(out, kind, reason):
     return f"::warning title={kind} skipped::{kind} skipped: {reason}" in out
 
 
+def test_the_warning_escapes_what_a_workflow_command_reads(capsys):
+    entry.announce_skip("a,b:c", "50% done\r\n::error::forged")
+    out = capsys.readouterr().out
+    assert out == "::warning title=a%2Cb%3Ac skipped::a,b:c skipped: 50%25 done%0D%0A::error::forged\n"
+
+
 def test_a_duplicate_skip_is_a_warning_with_a_one_line_summary(run, summary):
     w = FakeRuntimeWorker()
     run(publishes, w)

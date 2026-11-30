@@ -10,9 +10,10 @@ ITEM_CLASS = {
     # Items from the owners' lists: the symbols they hold.
     "usprices": PRIVATE,
     "dividends": PRIVATE,
+    "history": PRIVATE,  # its series run reads the stocks held or watched; its other runs say counts too
     # Items from public lists, files and feeds.
     "analyse": PUBLIC, "archive": PUBLIC, "backup": PUBLIC, "bench": PUBLIC, "calendar": PUBLIC, "documents": PUBLIC,
-    "facts": PUBLIC, "forecast": PUBLIC, "fundcall": PUBLIC, "fundholdings": PUBLIC, "funds": PUBLIC, "history": PUBLIC,
+    "facts": PUBLIC, "forecast": PUBLIC, "fundcall": PUBLIC, "fundholdings": PUBLIC, "funds": PUBLIC,
     "lists": PUBLIC, "market": PUBLIC, "mechanical": PUBLIC, "move": PUBLIC, "news": PUBLIC, "ping": PUBLIC,
     "postmortem": PUBLIC, "record": PUBLIC, "screen": PUBLIC, "universe": PUBLIC,
 }
@@ -25,6 +26,6 @@ def item_class(kind: str) -> str:
 class PrivateItemsError(RuntimeError):
     """A private-list Job's failure. `str()` is what the log may print (counts); `private` is what Admin is told (names)."""
 
-    def __init__(self, public: str, private: str):
+    def __init__(self, public: str, private: str | None = None):
         super().__init__(public)
-        self.private = private
+        self.private = public if private is None else private

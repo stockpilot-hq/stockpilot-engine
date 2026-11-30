@@ -3,6 +3,8 @@
 // The CLI at the bottom is run by the workflows after `pnpm install`, so the tool exists before it runs; it exits
 // non-zero on fail and on any crash, and the shell hides neither.
 import { appendFileSync } from "node:fs";
+import type { PauseNote } from "@stockpilot/contract";
+import { publicReason } from "../src/controls/pausenote";
 import { fetchStatus } from "./status";
 
 export type Decision = "go" | "skip" | "fail";
@@ -35,20 +37,23 @@ export const readStatusPause =
     throw new Error("status did not answer");
   };
 
-export type PauseNote = { actor: string; at: string; reason: string };
-
 /** What a deploy skipped by the pause says: a title and one line naming who paused, when and why (from the pause log). */
 export function skipNotice(note: PauseNote | undefined): { title: string; line: string } {
   const title = "Deploy skipped: releases are paused";
   const line = note
-    ? `Deploy skipped: releases paused by ${note.actor} at ${note.at}: ${note.reason}`
+    ? `Deploy skipped: releases paused by ${note.actor} at ${note.at}: ${publicReason(note.reason)}`
     : `${title} (the pause log has no entry)`;
   return { title, line };
 }
 
+// GitHub reads a workflow command from one log line, so text that rides in it is escaped (the runner's own rules).
+const escapeData = (s: string) =>
+  s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+const escapeProperty = (s: string) => escapeData(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+
 /** A GitHub warning annotation (amber, not a failure) for the notice. */
 export const skipAnnotation = (n: { title: string; line: string }) =>
-  `::warning title=${n.title}::${n.line}`;
+  `::warning title=${escapeProperty(n.title)}::${escapeData(n.line)}`;
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const apiUrl = process.env.API_URL;

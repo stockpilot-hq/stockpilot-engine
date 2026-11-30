@@ -42,9 +42,25 @@ describe("a deploy skipped by the pause says so", () => {
       "Deploy skipped: releases are paused (the pause log has no entry)",
     );
   });
+  it("the public reason is capped at 200 characters and carries no control character", () => {
+    const n = skipNotice({
+      actor: "agent",
+      at: "2026-11-30 09:15",
+      reason: `bad\r\n::error::boom\u0007${"x".repeat(500)}`,
+    });
+    expect(n.line).not.toMatch(/\p{Cc}/u);
+    expect(n.line.length).toBeLessThanOrEqual(
+      "Deploy skipped: releases paused by agent at 2026-11-30 09:15: ".length + 200,
+    );
+  });
+  it("a workflow command's data and properties are escaped", () => {
+    expect(skipAnnotation({ title: "a,b:c%", line: "x%\r\ny" })).toBe(
+      "::warning title=a%2Cb%3Ac%25::x%25%0D%0Ay",
+    );
+  });
   it("a skip is a warning annotation, never an error", () => {
     expect(skipAnnotation(skipNotice(undefined))).toMatch(
-      /^::warning title=Deploy skipped: releases are paused::/,
+      /^::warning title=Deploy skipped%3A releases are paused::/,
     );
   });
 });

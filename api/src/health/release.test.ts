@@ -67,6 +67,44 @@ it("the public status shows a role, never a signed-in person's name", async () =
   expect((await readPauseLog(c))[2]?.actor).toBe("someone-signed-in");
 });
 
+it("the public pause reason is capped and carries no control character", async () => {
+  const kv = memoryKv();
+  const t = await makeApp({ now: NOW, env: { CONTROLS: kv } as never });
+  await t.app.request("/api/ping");
+  const c = { d1: t.db, env: { CONTROLS: kv }, now: NOW } as never;
+  await changeReleasePause(c, {
+    paused: true,
+    actor: "agent",
+    reason: `line one\r\n::error::two\u0007${"y".repeat(500)}`,
+  });
+  const { pause } = (await (await t.app.request("/api/status")).json()) as {
+    pause: { reason: string };
+  };
+  expect(pause.reason.length).toBeLessThanOrEqual(200);
+  expect(pause.reason).not.toMatch(/\p{Cc}/u);
+  expect(pause.reason).toContain("line one");
+  // the log keeps the whole reason, for Admin
+  expect((await readPauseLog(c))[0]?.reason.length).toBeGreaterThan(500);
+});
+
+it("a Job's detail of many misses is kept whole, up to 2000 characters", async () => {
+  const kv = memoryKv();
+  const t = await makeApp({ now: NOW, env: { CONTROLS: kv } as never });
+  await t.app.request("/api/ping");
+  const c = { d1: t.db, env: { CONTROLS: kv }, now: NOW } as never;
+  const detail = `missed ${Array.from({ length: 150 }, (_, i) => `ZQX${String(i).padStart(3, "0")}`).join(", ")}`;
+  expect(detail.length).toBeGreaterThan(300);
+  const res = await t.signed("POST", "/api/health/job", { job: "usprices", outcome: "ok", detail });
+  expect(res.status).toBe(200);
+  expect((await readHealth(c, "usprices"))?.detail).toBe(detail);
+  const tooLong = await t.signed("POST", "/api/health/job", {
+    job: "usprices",
+    outcome: "ok",
+    detail: "z".repeat(2001),
+  });
+  expect(tooLong.status).toBe(400);
+});
+
 it("an unpaused status carries no pause note", async () => {
   const t = await makeApp({ now: NOW, env: { CONTROLS: memoryKv() } as never });
   await t.app.request("/api/ping");

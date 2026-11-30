@@ -138,10 +138,19 @@ def run_job(kind: str, handler: Handler, *, door: Door, subject: str = "all", da
     return run_id
 
 
+def _escape_data(text: str) -> str:
+    """GitHub reads a workflow command from one log line: `%`, CR and LF in its text would end or forge one."""
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _escape_property(text: str) -> str:
+    return _escape_data(text).replace(":", "%3A").replace(",", "%2C")
+
+
 def announce_skip(kind: str, reason: str) -> None:
     """A skipped run is not a failure, but it must not look like a green run that worked: a warning annotation and one
     summary line with the reason (GitHub reads both from the log; elsewhere they are plain lines)."""
-    print(f"::warning title={kind} skipped::{kind} skipped: {reason}", flush=True)
+    print(f"::warning title={_escape_property(kind + ' skipped')}::{_escape_data(f'{kind} skipped: {reason}')}", flush=True)
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a") as f:

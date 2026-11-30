@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 
 from stockpilot.runtime import JobContext
+from stockpilot.runtime.itemclass import PrivateItemsError
 from stockpilot.sources import history as h
 
 KIND = DATASET = "history"
@@ -90,12 +91,12 @@ def load_one(ctx: JobContext, symbol: str, fetch_json: Callable[[str], object], 
         if rows:
             bad = unexplained_move(rows)
             if bad:
-                raise RuntimeError(f"{symbol} held back: price moved from {bad['from']} to {bad['to']} on {bad['date']} "
-                                   "and no corporate action explains it")
+                why = f"price moved from {bad['from']} to {bad['to']} on {bad['date']} and no corporate action explains it"
+                raise PrivateItemsError(f"held back: {why}", f"{symbol} held back: {why}")
             _post(ctx, exchange, symbol, rows)
             ctx.progress.line(f"{symbol}: {len(rows)} days on {exchange}", "ok")
             return f"loaded {len(rows)} days of {symbol}"
-    raise RuntimeError(f"no price history found for {symbol}")
+    raise PrivateItemsError("no price history found", f"no price history found for {symbol}")
 
 
 def backfill_all(ctx: JobContext, stocks: list[dict], fetch_json: Callable[[str], object], today: date) -> tuple[int, dict[str, dict]]:
@@ -116,7 +117,7 @@ def backfill_all(ctx: JobContext, stocks: list[dict], fetch_json: Callable[[str]
         _post(ctx, s["exchange"], s["symbol"], rows)
         loaded += 1
     if listed and (len(held) + empty) / len(listed) > HELD_BACK_LIMIT:
-        raise RuntimeError(f"{len(held)} held back and {empty} without prices out of {len(listed)} stocks (limit {HELD_BACK_LIMIT:.0%})")
+        raise PrivateItemsError(f"{len(held)} held back and {empty} without prices out of {len(listed)} stocks (limit {HELD_BACK_LIMIT:.0%})")
     return loaded, held
 
 
@@ -150,7 +151,7 @@ def refresh_series(ctx: JobContext, today: date, con=None, only_missing: bool = 
         urls = [base + n for n in sorted(names) if n.startswith("prices-") and any(
             n.endswith(f"-{y}.parquet") for y in range(today.year - SERIES_YEARS + 1, today.year + 1))]
         if not urls:
-            raise RuntimeError("the price files release holds no recent prices-*.parquet")
+            raise PrivateItemsError("the price files release holds no recent prices-*.parquet")
         con = h.open_history(urls)
     stored, thin = 0, []
     for t in todo:
@@ -163,8 +164,12 @@ def refresh_series(ctx: JobContext, today: date, con=None, only_missing: bool = 
         else:
             thin.append(t["symbol"])
     ctx.progress.line(f"series: {stored} stored, {len(thin)} without enough days", "ok" if stored else "fail")
+    names = f"without enough days: {', '.join(thin)}"  # the stocks are held or watched: Admin's Job health gets them, the log does not
     if not stored or len(thin) / len(todo) > 0.5:
-        raise RuntimeError(f"price series stored for {stored} of {len(todo)} stocks; without enough days: {', '.join(thin[:10])}")
+        why = f"price series stored for {stored} of {len(todo)} stocks"
+        raise PrivateItemsError(why, f"{why}; {names}")
+    if thin:
+        ctx.admin_detail = names
     return f"stored {stored} series, {len(thin)} thin"
 
 
@@ -213,7 +218,7 @@ def publish_window(ctx: JobContext, today: date, good: dict, summary: list[dict]
             urls = [base + n for n in sorted(names) if n.startswith("prices-") and any(
                 n.endswith(f"-{y}.parquet") for y in range(today.year - 1, today.year + 1))]
             if not urls:
-                raise RuntimeError("the price files release holds no recent prices-*.parquet")
+                raise PrivateItemsError("the price files release holds no recent prices-*.parquet")
             con = h.open_history(urls)
         dates, rows = window_rows(con, today, good)
     except Exception as err:  # noqa: BLE001 - a failed window must not fail the day's prices
@@ -253,10 +258,10 @@ def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None,
         ctx.progress.line(f"{name} held back: moved {why['from']} to {why['to']} on {why['date']}, no corporate action", "fail")
     if not total:
         # A run that writes nothing must fail: five weekdays with no exchange file at all is a broken source, not a holiday.
-        raise RuntimeError(f"no exchange price files for the {LOOKBACK_DAYS} weekdays up to {today}; nothing was written")
+        raise PrivateItemsError(f"no exchange price files for the {LOOKBACK_DAYS} weekdays up to {today}; nothing was written")
     publish_window(ctx, today, good, [{"id": str(today), "day": str(today), "stocks": len(good), "held_back": len(held)}])
     if len(held) / total > HELD_BACK_LIMIT:
-        raise RuntimeError(f"{len(held)} of {total} stocks held back for unexplained moves (limit {HELD_BACK_LIMIT:.0%})")
+        raise PrivateItemsError(f"{len(held)} of {total} stocks held back for unexplained moves (limit {HELD_BACK_LIMIT:.0%})")
     posted = f"posted {len(good)} stocks, written {written} rows, held back {len(held)}"
     try:  # a stock held or watched since the last run gets its long series now, not at the next manual run
         refresh_series(ctx, today, only_missing=True)

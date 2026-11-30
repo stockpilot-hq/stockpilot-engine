@@ -25,6 +25,8 @@ export const PauseLogEntry = z.object({
   reason: z.string(),
 });
 export type PauseLogEntry = z.infer<typeof PauseLogEntry>;
+/** Who paused, when and why: the pause note `/api/status` shows and a skipped deploy reads. */
+export type PauseNote = Pick<PauseLogEntry, "actor" | "at" | "reason">;
 export const AdminState = z.object({
   release_paused: z.boolean(),
   paused_kinds: z.array(JobKind),

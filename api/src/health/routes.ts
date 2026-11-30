@@ -1,4 +1,11 @@
-import { type Colour, datasets, type HealthPart, Heartbeat, PARTS } from "@stockpilot/contract";
+import {
+  type Colour,
+  datasets,
+  type HealthPart,
+  Heartbeat,
+  PARTS,
+  type PauseNote,
+} from "@stockpilot/contract";
 import { desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { githubFromEnv } from "../../../adapters/src/github";
@@ -8,6 +15,7 @@ import { type Ctx, istDay, istText, rawBody } from "../app";
 import { latest as latestBackup } from "../backup/routes";
 import { calendarStatus, loadCalendar } from "../calendar/routes";
 import { isReleasePaused, pauseRole, readPauseLog } from "../controls/controls";
+import { publicReason } from "../controls/pausenote";
 import { JobOutcome, recordJobResult } from "./jobhealth";
 import { raiseLateJobs } from "./late";
 
@@ -169,7 +177,13 @@ export default function routes(ctx: Ctx) {
     // Who paused, when and why (newest log entry), so a deploy skipped by the pause can say so. KV, so it answers too.
     const last = paused ? (await readPauseLog(ctx))[0] : undefined;
     const pause = last
-      ? { pause: { actor: pauseRole(last.actor), at: last.at, reason: last.reason } }
+      ? {
+          pause: {
+            actor: pauseRole(last.actor),
+            at: last.at,
+            reason: publicReason(last.reason),
+          } satisfies PauseNote,
+        }
       : {};
     try {
       const checks = Object.fromEntries(
