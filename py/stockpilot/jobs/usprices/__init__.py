@@ -6,7 +6,6 @@ Worker to fill USD/INR (`POST /api/money/fx-refresh`, the ECB feed through the W
 move over 40% in a day is held back; the run fails only when every symbol is held back or none could be read.
 Public market data only."""
 import itertools
-import json
 import time
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -46,12 +45,7 @@ def unexplained_move(rows: list[dict], limit: float = MOVE_LIMIT) -> dict | None
 def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
         sleep: Callable[[float], None] = time.sleep) -> str:
     if fetch_json is None:
-        from stockpilot.sources.http import fetch as raw
-
-        def one(url):
-            blob = raw(url, attempts=1)
-            return json.loads(blob) if blob else None
-        fetch_json = yahoo.resilient(one, sleep)
+        fetch_json = yahoo.resilient(lambda url: yahoo.via_yfinance(url), sleep)  # looked up per call, so tests can swap it
     today = ctx.range.end
     want = ctx.client._ok("/api/money/us-symbols", None, "GET")
     symbols = want.get("symbols", [])
