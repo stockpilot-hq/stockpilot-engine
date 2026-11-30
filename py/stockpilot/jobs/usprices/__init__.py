@@ -60,12 +60,18 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
         return "no dollar shares held"
     ctx.client._ok("/api/money/fx-refresh", {"since": want["fx_since"]})
     start = date.fromisoformat(want["since"])
-    posted, held, empty, total, missed = 0, {}, 0, 0, []
+    posted, held, empty, total, missed, refused = 0, {}, 0, 0, [], False
     for i, symbol in enumerate(symbols):
         if i:
             sleep(PAUSE)
         try:
             rows = closes(fetch_json(chart_url(symbol, start, today)))
+        except yahoo.Refused as e:  # Yahoo refuses this runner: stop, and name every symbol not read
+            empty += len(symbols) - i
+            missed.extend(symbols[i:])
+            ctx.progress.line(f"{symbol}: {e}; stopping, the rest were not tried", "fail")
+            refused = True
+            break
         except (OSError, ValueError, KeyError, IndexError) as e:  # one symbol's feed failing must not stop the rest
             empty += 1
             missed.append(symbol)
@@ -85,7 +91,8 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
         posted += 1
         total += len(rows)
     if posted == 0:
-        raise RuntimeError(f"no prices posted: {len(held)} held back, {empty} without prices"
+        raise RuntimeError(("Yahoo is refusing this runner: " if refused else "")
+                           + f"no prices posted: {len(held)} held back, {empty} without prices"
                            + (f" ({', '.join(missed)})" if missed else ""))
     ctx.publish(DATASET, [{"id": str(today), "day": str(today), "symbols": posted, "rows": total, "held_back": len(held)}],
                 source="yahoo chart", as_of=str(today))

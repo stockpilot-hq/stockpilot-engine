@@ -113,3 +113,75 @@ def test_usprices_and_dividends_share_one_backoff():
 @pytest.fixture(autouse=True)
 def no_pause(monkeypatch):
     monkeypatch.setattr(up, "PAUSE", 0)
+
+
+def refused_feed(calls):
+    def feed(url):
+        calls.append(url)
+        raise too_many(url)
+    return feed
+
+
+def test_resilient_stops_after_three_symbols_in_a_row_are_refused():
+    calls, waits = [], []
+    get = dv.yahoo.resilient(refused_feed(calls), waits.append)
+    for symbol in ("AAA", "BBB"):
+        with pytest.raises(urllib.error.HTTPError):
+            get(f"https://query1.finance.yahoo.com/{symbol}")
+    with pytest.raises(dv.yahoo.Refused):
+        get("https://query1.finance.yahoo.com/CCC")
+    attempts = len(calls)
+    with pytest.raises(dv.yahoo.Refused):
+        get("https://query1.finance.yahoo.com/DDD")
+    assert len(calls) == attempts and waits == [10, 20, 40] * 3
+
+
+def test_a_read_that_works_resets_the_refusal_count():
+    calls = []
+    answers = iter([False] * 16 + [True] + [False] * 8)
+
+    def feed(url):
+        calls.append(url)
+        if next(answers):
+            return {"ok": 1}
+        raise too_many(url)
+
+    get = dv.yahoo.resilient(feed, lambda s: None)
+    for _ in range(2):
+        with pytest.raises(urllib.error.HTTPError):
+            get("https://query1.finance.yahoo.com/a")
+    assert get("https://query1.finance.yahoo.com/b") == {"ok": 1}
+    with pytest.raises(urllib.error.HTTPError):
+        get("https://query1.finance.yahoo.com/c")
+
+
+def test_dividends_stop_early_when_yahoo_refuses_every_stock_and_name_them_all():
+    calls = []
+    syms = ("AAA", "BBB", "CCC", "DDD", "EEE")
+    feed = dv.yahoo.resilient(refused_feed(calls), lambda s: None)
+    with pytest.raises(RuntimeError, match="AAA, BBB, CCC, DDD, EEE") as e:
+        run("dividends", dv, feed, symbols=syms)
+    assert "refusing" in str(e.value)
+    assert len(calls) == 3 * 4 * 2   # three stocks, four rounds, two hosts; DDD and EEE never tried
+
+
+def test_dividends_keep_what_was_read_when_yahoo_starts_refusing_midway():
+    syms = ("AAA", "BBB", "CCC", "DDD", "EEE", "FFF")
+
+    def raw(url):
+        if "AAA" in url:
+            return div_chart()
+        raise too_many(url)
+
+    r = run("dividends", dv, dv.yahoo.resilient(raw, lambda s: None), symbols=syms)
+    assert r.posted == ["AAA"]
+    assert "missed BBB, CCC, DDD, EEE, FFF" in r.log
+
+
+def test_usprices_stop_early_and_name_every_symbol_not_read():
+    calls = []
+    syms = ("AAA", "BBB", "CCC", "DDD")
+    feed = up.yahoo.resilient(refused_feed(calls), lambda s: None)
+    with pytest.raises(RuntimeError, match="AAA, BBB, CCC, DDD"):
+        run("usprices", up, feed, symbols=syms)
+    assert len(calls) == 3 * 4 * 2
