@@ -43,15 +43,17 @@ it("seeds a portfolio, watchlist, calls, news and valid funds", async () => {
   expect(await count(t, "select count(*) as n from watchlist")).toBeGreaterThan(20);
   expect(await count(t, "select count(*) as n from calls")).toBeGreaterThan(100);
   expect(await count(t, "select count(*) as n from news_impact")).toBeGreaterThan(20);
-  const rows = (await t.db
-    .prepare("select body from dataset_rows where dataset='funds'")
-    .all()) as {
-    results: { body: string }[];
+  const list = (await (await t.app.request("/api/funds?limit=100")).json()) as {
+    total: number;
+    funds: { id: string }[];
   };
-  expect(rows.results.length).toBeGreaterThanOrEqual(30);
-  for (const x of rows.results) FundRow.parse(JSON.parse(x.body));
-  const list = (await (await t.app.request("/api/funds?limit=100")).json()) as { total: number };
-  expect(list.total).toBe(rows.results.length);
+  expect(list.total).toBeGreaterThanOrEqual(30);
+  const one = (await (await t.app.request(`/api/funds/${list.funds[0]?.id}`)).json()) as {
+    fund: Record<string, unknown> & { navs: unknown[] };
+  };
+  const { navs, ...fund } = one.fund;
+  expect(navs.length).toBeGreaterThan(50);
+  FundRow.parse({ ...fund, navs_json: JSON.stringify(navs) });
 });
 
 it("is the same every run, and seeding twice leaves the same rows", async () => {

@@ -3,7 +3,7 @@
 // any statement of any of these routes names the old store.
 import type { IndicesResponse, ListsResponse } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { type PartBody, smallParts, stockParts } from "../previewseed/parts";
+import { keyedParts, type PartBody, smallParts, stockParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");
@@ -65,7 +65,7 @@ async function app() {
   const news = [{ id: "n1", title: "Artex wins an order", link: "https://example.test/n1" }];
   await publish(t, "news_items", smallParts(news), news.length);
   const funds = [{ id: "F1", name: "Test Fund", navs_json: "[]" }];
-  await publish(t, "funds", smallParts(funds), funds.length);
+  await publish(t, "funds", keyedParts(funds, DAY, "navs_json"), funds.length);
   return t;
 }
 

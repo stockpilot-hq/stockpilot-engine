@@ -1,5 +1,6 @@
 import type { FundCallRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
+import { publishPartsTo, smallParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
 const row = (id: string, over: Partial<FundCallRow> = {}): FundCallRow => ({
@@ -44,23 +45,17 @@ describe("fund calls route", () => {
         }),
       ),
     ];
-    const stamp = {
-      dataset: "fund_calls",
-      source: "funds",
-      fetched_at: "2026-11-28T21:00:00+05:30",
-      as_of: "2026-11-28",
-    };
-    expect(
-      (await t.signed("POST", "/api/publish/rows", { ...stamp, run_id: "c1", rows })).status,
-    ).toBe(200);
-    expect(
-      (await t.signed("POST", "/api/publish/finish", { dataset: "fund_calls", run_id: "c1" }))
-        .status,
-    ).toBe(200);
+    await t.app.request("/api/ping"); // applies the migrations
+    await publishPartsTo(t.db, "fund_calls", "fund_calls-1", smallParts(rows), {
+      asOf: "2026-11-28",
+      rows: rows.length,
+    });
     const r = (await (await t.app.request("/api/fund-calls")).json()) as {
+      as_of: string;
       calls: { id: string }[];
       track: unknown[];
     };
+    expect(r.as_of).toBe("2026-11-28");
     expect(r.calls.map((c) => c.id)).toEqual(["b1", "b2", "w1"]);
     expect(r.track).toHaveLength(3);
   });

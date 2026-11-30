@@ -21,21 +21,42 @@ export async function readDataset<T = Record<string, unknown>>(
   return p && Array.isArray(p.body.rows) ? p.body.rows : [];
 }
 
-/** Every row of a dataset, whichever way it is laid out: the part `all` (and `all1`.. when a dataset outgrew one part), or
- * the slices of a per-stock dataset. The parts are read side by side. Empty before the first run. */
-export async function readRows<T = Record<string, unknown>>(
+/** Every row of a dataset with the date of its run, whichever way it is laid out: the part `all` (and `all1`.. when a
+ * dataset outgrew one part), or the slices of a per-stock dataset. The parts are read side by side. `as_of` is null before
+ * the first run. A heavy field kept out of the list (a fund's NAVs) is read by `readDetail`. */
+export async function readList<T = Record<string, unknown>>(
   ctx: Ctx,
   dataset: string,
-): Promise<T[]> {
-  const meta = await readCurrent<{ n?: number; parts?: string[] }>(ctx, dataset, "meta");
-  if (!meta) return readDataset<T>(ctx, dataset);
+): Promise<{ as_of: string | null; rows: T[] }> {
+  const meta = await readCurrent<{ n?: number; as_of?: string; parts?: string[] }>(
+    ctx,
+    dataset,
+    "meta",
+  );
+  if (!meta) {
+    // A dataset written as one part `all` and no `meta`. The pointer is asked only when a run exists.
+    const rows = await readDataset<T>(ctx, dataset);
+    return {
+      as_of: rows.length ? ((await currentPointer(ctx, dataset))?.asOf ?? null) : null,
+      rows,
+    };
+  }
   const listed = meta.body.parts?.filter((p) => /^(all\d*|s\d{4})$/.test(p));
   const names =
     listed ??
     (meta.body.n && meta.body.n > 0
       ? Array.from({ length: meta.body.n }, (_, i) => `s${String(i).padStart(4, "0")}`)
       : ["all"]);
-  return (await slices<Rows<T>>(ctx, dataset, meta.run, names)).flatMap((p) => p.rows);
+  const parts = await slices<Rows<T>>(ctx, dataset, meta.run, names);
+  return { as_of: meta.body.as_of ?? null, rows: parts.flatMap((p) => p.rows) };
+}
+
+/** Every row of a dataset (`readList` without the date). Empty before the first run. */
+export async function readRows<T = Record<string, unknown>>(
+  ctx: Ctx,
+  dataset: string,
+): Promise<T[]> {
+  return (await readList<T>(ctx, dataset)).rows;
 }
 
 const TABLE = (() => {
@@ -54,8 +75,25 @@ export function crc32(text: string): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-export const sliceName = (symbol: string, n: number) =>
-  `s${String(crc32(symbol) % n).padStart(4, "0")}`;
+export const sliceName = (key: string, n: number, prefix = "s") =>
+  `${prefix}${String(crc32(key) % n).padStart(4, "0")}`;
+
+/** One row's heavy field (`readList` leaves it out): the detail slice `d0000`.. of its id, or null when the run has none
+ * for this id. One trip for the slice, and one for `meta` on a cold isolate. */
+export async function readDetail(
+  ctx: Ctx,
+  dataset: string,
+  id: string,
+  field: string,
+): Promise<string | null> {
+  const at = await layout(ctx, dataset);
+  if (!at) return null;
+  const [part] = await slices<Rows<Record<string, unknown>>>(ctx, dataset, at.run, [
+    sliceName(id, at.n, "d"),
+  ]);
+  const v = part?.rows.find((r) => r.id === id)?.[field];
+  return typeof v === "string" ? v : null;
+}
 
 /** The current run of a per-stock dataset and its slice count, or null before its first run. */
 async function layout(ctx: Ctx, dataset: string): Promise<{ run: string; n: number } | null> {

@@ -6,7 +6,7 @@
 import { istDay, istText } from "../app";
 import { crc32 } from "../publish/read";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
-import { smallParts, stockParts } from "./parts";
+import { keyedParts, smallParts, stockParts } from "./parts";
 
 type D1 = {
   prepare(sql: string): { bind(...v: unknown[]): unknown };
@@ -239,9 +239,10 @@ const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
 const SMALL_PARTS = new Set(["market", "news_items"]);
 /** Per-stock datasets the seed publishes as `meta` plus slices (the layout the data Jobs write). */
 const STOCK_PARTS = new Set(["universe", "facts"]);
-/** Datasets whose routes still read the old `dataset_rows` store: facts (#303), funds (#302). The seed
- * writes their rows as well until those tickets move the routes; #306 drops the store. Every other dataset is Parts only. */
-const STILL_ROWS = new Set(["facts", "funds"]);
+// `funds` is published as a list part plus NAV slices (keyedParts), the layout the funds Job writes.
+/** Datasets whose routes still read the old `dataset_rows` store: facts. The seed writes their rows as well until that
+ * ticket moves the routes; #306 drops the store. Every other dataset is Parts only. */
+const STILL_ROWS = new Set(["facts"]);
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The newest weekday on or before this IST day. */
@@ -341,7 +342,9 @@ export async function seedScreens(
       ? smallParts(rows)
       : STOCK_PARTS.has(dataset)
         ? stockParts(rows as { symbol: string }[], asOf)
-        : [];
+        : dataset === "funds"
+          ? keyedParts(rows as { id: string }[], asOf, "navs_json")
+          : [];
     for (const p of published)
       out.push(
         q(
