@@ -1,6 +1,6 @@
 // The watcher duty (decisions §6) and post-deploy smoke (§5 Safety). Every 15 minutes: one issue per
 // trouble episode, as stockpilot-bot; and a red inside the first hour of a version rolls it back.
-import type { Colour } from "@stockpilot/contract";
+import type { Colour, HealthPart } from "@stockpilot/contract";
 import { drizzle } from "drizzle-orm/d1";
 import type { Platform } from "../../../adapters/src/cloudflare";
 import type { GithubBot } from "../../../adapters/src/github";
@@ -18,13 +18,27 @@ const MIN = 60_000;
 
 export type Trouble = { subject: string; what: string };
 
-/** What is red right now: parts, failed production checks, a browser-error spike. `smoke` leaves the checks out. */
-export async function currentTrouble(c: Core, opts: { checks?: boolean } = {}): Promise<Trouble[]> {
+/**
+ * What is red right now: parts, failed production checks, a browser-error spike. `smoke` leaves the checks out and
+ * passes `since` (when the live version was first seen): a red part then counts only if it is the live version's doing.
+ * A beat from before `since` is left over and never counts, unless the part was still due after `since` and has not
+ * beaten (an overdue part the live version should have kept alive). A failed beat stored by an earlier version, and
+ * a retired duty's old row (due only before `since`), are therefore not the live version's red.
+ */
+export async function currentTrouble(
+  c: Core,
+  opts: { checks?: boolean; since?: string } = {},
+): Promise<Trouble[]> {
   const db = drizzle(c.d1, { schema: core });
   const ctx = { d1: c.d1, db, now: c.now, version: c.version, env: c.env } as unknown as Ctx;
   const out: Trouble[] = [];
+  const live = opts.since;
+  const ofLiveVersion = (p: HealthPart) =>
+    live === undefined ||
+    (p.last_beat !== null && p.last_beat >= live) ||
+    (p.overdue && p.next_expected_by !== null && p.next_expected_by >= live);
   for (const p of await healthParts(ctx))
-    if (p.status === ("red" satisfies Colour))
+    if (p.status === ("red" satisfies Colour) && ofLiveVersion(p))
       out.push({
         subject: `part:${p.part}`,
         what: `${p.part} is red${p.error ? `: ${p.error}` : p.overdue ? ": its beat is overdue" : ""}`,
@@ -117,7 +131,7 @@ export type SmokeDeps = {
  * A database that refuses reads is not a red version: nothing rolls back.
  */
 export async function smoke(c: Core, deps: SmokeDeps, trouble?: () => Promise<Trouble[]>) {
-  const read = trouble ?? (() => currentTrouble(c, { checks: false }));
+  let read = trouble ?? (() => currentTrouble(c, { checks: false }));
   let reds: Trouble[];
   let live: { first_seen_at: string } | null;
   try {
@@ -128,6 +142,9 @@ export async function smoke(c: Core, deps: SmokeDeps, trouble?: () => Promise<Tr
     if (!live) return { rolledBack: false, why: "no deploy record" };
     const age = c.now().getTime() - Date.parse(live.first_seen_at);
     if (age > SMOKE_WINDOW_MINUTES * MIN) return { rolledBack: false, why: "past the first hour" };
+    // Only the live version's own reds count: state left over from before it went live is not its fault.
+    const since = live.first_seen_at;
+    if (!trouble) read = () => currentTrouble(c, { checks: false, since });
     reds = await read();
     if (reds.length === 0) return { rolledBack: false, why: "green" };
     if (!deps.deployFinished || !(await deps.deployFinished()))
