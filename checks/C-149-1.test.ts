@@ -24,7 +24,6 @@ describe("C-149-1 new-area", () => {
           `contract/src/${AREA}/${AREA}.ts`,
           `api/src/${AREA}/routes.ts`,
           `api/src/${AREA}/schema.ts`,
-          `api/src/${AREA}/migration-map.json`,
           `api/src/${AREA}/${AREA}.test.ts`,
           `web/src/panes/${AREA}/index.tsx`,
           `web/src/words/${AREA}.en.json`,
