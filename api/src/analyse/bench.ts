@@ -1,11 +1,9 @@
 // The bench's door: the Job reads what it last scored and reports a new score. A red report pauses releases (the
 // `pause_releases` flag the promote workflow reads); a green one lifts a pause only if the bench set it.
-import { BenchReport, PAUSE_RELEASES } from "@stockpilot/contract";
+import { BenchReport } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText, rawBody } from "../app";
-import { setFlag } from "../controls/controls";
-
-const SET_BY_BENCH = "paused_releases";
+import { changeReleasePause, hasBenchClaim, setBenchClaim } from "../controls/controls";
 
 type Row = { at: string; body: string };
 
@@ -16,10 +14,6 @@ export async function latestReport(
     .prepare("select at, body from bench_reports order by at desc limit 1")
     .first()) as Row | null;
   return r ? { ...(JSON.parse(r.body) as BenchReport), at: r.at } : null;
-}
-
-async function setPause(ctx: Ctx, enabled: boolean) {
-  await setFlag(ctx, PAUSE_RELEASES, enabled);
 }
 
 export function benchRoutes(ctx: Ctx) {
@@ -62,22 +56,19 @@ export function benchRoutes(ctx: Ctx) {
       )
       .run();
     const red = req.data.red.length > 0;
-    const ours = (await ctx.d1
-      .prepare("select value from bench_state where key = ?")
-      .bind(SET_BY_BENCH)
-      .first()) as { value: string } | null;
     if (red) {
-      await setPause(ctx, true);
-      await ctx.d1
-        .prepare("insert or replace into bench_state (key, value) values (?, '1')")
-        .bind(SET_BY_BENCH)
-        .run();
-    } else if (ours?.value === "1") {
-      await setPause(ctx, false);
-      await ctx.d1
-        .prepare("insert or replace into bench_state (key, value) values (?, '0')")
-        .bind(SET_BY_BENCH)
-        .run();
+      await changeReleasePause(ctx, {
+        paused: true,
+        actor: "bench",
+        reason: `Bench red: ${req.data.red.join("; ")}`.slice(0, 300),
+      });
+      await setBenchClaim(ctx, true); // after the change, which clears any claim
+    } else if (await hasBenchClaim(ctx)) {
+      await changeReleasePause(ctx, {
+        paused: false,
+        actor: "bench",
+        reason: "Bench green again: lifting the pause it set",
+      });
     }
     return c.json({ ok: true, paused: red });
   });

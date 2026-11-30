@@ -103,3 +103,30 @@ it("renders the sections and Try again posts the failed Job's key", async () => 
     ),
   );
 });
+
+it("shows the last pause changes with who, when and why beside the switch", async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/admin") return Response.json(overview);
+    if (url === "/api/admin/state")
+      return Response.json({
+        release_paused: true,
+        paused_kinds: [],
+        flags: {},
+        layout: null,
+        pause_log: [
+          {
+            paused: true,
+            actor: "agent",
+            at: "2026-11-30T11:30:00+05:30",
+            reason: "smoke went red on the last deploy",
+          },
+        ],
+      });
+    return Response.json({ ok: true });
+  });
+  await mount(fetchMock);
+  const log = await screen.findByTestId("pause-log");
+  expect(log.textContent).toContain("agent");
+  expect(log.textContent).toContain("2026-11-30 11:30");
+  expect(log.textContent).toContain("smoke went red on the last deploy");
+});

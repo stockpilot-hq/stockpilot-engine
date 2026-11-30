@@ -864,24 +864,37 @@ function PauseReleases({ state, again }: { state: AdminState | undefined; again:
     },
     onError: (e) => watch.say(String((e as Error).message)),
   });
+  const log = state?.pause_log ?? [];
   return (
-    <label className={`ad-release${on ? " on" : ""}`} title={t("console.releaseP")}>
-      <span>
-        <b>{on ? t("console.releasePaused") : t("console.releaseLive")}</b>
-        <span className="k-note">{t("console.releaseP")}</span>
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={t("v3.pauseRel")}
-        className="ac-sw"
-        disabled={!state || flip.isPending}
-        onClick={() => flip.mutate()}
-      >
-        <i />
-      </button>
-    </label>
+    <div className="ad-pause">
+      <label className={`ad-release${on ? " on" : ""}`} title={t("console.releaseP")}>
+        <span>
+          <b>{on ? t("console.releasePaused") : t("console.releaseLive")}</b>
+          <span className="k-note">{t("console.releaseP")}</span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={t("v3.pauseRel")}
+          className="ac-sw"
+          disabled={!state || flip.isPending}
+          onClick={() => flip.mutate()}
+        >
+          <i />
+        </button>
+      </label>
+      {log.length ? (
+        <ul className="ad-dlist ad-pauselog" data-testid="pause-log" aria-label={t("v3.pauseLog")}>
+          {log.map((e) => (
+            <li key={`${e.at}-${e.actor}-${e.paused}`} className="ad-drow">
+              <b>{e.actor}</b> {e.paused ? t("v3.pauseWordOn") : t("v3.pauseWordOff")}{" "}
+              <span className="k-note">{e.at.slice(0, 16).replace("T", " ")}</span> {e.reason}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 

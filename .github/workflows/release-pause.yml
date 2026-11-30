@@ -1,0 +1,72 @@
+# Pause or resume releases from a cloud session (#271, spec 261). Dispatch only, never on a timer.
+# It posts one signed request to the App's release-pause door: the body is signed with the Job door key
+# (INGEST_HMAC_KEY, like every Job), carries a reason, a timestamp and a one-time nonce, and the App records who,
+# when and why. This is the way to resume releases after a fix-forward (docs/release/README.md).
+name: release-pause
+on:
+  workflow_dispatch:
+    inputs:
+      state:
+        description: "on = pause releases, off = let them run again"
+        type: choice
+        options:
+          - "on"
+          - "off"
+        required: true
+      reason:
+        description: Why, in 5 to 300 characters (it is kept on the pause log shown on Admin)
+        type: string
+        required: true
+concurrency:
+  group: release-pause
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  pause:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      STOCKPILOT_API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
+      INGEST_HMAC_KEY: ${{ secrets.INGEST_HMAC_KEY }}
+      STATE: ${{ inputs.state }}
+      REASON: ${{ inputs.reason }}
+      ACTOR: ${{ github.actor }}
+    steps:
+      - name: Send the signed request
+        run: |
+          python3 - <<'PY'
+          import hashlib, hmac, json, os, secrets, subprocess, sys, time
+
+          state = os.environ["STATE"]
+          reason = " ".join(os.environ["REASON"].split())
+          if state not in ("on", "off"):
+              sys.exit("state must be on or off")
+          if len(reason) < 5:
+              sys.exit("A reason of at least 5 characters is required")
+          if len(reason) > 300:
+              sys.exit("The reason is over 300 characters")
+          actor = "".join(ch if ch.isalnum() or ch in "_.-" else "-" for ch in os.environ["ACTOR"])[:40] or "agent"
+          body = json.dumps(
+              {
+                  "paused": state == "on",
+                  "reason": reason,
+                  "ts": int(time.time()),
+                  "nonce": secrets.token_hex(16),
+                  "actor": actor,
+              },
+              separators=(",", ":"),
+          ).encode()
+          sig = hmac.new(os.environ["INGEST_HMAC_KEY"].encode(), body, hashlib.sha256).hexdigest()
+          url = os.environ["STOCKPILOT_API_URL"].rstrip("/") + "/api/door/release-pause"
+          r = subprocess.run(
+              ["curl", "-sS", "--max-time", "30", "-o", "-", "-w", "\n%{http_code}", "-X", "POST", url,
+               "-H", "content-type: application/json", "-H", f"x-signature: {sig}", "--data-binary", "@-"],
+              input=body, capture_output=True,
+          )
+          out, _, code = r.stdout.decode().rpartition("\n")
+          print(f"release-pause {state}: HTTP {code} {out}")
+          if code != "200":
+              sys.exit(f"The App refused: {out or r.stderr.decode()}")
+          print("Releases are now " + ("PAUSED" if state == "on" else "running") + ".")
+          PY

@@ -29,6 +29,14 @@
     background-color 0.2s var(--ease),
     border-color 0.2s var(--ease);
 }
+.ad-pause {
+  display: grid;
+  gap: var(--sp-2);
+  max-width: 420px;
+}
+.ad-pauselog {
+  margin: 0;
+}
 .ad-release > span {
   display: grid;
 }
@@ -492,7 +500,8 @@
   .ad-board {
     grid-template-columns: 1fr;
   }
-  .ad-release {
+  .ad-release,
+  .ad-pause {
     max-width: none;
     width: 100%;
   }

@@ -163,8 +163,36 @@ export async function readPauseLog(c: Pick<Ctx, "env">): Promise<PauseLogEntry[]
   }
 }
 
+const BENCH_CLAIM = "paused_releases";
+
+/** Does the bench's claim on the pause stand (it set the pause that is on)? False when unreadable: then it lifts nothing. */
+export async function hasBenchClaim(c: Pick<Ctx, "d1">): Promise<boolean> {
+  try {
+    const r = (await c.d1
+      .prepare("select value from bench_state where key = ?")
+      .bind(BENCH_CLAIM)
+      .first()) as { value: string } | null;
+    return r?.value === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Record that the bench set the pause (or that it no longer owns it). Best effort: without the claim the bench lifts nothing. */
+export async function setBenchClaim(c: Pick<Ctx, "d1">, on: boolean): Promise<void> {
+  try {
+    await c.d1
+      .prepare("insert or replace into bench_state (key, value) values (?, ?)")
+      .bind(BENCH_CLAIM, on ? "1" : "0")
+      .run();
+  } catch {
+    // the database refuses or the table is not there yet
+  }
+}
+
 /**
- * Set or clear the release pause and record who, when and why: the one path for the owner's switch and the agents' door.
+ * Set or clear the release pause and record who, when and why: the one path for the owner's switch, the agents' door,
+ * the watcher and the bench. Any change clears the bench's claim (the bench takes it again after its own change).
  * The record is best effort once the pause itself is written; a missing store keeps the log empty.
  */
 export async function changeReleasePause(
@@ -172,6 +200,7 @@ export async function changeReleasePause(
   change: { paused: boolean; actor: string; reason: string },
 ): Promise<void> {
   await setReleasePause(c, change.paused);
+  await setBenchClaim(c, false);
   const kv = kvOf(c);
   if (!kv) return;
   const entry: PauseLogEntry = {

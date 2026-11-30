@@ -17,11 +17,21 @@ export const AdminLayout = z.object({
 });
 export type AdminLayout = z.infer<typeof AdminLayout>;
 
+/** One recorded change of the release pause, newest first in the log. */
+export const PauseLogEntry = z.object({
+  paused: z.boolean(),
+  actor: z.string(),
+  at: z.string(),
+  reason: z.string(),
+});
+export type PauseLogEntry = z.infer<typeof PauseLogEntry>;
 export const AdminState = z.object({
   release_paused: z.boolean(),
   paused_kinds: z.array(JobKind),
   flags: z.record(z.string(), z.boolean()),
   layout: AdminLayout.nullable(),
+  /** The last few release-pause changes, newest first. */
+  pause_log: z.array(PauseLogEntry),
 });
 export type AdminState = z.infer<typeof AdminState>;
 
@@ -42,14 +52,6 @@ export const ReleasePauseDoorRequest = z.object({
     .optional(),
 });
 export type ReleasePauseDoorRequest = z.infer<typeof ReleasePauseDoorRequest>;
-/** One recorded change of the release pause, newest first in the log. */
-export const PauseLogEntry = z.object({
-  paused: z.boolean(),
-  actor: z.string(),
-  at: z.string(),
-  reason: z.string(),
-});
-export type PauseLogEntry = z.infer<typeof PauseLogEntry>;
 export const JobPauseAdminRequest = z.object({ kind: JobKind, paused: z.boolean() });
 
 /** Recompute the last N days (today included) of one recomputable dataset. */

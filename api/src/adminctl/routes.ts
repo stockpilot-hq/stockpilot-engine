@@ -22,6 +22,7 @@ import {
   claimPauseNonce,
   getFlags,
   kvOf,
+  readPauseLog,
   setFlag as setControlFlag,
 } from "../controls/controls";
 import { scheduleRoutes } from "../schedule/routes";
@@ -38,7 +39,12 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
   const db = drizzle(ctx.d1);
   const github = () => opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
-  const setFlag = (key: string, enabled: boolean) => setControlFlag(ctx, key, enabled);
+  const setFlag = (key: string, enabled: boolean, actor: string) =>
+    key === PAUSE_RELEASES
+      ? changeReleasePause(ctx, { paused: enabled, actor, reason: "Admin flag write" })
+      : setControlFlag(ctx, key, enabled);
+  const personOf = (c: unknown) =>
+    (c as { get(k: string): string | undefined }).get("person") ?? "owner";
 
   app.get("/api/admin/state", ctx.guard.person, async (c) => {
     const fl = await getFlags(ctx);
@@ -52,6 +58,7 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       paused_kinds: pauses.results.map((r) => r.kind),
       flags: fl,
       layout: parsed?.success ? parsed.data : null,
+      pause_log: (await readPauseLog(ctx)).slice(0, 5),
     } as AdminState;
     return c.json(state);
   });
@@ -61,7 +68,7 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     if (!req.success) return c.json({ error: "bad body" }, 400);
     await changeReleasePause(ctx, {
       paused: req.data.paused,
-      actor: (c as unknown as { get(k: string): string | undefined }).get("person") ?? "owner",
+      actor: personOf(c),
       reason: "Admin switch",
     });
     return c.json({ paused: req.data.paused });
@@ -123,7 +130,7 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   app.put("/api/admin/flags", ctx.guard.person, async (c) => {
     const req = FlagWrite.safeParse(await json(c));
     if (!req.success) return c.json({ error: "bad body" }, 400);
-    await setFlag(req.data.key, req.data.enabled);
+    await setFlag(req.data.key, req.data.enabled, personOf(c));
     return c.json(req.data);
   });
 
