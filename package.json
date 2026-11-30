@@ -11,6 +11,7 @@
     "lint": "biome check contract money api web adapters tools",
     "typecheck": "pnpm gen && pnpm -r typecheck",
     "test": "pnpm gen && pnpm -r test",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && uv run --frozen --project py pytest -c py/pyproject.toml -q -p no:cacheprovider -n auto py/tests checks/*.py",
     "build": "pnpm --filter @stockpilot/api build",
     "new-area": "tsx tools/new-area/index.ts",
     "wrangler": "wrangler",

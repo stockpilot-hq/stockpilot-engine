@@ -18,14 +18,18 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
   and `... workflow-triggers`.
 
 **Team tools (proven 29 Nov 2026 in cloud sessions started with `create_session`)**
-- The GitHub connection (`mcp__github__*`, load with ToolSearch) creates, comments on and closes issues and opens PRs on
-  this repo with no key. Use it instead of `gh`: in a cloud session `gh` has no usable token, so `docs/agents/issue-tracker.md` is read with `mcp__github__*` in place of each `gh` command.
+- GitHub work: use the `mcp__github__*` tools (load with ToolSearch) when the session has them. When it does not,
+  `gh api` REST writes work even though `gh auth status` says "Failed to log in": `-X POST repos/{owner}/{repo}/pulls`,
+  `.../pulls/{n}/ccr/ready_for_review`, `.../pulls/{n}/ccr/auto_merge`, `.../actions/workflows/{file}/dispatches`.
+  Give each call a `--jq`, and never probe a write with a made-up request.
 - `send_message` to another session works both ways, and an incoming message wakes an idle session. `get_session` and
   `list_events` read another session. Messaging needs the team allow rules in `.claude/settings.json`; without them
   auto mode refuses ("Unsanctioned Communication").
 - Background subagents (Agent tool) run in parallel inside one session and report back when done.
 
 **Does not work**
+- `pnpm lint` and the tests are separate from CI's Python run: `pnpm check` runs lint, typecheck, vitest and the same
+  pytest as CI. Run it on the integration branch before opening the PR.
 - The production app: `curl https://stockpilot-app.stockpilotgn.workers.dev/api/status` fails with
   `CONNECT tunnel failed, response 403`. The proxy allows `api.github.com` and package registries, not `workers.dev`.
   So no check against production can be run from here, nor any sign-in. Read results from CI (the `verify` status on the
