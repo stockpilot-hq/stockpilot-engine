@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { repoRoot } from "./discover";
@@ -7,48 +7,15 @@ import { extractWhatsNew, judgeSmoke, prNumbers, runSmoke } from "./promote";
 const yml = readFileSync(join(repoRoot, ".github/workflows/promote.yml"), "utf8");
 
 describe("promote.yml", () => {
-  it("both deploy paths take the one decision, built before it runs, with no shell hiding a crash", () => {
+  it("no deploy path consults the release pause while it is switched off", () => {
     const wf = join(repoRoot, ".github/workflows");
     for (const file of ["promote.yml", "deploy-account2.yml"]) {
-      const text = readFileSync(join(wf, file), "utf8");
-      expect(text, file).not.toMatch(/curl[^\n]*\/api\/status/);
-      expect(text, file).not.toMatch(/paused=\$\(/);
-      const decides = text.match(/migrate\/deploy-decision\.ts/g) ?? [];
-      expect(decides.length, file).toBeGreaterThanOrEqual(file === "promote.yml" ? 2 : 1);
+      const live = readFileSync(join(wf, file), "utf8")
+        .split("\n")
+        .filter((l) => !l.trim().startsWith("#"))
+        .join("\n");
+      expect(live, file).not.toMatch(/deploy-decision|steps\.decide|api\/status/);
     }
-    // In each job the install comes before the decision.
-    for (const job of yml.split(/\n {2}(?=[a-z0-9-]+:\n {4}if:)/).slice(1)) {
-      expect(job.indexOf("pnpm install"), job.slice(0, 40)).toBeGreaterThan(-1);
-      expect(job.indexOf("pnpm install")).toBeLessThan(job.indexOf("deploy-decision.ts"));
-    }
-  });
-  it("no workflow uploads production unless the decision is go", () => {
-    const wf = join(repoRoot, ".github/workflows");
-    const steps: [string, string][] = [];
-    for (const file of readdirSync(wf)) {
-      const text = readFileSync(join(wf, file), "utf8");
-      for (const step of text.split("\n      - "))
-        if (/wrangler deploy|:refs\/heads\/production/.test(step)) steps.push([file, step]);
-    }
-    expect(steps.map(([f]) => f).sort()).toEqual(
-      expect.arrayContaining(["deploy-account2.yml", "promote.yml", "promote.yml"]),
-    );
-    for (const [file, step] of steps)
-      expect(step, `${file}: ${step.split("\n")[0]}`).toContain(
-        "steps.decide.outputs.decision == 'go'",
-      );
-  });
-  it("every step after the decision waits on it", () => {
-    const gated = yml
-      .split("\n      - ")
-      .filter(
-        (s) =>
-          s.startsWith("name: ") &&
-          /(Move production|Re-run green main|What's new|Wait for|Smoke check)/.test(s),
-      );
-    expect(gated.length).toBeGreaterThanOrEqual(5);
-    for (const step of gated)
-      expect(step, step.split("\n")[0]).toContain("steps.decide.outputs.decision == 'go'");
   });
   it("re-runs green main before moving production, then posts What's new and runs one smoke check", () => {
     const at = (s: string) => yml.indexOf(s);

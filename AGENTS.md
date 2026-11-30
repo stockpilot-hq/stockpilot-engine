@@ -27,6 +27,12 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
   auto mode refuses ("Unsanctioned Communication").
 - Background subagents (Agent tool) run in parallel inside one session and report back when done.
 
+**How long to wait** (measured 30 Nov 2026; wait on the run, never a guessed sleep)
+- `ci`: about 3 min, 4 at most (`py` 3, `ts` 2, every gate under 20 s). Lint fails within 20 s.
+- `promote`: up to 5 min when it deploys. `verify`: under 1 min.
+- Wait with `gh pr checks <n> --watch --fail-fast` or `gh run watch <id> --exit-status`, under `timeout 360`. If the
+  timeout passes, read `gh run view <id> --json status,jobs`: a check can stay "pending" after its run has ended.
+
 **Does not work**
 - `pnpm lint` and the tests are separate from CI's Python run: `pnpm check` runs lint, typecheck, vitest and the same
   pytest as CI. Run it on the integration branch before opening the PR.
@@ -58,7 +64,7 @@ Work flows spec, tickets, code, with Matt's skills.
 - `/to-spec` publishes a spec issue. `/to-tickets` creates its tickets as sub-issues with blocking edges.
 - One spec is active at a time; specs run in order. A cloud session runs `/implement-spec <spec issue>` and works every wave with subagents on one integration branch. When its account's usage runs out, a session on another account runs the same line and carries on from the tickets and the integration branch. No session starts other sessions.
 - When `/implement-spec` has finished and its code review is fixed, the same session merges its PR once CI is green: enable auto-merge, and it merges when the `gate` check passes. The owner judges the running app, not the code. Merging to main deploys to production; a short outage is acceptable.
-  The deploy runs one decision first (`api/migrate/deploy-decision.ts`): release pause on skips it, an unreadable flag fails the run, and a red smoke check after the deploy rolls back and pauses releases. Details in `docs/release/README.md`.
+  A red smoke check after the deploy rolls back. The release pause is switched off (owner, 30 Nov): build and wait on nothing for it. Details in `docs/release/README.md`.
 - A spec is done when it is deployed, not when it merges. After merging, the same session reads the `promote` log and `verify` status for the merge commit, runs the tickets' post-merge steps and fixes a red one forward through a new PR. It stops only for what the owner alone can do, and says exactly what to click. A spec with post-merge steps is closed after them, so its PR names it without a closing keyword.
 - Cloud sessions run on the `stockpilot-engine` environment, one per Claude account; how to create it is in `docs/agents/cloud-environment.md`.
 - Start from `origin/main` after `git fetch origin main`; local `main` in a cloud clone can be stale. Base implementer worktrees and code reviews on `origin/main` or the integration branch, never local `main`.

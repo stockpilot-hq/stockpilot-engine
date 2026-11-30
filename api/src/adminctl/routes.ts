@@ -7,6 +7,7 @@ import {
   JobPauseAdminRequest,
   PAUSE_DOOR_WINDOW_SECONDS,
   PAUSE_RELEASES,
+  RELEASE_PAUSE_ON,
   RecomputeRequest,
   ReleasePauseDoorRequest,
   ReleasePauseRequest,
@@ -58,6 +59,7 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   });
 
   app.put("/api/admin/release-pause", ctx.guard.person, async (c) => {
+    if (!RELEASE_PAUSE_ON) return c.json({ error: "the release pause is switched off" }, 410);
     const req = ReleasePauseRequest.safeParse(await json(c));
     if (!req.success) return c.json({ error: "bad body" }, 400);
     await changeReleasePause(ctx, {
@@ -72,6 +74,7 @@ export function adminRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   // before are all required: a captured request cannot be sent again. Everything it needs lives in KV, so it works
   // while the database refuses (the usual time to want a pause).
   app.post("/api/door/release-pause", ctx.guard.ingest, async (c) => {
+    if (!RELEASE_PAUSE_ON) return c.json({ error: "the release pause is switched off" }, 410);
     let body: unknown;
     try {
       body = JSON.parse(rawBody(c));

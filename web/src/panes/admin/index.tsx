@@ -11,6 +11,7 @@ import {
   type FeedbackAsk,
   FeedbackList,
   JobKind,
+  RELEASE_PAUSE_ON,
 } from "@stockpilot/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -1070,7 +1071,7 @@ function AdminPane() {
           <h1>{t("admin.headline")}</h1>
           {d ? <p className="k-note">{t("console.updated").replace("{t}", hhmm(d.at))}</p> : null}
         </div>
-        <PauseReleases state={a.state.data} again={a.again} />
+        {RELEASE_PAUSE_ON ? <PauseReleases state={a.state.data} again={a.again} /> : null}
       </header>
       <HoldSwitch />
       <MoveCard />
