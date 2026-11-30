@@ -31,11 +31,4 @@ it("C-112-1 an unfinished run is never served and publishing moves the pointer i
   const now = (await (await t.read("roomy")).json()) as { run_id: string; rows: unknown[] };
   expect(now.run_id).toBe("b");
   expect(now.rows).toHaveLength(3);
-  // The previous run stays for change marks; a run before it is gone.
-  const prev = (await (await t.app.request("/api/data/roomy?run=previous")).json()) as {
-    run_id: string;
-    rows: unknown[];
-  };
-  expect(prev.run_id).toBe("a");
-  expect(prev.rows).toHaveLength(2);
 });

@@ -18,7 +18,7 @@ import { changesOf } from "../calls/change";
 import { currentCall, latestCalls } from "../calls/latest";
 import { answer, orPaused, traced } from "../db/paused";
 import { currentPointer } from "../publish/lib";
-import { readAll } from "../publish/read";
+import { readDataset } from "../publish/read";
 import { NO_INFO, stockInfo } from "../stocks/info";
 
 const DAY_MS = 86400_000;
@@ -92,27 +92,7 @@ export default function routes(ctx: Ctx) {
     // (each stock's call) is paused (db/paused.ts).
     const rc = traced(ctx);
     const symbolsOf = (r: ListRow[]) => [...new Set(r.map((x) => x.symbol))];
-    // The night's part first; the old table only while no part is published (D10).
-    const part = await orPaused(rc, () => readAll<ListRow>(rc, "lists"), null);
-    const rows =
-      part ??
-      (await orPaused(
-        rc,
-        async () => {
-          const p = await currentPointer(rc, "lists");
-          return p
-            ? (
-                (await ctx.d1
-                  .prepare(
-                    "select body from dataset_rows where dataset = 'lists' and run_id = ? order by seq",
-                  )
-                  .bind(p.runId)
-                  .all()) as { results: { body: string }[] }
-              ).results.map((x) => JSON.parse(x.body) as ListRow)
-            : [];
-        },
-        [] as ListRow[],
-      ));
+    const rows = await orPaused(rc, () => readDataset<ListRow>(rc, "lists"), [] as ListRow[]);
     const calls = await orPaused(
       rc,
       () => callsOf(symbolsOf(rows), rc),

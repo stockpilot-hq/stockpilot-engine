@@ -34,11 +34,6 @@ export const ${name} = sqliteTable("${name}", {
 });
 `,
     [`api/src/${name}/migrations/${ts}_${name}.sql`]: `create table if not exists ${name} (id text primary key, at text not null);\n`,
-    [`api/src/${name}/migration-map.json`]: `${JSON.stringify(
-      { area: name, from_v2: [], note: "Per v2 table: copy, rebuild or drop, with the reason." },
-      null,
-      2,
-    )}\n`,
     [`api/src/${name}/routes.ts`]: `import { Hono } from "hono";
 import { ${name} } from "./schema";
 import type { Ctx } from "../app";
@@ -100,7 +95,6 @@ export default pane;
     freshnessHours: 48,
     checks: { row: ["id is not empty", "at is IST"], run: [] },
     recomputable: false,
-    writeBudget: 100,
     row: ${P}Row,
   },
 `;

@@ -1,12 +1,6 @@
 // Stock routes: search, one stock, its history, and load-on-demand for a symbol we hold nothing for.
 
-import {
-  HistoryPost,
-  type LoadJob,
-  StockListFile,
-  type UniverseRow,
-  universeRowCheck,
-} from "@stockpilot/contract";
+import { HistoryPost, type LoadJob, StockListFile } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
@@ -41,10 +35,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
 
   app.get("/api/stocks/search", ctx.guard.person, async (c) => {
-    // The universe parts first (D4); the old read of every universe row only while no parts are published (D10).
-    const parts = await readEveryStock<UniverseRow>(ctx, "universe");
-    const rows = parts?.filter((u) => !universeRowCheck(u)) ?? (await loadUniverse(ctx.d1));
-    const hits = searchUniverse(rows, c.req.query("q") ?? "");
+    const hits = searchUniverse(await loadUniverse(ctx), c.req.query("q") ?? "");
     return c.json({
       hits: hits.map((u) => ({
         symbol: u.symbol,
@@ -93,7 +84,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
 
   // For the universe Job: it keeps stocks that dropped off the lists, marked delisted.
   app.get("/api/stocks/universe", ctx.guard.ingest, async (c) =>
-    c.json({ rows: await loadUniverse(ctx.d1) }),
+    c.json({ rows: await loadUniverse(ctx) }),
   );
 
   app.post("/api/stocks/history", ctx.guard.ingest, async (c) => {
@@ -169,7 +160,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
 
   app.get("/api/stocks/:symbol", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
-    const entry = await findStock(ctx.d1, symbol);
+    const entry = await findStock(ctx, symbol);
     const exchange = entry?.exchange ?? "NSE";
     // A read writes nothing (brief D5, D6): opening a stock no longer records a quote watch.
     // The stored series blob plus the days since (one row and a few), else the stock's own rows as before.
@@ -202,7 +193,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
 
   app.get("/api/stocks/:symbol/history", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
-    const entry = await findStock(ctx.d1, symbol);
+    const entry = await findStock(ctx, symbol);
     const from = c.req.query("from");
     return c.json({
       symbol,
@@ -213,7 +204,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   // The chart file: all-time adjusted prices and the 2- and 10-month averages, built from the stored days.
   app.get("/api/stocks/:symbol/chart", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
-    const entry = await findStock(ctx.d1, symbol);
+    const entry = await findStock(ctx, symbol);
     return c.json(buildChart(symbol, await readSeries(ctx.d1, symbol, entry?.exchange ?? "NSE")));
   });
 

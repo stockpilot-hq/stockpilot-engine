@@ -26,12 +26,15 @@ it("seeds about 200 stocks, each with a year of history", async () => {
       "select count(*) as n from (select symbol from stock_history group by symbol having count(*) < 250)",
     ),
   ).toBe(0);
-  expect(
-    await count(
-      t,
-      "select count(distinct json_extract(body, '$.name')) as n from dataset_rows where dataset='universe'",
-    ),
-  ).toBe(r.stocks);
+  const universe = (await t.db
+    .prepare(
+      "select body from parts where dataset = 'universe' and part <> 'meta' and run_id = (select run_id from pointers where dataset = 'universe')",
+    )
+    .all()) as { results: { body: string }[] };
+  const names = universe.results.flatMap((p) =>
+    (JSON.parse(p.body) as { rows: { name: string }[] }).rows.map((x) => x.name),
+  );
+  expect(new Set(names).size).toBe(r.stocks);
 });
 
 it("seeds a portfolio, watchlist, calls, news and valid funds", async () => {

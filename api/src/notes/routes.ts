@@ -92,7 +92,7 @@ export default function routes(ctx: Ctx) {
     for (const k of r.results) {
       if (calls.length >= DUE_LIMIT) break;
       const end = addDays(k.day, SCORE_DAYS);
-      const entry = await findStock(ctx.d1, k.symbol);
+      const entry = await findStock(ctx, k.symbol);
       const got = await excessOver(ctx, k.symbol, entry?.exchange ?? "NSE", k.day, end);
       if (!got || !missed(k.call as "buy" | "avoid", got.excess_pct)) continue;
       const news = (

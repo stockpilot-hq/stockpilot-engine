@@ -53,6 +53,12 @@ type PointerRow = {
   summary: string;
 };
 
+/** The pointer this isolate holds for the dataset if it is still fresh (null: no run yet), else undefined. No trip. */
+export function peekPointer(ctx: Ctx, dataset: string): Pointer | null | undefined {
+  const hit = memoryOf(ctx).pointers.get(dataset);
+  return hit && ctx.now().getTime() - hit.at < POINTER_TTL_MS ? hit.p : undefined;
+}
+
 export async function currentPointer(ctx: Ctx, dataset: string): Promise<Pointer | null> {
   const mem = memoryOf(ctx);
   const hit = mem.pointers.get(dataset);

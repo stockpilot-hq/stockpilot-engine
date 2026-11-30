@@ -20,7 +20,6 @@ const ds = (name: string, visibility?: "public" | "private") =>
     freshnessHours: 24,
     checks: { row: [], run: [] },
     recomputable: false,
-    writeBudget: 100,
     row: Row,
     ...(visibility ? { visibility } : {}),
   }) as never;

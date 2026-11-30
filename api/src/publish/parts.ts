@@ -10,7 +10,7 @@ import {
 import type { Ctx } from "../app";
 import { isDbLimit } from "../db/limit";
 import { noteKv } from "../db/paused";
-import { currentPointer } from "./lib";
+import { currentPointer, peekPointer } from "./lib";
 import { kvPart, putParts } from "./partkv";
 
 type Memory = { parts: Map<string, unknown> };
@@ -88,10 +88,44 @@ export async function readPartAt<T = unknown>(
     return fromKv<T>(ctx, dataset, part, e); // the last good copy, whichever run it was
   }
   if (!r) return null;
-  const body = JSON.parse(r.body) as T;
+  return remember(ctx, k, JSON.parse(r.body) as T);
+}
+
+function remember<T>(ctx: Ctx, key: string, body: T): T {
+  const mem = memoryOf(ctx);
   if (mem.parts.size >= MEMORY_PARTS) mem.parts.clear();
-  mem.parts.set(k, body);
+  mem.parts.set(key, body);
   return body;
+}
+
+/** One part of the dataset's current run, with the run it belongs to. One trip when this isolate holds neither the
+ * pointer nor the part: the run is chosen by the pointer inside the same statement. Null before the first run. */
+export async function readCurrent<T = unknown>(
+  ctx: Ctx,
+  dataset: string,
+  part: string,
+): Promise<{ run: string; body: T } | null> {
+  if (peekPointer(ctx, dataset) === undefined) {
+    try {
+      const r = (await ctx.d1
+        .prepare(
+          "select run_id, body from parts where dataset = ? and part = ? and run_id = (select run_id from pointers where dataset = ?)",
+        )
+        .bind(dataset, part, dataset)
+        .first()) as { run_id: string; body: string } | null;
+      if (r)
+        return {
+          run: r.run_id,
+          body: remember(ctx, keyOf(dataset, r.run_id, part), JSON.parse(r.body) as T),
+        };
+    } catch (e) {
+      if (!isDbLimit(e)) throw e; // the pointer path below reads the KV copy
+    }
+  }
+  // The pointer is held, or the one statement found nothing (no run yet, or the run lacks this part): the pointer says which.
+  const p = await currentPointer(ctx, dataset);
+  const body = p ? await readPartAt<T>(ctx, dataset, p.runId, part) : null;
+  return p && body !== null ? { run: p.runId, body } : null;
 }
 
 /** One part of the dataset's current run (the pointer's, itself kept 30 s in memory). Null before the first run. */

@@ -1,8 +1,10 @@
+// The facts route reads the `facts` Parts through the read module (spec 293, ticket 303); nothing is published as rows.
 import type { FactsRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
+import { publishPartsTo, stockParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
-const row = (n: number, over: Partial<FactsRow> = {}): FactsRow => ({
+const row = (n: number): FactsRow => ({
   id: `NSE:S${n}`,
   symbol: `S${n}`,
   exchange: "NSE",
@@ -26,54 +28,41 @@ const row = (n: number, over: Partial<FactsRow> = {}): FactsRow => ({
   figures_json: '[{"metric":"sales","value":1200,"period":"2026-03-31","source":"nse"}]',
   similar_json: "[]",
   not_available: "",
-  ...over,
 });
 
-const stamp = {
-  dataset: "facts",
-  source: "nse filings",
-  fetched_at: "2026-11-28T03:00:00+05:30",
-  as_of: "2026-11-28",
+type Facts = {
+  as_of: string | null;
+  facts: null | {
+    symbol: string;
+    pe_sector: number;
+    sentences: { bn: string }[];
+    figures: { source: string }[];
+  };
 };
 
-async function publish(rows: unknown[]) {
-  const t = await makeApp();
-  const posted = await t.signed("POST", "/api/publish/rows", { ...stamp, run_id: "f1", rows });
-  expect(posted.status).toBe(200);
-  const fin = await t.signed("POST", "/api/publish/finish", { dataset: "facts", run_id: "f1" });
-  return { t, fin, posted };
-}
-
 describe("facts route", () => {
-  it("answers facts null before any run, and for an unknown stock", async () => {
+  it("answers facts null before any run", async () => {
     const { app } = await makeApp();
-    const r = (await (await app.request("/api/facts/S1")).json()) as { facts: unknown };
+    const r = (await (await app.request("/api/facts/S1")).json()) as Facts;
     expect(r.facts).toBeNull();
   });
 
-  it("gives one stock's metrics, sentences and raw figures", async () => {
-    const { t, fin } = await publish(Array.from({ length: 120 }, (_, i) => row(i + 1)));
-    expect(fin.status).toBe(200);
-    const r = (await (await t.app.request("/api/facts/s7")).json()) as {
-      facts: {
-        symbol: string;
-        pe_sector: number;
-        sentences: { bn: string }[];
-        figures: { source: string }[];
-      };
-    };
-    expect(r.facts.symbol).toBe("S7");
-    expect(r.facts.pe_sector).toBe(25);
-    expect(r.facts.sentences[0]?.bn).toMatch(/[ঀ-৿]/);
-    expect(r.facts.figures[0]?.source).toBe("nse");
-    const none = (await (await t.app.request("/api/facts/NOPE")).json()) as { facts: unknown };
+  it("gives one stock's metrics, sentences and raw figures from the Parts, null for an unknown stock", async () => {
+    const t = await makeApp();
+    await t.app.request("/api/ping");
+    const rows = Array.from({ length: 120 }, (_, i) => row(i + 1));
+    await publishPartsTo(t.db, "facts", "f1", stockParts(rows, "2026-11-28"), {
+      asOf: "2026-11-28",
+      rows: rows.length,
+    });
+    const r = (await (await t.app.request("/api/facts/s7")).json()) as Facts;
+    expect(r.as_of).toBe("2026-11-28");
+    expect(r.facts?.symbol).toBe("S7");
+    expect(r.facts?.pe_sector).toBe(25);
+    expect(r.facts?.sentences[0]?.bn).toMatch(/[ঀ-৿]/);
+    expect(r.facts?.figures[0]?.source).toBe("nse");
+    const none = (await (await t.app.request("/api/facts/NOPE")).json()) as Facts;
     expect(none.facts).toBeNull();
-  });
-
-  it("holds back a row with a sentence that has no Bengali, and fails a run under 100 stocks", async () => {
-    const bad = row(1, { sentences_json: '[{"key":"pe","en":"x","bn":"x"}]' });
-    const { posted, fin } = await publish([bad]);
-    expect(((await posted.json()) as { held_back: number }).held_back).toBe(1);
-    expect(fin.status).toBe(422);
+    expect(none.as_of).toBe("2026-11-28");
   });
 });

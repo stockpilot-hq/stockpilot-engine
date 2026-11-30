@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { publishPartsTo, smallParts, stockParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
 const trade = (key: string, side: string, date: string, qty: number, price: number) =>
@@ -66,7 +67,8 @@ describe("money xirr route", () => {
 
 describe("money harvest and risk", () => {
   it("harvests free long-term room and sizes a Nifty fall", async () => {
-    const { app, db } = await makeApp();
+    let at = new Date("2026-06-01T00:00:00Z");
+    const { app, db } = await makeApp({ now: () => at });
     await app.request("/api/money/risk");
     await db.exec(
       trade("b", "buy", "2020-01-01", 10, 100) +
@@ -81,17 +83,41 @@ describe("money harvest and risk", () => {
     const r = (await (await app.request("/api/money/risk")).json()) as {
       concentration: { total: number };
       shock: { lossInr: number; assumedBeta: string[] };
+      warnings: string[];
     };
     expect(r.concentration.total).toBe(1500);
     expect(r.shock.lossInr).toBeCloseTo(-150);
     expect(r.shock.assumedBeta).toEqual(["AAA"]);
-    await db.exec(
-      "insert into facts (id,symbol,exchange,sector,as_of,sentences_json,figures_json) values ('f','AAA','NSE','Banks','2025-01-01','[]','{}');",
-    );
+    // No facts published yet: the blank sector says why.
+    expect(r.warnings.join(" ")).toMatch(/facts.*not.*published/i);
+    const facts = [{ id: "NSE:AAA", symbol: "AAA", exchange: "NSE", sector: "Banks" }];
+    await publishPartsTo(db, "facts", "f1", stockParts(facts, "2026-05-29"), {
+      asOf: "2026-05-29",
+      rows: 1,
+    });
+    at = new Date("2026-06-01T00:05:00Z"); // past the 30 s the pointer is kept in memory
     const r2 = (await (await app.request("/api/money/risk")).json()) as {
       concentration: { bySector: { key: string }[] };
+      warnings: string[];
     };
     expect(r2.concentration.bySector.map((s) => s.key)).toEqual(["Banks"]);
+    expect(r2.warnings).toEqual([]);
+  });
+
+  it("says which held stock has no sector in the published facts", async () => {
+    const { app, db } = await makeApp({ now: () => new Date("2026-06-01T00:00:00Z") });
+    await app.request("/api/ping");
+    await db.exec(
+      trade("b", "buy", "2020-01-01", 10, 100) +
+        "insert into stock_history (symbol,exchange,date,close) values ('AAA','NSE','2025-01-01',150);",
+    );
+    const facts = [{ id: "NSE:ZZZ", symbol: "ZZZ", exchange: "NSE", sector: "Banks" }];
+    await publishPartsTo(db, "facts", "f1", stockParts(facts, "2026-05-29"), {
+      asOf: "2026-05-29",
+      rows: 1,
+    });
+    const r = (await (await app.request("/api/money/risk")).json()) as { warnings: string[] };
+    expect(r.warnings).toEqual(["No sector in the facts for AAA."]);
   });
 });
 
@@ -152,14 +178,51 @@ describe("us-prices door", () => {
 });
 
 describe("money calendar route", () => {
+  it("says plainly that the market calendar is not published, instead of showing no actions", async () => {
+    const { app, db } = await makeApp({ now: () => new Date("2026-06-01T00:00:00Z") });
+    await app.request("/api/ping");
+    await db.exec(trade("b", "buy", "2024-01-01", 10, 100));
+    const j = (await (await app.request("/api/money/calendar")).json()) as {
+      actions: unknown[];
+      warnings: string[];
+    };
+    expect(j.actions).toEqual([]);
+    expect(j.warnings.join(" ")).toMatch(/calendar.*not.*published/i);
+  });
+
   it("lists actions and expected dividend cash for stocks held only", async () => {
     const { app, db, signed } = await makeApp({ now: () => new Date("2026-06-01T00:00:00Z") });
-    await app.request("/api/money/calendar");
-    await db.exec(
-      trade("b", "buy", "2024-01-01", 10, 100) +
-        `insert into calendar (id,kind,date,symbol,old_shares,new_shares) values
-          ('a','split','2026-07-01','AAA',1,2), ('b','split','2026-07-01','ZZZ',1,2), ('c','holiday','2026-07-02',null,null,null);`,
-    );
+    await app.request("/api/ping");
+    await db.exec(trade("b", "buy", "2024-01-01", 10, 100));
+    const blank = {
+      reason: null,
+      symbol: null,
+      old_shares: null,
+      new_shares: null,
+      new_symbol: null,
+    };
+    const cal = [
+      {
+        ...blank,
+        id: "a",
+        kind: "split",
+        date: "2026-07-01",
+        symbol: "AAA",
+        old_shares: 1,
+        new_shares: 2,
+      },
+      {
+        ...blank,
+        id: "b",
+        kind: "split",
+        date: "2026-07-01",
+        symbol: "ZZZ",
+        old_shares: 1,
+        new_shares: 2,
+      },
+      { ...blank, id: "c", kind: "holiday", date: "2026-07-02", reason: "Holiday" },
+    ];
+    await publishPartsTo(db, "calendar", "c1", smallParts(cal), { asOf: "2026-05-29", rows: 3 });
     const p = await signed("POST", "/api/money/dividends", {
       symbol: "AAA",
       rows: [

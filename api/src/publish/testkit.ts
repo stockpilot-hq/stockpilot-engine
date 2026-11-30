@@ -89,8 +89,29 @@ export async function publishApp(opts: { now?: () => Date; fetch?: typeof fetch 
   });
   const rows = (dataset: string, run_id: string, rs: unknown[], as_of?: string) =>
     signed("/api/publish/rows", { ...prov(dataset, run_id, as_of), rows: rs });
-  const finish = (dataset: string, run_id: string, extra: object = {}) =>
-    signed("/api/publish/finish", { dataset, run_id, ...extra });
+  // The door still stages rows (until its own ticket removes them); screens read Parts, so a published run's rows are also
+  // written as the dataset's Part `all`, the way a Job's parts call would.
+  const finish = async (dataset: string, run_id: string, extra: object = {}) => {
+    const res = await signed("/api/publish/finish", { dataset, run_id, ...extra });
+    const out = (await res.clone().json()) as { published?: boolean; serving?: { run_id: string } };
+    if (out.published && out.serving) {
+      const staged = (await db
+        .prepare("select body from dataset_rows where dataset = ? and run_id = ? order by seq")
+        .bind(dataset, out.serving.run_id)
+        .all()) as { results: { body: string }[] };
+      await db
+        .prepare(
+          "insert or replace into parts (dataset, run_id, part, body) values (?, ?, 'all', ?)",
+        )
+        .bind(
+          dataset,
+          out.serving.run_id,
+          JSON.stringify({ rows: staged.results.map((x) => JSON.parse(x.body)) }),
+        )
+        .run();
+    }
+    return res;
+  };
   const read = (dataset: string, headers: Record<string, string> = {}) =>
     app.request(`/api/data/${dataset}`, { headers });
   return { app, db, rows, finish, read, signed, prov, sql };
