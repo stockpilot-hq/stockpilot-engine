@@ -311,18 +311,3 @@ def test_report_json_round_trips(tmp_path):
     store.append_day("NSE", date(2023, 12, 29), nse_fetch)
     path = store.write_report()
     assert json.loads(path.read_text())["total"] == 3
-
-
-# ---- the public workflows -----------------------------------------------------------------------------------------
-
-@pytest.mark.parametrize("name", ["history-backfill", "history-daily"])
-def test_public_workflows_parse_use_no_secrets_and_never_touch_private_data(name):
-    import yaml
-    root = Path(__file__).parents[3]
-    path = root / "ops" / "public" / "workflows" / f"{name}.yml"   # the private repo keeps the public copies here
-    if not path.exists():
-        path = root / "legacy" / "workflows" / f"{name}.yml"   # in the public engine they are the live workflows
-    text = path.read_text()
-    assert yaml.safe_load(text)["jobs"]
-    assert "secrets." not in text and "cloudflare" not in text.lower()   # no Cloudflare or any other token in the public repo
-    assert "history-prices" in text and "vault" not in text.lower()

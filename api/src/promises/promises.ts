@@ -27,7 +27,7 @@ export async function measurePromises(
     }
 
   // Fresh means the last trading day's close is in: any current dataset at or past that day.
-  const cal = await loadCalendar({ d1: c.d1 });
+  const cal = await loadCalendar(c);
   const want = expectedAsOf(cal, c.now());
   const p = (await c.d1
     .prepare("select max(as_of) as m from pointers where dataset != 'calendar'")

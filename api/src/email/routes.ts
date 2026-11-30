@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { type Ctx, istDay } from "../app";
 import { jobHealthLines } from "../health/jobhealth";
 import { readImpact } from "../news/impact";
-import { readRows } from "../publish/read";
+import { readDataset, readRows } from "../publish/read";
 import { type EmailData, renderEmail } from "./render";
 
 /** The Jobs whose last result the owner's morning email lists; a Job with no result yet is left out. */
@@ -52,8 +52,13 @@ export default function routes(ctx: Ctx) {
     const since = new Date(ctx.now().getTime() - 36 * 3600_000).toISOString();
     const impacts = await readImpact(ctx.d1, { since, limit: 200 });
     const rows = (
-      await readRows<{ id: string; title: string; link: string }>(ctx, "news_items")
-    ).slice(0, 8);
+      await readDataset<{ id: string; title: string; link: string; published_at: string }>(
+        ctx,
+        "news_items",
+      )
+    )
+      .sort((a, b) => (a.published_at < b.published_at ? 1 : -1))
+      .slice(0, 8);
     const comingUp = await upcoming(
       ctx,
       istDay(ctx.now()),

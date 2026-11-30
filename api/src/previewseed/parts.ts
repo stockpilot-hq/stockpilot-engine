@@ -40,3 +40,32 @@ export function publishParts(
     )
     .run(dataset, runId, opts.asOf, `${opts.asOf}T18:00:00+05:30`, opts.rows);
 }
+
+type Sql = {
+  prepare(q: string): { bind(...a: unknown[]): { run(): Promise<unknown> } };
+};
+
+/** The same, through the app's own database (async), for route tests. A second publish of a dataset moves the pointer
+ * on and keeps the run before it as `previous_run_id`, as the publish door does. */
+export async function publishPartsTo(
+  db: Sql,
+  dataset: string,
+  runId: string,
+  parts: PartBody[],
+  opts: { asOf: string; rows: number },
+) {
+  for (const p of parts)
+    await db
+      .prepare("insert into parts (dataset, run_id, part, body) values (?,?,?,?)")
+      .bind(dataset, runId, p.part, JSON.stringify(p.body))
+      .run();
+  await db
+    .prepare(
+      `insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary)
+       values (?,?,null,?,?,?,null,'{}')
+       on conflict(dataset) do update set previous_run_id = pointers.run_id, run_id = excluded.run_id,
+         as_of = excluded.as_of, published_at = excluded.published_at, rows = excluded.rows`,
+    )
+    .bind(dataset, runId, opts.asOf, `${opts.asOf}T18:00:00+05:30`, opts.rows)
+    .run();
+}

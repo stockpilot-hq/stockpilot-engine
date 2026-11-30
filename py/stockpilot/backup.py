@@ -5,6 +5,7 @@ Market data (rebuildable, but hours of downloading) is exported to parquet, encr
 public key, and uploaded to a GitHub release. Encryption streams (pyrage works file to file), so memory stays low.
 Every outside call (gh, the upload, the download) is passed in, so tests need no network.
 """
+import hashlib
 import json
 import shutil
 import subprocess
@@ -15,7 +16,7 @@ from typing import Callable
 import pyrage
 from pyrage import passphrase, x25519
 
-from stockpilot import migrate_v2, store, vault
+from stockpilot import store, vault
 
 TAG = "market-backup"
 
@@ -162,7 +163,13 @@ def gh_download(tag: str, dest: Path, run=subprocess.run) -> None:
 # ---- nightly whole-database backup and the restore proof (ticket V3) ----------------------------------------------
 
 def _sha(db, table: str) -> str:
-    return migrate_v2.table_checksum(db, f"select * from {table} order by all")
+    """sha256 over the table's rows in a fixed order (every value as text), streamed so memory stays flat."""
+    digest = hashlib.sha256()
+    cur = db.execute(f"select * from {table} order by all", [])
+    while batch := cur.fetchmany(1000):
+        for row in batch:
+            digest.update(json.dumps([None if v is None else str(v) for v in row]).encode() + b"\n")
+    return digest.hexdigest()
 
 
 def nightly(db, root: Path | str, remote: str, keys: "vault.Keys", paths: list[str] | None = None) -> dict:

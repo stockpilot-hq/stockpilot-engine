@@ -1,6 +1,6 @@
 // The ingest door (from v2's web/ingest): write-only, HMAC-signed, held to each dataset's day budget.
 
-import { datasets, IngestRequest, migrationDatasets } from "@stockpilot/contract";
+import { datasets, IngestRequest } from "@stockpilot/contract";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -24,47 +24,6 @@ export default function routes(ctx: Ctx) {
   app.post("/api/ingest", ctx.guard.ingest, async (c) => {
     const req = IngestRequest.safeParse(json(rawBody(c)));
     if (!req.success) return c.json({ error: "bad body" }, 400);
-    // The one-time v2 copy's tables: checked, no day budget, replaced by key so a rerun changes nothing.
-    const mig = Object.hasOwn(migrationDatasets, req.data.dataset)
-      ? (
-          migrationDatasets as Record<
-            string,
-            (typeof migrationDatasets)[keyof typeof migrationDatasets]
-          >
-        )[req.data.dataset]
-      : undefined;
-    if (mig) {
-      const keep = req.data.rows.flatMap((r) => {
-        const p = mig.row.safeParse(r);
-        return p.success ? [p.data as Record<string, unknown>] : [];
-      });
-      const cols = Object.keys(mig.row.shape);
-      const isKey = mig.keys.map((k) => `${k} is ?`).join(" and ");
-      const isRow = cols.map((k) => `${k} is ?`).join(" and ");
-      // A row already stored with the same values writes nothing (a rerun of the copy is free); a row with the same key and
-      // other values is deleted and written again; a new key is written.
-      const lean = cols.length + mig.keys.length <= 90;
-      const del = lean
-        ? `delete from ${mig.table} where ${isKey} and not (${isRow})`
-        : `delete from ${mig.table} where ${isKey}`;
-      const ins = lean
-        ? `insert into ${mig.table} (${cols.join(",")}) select ${cols.map(() => "?").join(",")} where not exists (select 1 from ${mig.table} where ${isKey})`
-        : `insert into ${mig.table} (${cols.join(",")}) values (${cols.map(() => "?").join(",")})`;
-      for (let i = 0; i < keep.length; i += 40)
-        await ctx.d1.batch(
-          keep.slice(i, i + 40).flatMap((r) => {
-            const keys = mig.keys.map((k) => r[k]);
-            const vals = cols.map((k) => r[k]);
-            return lean
-              ? [
-                  ctx.d1.prepare(del).bind(...keys, ...vals),
-                  ctx.d1.prepare(ins).bind(...vals, ...keys),
-                ]
-              : [ctx.d1.prepare(del).bind(...keys), ctx.d1.prepare(ins).bind(...vals)];
-          }),
-        );
-      return c.json({ accepted: keep.length, held_back: req.data.rows.length - keep.length });
-    }
     const ds = Object.hasOwn(datasets, req.data.dataset)
       ? (datasets as Record<string, (typeof datasets)[keyof typeof datasets]>)[req.data.dataset]
       : undefined;
