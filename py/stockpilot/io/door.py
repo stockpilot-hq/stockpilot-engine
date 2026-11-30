@@ -105,6 +105,9 @@ class Door:
     def market_status(self) -> dict:
         return self._call("market_status", "GET", "/api/market/status", None)  # type: ignore[return-value]
 
+    def load_outside_india(self, holdings: list[dict], lots: list[dict]) -> dict:
+        return self._call("outside_india_load", "POST", "/api/holdings/outside-india", {"holdings": holdings, "lots": lots})  # type: ignore[return-value]
+
     def heartbeat(self, part: str, version: str, ok: bool, error: str | None, next_expected_by: datetime | None) -> dict:
         body = {
             "part": part,
