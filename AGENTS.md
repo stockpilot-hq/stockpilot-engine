@@ -52,8 +52,7 @@ Work flows spec, tickets, code, with Matt's skills.
 - When asked to run a skill from `.claude/skills/` by name in any wording ("implement spec 189", "triage the feedback", "retro"), read that skill's `SKILL.md` and follow it exactly. Most of these skills can't be invoked by the model, so this is how a cloud session started with a prompt runs them.
 
 - `/to-spec` publishes a spec issue. `/to-tickets` creates its tickets as sub-issues with blocking edges.
-- One cloud session per spec runs `/implement-spec <spec issue>`. It works every wave with subagents on one integration branch. No session starts other sessions.
-- Each spec belongs to one Claude account from start to finish.
+- One spec is active at a time; specs run in order. A cloud session runs `/implement-spec <spec issue>` and works every wave with subagents on one integration branch. When its account's usage runs out, a session on another account runs the same line and carries on from the tickets and the integration branch. No session starts other sessions.
 - When `/implement-spec` has finished and its code review is fixed, the same session merges its PR through the merge queue (auto-merge) once CI is green. The owner judges the running app, not the code. Merging to main deploys to production; a short outage is acceptable.
   The deploy runs one decision first (`api/migrate/deploy-decision.ts`): release pause on skips it, an unreadable flag fails the run, and a red smoke check after the deploy rolls back and pauses releases. Details in `docs/release/README.md`.
 - Start from `origin/main` after `git fetch origin main`; local `main` in a cloud clone can be stale. Base implementer worktrees and code reviews on `origin/main` or the integration branch, never local `main`.
