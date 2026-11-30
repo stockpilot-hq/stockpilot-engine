@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { JobBeginRequest, JobBeginResponse, JobEndRequest, JobEndResponse } from "../jobs/jobs";
+import { OutsideIndiaLoad, OutsideIndiaLoadResponse } from "../lots/lots";
 import { IngestRequest, IngestResponse, MarketStatus } from "./door";
 import { FlagMap, FlagWrite, FlagWriteResponse } from "./flags";
 import { HealthResponse } from "./health";
@@ -75,6 +76,13 @@ export const routes = {
     auth: "ingest",
     request: Heartbeat,
     response: HeartbeatAck,
+  }),
+  outside_india_load: route({
+    method: "POST",
+    path: "/api/holdings/outside-india",
+    auth: "ingest",
+    request: OutsideIndiaLoad,
+    response: OutsideIndiaLoadResponse,
   }),
   health: route({
     method: "GET",
