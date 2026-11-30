@@ -5,9 +5,8 @@ import { Hono } from "hono";
 import { type Ctx, istDay } from "../app";
 import { jobHealthLines } from "../health/jobhealth";
 import { readImpact } from "../news/impact";
+import { readRows } from "../publish/read";
 import { type EmailData, renderEmail } from "./render";
-
-type Db = Ctx["d1"];
 
 /** The Jobs whose last result the owner's morning email lists; a Job with no result yet is left out. */
 const MORNING_JOBS = [
@@ -34,23 +33,11 @@ export function mood(rows: { direction: string | null; sector_only?: boolean }[]
 }
 
 /** Calendar rows from `from` to `to` (inclusive), as short lines. */
-export async function upcoming(d1: Db, from: string, to: string): Promise<string[]> {
-  const p = (await d1
-    .prepare("select run_id from pointers where dataset = 'calendar'")
-    .first()) as {
-    run_id: string;
-  } | null;
-  if (!p) return [];
-  const rows = (
-    (await d1
-      .prepare(
-        "select body from dataset_rows where dataset = 'calendar' and run_id = ? order by seq",
-      )
-      .bind(p.run_id)
-      .all()) as { results: { body: string }[] }
-  ).results.map((r) => JSON.parse(r.body) as CalendarRow);
+export async function upcoming(ctx: Ctx, from: string, to: string): Promise<string[]> {
+  const rows = (await readRows<CalendarRow>(ctx, "calendar")).filter(
+    (r) => r.date >= from && r.date <= to,
+  );
   return rows
-    .filter((r) => r.date >= from && r.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date))
     .map(
       (r) =>
@@ -64,23 +51,11 @@ export default function routes(ctx: Ctx) {
   async function data(): Promise<EmailData> {
     const since = new Date(ctx.now().getTime() - 36 * 3600_000).toISOString();
     const impacts = await readImpact(ctx.d1, { since, limit: 200 });
-    const p = (await ctx.d1
-      .prepare("select run_id from pointers where dataset = 'news_items'")
-      .first()) as {
-      run_id: string;
-    } | null;
-    const rows = p
-      ? (
-          (await ctx.d1
-            .prepare(
-              "select body from dataset_rows where dataset = 'news_items' and run_id = ? order by seq limit 8",
-            )
-            .bind(p.run_id)
-            .all()) as { results: { body: string }[] }
-        ).results.map((r) => JSON.parse(r.body) as { id: string; title: string; link: string })
-      : [];
+    const rows = (
+      await readRows<{ id: string; title: string; link: string }>(ctx, "news_items")
+    ).slice(0, 8);
     const comingUp = await upcoming(
-      ctx.d1,
+      ctx,
       istDay(ctx.now()),
       istDay(new Date(ctx.now().getTime() + 7 * 86400_000)),
     );

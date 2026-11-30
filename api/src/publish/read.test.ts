@@ -60,6 +60,12 @@ async function app() {
     },
   ];
   await publish(t, "lists", smallParts(lists), lists.length);
+  const calendar = [{ date: "2026-11-30", kind: "holiday", symbol: null, reason: "Test holiday" }];
+  await publish(t, "calendar", smallParts(calendar), calendar.length);
+  const news = [{ id: "n1", title: "Artex wins an order", link: "https://example.test/n1" }];
+  await publish(t, "news_items", smallParts(news), news.length);
+  const funds = [{ id: "F1", name: "Test Fund", navs_json: "[]" }];
+  await publish(t, "funds", smallParts(funds), funds.length);
   return t;
 }
 
@@ -131,6 +137,59 @@ describe("the routes that read Parts", () => {
     );
   });
 
+  it("/api/data answers a small dataset's rows and its run summary from the Parts", async () => {
+    const t = await app();
+    const got = (await (await t.app.request("/api/data/calendar")).json()) as {
+      run_id: string;
+      as_of: string;
+      rows: { reason: string }[];
+    };
+    expect(got.run_id).toBe("calendar-1");
+    expect(got.as_of).toBe(DAY);
+    expect(got.rows.map((r) => r.reason)).toEqual(["Test holiday"]);
+  });
+
+  it("/api/data answers a per-stock dataset's rows from all its slices", async () => {
+    const t = await app();
+    const got = (await (await t.app.request("/api/data/facts")).json()) as {
+      rows: { symbol: string }[];
+    };
+    expect(got.rows.map((r) => r.symbol).sort()).toEqual(["ARTX", "BHCM"]);
+  });
+
+  it("a Job reads the facts through job-data", async () => {
+    const t = await app();
+    const got = (await (await t.signed("GET", "/api/job-data/facts")).json()) as {
+      rows: unknown[];
+    };
+    expect(got.rows).toHaveLength(2);
+  });
+
+  it("a dataset with no run answers no rows", async () => {
+    const t = await app();
+    const got = (await (await t.app.request("/api/data/dividends")).json()) as {
+      run_id: string | null;
+      rows: unknown[];
+    };
+    expect(got).toMatchObject({ run_id: null, rows: [] });
+  });
+
+  it("the morning email lists the calendar and the news from the Parts", async () => {
+    const t = await app();
+    const html = await (await t.withSecret("/api/email/owner")).text();
+    expect(html).toContain("Test holiday");
+    expect(html).toContain("Artex wins an order");
+  });
+
+  it("the fund call inputs give the fund from the funds Part", async () => {
+    const t = await app();
+    const got = (await (await t.signed("GET", "/api/fundcall/inputs/F1")).json()) as {
+      fund: { name: string; navs_json?: string } | null;
+    };
+    expect(got.fund?.name).toBe("Test Fund");
+    expect(got.fund).not.toHaveProperty("navs_json");
+  });
+
   it("none of these routes names the old store", async () => {
     const t = await app();
     const seen: string[] = [];
@@ -148,10 +207,14 @@ describe("the routes that read Parts", () => {
       "/api/lists",
       "/api/today",
       "/api/calls/ARTX",
+      "/api/data/calendar",
+      "/api/data/facts",
     ])
       expect((await t.app.request(path)).status, path).toBeLessThan(500);
     await t.signed("GET", "/api/stocks/universe");
     await t.signed("GET", "/api/analyse/inputs/ARTX");
+    await t.signed("GET", "/api/job-data/facts");
+    await t.signed("GET", "/api/fundcall/inputs/F1");
     expect(seen.filter((s) => /dataset_rows|held_rows/.test(s))).toEqual([]);
   });
 });
