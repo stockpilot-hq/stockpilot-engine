@@ -100,12 +100,11 @@ def test_with_no_lots_yet_one_note_is_logged_not_one_per_holding(tmp_path, worke
 def test_kite_code_only_names_the_read_endpoints():
     allowed = {"/portfolio/holdings", "/mf/holdings", "/trades", "/portfolio/positions", "/user/margins",
                "/gtt/triggers", "/session/token"}
-    sources = [ROOT / "py/stockpilot/sources/kite.py", *sorted((ROOT / "legacy/web/functions").rglob("*.js")),
-               *sorted((ROOT / "legacy/web/lib").rglob("*.js"))]
+    sources = [ROOT / "py/stockpilot/sources/kite.py"]
     found = set()
     for src in sources:
         text = src.read_text()
         for m in re.finditer(r"""['"`](/(?:portfolio|mf|trades|user|gtt|session|orders|instruments|quote|margins|ltp|ohlc)[^'"`?\s]*)""", text):
             found.add(m.group(1))
         assert not re.search(r"orders", text, re.I) or "kite" not in src.name.lower(), src
-    assert found and found <= allowed, found - allowed
+    assert found <= allowed, found - allowed

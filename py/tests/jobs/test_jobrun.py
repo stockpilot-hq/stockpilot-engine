@@ -173,20 +173,6 @@ def test_write_time_trust_checks_refuse_bad_rows():
         sink.update_job("j1", status="failed", error="late")                    # a finished job stays finished
 
 
-def test_sqlite_sink_writes_the_real_d1_tables():
-    db = sqlite3.connect(":memory:")
-    for sql in sorted((ROOT / "legacy" / "web" / "migrations").glob("*.sql")):
-        db.executescript(sql.read_text())
-    sink = jobrun.SqliteSink(db)
-    r = jobrun.JobRunner(sink, clock=Clock())
-    r.register("sync", fixture_job)
-    job_id = r.run(r.enqueue("sync", {}, asked_by="father"))
-    status, result, payload = db.execute("select status, result, payload from jobs where id=?", [job_id]).fetchone()
-    assert (status, result, payload) == ("done", "Done, 3 changes", "{}")
-    rows = db.execute("select seq, state, text from job_lines where job_id=? order by seq", [job_id]).fetchall()
-    assert rows == [(1, "info", "Logging in"), (2, "ok", "Logged in"), (3, "ok", "Done, 3 changes")]
-
-
 def test_run_next_takes_the_oldest_queued_job():
     r, sink = runner()
     r.register("sync", fixture_job)

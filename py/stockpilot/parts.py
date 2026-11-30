@@ -14,8 +14,10 @@ import zlib
 PART_BYTES = 50_000  # the owner's size for a part (the door's limit is 200 KB)
 LAYOUT: dict[str, str] = {
     "calendar": "all", "funds": "all", "fund_calls": "all", "fund_holdings": "all", "market": "all", "lists": "all",
-    "facts": "stock", "universe": "stock", "screen": "stock", "calls_runs": "stock", "history": "stock",
+    "news_items": "all", "facts": "stock", "universe": "stock", "screen": "stock", "calls_runs": "stock", "history": "stock",
 }
+# A dataset that must stay one part `all` (a route reads that part and no other) gets a bigger part: news keeps 90 days.
+PART_BYTES_OF = {"news_items": 190_000}
 SEARCH_KEYS = ("symbol", "name", "exchange", "segment", "aliases", "status")
 # Datasets whose parts are not their dataset rows (`calls_runs` rows are a one-line run summary; its parts are the whole
 # night's calls): the Job passes the part rows itself, and `publish` builds none from the rows.
@@ -30,14 +32,14 @@ def slice_of(symbol: str, n: int) -> int:
     return zlib.crc32(symbol.encode()) % n
 
 
-def _chunks(rows: list[dict]) -> list[list[dict]]:
+def _chunks(rows: list[dict], limit: int = PART_BYTES) -> list[list[dict]]:
     out: list[list[dict]] = [[]]
     size = 0
     for r in rows:
         n = _size(r) + 1
-        if n > PART_BYTES:
-            raise ValueError(f"a row is over {PART_BYTES} bytes and cannot be part of any part")
-        if out[-1] and size + n > PART_BYTES:
+        if n > limit:
+            raise ValueError(f"a row is over {limit} bytes and cannot be part of any part")
+        if out[-1] and size + n > limit:
             out.append([])
             size = 0
         out[-1].append(r)
@@ -53,7 +55,7 @@ def build_parts(dataset: str, rows: list[dict], as_of: str, extra: dict | None =
         return None
     parts: dict[str, dict] = {}
     if kind == "all":
-        for i, chunk in enumerate(_chunks(sorted(rows, key=lambda r: str(r.get("id", ""))))):
+        for i, chunk in enumerate(_chunks(sorted(rows, key=lambda r: str(r.get("id", ""))), PART_BYTES_OF.get(dataset, PART_BYTES))):
             parts["all" if i == 0 else f"all{i}"] = {"rows": chunk}
         n = 1
     else:

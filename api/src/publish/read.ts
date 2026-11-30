@@ -21,6 +21,23 @@ export async function readDataset<T = Record<string, unknown>>(
   return p && Array.isArray(p.body.rows) ? p.body.rows : [];
 }
 
+/** Every row of a dataset, whichever way it is laid out: the part `all` (and `all1`.. when a dataset outgrew one part), or
+ * the slices of a per-stock dataset. The parts are read side by side. Empty before the first run. */
+export async function readRows<T = Record<string, unknown>>(
+  ctx: Ctx,
+  dataset: string,
+): Promise<T[]> {
+  const meta = await readCurrent<{ n?: number; parts?: string[] }>(ctx, dataset, "meta");
+  if (!meta) return readDataset<T>(ctx, dataset);
+  const listed = meta.body.parts?.filter((p) => /^(all\d*|s\d{4})$/.test(p));
+  const names =
+    listed ??
+    (meta.body.n && meta.body.n > 0
+      ? Array.from({ length: meta.body.n }, (_, i) => `s${String(i).padStart(4, "0")}`)
+      : ["all"]);
+  return (await slices<Rows<T>>(ctx, dataset, meta.run, names)).flatMap((p) => p.rows);
+}
+
 const TABLE = (() => {
   const t: number[] = [];
   for (let n = 0; n < 256; n++) {

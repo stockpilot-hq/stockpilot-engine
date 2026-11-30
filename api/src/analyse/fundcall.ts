@@ -4,6 +4,7 @@ import { analyseCallCheck, FundAnalyseCall } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText, rawBody } from "../app";
 import { loadFundCalls } from "../fundcalls/routes";
+import { readRows } from "../publish/read";
 
 const FUND_ID = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,60}$/;
 type Stored = Record<string, unknown> & { reasons: string; risks: string };
@@ -14,18 +15,8 @@ export function fundcallRoutes(ctx: Ctx) {
   app.get("/api/fundcall/inputs/:id", ctx.guard.ingest, async (c) => {
     const id = c.req.param("id");
     if (!FUND_ID.test(id)) return c.json({ error: "bad id" }, 400);
-    const p = (await ctx.d1
-      .prepare("select run_id from pointers where dataset = 'funds'")
-      .first()) as { run_id: string } | null;
-    const row = p
-      ? ((await ctx.d1
-          .prepare(
-            "select body from dataset_rows where dataset = 'funds' and run_id = ? and json_extract(body, '$.id') = ? limit 1",
-          )
-          .bind(p.run_id, id)
-          .first()) as { body: string } | null)
-      : null;
-    const { navs_json: _navs, ...fund } = row ? JSON.parse(row.body) : { navs_json: "" };
+    const row = (await readRows<Record<string, unknown>>(ctx, "funds")).find((f) => f.id === id);
+    const { navs_json: _navs, ...fund } = row ?? { navs_json: "" };
     const calls = await loadFundCalls(ctx);
     return c.json({
       fund: row ? fund : null,

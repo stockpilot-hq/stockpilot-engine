@@ -236,12 +236,12 @@ const HELD: { symbol: string; source: "kite" | "other"; qty: number; avg: number
 const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
 
 /** Small datasets the seed publishes as one part `all`. */
-const SMALL_PARTS = new Set(["market"]);
+const SMALL_PARTS = new Set(["market", "news_items"]);
 /** Per-stock datasets the seed publishes as `meta` plus slices (the layout the data Jobs write). */
 const STOCK_PARTS = new Set(["universe", "facts"]);
-/** Datasets whose routes still read the old `dataset_rows` store: facts (#303), news_items (#301), funds (#302). The seed
+/** Datasets whose routes still read the old `dataset_rows` store: facts (#303), funds (#302). The seed
  * writes their rows as well until those tickets move the routes; #306 drops the store. Every other dataset is Parts only. */
-const STILL_ROWS = new Set(["facts", "news_items", "funds"]);
+const STILL_ROWS = new Set(["facts", "funds"]);
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The newest weekday on or before this IST day. */
