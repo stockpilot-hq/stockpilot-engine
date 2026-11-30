@@ -5,13 +5,16 @@ from datetime import date
 
 import pandas as pd
 import pytest
-
 from stockpilot.jobs import dividends as dv
 from stockpilot.jobs import usprices as up
 from stockpilot.sources import yahoo
 
 
 class RateLimit(Exception):
+    pass
+
+
+class Missing(Exception):
     pass
 
 
@@ -32,9 +35,12 @@ def fake_yfinance(monkeypatch, frame=None, error=None):
     mod.Ticker = Ticker
     exc = types.ModuleType("yfinance.exceptions")
     exc.YFRateLimitError = RateLimit
+    exc.YFTickerMissingError = Missing
     mod.exceptions = exc
+    mod.config = types.SimpleNamespace(debug=types.SimpleNamespace(hide_exceptions=True))
     monkeypatch.setitem(sys.modules, "yfinance", mod)
     monkeypatch.setitem(sys.modules, "yfinance.exceptions", exc)
+    fake_yfinance.module = mod
     return calls
 
 
@@ -91,7 +97,6 @@ def run_default(kind, mod):
     from pathlib import Path
     _s.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
     from fake_runtime_worker import KEY, FakeRuntimeWorker
-
     from stockpilot.io import Door
     from stockpilot.runtime import run_job
     w = FakeRuntimeWorker()
@@ -109,3 +114,23 @@ def run_default(kind, mod):
     run_job(kind, lambda ctx: mod.run(ctx, sleep=lambda s: None), door=Door("https://x.invalid", KEY, transport),
             day="2026-11-28", out=io.StringIO())
     json.dumps({})
+
+
+def test_yfinance_is_told_to_raise_instead_of_hiding_errors(monkeypatch):
+    fake_yfinance(monkeypatch, frame())
+    yahoo.via_yfinance(URL)
+    assert fake_yfinance.module.config.debug.hide_exceptions is False
+
+
+def test_a_timeout_is_an_error_the_backoff_retries_not_an_empty_answer(monkeypatch):
+    fake_yfinance(monkeypatch, error=TimeoutError("read timed out"))
+    with pytest.raises(OSError, match="timed out"):
+        yahoo.via_yfinance(URL)
+    fake_yfinance(monkeypatch, error=ValueError("bad json"))
+    with pytest.raises(OSError, match="bad json"):
+        yahoo.via_yfinance(URL)
+
+
+def test_a_symbol_yahoo_does_not_have_is_an_empty_answer(monkeypatch):
+    fake_yfinance(monkeypatch, error=Missing("possibly delisted"))
+    assert yahoo.via_yfinance(URL) == {"chart": {"result": []}}
