@@ -4,8 +4,6 @@
 # (contents: write); the ingest key is the same one every Job holds. Jobs run the code on `production`.
 name: mechanical
 on:
-  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 21:30 IST on trading days.
-    - cron: '0 16 * * 1-5'
   workflow_dispatch:
     inputs:
       kind:

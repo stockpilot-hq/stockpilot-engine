@@ -1,16 +1,9 @@
-# The news Job: scheduled below (every 15 minutes 03:30 to 10:00 UTC on weekdays, hourly otherwise), or started by hand (workflow_dispatch). Public data only
+# The news Job: started by hand (workflow_dispatch; no schedule until launch, #297). Public data only
 # (NSE filings, publisher feeds); it judges new items that name a listed stock through the model gate (Haiku, at most
 # 200 calls a day). The model token is the secret of the protected `models` environment (main only), as in analyse.yml.
 # Publishes the `news` dataset and impact rows through the Worker.
 name: news
 on:
-  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. Every 15 minutes 03:30-10:00 UTC (09:00-15:30 IST) on weekdays, hourly otherwise. Pinned by tools/gates/workflow_triggers.py.
-    - cron: '30,45 3 * * 1-5'
-    - cron: '*/15 4-9 * * 1-5'
-    - cron: '0 10 * * 1-5'
-    - cron: '0 0-3 * * 1-5'
-    - cron: '0 11-23 * * 1-5'
-    - cron: '0 * * * 0,6'
   workflow_dispatch:
     inputs:
       kind:

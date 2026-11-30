@@ -1,10 +1,8 @@
-# The record Job: scheduled below (GitHub Actions), or started by hand with workflow_dispatch (every trading night). Public data only
+# The record Job: started by hand with workflow_dispatch (no schedule until launch, #297) (every trading night). Public data only
 # (the calls, price history, the Nifty), so no model token and no private repo. Publishes the `record` dataset through the Worker.
 # The steps live in _job.yml, which every Job shares.
 name: record
 on:
-  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 00:30 IST on trading nights, after forecast and lists.
-    - cron: '0 19 * * 1-5'
   workflow_dispatch:
     inputs:
       kind:

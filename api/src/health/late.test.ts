@@ -55,14 +55,14 @@ it("a late Job is raised once as an engine issue and not again while it is open"
   expect(gh.issues.some((i) => i.title.includes("calendar"))).toBe(false);
 });
 
-it("the table matches the workflow crons", () => {
-  for (const [job, s] of Object.entries(JOB_SCHEDULES)) {
+it("no Job workflow has a cron: Jobs start by hand until launch (#297)", () => {
+  for (const job of Object.keys(JOB_SCHEDULES)) {
     const yml = readFileSync(
       new URL(`../../../.github/workflows/${job}.yml`, import.meta.url),
       "utf8",
     );
-    if ("cron" in s) expect(yml).toContain(`cron: '${s.cron}'`);
-    else expect(yml).toContain("cron:");
+    expect(yml).not.toMatch(/^\s*schedule:/m);
+    expect(yml).not.toContain("cron:");
   }
 });
 

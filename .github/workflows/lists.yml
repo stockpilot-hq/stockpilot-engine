@@ -1,10 +1,8 @@
-# The lists Job: scheduled below (GitHub Actions, brief D15), or started by hand with workflow_dispatch (every 30 minutes in market hours). Public data only
+# The lists Job: started by hand with workflow_dispatch (no schedule until launch, #297) (every 30 minutes in market hours). Public data only
 # (the screen, the calls, the quotes), so no model token and no private repo. Publishes the `lists` dataset through the Worker.
 # The steps live in _job.yml, which every Job shares.
 name: lists
 on:
-  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 23:30 IST on trading days.
-    - cron: '0 18 * * 1-5'
   workflow_dispatch:
     inputs:
       kind:

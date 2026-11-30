@@ -1,10 +1,8 @@
-# The market Job: scheduled below (GitHub Actions, brief D15), or started by hand with workflow_dispatch (every trading evening). Public data only
+# The market Job: started by hand with workflow_dispatch (no schedule until launch, #297) (every trading evening). Public data only
 # (the Nifty, prices, facts), so no model token and no private repo. Publishes the `market` dataset through the Worker.
 # The steps live in _job.yml, which every Job shares.
 name: market
 on:
-  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 22:00 IST on trading days.
-    - cron: '30 16 * * 1-5'
   workflow_dispatch:
     inputs:
       kind:

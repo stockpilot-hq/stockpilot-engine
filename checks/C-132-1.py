@@ -1,4 +1,4 @@
-"""C-132-1: a workflow with any trigger other than workflow_dispatch (and schedule, brief D15) fails; the models environment is main-only."""
+"""C-132-1: a workflow with any trigger other than workflow_dispatch fails (Jobs start by hand only, #297); the models environment is main-only."""
 import sys
 from pathlib import Path
 
@@ -26,10 +26,8 @@ def test_any_other_trigger_fails():
         assert check({"analyse.yml": wf(on)}), on
 
 
-def test_schedule_is_allowed_beside_dispatch_but_not_alone():
-    assert check({"calendar.yml": wf({"schedule": [{"cron": "0 0 * * *"}], "workflow_dispatch": None})}) == []
-    assert check({"calendar.yml": wf({"schedule": [{"cron": "0 0 * * *"}]})})  # a scheduled Job can also be started by hand
-    assert [p for p in check({"calendar.yml": wf(["workflow_dispatch", "schedule"])}) if "triggers" in p] == []
+def test_a_schedule_fails_even_beside_dispatch():
+    assert check({"calendar.yml": wf({"schedule": [{"cron": "0 0 * * *"}], "workflow_dispatch": None})})  # Jobs start by hand only (#297)
 
 
 def test_ci_and_promote_are_exempt_but_other_names_are_not():

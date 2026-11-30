@@ -4,8 +4,6 @@
 # The steps live in _job.yml, which every Job shares.
 name: universe
 on:
-  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 07:30 IST every day.
-    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       kind:
