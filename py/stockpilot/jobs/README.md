@@ -25,23 +25,13 @@ What the repo and GitHub's public API show:
 
 ## Schedules (UTC)
 
-| Job | Cron | Notes |
-| --- | --- | --- |
-| usprices | `0 1 * * *` | |
-| dividends | `15 1 * * *` | |
-| calendar | `30 1 * * *` | |
-| universe | `0 2 * * *` | |
-| history | `30 15 * * 1-5` | trading days |
-| mechanical | `0 16 * * 1-5` | trading days |
-| market | `30 16 * * 1-5` | trading days |
-| screen | `0 17 * * 1-5` | trading days |
-| forecast | `30 17 * * 1-5` | trading days |
-| lists | `0 18 * * 1-5` | trading days |
-| funds | `30 18 * * *` | new: it was started by the removed Worker tick |
-| record | `0 19 * * 1-5` | new, same reason; trading days |
-| fundholdings | `30 4 * * 0` | new, same reason; weekly |
-| facts | `30 21 * * *` | enabled again |
-| news | every 15 min 03:30-10:00 weekdays, hourly otherwise (six crons in `NEWS_CRONS`) | new |
+The cron of each scheduled Job is in `JOB_SCHEDULES` in `api/src/health/late.ts`; the test "the table matches the workflow
+crons" in `api/src/health/late.test.ts` pins every one to its workflow file, so that table is the one to read and this
+README does not repeat it. News runs every 15 minutes 03:30-10:00 on weekdays and hourly otherwise (six crons, `NEWS_CRONS`
+in `tools/gates/workflow_triggers.py`).
+
+The `record`, `fundholdings`, `funds`, `mechanical` and `universe` schedules were added because the Worker tick, which
+used to start them, is gone.
 
 Dispatch only, on purpose: analyse, bench, fundcall, postmortem (they need models, v3.2 #251; also `disabled_manually` in
 GitHub), archive (goes with `dataset_rows`, v3.1c), backup (started by the private repo's nightly step).
@@ -87,8 +77,13 @@ scheduled runs late), or, for news, more than 3 hours of silence. The table is `
 - Admin lists every late Job under "Needs you", tagged `late`. A Job that never reported shows there too.
 - One issue per late Job that has reported before is opened on this repo, labelled `job-late`, titled
   "Job <name> missed its run". None opens while one with that title is open; close it once the Job has run.
-- It adds no timer. The issue is raised when any Job reports its result (news does so every 15 minutes in market hours);
-  Admin lists it when the page is read. It reads only the per-Job health (KV), no dataset rows.
+  A Job that has never reported is on Admin only: no issue is raised for it.
+- It adds no timer. The issue is raised only when some Job reports its result (news does so every 15 minutes in market
+  hours). If every Job stops at once, nothing reports, no issue is raised, and the stop shows on Admin only, when the page
+  is read. It reads only the per-Job health (KV), no dataset rows.
+- The release-pause door's nonce check is a get then a put on Workers KV, which is eventually consistent and has no
+  put-if-absent. A signed request replayed inside its 300-second window can pass from another location or in the same
+  instant, so a small replay risk remains inside that window; it can only repeat the same pause or resume.
 - A trading-only Job that skips on a holiday still reports ("skipped: not a trading day"), so a holiday is not late.
 
 ## Running any Job by hand
