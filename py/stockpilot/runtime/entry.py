@@ -24,6 +24,7 @@ from stockpilot.parts import EXPLICIT, build_parts
 from .client import JobClient, JobRefused
 from .daterange import DateRange, parse_range
 from .idempotent import stable_rows
+from .itemclass import PRIVATE, PrivateItemsError, item_class
 from .progress import Progress
 
 MAX_BATCH_ROWS = 1000
@@ -56,6 +57,7 @@ class JobContext:
     published: list[str] = field(default_factory=list)
     rows_used: int = 0            # rows this run wrote: dataset rows and parts (health, spec 194 D16)
     skipped: str | None = None    # set when the door refused a batch for the day's budget (spec 194 D13)
+    admin_detail: str | None = None  # item names for Admin's Job health only, never the log (private-list Jobs, #281)
 
     def publish_parts(self, dataset: str, rows: list[dict], *, as_of: str, extra: dict | None = None) -> bool:
         """Also publish the dataset as parts (brief D4), under this run's id, before the rows' finish moves the pointer.
@@ -109,21 +111,50 @@ def run_job(kind: str, handler: Handler, *, door: Door, subject: str = "all", da
     progress.line(f"{kind} {subject} started for {rng}"
                   + (f", usually about {started['expected_seconds']} seconds" if started.get("expected_seconds") else ""))
     ctx = JobContext(kind, subject, run_id, rng, client, progress, started.get("expected_seconds"))
+    private = item_class(kind) == PRIVATE
     try:
         result = handler(ctx) or "done"
     except Exception as err:
-        progress.line(f"failed: {err}", "fail")
-        client.end(run_id, ok=False, error=str(err)[:500])
+        # A private-list Job's log carries no item name: the log gets counts (or just the error's type), Admin the rest.
+        public, detail = str(err), str(err)
+        if private:
+            public, detail = (str(err), err.private) if isinstance(err, PrivateItemsError) else (type(err).__name__, f"{type(err).__name__}: {err}")
+        progress.line(f"failed: {public}", "fail")
+        client.end(run_id, ok=False, error=public[:500])
         # Under the retry chain (_job.yml) the red is reported once, after the last retry fails, so one issue opens.
         if os.environ.get("STOCKPILOT_RETRY") != "1":
-            client.report(kind, "error", ctx.rows_used, str(err))
-        beat(door, f"job.{kind}", ok=False, error=str(err)[:300])
+            client.report(kind, "error", ctx.rows_used, detail)
+        beat(door, f"job.{kind}", ok=False, error=public[:300])
+        if private:
+            raise RuntimeError(public) from None
         raise
     progress.line(result, "ok")
     client.end(run_id, ok=True, result=result[:500])
-    client.report(kind, "refused" if ctx.skipped else "ok", ctx.rows_used, f"skipped: {ctx.skipped}" if ctx.skipped else None)
+    client.report(kind, "refused" if ctx.skipped else "ok", ctx.rows_used,
+                  f"skipped: {ctx.skipped}" if ctx.skipped else ctx.admin_detail)
     beat(door, f"job.{kind}", ok=True)
+    if ctx.skipped:
+        announce_skip(kind, ctx.skipped)
     return run_id
+
+
+def _escape_data(text: str) -> str:
+    """GitHub reads a workflow command from one log line: `%`, CR and LF in its text would end or forge one."""
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _escape_property(text: str) -> str:
+    return _escape_data(text).replace(":", "%3A").replace(",", "%2C")
+
+
+def announce_skip(kind: str, reason: str) -> None:
+    """A skipped run is not a failure, but it must not look like a green run that worked: a warning annotation and one
+    summary line with the reason (GitHub reads both from the log; elsewhere they are plain lines)."""
+    print(f"::warning title={_escape_property(kind + ' skipped')}::{_escape_data(f'{kind} skipped: {reason}')}", flush=True)
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a") as f:
+            f.write(f"Skipped: {kind}: {reason}\n")
 
 
 def load_handler(kind: str) -> Handler:
@@ -167,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         if not status.get("is_trading_day"):
             print(f"{a.kind}: not a trading day ({status.get('date')}), nothing to run")
             client.report(a.kind, "refused", 0, "skipped: not a trading day")
+            announce_skip(a.kind, "not a trading day")
             return 0
     try:
         run_job(a.kind, load_handler(a.kind), door=door, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"),
@@ -176,10 +208,7 @@ def main(argv: list[str] | None = None) -> int:
         # and tell the controls store, so a refusal never reads as a green run that did work (and Admin keeps it amber).
         print(f"{a.kind}: skipped: {err.reason} ({err.status})", flush=True)
         JobClient(door).report(a.kind, "refused", 0, f"skipped: {err.reason}")
-        gh = os.environ.get("GITHUB_STEP_SUMMARY")
-        if gh:
-            with open(gh, "a") as f:
-                f.write(f"Skipped: {a.kind} refused by the Worker ({err.reason}).\n")
+        announce_skip(a.kind, err.reason)
         return 0
     except Exception as err:
         print(f"{a.kind}: failed: {err}", file=sys.stderr, flush=True)

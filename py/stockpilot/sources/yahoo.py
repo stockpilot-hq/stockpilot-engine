@@ -48,14 +48,24 @@ def resilient(fetch_json: Callable[[str], object], sleep: Callable[[float], None
     return get
 
 
-def report_missed(progress, out: str, missed: list[str]) -> str:
-    """The Jobs' shared ending: name the symbols that could not be read in the result line and on the run's log as a
-    failure line (the missed-run check and Admin read it). Returns `out` unchanged when nothing was missed."""
+def report_missed(ctx, out: str, missed: list[str], held: list[str] = ()) -> str:
+    """The Jobs' shared ending. The symbols come from the owners' holdings and the log is public, so the log and the result
+    line carry counts only; the names go to Admin's Job health (`ctx.admin_detail`, sent through the signed door).
+    Returns `out` unchanged when nothing was missed."""
+    if held:
+        ctx.admin_detail = f"held back {', '.join(held)}"
     if not missed:
         return out
-    names = ", ".join(missed)
-    progress.line(f"missed {names}", "fail")
-    return f"{out}; missed {names}"
+    ctx.admin_detail = "; ".join(filter(None, [f"missed {', '.join(missed)}", ctx.admin_detail]))
+    ctx.progress.line(f"{len(missed)} missed", "fail")
+    return f"{out}; {len(missed)} missed"
+
+
+def no_data_error(why: str, missed: list[str], held: list[str] = ()):
+    """The failure of a private-list Job that read nothing: `why` (counts only) for the log, the names for Admin."""
+    from stockpilot.runtime.itemclass import PrivateItemsError
+    names = "; ".join(filter(None, [f"missed {', '.join(missed)}" if missed else "", f"held back {', '.join(held)}" if held else ""]))
+    return PrivateItemsError(why, f"{why} ({names})" if names else why)
 
 
 def via_yfinance(url: str) -> dict:

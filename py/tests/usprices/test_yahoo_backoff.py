@@ -76,7 +76,7 @@ def test_dividends_are_spaced_out_between_stocks():
     assert dv.PAUSE in r.waits
 
 
-def test_a_persistent_429_on_one_stock_finishes_green_and_names_it():
+def test_a_persistent_429_on_one_stock_finishes_green_and_counts_it():
     def feed(url):
         if "AAA" in url:
             raise too_many(url)
@@ -84,18 +84,18 @@ def test_a_persistent_429_on_one_stock_finishes_green_and_names_it():
 
     r = run("dividends", dv, feed)
     assert r.posted == ["BBB"]
-    assert "missed AAA" in r.log
+    assert "1 missed" in r.log and "AAA" not in r.log
 
 
-def test_dividends_fail_when_every_stock_is_missed():
+def test_dividends_fail_when_every_stock_is_missed_and_the_log_counts_them():
     def feed(url):
         raise too_many(url)
 
-    with pytest.raises(RuntimeError, match="AAA, BBB"):
+    with pytest.raises(RuntimeError, match="no dividend feed could be read for 2 stocks"):
         run("dividends", dv, feed)
 
 
-def test_usprices_name_the_symbols_it_missed():
+def test_usprices_count_the_symbols_it_missed():
     def feed(url):
         if "AAA" in url:
             raise too_many(url)
@@ -103,7 +103,7 @@ def test_usprices_name_the_symbols_it_missed():
 
     r = run("usprices", up, feed)
     assert r.posted == ["BBB"]
-    assert "missed AAA" in r.log
+    assert "1 missed" in r.log and "AAA" not in r.log
 
 
 def test_usprices_and_dividends_share_one_backoff():
@@ -155,11 +155,11 @@ def test_a_read_that_works_resets_the_refusal_count():
         get("https://query1.finance.yahoo.com/c")
 
 
-def test_dividends_stop_early_when_yahoo_refuses_every_stock_and_name_them_all():
+def test_dividends_stop_early_when_yahoo_refuses_every_stock_and_count_them_all():
     calls = []
     syms = ("AAA", "BBB", "CCC", "DDD", "EEE")
     feed = dv.yahoo.resilient(refused_feed(calls), lambda s: None)
-    with pytest.raises(RuntimeError, match="AAA, BBB, CCC, DDD, EEE") as e:
+    with pytest.raises(RuntimeError, match="no dividend feed could be read for 5 stocks") as e:
         run("dividends", dv, feed, symbols=syms)
     assert "refusing" in str(e.value)
     assert len(calls) == 3 * 4 * 2   # three stocks, four rounds, two hosts; DDD and EEE never tried
@@ -175,14 +175,14 @@ def test_dividends_keep_what_was_read_when_yahoo_starts_refusing_midway():
 
     r = run("dividends", dv, dv.yahoo.resilient(raw, lambda s: None), symbols=syms)
     assert r.posted == ["AAA"]
-    assert "missed BBB, CCC, DDD, EEE, FFF" in r.log
+    assert "5 missed" in r.log and "BBB" not in r.log
 
 
-def test_usprices_stop_early_and_name_every_symbol_not_read():
+def test_usprices_stop_early_and_count_every_symbol_not_read():
     calls = []
     syms = ("AAA", "BBB", "CCC", "DDD")
     feed = up.yahoo.resilient(refused_feed(calls), lambda s: None)
-    with pytest.raises(RuntimeError, match="AAA, BBB, CCC, DDD"):
+    with pytest.raises(RuntimeError, match="4 without prices"):
         run("usprices", up, feed, symbols=syms)
     assert len(calls) == 3 * 4 * 2
 
@@ -216,4 +216,4 @@ def test_usprices_keep_what_was_read_when_yahoo_starts_refusing_midway():
 
     r = run("usprices", up, up.yahoo.resilient(raw, lambda s: None), symbols=("AAA", "BBB", "CCC", "DDD", "EEE"))
     assert r.posted == ["AAA"]
-    assert "missed BBB, CCC, DDD, EEE" in r.log
+    assert "4 missed" in r.log and "BBB" not in r.log

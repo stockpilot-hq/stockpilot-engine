@@ -3,6 +3,8 @@
 // The CLI at the bottom is run by the workflows after `pnpm install`, so the tool exists before it runs; it exits
 // non-zero on fail and on any crash, and the shell hides neither.
 import { appendFileSync } from "node:fs";
+import type { PauseNote } from "@stockpilot/contract";
+import { publicReason } from "../src/controls/pausenote";
 import { fetchStatus } from "./status";
 
 export type Decision = "go" | "skip" | "fail";
@@ -35,12 +37,38 @@ export const readStatusPause =
     throw new Error("status did not answer");
   };
 
+/** What a deploy skipped by the pause says: a title and one line naming who paused, when and why (from the pause log). */
+export function skipNotice(note: PauseNote | undefined): { title: string; line: string } {
+  const title = "Deploy skipped: releases are paused";
+  const line = note
+    ? `Deploy skipped: releases paused by ${note.actor} at ${note.at}: ${publicReason(note.reason)}`
+    : `${title} (the pause log has no entry)`;
+  return { title, line };
+}
+
+// GitHub reads a workflow command from one log line, so text that rides in it is escaped (the runner's own rules).
+const escapeData = (s: string) =>
+  s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+const escapeProperty = (s: string) => escapeData(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+
+/** A GitHub warning annotation (amber, not a failure) for the notice. */
+export const skipAnnotation = (n: { title: string; line: string }) =>
+  `::warning title=${escapeProperty(n.title)}::${escapeData(n.line)}`;
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const apiUrl = process.env.API_URL;
   const decision = apiUrl ? await decideFromReader(readStatusPause(apiUrl)) : "fail";
   console.log(`deploy decision: ${decision}`);
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(process.env.GITHUB_OUTPUT, `decision=${decision}\n`);
+  if (decision === "skip" && apiUrl) {
+    // One more read for the pause log; best effort, a skip is a skip with or without the names.
+    const note = (await fetchStatus(apiUrl))?.pause;
+    const n = skipNotice(note);
+    console.log(skipAnnotation(n));
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${n.line}\n`);
+  }
   if (decision === "fail") {
     console.error("The pause flag could not be read; the run fails and nothing is uploaded.");
     process.exit(1);

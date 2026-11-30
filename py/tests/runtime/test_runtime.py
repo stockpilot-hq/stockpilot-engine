@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from fake_runtime_worker import KEY, FakeRuntimeWorker
 from stockpilot.io import Door
-from stockpilot.runtime import JobRefused, parse_range, row_id, run_job, stable_rows
+from stockpilot.runtime import JobClient, JobRefused, parse_range, row_id, run_job, stable_rows
 from stockpilot.runtime.progress import Progress
 
 
@@ -141,6 +141,23 @@ def test_a_budget_refusal_is_reported_refused_not_a_failure():
     assert reports == [{"job": "calendar", "outcome": "refused", "rows": 0, "detail": "skipped: budget"}]
 
 
+def test_a_budget_refusal_still_applies_to_a_rerun():
+    w = FakeRuntimeWorker()
+    w.refuse_parts = True
+    reports = []
+    orig = w.transport
+
+    def spy(method, url, headers, body):
+        if url.endswith("/api/health/job"):
+            reports.append(json.loads(body))
+            return 200, {"status": "skipped"}
+        return orig(method, url, headers, body)
+    run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}], source="t") and "ok",
+            door=Door("https://x.invalid", KEY, spy), rerun=True, out=io.StringIO())
+    assert reports == [{"job": "calendar", "outcome": "refused", "rows": 0, "detail": "skipped: budget"}]
+    assert w.parts == {}
+
+
 def test_a_failed_job_reports_error_and_a_missing_route_changes_nothing():
     w = FakeRuntimeWorker()
     reports = []
@@ -241,3 +258,19 @@ def test_a_failure_in_a_retry_chain_reports_nothing_so_one_issue_opens_after_the
     with pytest.raises(RuntimeError):
         run_job("calendar", boom, door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
     assert reports == []
+
+
+def test_a_job_report_keeps_a_detail_naming_many_misses_whole():
+    names = ", ".join(f"ZQX{i:03d}" for i in range(150))
+    detail = f"missed {names}"
+    assert 300 < len(detail) < 2000
+    sent = []
+
+    def spy(method, url, headers, body):
+        sent.append(json.loads(body))
+        return 200, {"status": "ok"}
+
+    JobClient(Door("https://x.invalid", KEY, spy)).report("usprices", "ok", 0, detail)
+    assert sent[0]["detail"] == detail
+    JobClient(Door("https://x.invalid", KEY, spy)).report("usprices", "ok", 0, "z" * 2500)
+    assert len(sent[1]["detail"]) == 2000

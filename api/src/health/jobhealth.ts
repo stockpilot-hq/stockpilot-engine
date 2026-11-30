@@ -12,12 +12,15 @@ type Where = Pick<Ctx, "d1" | "env" | "now">;
 
 export type Colour = "green" | "amber" | "red" | "unknown";
 
+/** The longest detail a Job may report: a private-list Job names every item it missed here (the Python client cuts to the same). */
+export const DETAIL_MAX = 2000;
+
 /** What a Job reports when it ends: it ran, a door refused it, or it broke. */
 export const JobOutcome = z.object({
   job: z.string().regex(/^[a-z0-9_.-]{1,40}$/),
   outcome: z.enum(["ok", "refused", "error"]),
   rows: z.number().int().min(0).default(0),
-  detail: z.string().max(300).optional(),
+  detail: z.string().max(DETAIL_MAX).optional(),
 });
 export type JobOutcome = z.infer<typeof JobOutcome>;
 

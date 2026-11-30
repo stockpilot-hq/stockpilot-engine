@@ -49,12 +49,11 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
             rows = dividends(fetch_json(chart_url(symbol, start, ctx.range.end)))
         except yahoo.Refused as e:  # Yahoo refuses this runner: stop, and name every stock not read
             missed.extend(symbols[i:])
-            ctx.progress.line(f"{symbol}: {e}; stopping, the rest were not tried", "fail")
+            ctx.progress.line(f"{e}; stopping, {len(symbols) - i} not tried", "fail")  # counts only: the symbols are held
             refused = True
             break
-        except (OSError, ValueError, KeyError) as e:  # one stock's feed failing must not stop the rest
+        except (OSError, ValueError, KeyError):  # one stock's feed failing must not stop the rest
             missed.append(symbol)
-            ctx.progress.line(f"{symbol}: {e}", "fail")
             continue
         read += 1
         if rows:
@@ -62,8 +61,8 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
             total += len(rows)
     if read == 0:
         why = "Yahoo is refusing this runner: " if refused else ""
-        raise RuntimeError(f"{why}no dividend feed could be read for {len(symbols)} stocks ({', '.join(missed)})")
+        raise yahoo.no_data_error(f"{why}no dividend feed could be read for {len(symbols)} stocks", missed)
     ctx.publish(DATASET, [{"id": str(ctx.range.end), "day": str(ctx.range.end), "symbols": read, "rows": total}],
                 source="yahoo chart", as_of=str(ctx.range.end))
     out = f"read {read} stocks, {total} dividends"
-    return yahoo.report_missed(ctx.progress, out, missed)
+    return yahoo.report_missed(ctx, out, missed)

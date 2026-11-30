@@ -22,6 +22,10 @@ on:
       to:
         description: Last day of the range, YYYY-MM-DD
         default: ""
+      rerun:
+        description: Run again a Job locked as failed and out of tries (after a fix, same day). Off unless you set it
+        type: boolean
+        default: false
 concurrency:
   group: job-forecast
   cancel-in-progress: false
@@ -37,6 +41,7 @@ jobs:
       day: ${{ inputs.day }}
       from: ${{ inputs.from }}
       to: ${{ inputs.to }}
+      rerun: ${{ inputs.rerun }}
       timeout-minutes: 20
       trading-only: ${{ github.event_name == 'schedule' }}
     secrets:

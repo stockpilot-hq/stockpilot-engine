@@ -28,6 +28,10 @@ on:
       to:
         description: Last day of the range, YYYY-MM-DD
         default: ""
+      rerun:
+        description: Run again a Job locked as failed and out of tries (after a fix, same day). Off unless you set it
+        type: boolean
+        default: false
 concurrency:
   group: job-news
   cancel-in-progress: false
@@ -63,9 +67,11 @@ jobs:
           SUBJECT: ${{ inputs.subject || 'all' }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
+          RERUN: ${{ inputs.rerun }}
           STOCKPILOT_VERSION: ${{ github.sha }}
         run: |
           args=(--subject "$SUBJECT")
           [ -n "$FROM" ] && args+=(--from "$FROM")
           [ -n "$TO" ] && args+=(--to "$TO")
+          [ "$RERUN" = "true" ] && args+=(--rerun)
           uv run --frozen --project py python -m stockpilot.runtime news "${args[@]}"

@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 from stockpilot.io import Door
 
+DETAIL_MAX = 2000  # what the Worker accepts in a Job health detail (jobhealth.ts DETAIL_MAX): many misses are all named
+
 
 class JobRefused(RuntimeError):
     """The Worker refused to start the Job: a duplicate, a lock held by another run, or a paused kind."""
@@ -62,7 +64,7 @@ class JobClient:
         or error. Best effort: a Worker without the route yet, or a refusing database, must not fail the Job."""
         body: dict = {"job": job, "outcome": outcome, "rows": rows}
         if detail:
-            body["detail"] = detail[:300]
+            body["detail"] = detail[:DETAIL_MAX]
         with contextlib.suppress(Exception):
             self.post("/api/health/job", body)
 
