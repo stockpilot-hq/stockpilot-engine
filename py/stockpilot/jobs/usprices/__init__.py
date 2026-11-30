@@ -13,10 +13,6 @@ from datetime import UTC, date, datetime
 
 from stockpilot.runtime import JobContext
 from stockpilot.sources import yahoo
-from stockpilot.sources.yahoo import (  # noqa: F401 (resilient: one backoff shared with dividends)
-    HOSTS,
-    resilient,
-)
 
 KIND = DATASET = "usprices"
 MOVE_LIMIT = 0.4
@@ -26,7 +22,7 @@ PAUSE = 2.0         # between symbols, so a burst does not earn a 429
 def chart_url(symbol: str, start: date, end: date) -> str:
     p1 = int(datetime(start.year, start.month, start.day, tzinfo=UTC).timestamp())
     p2 = int(datetime(end.year, end.month, end.day, 23, 59, tzinfo=UTC).timestamp())
-    return (f"https://{HOSTS[0]}/v8/finance/chart/{symbol}"
+    return (f"https://{yahoo.HOSTS[0]}/v8/finance/chart/{symbol}"
             f"?period1={p1}&period2={p2}&interval=1d")
 
 
@@ -94,7 +90,4 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
     ctx.publish(DATASET, [{"id": str(today), "day": str(today), "symbols": posted, "rows": total, "held_back": len(held)}],
                 source="yahoo chart", as_of=str(today))
     out = f"posted {posted} symbols, held back {len(held)}"
-    if missed:
-        out += f"; missed {', '.join(missed)}"
-        ctx.progress.line(f"missed {', '.join(missed)}", "fail")
-    return out
+    return yahoo.report_missed(ctx.progress, out, missed)

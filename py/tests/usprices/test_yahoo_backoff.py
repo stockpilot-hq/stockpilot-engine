@@ -107,7 +107,7 @@ def test_usprices_name_the_symbols_it_missed():
 
 
 def test_usprices_and_dividends_share_one_backoff():
-    assert up.resilient is dv.yahoo.resilient
+    assert up.yahoo is dv.yahoo
 
 
 @pytest.fixture(autouse=True)

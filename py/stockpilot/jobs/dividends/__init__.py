@@ -66,7 +66,4 @@ def run(ctx: JobContext, fetch_json: Callable[[str], object] | None = None,
     ctx.publish(DATASET, [{"id": str(ctx.range.end), "day": str(ctx.range.end), "symbols": read, "rows": total}],
                 source="yahoo chart", as_of=str(ctx.range.end))
     out = f"read {read} stocks, {total} dividends"
-    if missed:
-        out += f"; missed {', '.join(missed)}"
-        ctx.progress.line(f"missed {', '.join(missed)}", "fail")
-    return out
+    return yahoo.report_missed(ctx.progress, out, missed)

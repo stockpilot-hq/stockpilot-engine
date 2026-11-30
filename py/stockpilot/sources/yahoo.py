@@ -23,3 +23,13 @@ def resilient(fetch_json: Callable[[str], object], sleep: Callable[[float], None
                 sleep(10 * 2 ** rnd)
         raise last  # type: ignore[misc]
     return get
+
+
+def report_missed(progress, out: str, missed: list[str]) -> str:
+    """The Jobs' shared ending: name the symbols that could not be read in the result line and on the run's log as a
+    failure line (the missed-run check and Admin read it). Returns `out` unchanged when nothing was missed."""
+    if not missed:
+        return out
+    names = ", ".join(missed)
+    progress.line(f"missed {names}", "fail")
+    return f"{out}; missed {names}"

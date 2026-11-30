@@ -9,6 +9,7 @@ from fake_runtime_worker import KEY, FakeRuntimeWorker
 from stockpilot.io import Door
 from stockpilot.jobs import usprices as up
 from stockpilot.runtime import run_job
+from stockpilot.sources import yahoo
 
 
 def chart(closes):
@@ -88,7 +89,7 @@ def test_resilient_retries_a_429_on_the_other_host_and_then_after_a_wait():
             raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)  # type: ignore[arg-type]
         return {"ok": url}
 
-    got = up.resilient(flaky, waits.append)(up.chart_url("AAA", date(2026, 1, 1), date(2026, 1, 5)))
+    got = yahoo.resilient(flaky, waits.append)(up.chart_url("AAA", date(2026, 1, 1), date(2026, 1, 5)))
     assert "query2" in seen[1] and "query1" in seen[2]
     assert waits == [10] and got["ok"] == seen[3]
 
@@ -99,7 +100,7 @@ def test_resilient_gives_up_with_the_last_error():
 
     waits = []
     with pytest.raises(OSError, match="down"):
-        up.resilient(down, waits.append)("https://query1.finance.yahoo.com/x")
+        yahoo.resilient(down, waits.append)("https://query1.finance.yahoo.com/x")
     assert waits == [10, 20, 40]
 
 
