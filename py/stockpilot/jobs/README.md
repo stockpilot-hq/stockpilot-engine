@@ -96,12 +96,16 @@ scheduled runs late), or, for news, more than 3 hours of silence. The table is `
 
 ## Running any Job by hand
 
-Every Job workflow has `workflow_dispatch`, with the optional inputs `subject`, `day`, `from`, `to`. The workflow file name
+Every Job workflow has `workflow_dispatch`, with the optional inputs `subject`, `day`, `from`, `to`, `rerun`. The workflow file name
 is the Job name plus `.yml` (`history.yml`). From a cloud session `gh` has no token: use the GitHub tools
 (`mcp__github__actions_run_trigger`, method `run_workflow`, `workflow_id` the file name, `ref` `main`), then read the run
 with `mcp__github__actions_list` and its log with `mcp__github__get_job_logs`. A Job runs the commit it was dispatched at.
 Dispatch one and read its log before the next; never in a loop. Each run writes to production, so a cloud session
 dispatches only when the owner asked for it.
+
+`rerun` (off by default): set it to run a Job again when the same day's run is locked as failed and out of tries (the retry
+chain has given up), after the cause is fixed. Without it the door keeps refusing that day's run. Leave it off otherwise. The door's daily-budget refusal still applies, so a
+rerun on a day past 60% of the write limit is skipped. Schedules and the retry chain never set it.
 
 ## Full hand run, in this order
 

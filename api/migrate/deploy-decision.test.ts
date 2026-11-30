@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideDeploy, decideFromReader } from "./deploy-decision";
+import { decideDeploy, decideFromReader, skipAnnotation, skipNotice } from "./deploy-decision";
 
 describe("deploy decision (go, skip or fail)", () => {
   it("flag off: go", () => expect(decideDeploy(false)).toBe("go"));
@@ -22,5 +22,29 @@ describe("deploy decision (go, skip or fail)", () => {
         throw new Error("sync boom");
       }),
     ).toBe("fail");
+  });
+});
+
+describe("a deploy skipped by the pause says so", () => {
+  it("names who paused, when and why", () => {
+    const n = skipNotice({
+      actor: "agent",
+      at: "2026-11-30 09:15",
+      reason: "red smoke on the last deploy",
+    });
+    expect(n.title).toBe("Deploy skipped: releases are paused");
+    expect(n.line).toBe(
+      "Deploy skipped: releases paused by agent at 2026-11-30 09:15: red smoke on the last deploy",
+    );
+  });
+  it("still says it when the log has no entry", () => {
+    expect(skipNotice(undefined).line).toBe(
+      "Deploy skipped: releases are paused (the pause log has no entry)",
+    );
+  });
+  it("a skip is a warning annotation, never an error", () => {
+    expect(skipAnnotation(skipNotice(undefined))).toMatch(
+      /^::warning title=Deploy skipped: releases are paused::/,
+    );
   });
 });
