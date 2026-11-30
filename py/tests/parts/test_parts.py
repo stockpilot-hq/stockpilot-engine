@@ -72,3 +72,11 @@ def test_a_row_too_big_for_any_part_is_an_error_not_a_loop():
         build_parts("facts", [{"symbol": "BIG", "exchange": "NSE", "x": "y" * (PART_BYTES + 10)}], as_of="d")
     with pytest.raises(ValueError, match="no symbol"):
         build_parts("screen", [{"exchange": "NSE"}], as_of="d")
+
+
+def test_news_items_are_one_part_that_holds_90_days_of_items():
+    from stockpilot.parts import build_parts
+    rows = [{"id": f"g{i:04d}", "link": "https://example.com/" + "x" * 80, "title": "t" * 100, "source": "Mint",
+             "published_at": "2026-11-28T09:00:00+05:30", "source_count": 1, "weight": 2} for i in range(500)]
+    parts = build_parts("news_items", rows, "2026-11-28")
+    assert sorted(parts) == ["all", "meta"] and len(parts["all"]["rows"]) == 500

@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { type Ctx, istDay } from "../app";
 import { jobHealthLines } from "../health/jobhealth";
 import { readImpact } from "../news/impact";
+import { readDataset } from "../publish/read";
 import { type EmailData, renderEmail } from "./render";
 
 type Db = Ctx["d1"];
@@ -64,21 +65,14 @@ export default function routes(ctx: Ctx) {
   async function data(): Promise<EmailData> {
     const since = new Date(ctx.now().getTime() - 36 * 3600_000).toISOString();
     const impacts = await readImpact(ctx.d1, { since, limit: 200 });
-    const p = (await ctx.d1
-      .prepare("select run_id from pointers where dataset = 'news_items'")
-      .first()) as {
-      run_id: string;
-    } | null;
-    const rows = p
-      ? (
-          (await ctx.d1
-            .prepare(
-              "select body from dataset_rows where dataset = 'news_items' and run_id = ? order by seq limit 8",
-            )
-            .bind(p.run_id)
-            .all()) as { results: { body: string }[] }
-        ).results.map((r) => JSON.parse(r.body) as { id: string; title: string; link: string })
-      : [];
+    const rows = (
+      await readDataset<{ id: string; title: string; link: string; published_at: string }>(
+        ctx,
+        "news_items",
+      )
+    )
+      .sort((a, b) => (a.published_at < b.published_at ? 1 : -1))
+      .slice(0, 8);
     const comingUp = await upcoming(
       ctx.d1,
       istDay(ctx.now()),
