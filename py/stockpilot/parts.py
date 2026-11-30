@@ -1,4 +1,4 @@
-"""Shared daily data as parts (brief D4, ADR 0010): the layout a Job publishes and the Worker reads.
+"""Published data as parts (brief D4, ADR 0011): the layout a Job publishes and the Worker reads.
 
 Same run id as the dataset's `dataset_rows`, so the pointer move that publishes the rows publishes the parts too.
 - `meta`: {n, rows, as_of, parts}. `n` is the slice count for a per-stock dataset (1 otherwise); `parts` lists the part names.

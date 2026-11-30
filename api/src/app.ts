@@ -157,7 +157,7 @@ export function createApp(deps: {
     },
   };
 
-  // Before the first request on a new version: apply pending expand-only migrations, note the deploy.
+  // Before the first request on a new version: apply pending migrations, note the deploy.
   let ready: Promise<void> | undefined;
   const boot = async () => {
     await applyPending(deps.d1, deps.registry.migrations);

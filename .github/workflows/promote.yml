@@ -32,11 +32,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Release pause switched off (owner, 30 Nov): every green main deploys. Restore with the Admin spec.
-      # - name: Deploy decision (go, skip or fail)
-      #   id: decide
-      #   # The tool is built (installed) above, so it exists when it runs. A crash fails the step; nothing hides it.
-      #   run: pnpm --silent --filter @stockpilot/api exec tsx migrate/deploy-decision.ts
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
       - name: Re-run green main
         run: |
@@ -75,10 +70,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Release pause switched off (owner, 30 Nov): every green main deploys. Restore with the Admin spec.
-      # - name: Deploy decision (go, skip or fail)
-      #   id: decide
-      #   run: pnpm --silent --filter @stockpilot/api exec tsx migrate/deploy-decision.ts
       - run: pnpm gen
         env:
           WRANGLER_CONFIG: wrangler.account2.toml

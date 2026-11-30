@@ -11,7 +11,7 @@ Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 
 
 ## Data
 
-- **D3 Four kinds of data.** Every dataset is one of: **shared daily** (stock list, facts, history, calls, lists, ranks), **near-live** (news), **per person** (holdings, watchlist, marks, feedback, settings), **controls** (flags, release pause, health). A new dataset names its kind before it is built; the kind decides where it lives (ADR 0010).
+- **D3 Four kinds of data (superseded by the five kinds of ADR 0011).** Every dataset is one of: **shared daily** (stock list, facts, history, calls, lists, ranks), **near-live** (news), **per person** (holdings, watchlist, marks, feedback, settings), **controls** (flags, release pause, health). A new dataset names its kind before it is built; the kind decides where it lives (ADR 0010, replaced by ADR 0011).
 - **D4 Shared daily data is published as parts.** Each nightly run writes each dataset as a few JSON rows keyed `(dataset, run, part)`: one ready answer per screen, one part per stock, the search index in a few parts. Each part stays under 200 KB (the Worker has 10 ms of CPU per request); S1 groups stocks into parts of about 50 KB at most (listed deviation, owner, 29 Nov). A screen open reads 1 to 3 rows. The Worker keeps recent parts in memory; the edge cache is used only once a test shows it works on `workers.dev`.
 - **D5 A read never writes.** No GET route writes a row. A CI test fails if one does.
 - **D6 No price fetching in the app.** The quote duty, the `watch` writes and the quote table go. Holdings shows the price from the last Kite sync, or the last close, with its time and an "Open in Kite" link. Yahoo is read only by nightly Jobs.

@@ -2,7 +2,7 @@
 no workflow carries a `schedule`). No push, pull_request or other event may start one.
 
 A workflow that ever runs on a `schedule` (or a reusable workflow it calls) never reads production: no `curl`/`wget`, no call to
-the smoke, status, check or deploy-decision tools, and no `/api/status` or `/api/checks` route (the Cloudflare read budget).
+the smoke, status or check tools, and no `/api/status` or `/api/checks` route (the Cloudflare read budget).
 Jobs that write through the ingest door are not reads and pass.
 
 Every workflow is classified (a Job or tool is named in MANUAL, none has a cron), and a reusable workflow never asks for more
@@ -20,7 +20,7 @@ EXEMPT = {"ci.yml", "promote.yml", "verify.yml"}  # verify.yml follows promote (
 REUSABLE = {"_job.yml"}  # called by the dispatch-only workflows; starts nothing by itself
 MAIN_GUARD = "refs/heads/main"
 PRODUCTION_READ = re.compile(
-    r"\b(curl|wget)\b|migrate/(promote|deploy-decision)\.ts|/api/(status|checks|health|admin)\b|tools/check-status"
+    r"\b(curl|wget)\b|migrate/promote\.ts|/api/(status|checks|health|admin)\b|tools/check-status"
 )
 
 

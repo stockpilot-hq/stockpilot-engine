@@ -1,43 +1,51 @@
-// C-138-1: the migration runner refuses a drop in an expand step.
+// C-138-1: migrations run through one plain forward-only runner: pending steps in name order, each once.
 import { describe, expect, it } from "vitest";
 import { SqliteD1 } from "../adapters/src/core";
-import { applyPending, isExpandOnly } from "../api/migrate/run";
+import { applyPending } from "../api/migrate/run";
 
-describe("C-138-1 expand-only migrations", () => {
-  it("flags every way of dropping or renaming", () => {
-    for (const sql of [
-      "drop table ping;",
-      "DROP INDEX x;",
-      "alter table ping drop column at;",
-      "alter table ping rename to p2;",
-      "alter table ping rename column at to t;",
-      "delete from ping;",
-      "-- harmless comment\n create table a(x); /* c */ drop table a;",
-    ])
-      expect(isExpandOnly(sql), sql).toBe(false);
+const tables = async (db: SqliteD1) =>
+  (
+    (
+      await db
+        .prepare("select name from sqlite_master where type = 'table' and name in ('a','b')")
+        .all()
+    ).results as { name: string }[]
+  ).map((r) => r.name);
+
+describe("C-138-1 plain forward-only migrations", () => {
+  it("applies pending steps in name order, once each", async () => {
+    const db = new SqliteD1();
+    const steps = [
+      {
+        name: "20260101000100_b.sql",
+        sql: "create table b (x text); insert into b values ('from b');",
+      },
+      { name: "20260101000000_a.sql", sql: "create table a (x text);" },
+    ];
+    expect(await applyPending(db, steps)).toEqual(["20260101000000_a.sql", "20260101000100_b.sql"]);
+    expect(await applyPending(db, steps)).toEqual([]);
+    expect((await tables(db)).sort()).toEqual(["a", "b"]);
   });
-  it("lets additive steps through, even when a comment says drop", () => {
-    expect(isExpandOnly("-- drop later, in the contract step\ncreate table a (x text);")).toBe(true);
-    expect(isExpandOnly("alter table a add column y text;")).toBe(true);
+  it("runs a step that drops a table: no expand step, no contract step, no backup", async () => {
+    const db = new SqliteD1();
+    await applyPending(db, [
+      { name: "20260101000000_a.sql", sql: "create table a (x text);" },
+      { name: "20260102000000_drop_a.sql", sql: "drop table a;" },
+    ]);
+    expect(await tables(db)).toEqual([]);
   });
-  it("refuses to apply an expand step with a drop and changes nothing", async () => {
+  it("leaves nothing of a step that fails, and runs nothing after it", async () => {
     const db = new SqliteD1();
     await expect(
       applyPending(db, [
-        { name: "20260101000000_ok.sql", sql: "create table a (x text);" },
-        { name: "20260101000100_bad.sql", sql: "drop table a;" },
+        { name: "20260101000000_a.sql", sql: "create table a (x text);" },
+        {
+          name: "20260101000100_bad.sql",
+          sql: "create table b (x text); insert into nope values (1);",
+        },
+        { name: "20260101000200_c.sql", sql: "create table c (x text);" },
       ]),
-    ).rejects.toThrow(/drop|expand/i);
-    const tables = await db.prepare("select name from sqlite_master where name = 'a'").all();
-    expect(tables.results).toEqual([]);
-  });
-  it("applies a contract step only with a fresh backup", async () => {
-    const db = new SqliteD1();
-    await applyPending(db, [{ name: "20260101000000_a.sql", sql: "create table a (x text);" }]);
-    const step = { name: "20260102000000_drop_a.contract.sql", sql: "drop table a;" };
-    await expect(applyPending(db, [step], { contract: true })).rejects.toThrow(/backup/i);
-    await applyPending(db, [step], { contract: true, backupAt: new Date() });
-    const gone = await db.prepare("select name from sqlite_master where name = 'a'").all();
-    expect(gone.results).toEqual([]);
+    ).rejects.toThrow();
+    expect(await tables(db)).toEqual(["a"]);
   });
 });

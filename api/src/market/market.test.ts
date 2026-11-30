@@ -66,7 +66,7 @@ describe("GET /api/market/indices", () => {
     expect(got.indices[0]?.change_pct).toBe(want);
   });
 
-  it("computes the day change from a published part, ahead of the old dataset_rows read (ADR 0010)", async () => {
+  it("computes the day change from a published part, ahead of the old dataset_rows read (ADR 0011)", async () => {
     let t = Date.parse("2026-11-26T12:00:00Z");
     const { app, db } = await makeApp({ now: () => new Date(t) });
     await app.request("/api/market/indices"); // the first request applies the migrations

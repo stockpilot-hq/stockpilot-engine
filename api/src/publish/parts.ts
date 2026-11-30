@@ -33,8 +33,8 @@ export class PartError extends Error {}
 /** Write a batch of parts. A part already stored with the same body writes nothing. Refuses, as "skipped: budget", a
  * batch that would take the day past its share of the write limit (spec 194 D13). */
 export async function writeParts(ctx: Ctx, req: PartsRequest): Promise<PartsResponse> {
-  if (kindOf(req.dataset) !== "shared_daily")
-    throw new PartError(`${req.dataset} is not a shared daily dataset`);
+  if (kindOf(req.dataset) !== "published_data")
+    throw new PartError(`${req.dataset} is not published data`);
   const rows = req.parts.map((p) => {
     const body = JSON.stringify(p.body ?? null);
     if (new TextEncoder().encode(body).length > PART_MAX_BYTES)

@@ -28,7 +28,7 @@ def test_a_scheduled_workflow_that_curls_the_status_route_fails():
 
 
 def test_a_scheduled_workflow_that_runs_the_smoke_or_checks_fails():
-    for run in ("pnpm exec tsx migrate/promote.ts smoke abc", "pnpm exec tsx migrate/promote.ts checks", "tsx migrate/deploy-decision.ts"):
+    for run in ("pnpm exec tsx migrate/promote.ts smoke abc", "pnpm exec tsx migrate/promote.ts checks"):
         assert reads({"x.yml": wf(SCHEDULE, run=run)}), run
 
 

@@ -54,10 +54,10 @@ scale. CI does the same in `api/src/budget.test.ts`.
 
 ## Parts: how to add one, how to read one
 
-Shared daily data (stock list, facts, history, calls, lists, ranks) is published as parts: a few JSON rows keyed
-`(dataset, run, part)` in the `parts` table, each body under 200 KB (brief D4, ADR 0010).
+Published data (stock list, facts, history, calls, lists, ranks) is published as parts: a few JSON rows keyed
+`(dataset, run, part)` in the `parts` table, each body under 200 KB (brief D4, ADR 0011).
 
-- **Name its kind first.** Add the dataset to `datasetKinds` in `contract/src/core/kinds.ts`. Only `shared_daily`
+- **Name its kind first.** Add the dataset to `datasetKinds` in `contract/src/core/kinds.ts`. Only `published_data`
   datasets take parts; a test fails if a registered dataset has no kind.
 - **Write.** A Job posts a signed `POST /api/publish/parts` with `{ dataset, run_id, expected_rows, parts: [{ part, body }] }`
   (at most 100 parts a batch). `expected_rows` is how many rows the batch will write; the door answers
