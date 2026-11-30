@@ -3,7 +3,6 @@
 // and one card per job kind with Run now, Re-run and Pause. Details: the filterable lists behind it.
 import "./admin.css";
 import {
-  RELEASE_PAUSE_ON,
   type AdminOverview,
   type AdminState,
   type AdminTicket,
@@ -12,6 +11,7 @@ import {
   type FeedbackAsk,
   FeedbackList,
   JobKind,
+  RELEASE_PAUSE_ON,
 } from "@stockpilot/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

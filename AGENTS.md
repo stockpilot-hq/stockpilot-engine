@@ -25,6 +25,12 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
   auto mode refuses ("Unsanctioned Communication").
 - Background subagents (Agent tool) run in parallel inside one session and report back when done.
 
+**How long to wait** (measured 30 Nov 2026; wait on the run, never a guessed sleep)
+- `ci`: about 3 min, 4 at most (`py` 3, `ts` 2, every gate under 20 s). Lint fails within 20 s.
+- `promote`: up to 5 min when it deploys. `verify`: under 1 min.
+- Wait with `gh pr checks <n> --watch --fail-fast` or `gh run watch <id> --exit-status`, under `timeout 360`. If the
+  timeout passes, read `gh run view <id> --json status,jobs`: a check can stay "pending" after its run has ended.
+
 **Does not work**
 - The production app: `curl https://stockpilot-app.stockpilotgn.workers.dev/api/status` fails with
   `CONNECT tunnel failed, response 403`. The proxy allows `api.github.com` and package registries, not `workers.dev`.
