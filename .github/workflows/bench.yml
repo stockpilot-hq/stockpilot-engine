@@ -21,6 +21,10 @@ on:
       to:
         description: Last day of the range, YYYY-MM-DD
         default: ""
+      rerun:
+        description: Run again a Job locked as failed and out of tries (after a fix, same day). Off unless you set it
+        type: boolean
+        default: false
 concurrency:
   group: job-bench
   cancel-in-progress: false
@@ -53,5 +57,9 @@ jobs:
       - name: Run the Job
         env:
           SUBJECT: ${{ inputs.subject }}
+          RERUN: ${{ inputs.rerun }}
           STOCKPILOT_VERSION: ${{ github.sha }}
-        run: uv run --frozen --project py python -m stockpilot.runtime bench --subject "${SUBJECT:-all}"
+        run: |
+          args=(--subject "${SUBJECT:-all}")
+          [ "$RERUN" = "true" ] && args+=(--rerun)
+          uv run --frozen --project py python -m stockpilot.runtime bench "${args[@]}"

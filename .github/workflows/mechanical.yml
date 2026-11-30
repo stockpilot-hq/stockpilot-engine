@@ -23,6 +23,10 @@ on:
       to:
         description: Last day of the range, YYYY-MM-DD
         default: ""
+      rerun:
+        description: Run again a Job locked as failed and out of tries (after a fix, same day). Off unless you set it
+        type: boolean
+        default: false
 concurrency:
   group: job-mechanical
   cancel-in-progress: false
@@ -51,6 +55,7 @@ jobs:
           SUBJECT: ${{ inputs.subject }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
+          RERUN: ${{ inputs.rerun }}
           TRADING_ONLY: ${{ github.event_name == 'schedule' }}
           STOCKPILOT_VERSION: ${{ github.sha }}
         run: |
@@ -60,5 +65,6 @@ jobs:
           args=(--subject "${SUBJECT:-all}")
           [ -n "$FROM" ] && args+=(--from "$FROM")
           [ -n "$TO" ] && args+=(--to "$TO")
+          [ "$RERUN" = "true" ] && args+=(--rerun)
           [ "$TRADING_ONLY" = "true" ] && args+=(--trading-only)
           uv run --frozen --project py python -m stockpilot.runtime mechanical "${args[@]}"

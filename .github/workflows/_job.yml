@@ -25,6 +25,10 @@ on:
         description: Last day of the range, YYYY-MM-DD
         type: string
         default: ""
+      rerun:
+        description: Run again a Job locked as failed and out of tries (hand dispatch only; schedules and the retry chain leave it off)
+        type: boolean
+        default: false
       timeout-minutes:
         type: number
         default: 15
@@ -74,6 +78,7 @@ jobs:
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
           TRADING_ONLY: ${{ inputs.trading-only }}
+          RERUN: ${{ inputs.rerun }}
           STOCKPILOT_VERSION: ${{ github.sha }}
           STOCKPILOT_RETRY: "1"  # a failure is reported by the retry chain after the last retry (retry.yml)
         run: |
@@ -84,6 +89,7 @@ jobs:
           [ -n "$FROM" ] && args+=(--from "$FROM")
           [ -n "$TO" ] && args+=(--to "$TO")
           [ "$TRADING_ONLY" = "true" ] && args+=(--trading-only)
+          [ "$RERUN" = "true" ] && args+=(--rerun)
           set -o pipefail
           uv run --frozen --project py python -m stockpilot.runtime "$KIND" "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/job.log"
       # The Job's own failure line (or the log's last line), one line of at most 300 characters. retry.yml reads it, so a
