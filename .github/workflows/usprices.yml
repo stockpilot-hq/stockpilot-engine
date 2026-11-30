@@ -2,8 +2,6 @@
 # The daily run is the `usprices` dataset's slot (06:30 IST, after the US close). The steps live in _job.yml.
 name: usprices
 on:
-  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 06:30 IST every day.
-    - cron: '0 1 * * *'
   workflow_dispatch:
     inputs:
       day:

@@ -1,9 +1,7 @@
-# The funds Job: scheduled below (GitHub Actions), or started by hand with workflow_dispatch. Public data only (AMFI, mfapi.in), so no model token and no private repo. Publishes the `funds`
+# The funds Job: started by hand with workflow_dispatch (no schedule until launch, #297). Public data only (AMFI, mfapi.in), so no model token and no private repo. Publishes the `funds`
 # dataset through the Worker. The steps live in _job.yml, which every Job shares.
 name: funds
 on:
-  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 00:00 IST every day, after the day's NAVs are out.
-    - cron: '30 18 * * *'
   workflow_dispatch:
     inputs:
       kind:

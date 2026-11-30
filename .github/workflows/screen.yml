@@ -1,10 +1,8 @@
-# The screen Job: scheduled below (GitHub Actions, brief D15), or started by hand with workflow_dispatch. Public data only
+# The screen Job: started by hand with workflow_dispatch (no schedule until launch, #297). Public data only
 # (NSE filings, yfinance), so no model token and no private repo. Publishes the `screen` dataset through the Worker.
 # The steps live in _job.yml, which every Job shares.
 name: screen
 on:
-  schedule:  # GitHub Actions is the one scheduler (brief D15); cron is UTC. 22:30 IST on trading days.
-    - cron: '0 17 * * 1-5'
   workflow_dispatch:
     inputs:
       kind:
