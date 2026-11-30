@@ -17,6 +17,7 @@ class FakeRuntimeWorker:
         self.parts: dict[tuple, dict] = {}
         self.part_calls: list[dict] = []
         self.refuse_parts = False
+        self.rows_limit = 1000                 # the door's ROWS_LIMIT: rows accepted in one run, across all its requests
 
     def transport(self, method, url, headers, body):
         path = "/" + url.split("/", 3)[3]
@@ -41,7 +42,10 @@ class FakeRuntimeWorker:
         if route == "/api/publish/rows":
             if self.fail_rows:
                 return 400, {"error": self.fail_rows}
-            self.staged.setdefault((data["dataset"], data["run_id"]), []).extend(data["rows"])
+            staged = self.staged.setdefault((data["dataset"], data["run_id"]), [])
+            if len(staged) + len(data["rows"]) > self.rows_limit:
+                return 413, {"error": f"over {self.rows_limit} rows: publish one file per run instead"}
+            staged.extend(data["rows"])
             return 200, {"accepted": len(data["rows"]), "held_back": 0}
         if route == "/api/publish/parts":
             self.part_calls.append(data)
