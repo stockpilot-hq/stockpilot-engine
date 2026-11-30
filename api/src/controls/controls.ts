@@ -1,9 +1,6 @@
-// Controls live in KV (brief D3, D9): the flags and each Job's health. A database outage can then still show a banner. The D1 `flags` table is kept as a copy for one release (D10): every write
-// goes to both, and a read falls back to the copy while KV holds nothing yet (or is not bound, as on Node and in tests
-// that do not ask for it).
+// Controls live in KV (ADR 0011): the flags and each Job's health. A database outage can then still show a banner.
 import { CONTROL_KEYS, type JobHealth, JobHealth as JobHealthSchema } from "@stockpilot/contract";
-import { type Ctx, istText } from "../app";
-import { noteHealthPut } from "../publish/partkv";
+import type { Ctx } from "../app";
 
 /** The two calls of a Workers KV namespace that the controls use; a `Map`-backed one stands in elsewhere. */
 export type KvLike = {
@@ -18,77 +15,39 @@ export const memoryKv = (): KvLike => {
   };
 };
 
-type Where = Pick<Ctx, "d1" | "env" | "now">;
+type Where = Pick<Ctx, "env">;
 export const kvOf = (c: Pick<Ctx, "env">): KvLike | undefined =>
   (c.env as { CONTROLS?: KvLike }).CONTROLS;
 
 const FLAGS_KEY = `${CONTROL_KEYS.flagPrefix}all`;
 
 type FlagMap = Record<string, boolean>;
-const parseFlags = (raw: string | null): FlagMap | null => {
-  if (raw === null) return null;
+const parseFlags = (raw: string | null): FlagMap => {
+  if (raw === null) return {};
   try {
     const v = JSON.parse(raw) as unknown;
-    return v && typeof v === "object" ? (v as FlagMap) : null;
+    return v && typeof v === "object" ? (v as FlagMap) : {};
   } catch {
-    return null;
+    return {};
   }
 };
 
-async function d1Flags(c: Where): Promise<FlagMap> {
-  const r = (await c.d1.prepare("select key, enabled from flags").all()) as {
-    results: { key: string; enabled: number }[];
-  };
-  return Object.fromEntries(r.results.map((x) => [x.key, x.enabled === 1]));
-}
-
-/** Every flag. KV answers when it holds the map; otherwise the D1 copy does. A KV failure also falls back to the copy. */
+/** Every flag, from KV. No store bound (Node without one) or a KV failure reads as no flag set. */
 export async function getFlags(c: Where): Promise<FlagMap> {
-  const kv = kvOf(c);
-  let flags: FlagMap | null = null;
-  if (kv) {
-    try {
-      flags = parseFlags(await kv.get(FLAGS_KEY));
-    } catch {
-      // KV unreachable: the copy answers
-    }
+  try {
+    const kv = kvOf(c);
+    return kv ? parseFlags(await kv.get(FLAGS_KEY)) : {};
+  } catch {
+    return {};
   }
-  if (!flags) {
-    try {
-      flags = await d1Flags(c);
-    } catch (e) {
-      if (!kv) throw e; // with KV bound, a database outage still answers the pause
-      flags = {};
-    }
-  }
-  return flags;
 }
 
-/** KV first (it must work with the database down, brief D9); the D1 copy is best effort. Throws only if both fail. */
+/** Set a flag in KV, the only place flags live. Throws when KV is not bound or refuses the write. */
 export async function setFlag(c: Where, key: string, enabled: boolean): Promise<void> {
-  const at = istText(c.now());
   const kv = kvOf(c);
-  let kvOk = false;
-  if (kv) {
-    try {
-      // Start from the copy when KV holds no map yet, so the first write does not drop the other flags.
-      const current = parseFlags(await kv.get(FLAGS_KEY)) ?? (await d1Flags(c));
-      await kv.put(FLAGS_KEY, JSON.stringify({ ...current, [key]: enabled }));
-      kvOk = true;
-    } catch {
-      // fall through to the copy
-    }
-  }
-  try {
-    await c.d1
-      .prepare(
-        "insert into flags (key, enabled, updated_at) values (?, ?, ?) on conflict(key) do update set enabled = excluded.enabled, updated_at = excluded.updated_at",
-      )
-      .bind(key, enabled ? 1 : 0, at)
-      .run();
-  } catch (e) {
-    if (!kvOk) throw e;
-  }
+  if (!kv) throw new Error("controls store (KV) is not bound");
+  const current = parseFlags(await kv.get(FLAGS_KEY));
+  await kv.put(FLAGS_KEY, JSON.stringify({ ...current, [key]: enabled }));
 }
 
 /** A Job's own result, written when it ends (spec 194 D16). Held in KV only: a database outage must not hide it. */
@@ -96,7 +55,6 @@ export async function writeHealth(c: Where, job: string, h: JobHealth): Promise<
   const kv = kvOf(c);
   if (!kv) throw new Error("controls store (KV) is not bound");
   await kv.put(`${CONTROL_KEYS.healthPrefix}${job}`, JSON.stringify(JobHealthSchema.parse(h)));
-  await noteHealthPut(c); // the health put shares the day's KV put budget with the Part copies (#256)
 }
 export async function readHealth(c: Where, job: string): Promise<JobHealth | null> {
   const raw = await kvOf(c)?.get(`${CONTROL_KEYS.healthPrefix}${job}`);

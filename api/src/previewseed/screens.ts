@@ -240,9 +240,6 @@ const SMALL_PARTS = new Set(["market", "news_items"]);
 /** Per-stock datasets the seed publishes as `meta` plus slices (the layout the data Jobs write). */
 const STOCK_PARTS = new Set(["universe", "facts"]);
 // `funds` is published as a list part plus NAV slices (keyedParts), the layout the funds Job writes.
-/** Datasets whose routes still read the old `dataset_rows` store: facts. The seed writes their rows as well until that
- * ticket moves the routes; #306 drops the store. Every other dataset is Parts only. */
-const STILL_ROWS = new Set(["facts"]);
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The newest weekday on or before this IST day. */
@@ -326,11 +323,9 @@ export async function seedScreens(
     "not_now",
     "money_budgets",
     "news_judged",
-    "funds",
   ])
     out.push(q(`delete from ${t}`));
   for (const ds of ["universe", "facts", "market", "news_items", "funds"]) {
-    out.push(q("delete from dataset_rows where dataset = ?", ds));
     out.push(q("delete from parts where dataset = ?", ds));
     out.push(q("delete from pointers where dataset = ?", ds));
   }
@@ -353,18 +348,6 @@ export async function seedScreens(
           run,
           p.part,
           JSON.stringify(p.body),
-        ),
-      );
-    if (STILL_ROWS.has(dataset))
-      rows.forEach((r, i) =>
-        out.push(
-          q(
-            "insert into dataset_rows (dataset, run_id, seq, body) values (?,?,?,?)",
-            dataset,
-            run,
-            i,
-            JSON.stringify(r),
-          ),
         ),
       );
     out.push(
@@ -764,15 +747,6 @@ export async function seedScreens(
 
   const funds = madeUpFunds(last);
   point("funds", funds, last);
-  for (const f of funds) {
-    const cols = Object.keys(f);
-    out.push(
-      q(
-        `insert into funds (${cols.join(",")}) values (${cols.map(() => "?").join(",")})`,
-        ...cols.map((c) => (f as Record<string, unknown>)[c] ?? null),
-      ),
-    );
-  }
   for (const h of HELD_FUNDS) {
     const f = funds[h.index] as (typeof funds)[number];
     out.push(

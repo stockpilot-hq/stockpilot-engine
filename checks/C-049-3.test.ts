@@ -28,23 +28,22 @@ describe("C-049-3 the lists Job", () => {
     const t = await makeApp();
     const top = Array.from({ length: 10 }, (_, i) => row("top10", `S${i}`, i + 1));
     const rows = [...top, row("busy_today", "S3", 1)];
-    await t.signed("POST", "/api/publish/rows", {
-      dataset: "lists",
-      run_id: "l1",
-      source: "test",
-      fetched_at: at,
-      as_of: at,
-      rows,
-    });
-    // The screens read the Part (the Job publishes it beside the rows until the door drops them, #306).
     await t.signed("POST", "/api/publish/parts", {
       dataset: "lists",
       run_id: "l1",
-      expected_rows: 1,
       parts: [{ part: "all", body: { rows } }],
     });
     expect(
-      (await t.signed("POST", "/api/publish/finish", { dataset: "lists", run_id: "l1" })).status,
+      (
+        await t.signed("POST", "/api/publish/finish", {
+          dataset: "lists",
+          run_id: "l1",
+          source: "test",
+          fetched_at: at,
+          as_of: at,
+          rows: rows.length,
+        })
+      ).status,
     ).toBe(200);
     const sha = "ab".repeat(32);
     await t.signed("POST", "/api/publish/finish", {
@@ -73,19 +72,31 @@ describe("C-049-3 the lists Job", () => {
     expect(r.counts).toMatchObject({ analysed: 2400, passed: 700 });
   });
 
-  it("holds back a row with no reason, and fails a run whose Top 10 is short", async () => {
+  it("counts a row with no reason as held back, and fails a run whose Top 10 is short", async () => {
     const t = await makeApp();
-    const res = await t.signed("POST", "/api/publish/rows", {
-      dataset: "lists",
-      run_id: "l2",
-      source: "test",
-      fetched_at: at,
-      as_of: at,
-      rows: [{ ...row("top10", "A", 1), reasons_json: "[]" }, row("top10", "B", 2)],
-    });
-    expect(((await res.json()) as { held_back: number }).held_back).toBe(1);
-    expect(
-      (await t.signed("POST", "/api/publish/finish", { dataset: "lists", run_id: "l2" })).status,
-    ).toBe(422);
+    const send = async (run_id: string, rows: unknown[]) => {
+      await t.signed("POST", "/api/publish/parts", {
+        dataset: "lists",
+        run_id,
+        parts: [{ part: "all", body: { rows } }],
+      });
+      return t.signed("POST", "/api/publish/finish", {
+        dataset: "lists",
+        run_id,
+        source: "test",
+        fetched_at: at,
+        as_of: at,
+        rows: rows.length,
+      });
+    };
+    const noReason = await send("l2", [
+      { ...row("top10", "A", 1), reasons_json: "[]" },
+      row("top10", "B", 2),
+    ]);
+    expect(noReason.status).toBe(422);
+    expect(((await noReason.json()) as { reason: string }).reason).toMatch(/held back/);
+    const short = await send("l3", [row("top10", "A", 1), row("top10", "B", 2)]);
+    expect(short.status).toBe(422);
+    expect(((await short.json()) as { reason: string }).reason).toMatch(/fewer than 10/);
   });
 });

@@ -1,6 +1,6 @@
 // The ingest door (from v2's web/ingest): write-only, HMAC-signed.
 
-import { datasets, IngestRequest } from "@stockpilot/contract";
+import { type Dataset, datasets, IngestRequest } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type Ctx, rawBody } from "../app";
@@ -23,9 +23,11 @@ export default function routes(ctx: Ctx) {
     const req = IngestRequest.safeParse(json(rawBody(c)));
     if (!req.success) return c.json({ error: "bad body" }, 400);
     const ds = Object.hasOwn(datasets, req.data.dataset)
-      ? (datasets as Record<string, (typeof datasets)[keyof typeof datasets]>)[req.data.dataset]
+      ? (datasets as Record<string, Dataset>)[req.data.dataset]
       : undefined;
-    if (!ds || !(ds.row instanceof z.ZodObject) || !IDENT.test(ds.table))
+    // Only a dataset that names a kept table (owner data or a record) is written here; published data is Parts.
+    const table = ds?.table;
+    if (!ds || !table || !(ds.row instanceof z.ZodObject) || !IDENT.test(table))
       return c.json({ error: "dataset not allowed" }, 403);
 
     // Row checks hold a row back; the rest of the batch still goes in.
@@ -43,7 +45,7 @@ export default function routes(ctx: Ctx) {
         // a row already stored with the same values writes nothing
         ...take.map((r) => {
           const u = replaceUnlessSame(
-            ds.table,
+            table,
             cols,
             cols.map((k) => r[k]),
           );

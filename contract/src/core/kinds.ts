@@ -64,6 +64,7 @@ export const RECORD_TABLES = [
   "archived_days",
   "long_term_marks",
   "smallcase_orders",
+  "fund_call_days",
 ] as const;
 
 /** The kind of every registered dataset (contract/src/datasets.ts). A new dataset is added here first. */
@@ -73,6 +74,7 @@ export const datasetKinds = {
   calendar: "published_data",
   funds: "published_data",
   fund_calls: "published_data",
+  fund_call_record: "record",
   fund_holdings: "published_data",
   facts: "published_data",
   screen: "published_data",
@@ -100,12 +102,10 @@ export const PART_MAX_BYTES = 200_000;
 /** Part names: short, lowercase; `all` for a dataset that is one part, `s0042` style for a slice of stocks. */
 export const PartName = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,63}$/);
 
-/** A batch of parts for one run of one published dataset, through the ingest door (brief D4, D13). */
+/** A batch of parts for one run of one published dataset, through the publish door (brief D4). */
 export const PartsRequest = z.object({
   dataset: z.string().min(1),
   run_id: z.string().min(1),
-  /** Rows this batch will write, declared up front: a batch with more parts than declared is refused. */
-  expected_rows: z.number().int().min(1).max(500),
   parts: z
     .array(z.object({ part: PartName, body: z.unknown() }))
     .min(1)
@@ -118,18 +118,10 @@ export const PartsResponse = z.object({
   unchanged: z.number().int().min(0),
 });
 export type PartsResponse = z.infer<typeof PartsResponse>;
-/** Workers KV allows this many puts a day (free plan, whole account). */
-export const KV_DAILY_PUTS = 1000;
-/** Part copies in KV (#256) may use this share of the day's puts, together with the Job health puts. */
-export const PARTS_KV_SHARE = 0.3;
-
-/** KV keys of the controls store (brief D9). Flags are `flag:<key>`; health is `health:<part>`; the copy of a Part is
- * `part:<dataset>/<part>`; `kvputs:<UTC day>` counts the day's puts (Parts and health) against the share above. */
+/** KV keys of the controls store (brief D9). Flags are `flag:<key>`; health is `health:<part>`. */
 export const CONTROL_KEYS = {
   flagPrefix: "flag:",
   healthPrefix: "health:",
-  partPrefix: "part:",
-  putCountPrefix: "kvputs:",
 } as const;
 export const JobHealth = z.object({
   status: z.enum(["ok", "red", "skipped"]),

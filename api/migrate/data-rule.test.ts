@@ -37,7 +37,7 @@ describe("data rule: owner and record tables survive every migration", () => {
       "alter table smallcase_orders_tmp rename to smallcase_orders",
     ])
       expect(harmsKeptTable(sql), sql).toBeDefined();
-    expect(harmsKeptTable("drop table dataset_rows")).toBeUndefined();
+    expect(harmsKeptTable("drop table parts")).toBeUndefined();
     expect(harmsKeptTable("alter table calls add column x text")).toBeUndefined();
   });
   it("no migration harms one", () => {

@@ -6,7 +6,6 @@ the Worker schedules the next try with backoff, and the exception goes on to the
 """
 import argparse
 import importlib
-import json
 import os
 import subprocess
 import sys
@@ -27,22 +26,9 @@ from .idempotent import stable_rows
 from .itemclass import PRIVATE, PrivateItemsError, item_class
 from .progress import Progress
 
-MAX_BATCH_ROWS = 1000
-MAX_BATCH_BYTES = 400_000   # fat rows (the funds' NAV histories) go in many small requests, not one of megabytes
-
-
-def batches(rows: list[dict]) -> list[list[dict]]:
-    """Split rows into requests of at most MAX_BATCH_ROWS rows and about MAX_BATCH_BYTES bytes; at least one (maybe empty)."""
-    out: list[list[dict]] = [[]]
-    size = 0
-    for row in rows:
-        n = len(json.dumps(row, separators=(",", ":")))
-        if out[-1] and (len(out[-1]) >= MAX_BATCH_ROWS or size + n > MAX_BATCH_BYTES):
-            out.append([])
-            size = 0
-        out[-1].append(row)
-        size += n
-    return out
+# Datasets whose one row is the run's own summary (a night's calls written, the history window, dividends read): the row
+# is not published as data but kept in the run record's summary, which `/api/data/<dataset>` reads.
+RUN_SUMMARY = frozenset({"calls_runs", "record_runs", "history", "mechanical", "dividends", "usprices"})
 
 
 @dataclass
@@ -55,11 +41,11 @@ class JobContext:
     progress: Progress
     expected_seconds: int | None = None
     published: list[str] = field(default_factory=list)
-    rows_used: int = 0            # rows this run wrote: dataset rows and parts (health, spec 194 D16)
+    rows_used: int = 0            # rows this run wrote: Parts, kept records and the run record (health, spec 194 D16)
     admin_detail: str | None = None  # item names for Admin's Job health only, never the log (private-list Jobs, #281)
 
     def publish_parts(self, dataset: str, rows: list[dict], *, as_of: str, extra: dict | None = None) -> bool:
-        """Also publish the dataset as parts (brief D4), under this run's id, before the rows' finish moves the pointer.
+        """Publish the dataset's Parts (brief D4) under this run's id, before the finish that moves the run record to it.
         A dataset with no layout writes none."""
         parts = build_parts(dataset, rows, as_of, extra)
         if parts is None:
@@ -69,19 +55,28 @@ class JobContext:
         self.progress.line(f"{dataset}: {len(parts)} parts, {out['written']} written")
         return True
 
+    def record(self, dataset: str, rows: list[dict]) -> dict:
+        """Keep these rows in the dataset's kept table (owner data or a record) through the ingest door: what was said on a
+        day is never rebuilt. Published data is never sent here."""
+        out = self.client.door.write_rows(dataset, self.run_id, rows)
+        self.rows_used += int(out.get("accepted", len(rows)))
+        self.progress.line(f"{dataset}: {out.get('accepted', len(rows))} kept, {out.get('held_back', 0)} held back")
+        return out
+
     def publish(self, dataset: str, rows: list[dict], *, source: str, as_of: str | None = None,
                 parts: list[dict] | None = None, parts_extra: dict | None = None, **finish) -> dict:
-        """Send the rows (de-duplicated, in id order) and finish the dataset's run; the pointer moves when its checks pass."""
+        """Write the dataset's Parts (de-duplicated rows, in id order) and finish its run; the run record moves when the
+        run's checks pass. A run summary dataset's one row goes into the run record's summary instead of any Part."""
         batch = stable_rows(rows)
-        fetched = ist_text(ist_now())
+        as_of = as_of or str(self.range.end)
         if parts is not None or dataset not in EXPLICIT:
-            self.publish_parts(dataset, batch if parts is None else parts, as_of=as_of or str(self.range.end),
-                               extra=parts_extra)
-        for part in batches(batch):
-            self.client.publish_rows(dataset, self.run_id, part, source=source, fetched_at=fetched,
-                                     as_of=as_of or str(self.range.end))
-        self.rows_used += len(batch)
-        out = self.client.publish_finish(dataset, self.run_id, **finish)
+            self.publish_parts(dataset, batch if parts is None else parts, as_of=as_of, extra=parts_extra)
+        summary = dict(finish.pop("summary", None) or {})
+        if dataset in RUN_SUMMARY and batch:
+            summary = {**batch[0], **summary}
+        out = self.client.publish_finish(dataset, self.run_id, source=source, fetched_at=ist_text(ist_now()), as_of=as_of,
+                                         rows=len(batch), **({"summary": summary} if summary else {}), **finish)
+        self.rows_used += 1  # the run record
         self.published.append(dataset)
         why = f": {out['reason']}" if not out.get("published") and out.get("reason") else ""
         self.progress.line(f"{dataset}: {len(batch)} rows, {'published' if out.get('published') else 'not published'}{why}",

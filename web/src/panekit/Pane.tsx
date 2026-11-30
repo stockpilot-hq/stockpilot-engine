@@ -5,7 +5,7 @@ import { routePath, type ScreenRoute } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useWords } from "../words";
-import { AsOfContext, AsOfLine } from "./asof";
+import { AsOfContext } from "./asof";
 import { Boundary } from "./Boundary";
 import { fetchPane, type Held, type PaneFetcher, PanePaused, PaneUpdating } from "./fetchPane";
 import { asOfWhen, fill, isStale } from "./freshness";
@@ -34,10 +34,6 @@ export type PaneProps<T> = {
   /** Sits inside a screen that has its own heading and card (the Stock pane's header and chart): no title when it
    * has data, no wrapper box, and the freshness chip only when the data is past its window. Loading, empty and failed states stay. */
   bare?: boolean | "titled";
-  /** While the database refuses, the route answers with only what survives (no calls, no per-person lists): a screen
-   * made only of those says "Some data is paused until 5:30 am" instead of drawing its empty body. A function decides
-   * from the answer (Worth: only when the part it could draw is missing). */
-  hideWhenPaused?: boolean | ((data: T) => boolean);
 };
 
 function PausedNote() {
@@ -117,21 +113,6 @@ function Inner<T>(p: PaneProps<T>) {
   const data = q.data.data;
   const when = p.asOf ? asOfWhen(q.data.asOf || p.updatedAt(data)) : undefined;
   const asOfText = p.asOf && when ? fill(t(p.asOf), { when }) : null;
-  // A screen made only of what the refusing database cannot give: its title, the as-of line and the paused words.
-  if (
-    q.data.paused &&
-    !q.data.kept &&
-    (typeof p.hideWhenPaused === "function" ? p.hideWhenPaused(data) : p.hideWhenPaused)
-  )
-    return (
-      <Wrap className={cls} data-pane={p.id}>
-        <AsOfContext.Provider value={asOfText}>
-          <h2>{p.title}</h2>
-          <AsOfLine />
-          <PausedNote />
-        </AsOfContext.Provider>
-      </Wrap>
-    );
   return (
     <Wrap className={cls} data-pane={p.id}>
       <AsOfContext.Provider value={asOfText}>
@@ -145,7 +126,7 @@ function Inner<T>(p: PaneProps<T>) {
             <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
           </header>
         )}
-        {q.data.paused || q.error instanceof PanePaused ? <PausedNote /> : null}
+        {q.error instanceof PanePaused ? <PausedNote /> : null}
         {q.isError && !(q.error instanceof PanePaused) ? (
           <output className="pane-state stale" data-testid={`${p.id}-stale`}>
             {t("panes.stale")}

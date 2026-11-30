@@ -75,10 +75,13 @@ describe("fund holdings routes", () => {
   });
   it("fails a run of fewer than 20 funds", async () => {
     const t = await makeApp();
-    await t.signed("POST", "/api/publish/rows", { ...stamp, run_id: "h2", rows: [row(1)] });
+    await t.signed("POST", "/api/publish/parts", {
+      dataset: "fund_holdings",
+      run_id: "h2",
+      parts: keyedParts([row(1)], "2026-11-28", "holdings_json", 10),
+    });
     expect(
-      (await t.signed("POST", "/api/publish/finish", { dataset: "fund_holdings", run_id: "h2" }))
-        .status,
+      (await t.signed("POST", "/api/publish/finish", { ...stamp, run_id: "h2", rows: 1 })).status,
     ).toBe(422);
   });
 });

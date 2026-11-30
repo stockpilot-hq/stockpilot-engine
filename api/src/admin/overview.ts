@@ -2,7 +2,7 @@
 import { AdminRetry, type AdminTicket, datasets } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
-import { type Ctx, istDay, istText } from "../app";
+import { type Ctx, istText } from "../app";
 import { TICKET_REPO } from "../feedback/feedback";
 import { expectedSeconds } from "../jobs/runtime";
 import { tracker } from "../secrets/routes";

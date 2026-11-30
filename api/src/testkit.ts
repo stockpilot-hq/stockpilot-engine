@@ -4,6 +4,7 @@ import { SqliteD1 } from "../../adapters/src/core";
 import * as core from "../drizzle/core";
 import { loadRegistry } from "../migrate/discover";
 import { type Ctx, createApp, type Env, sign } from "./app";
+import { memoryKv } from "./controls/controls";
 
 /** The pieces of a request context that plain logic (no HTTP) needs, from a bare D1. */
 export const ctxFor = (d1: unknown, now: () => Date): Ctx =>
@@ -21,6 +22,7 @@ export async function makeApp(
     INGEST_HMAC_KEY: KEY,
     HEALTH_SECRET: HEALTH,
     SP_ENV: "dev",
+    CONTROLS: memoryKv(),
     ...opts.env,
   } as Env;
   const registry = await loadRegistry();

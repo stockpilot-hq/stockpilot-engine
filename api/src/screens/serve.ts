@@ -4,7 +4,6 @@
 // The contract types are untouched (D1): the time rides in `x-data-as-of`.
 import type { Context, Next } from "hono";
 import { DB_LIMIT_HEADER } from "../db/limit";
-import { PAUSED_HEADER } from "../db/paused";
 
 export const AS_OF_HEADER = "x-data-as-of";
 const MAX_KEPT = 200;
@@ -53,22 +52,6 @@ export function screenServe(owner: object, now: () => Date) {
     }
     await next();
     const res = c.res;
-    // A paused answer (db/paused.ts) is a thin one: never kept as the last good one, and replaced by it when there is one.
-    if (res.status === 200 && res.headers.get(PAUSED_HEADER)) {
-      const last = store.get(key);
-      if (last)
-        c.res = new Response(last.body, {
-          status: 200,
-          headers: {
-            "content-type": "application/json",
-            "cache-control": "private, no-cache",
-            etag: last.tag,
-            [AS_OF_HEADER]: last.at,
-            [PAUSED_HEADER]: res.headers.get(PAUSED_HEADER) as string,
-          },
-        });
-      return;
-    }
     if (res.status === 200 && person && res.headers.get("content-type")?.includes("json")) {
       const body = await res.clone().text();
       const tag = tagOf(body);

@@ -98,15 +98,9 @@ describe("news from the news_items Part", () => {
 
   it("no news route names the old store", async () => {
     const t = await app([item("a", "2026-11-28T09:00:00+05:30")]);
-    const seen: string[] = [];
-    const prepare = t.db.prepare.bind(t.db);
-    t.db.prepare = ((sql: string) => {
-      seen.push(sql);
-      return prepare(sql);
-    }) as typeof t.db.prepare;
-    await t.app.request("/api/news");
-    await t.app.request("/api/news/stock/ABC");
-    await t.signed("GET", "/api/news/items");
-    expect(seen.filter((s) => /dataset_rows|held_rows/.test(s))).toEqual([]);
+    // The old store is gone from the schema, so a route that still read it would fail here.
+    expect((await t.app.request("/api/news")).status).toBe(200);
+    expect((await t.app.request("/api/news/stock/ABC")).status).toBe(200);
+    expect((await t.signed("GET", "/api/news/items")).status).toBe(200);
   });
 });

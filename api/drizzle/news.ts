@@ -1,15 +1,5 @@
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-export const newsItems = sqliteTable("news_items", {
-  id: text("id").primaryKey(),
-  link: text("link").notNull(),
-  title: text("title").notNull(),
-  source: text("source").notNull(),
-  publishedAt: text("published_at").notNull(),
-  sourceCount: integer("source_count").notNull(),
-  weight: integer("weight").notNull(),
-});
-
 /** Append-only: the Worker only inserts (checks/C-079-1 scans for any update or delete). */
 export const newsImpact = sqliteTable(
   "news_impact",

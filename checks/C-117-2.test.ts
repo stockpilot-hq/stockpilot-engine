@@ -88,27 +88,36 @@ it("C-117-2 30 or more days ahead is green, and the market status follows the po
   });
 });
 
-it("C-117-2 a row missing what its kind needs is held back", async () => {
-  const t = await makeApp({ now: NOW });
-  const res = await t.signed("POST", "/api/publish/rows", {
-    ...prov("cal-5"),
-    rows: [
-      holiday("2027-01-26", 1),
-      { ...blank, id: "x-1", kind: "split", date: "2026-12-10", symbol: "ABC" },
-    ],
+// A run's Parts, then its finish, through the door as a Job's publish makes them.
+async function send(t: Awaited<ReturnType<typeof makeApp>>, run_id: string, rows: unknown[]) {
+  await t.signed("POST", "/api/publish/parts", {
+    dataset: "calendar",
+    run_id,
+    parts: [{ part: "all", body: { rows } }],
   });
-  expect(await res.json()).toMatchObject({ accepted: 1, held_back: 1 });
+  return t.signed("POST", "/api/publish/finish", { ...prov(run_id), rows: rows.length });
+}
+
+it("C-117-2 a row missing what its kind needs counts as held back; a few do not stop the run", async () => {
+  const t = await makeApp({ now: NOW });
+  const good = Array.from({ length: 9 }, (_, i) => holiday(`2027-01-${String(i + 10)}`, i));
+  const bad = { ...blank, id: "x-1", kind: "split", date: "2026-12-10", symbol: "ABC" };
+  const res = await send(t, "cal-5", [...good, bad]);
+  expect(res.status).toBe(200);
+  const seen = (await (await t.app.request("/api/data/calendar")).json()) as {
+    summary: Record<string, unknown>;
+  };
+  expect(seen.summary).toMatchObject({ rows: 10, held_back: 1 });
+  const half = await send(t, "cal-6", [holiday("2027-01-26", 1), bad]);
+  expect(half.status).toBe(422);
 });
 
 it("C-117-2 a run with no holiday fails and the last good calendar stays", async () => {
   const t = await makeApp({ now: NOW });
   await post(t, "cal-3", [holiday("2027-01-26", 1)]);
-  const a = await t.signed("POST", "/api/publish/rows", {
-    ...prov("cal-4"),
-    rows: [{ ...blank, id: "d-1", kind: "delisting", date: "2026-12-01", symbol: "GONE" }],
-  });
-  expect(a.status).toBe(200);
-  const f = await t.signed("POST", "/api/publish/finish", { dataset: "calendar", run_id: "cal-4" });
+  const f = await send(t, "cal-4", [
+    { ...blank, id: "d-1", kind: "delisting", date: "2026-12-01", symbol: "GONE" },
+  ]);
   expect(((await f.json()) as { published: boolean }).published).toBe(false);
   expect((await status(t)).covered_until).toBe("2027-01-26");
 });

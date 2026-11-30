@@ -52,10 +52,6 @@ export function seedFull(d1: D1, opts: { stocks?: number } = {}): { stocks: numb
   try {
     const universe = heldRows(r, "universe", "demo-universe");
     const facts = heldRows(r, "facts", "demo-facts");
-    // Facts are also still read from the old store by the facts routes (#303); its rows follow until then.
-    const f = r.prepare(
-      "insert into dataset_rows (dataset, run_id, seq, body) values ('facts','demo-facts',?,?)",
-    );
     for (let i = 0; i < extra; i++) {
       const symbol = fullSymbol(i);
       const name = `Invented Company ${symbol}`;
@@ -82,7 +78,6 @@ export function seedFull(d1: D1, opts: { stocks?: number } = {}): { stocks: numb
         market_cap_cr: 500 + i,
       };
       facts.push(fact);
-      f.run(have + i, JSON.stringify(fact));
     }
     republish(r, "universe", "demo-universe", universe, asOf);
     republish(r, "facts", "demo-facts", facts, asOf);

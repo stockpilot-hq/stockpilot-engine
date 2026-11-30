@@ -4,7 +4,6 @@
 // guessed: a stock we know nothing about is all nulls.
 import type { StockInfo } from "@stockpilot/contract";
 import type { Ctx } from "../app";
-import { orPaused } from "../db/paused";
 import { readCloses, readStocks } from "../publish/read";
 import { latestCloses } from "./stocks";
 
@@ -61,14 +60,9 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
     });
   }
   // A stock the Parts hold no close for (a symbol loaded on demand): its last stored close, one primary-key read each.
-  for (const r of await orPaused(
-    ctx,
-    () =>
-      latestCloses(
-        ctx.d1,
-        want.filter((s) => !closes.has(s)),
-      ),
-    [],
+  for (const r of await latestCloses(
+    ctx.d1,
+    want.filter((s) => !closes.has(s)),
   ))
     closes.set(r.symbol, { close: r.close, prev: r.prev_close, date: r.date });
   // No price fetching in the app (brief D6): the price is the last close we hold, with its day.

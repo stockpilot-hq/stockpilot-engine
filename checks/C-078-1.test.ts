@@ -23,21 +23,20 @@ describe("C-078-1 news items", () => {
     const parts = await t.signed("POST", "/api/publish/parts", {
       dataset: "news_items",
       run_id: "n1",
-      expected_rows: 1,
       parts: [{ part: "all", body: { rows } }],
     });
     expect(parts.status).toBe(200);
-    await t.signed("POST", "/api/publish/rows", {
-      dataset: "news_items",
-      source: "feeds",
-      fetched_at: "2026-11-28T09:00:00+05:30",
-      as_of: "2026-11-28",
-      run_id: "n1",
-      rows,
-    });
     expect(
-      (await t.signed("POST", "/api/publish/finish", { dataset: "news_items", run_id: "n1" }))
-        .status,
+      (
+        await t.signed("POST", "/api/publish/finish", {
+          dataset: "news_items",
+          run_id: "n1",
+          source: "feeds",
+          fetched_at: "2026-11-28T09:00:00+05:30",
+          as_of: "2026-11-28",
+          rows: rows.length,
+        })
+      ).status,
     ).toBe(200);
     const r = (await (await t.app.request("/api/news")).json()) as {
       items: { id: string; impacts: unknown[] }[];

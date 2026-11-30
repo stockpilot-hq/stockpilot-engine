@@ -36,23 +36,17 @@ it("C-115-1 a Job takes a date range and a rerun of the range is allowed and lea
       from: "2026-11-20",
       to: "2026-11-27",
     });
-    expect((await t.signed("POST", "/api/publish/rows", { ...prov(run_id), rows })).status).toBe(
-      200,
-    );
-    await t.signed("POST", "/api/publish/finish", { dataset: "calendar", run_id });
+    expect(
+      (
+        await t.signed("POST", "/api/publish/parts", {
+          dataset: "calendar",
+          run_id,
+          parts: [{ part: "all", body: { rows } }],
+        })
+      ).status,
+    ).toBe(200);
+    await t.signed("POST", "/api/publish/finish", { ...prov(run_id), rows: rows.length });
     await t.end(run_id, "done");
-    // Screens read Parts: the served run's rows are written as its Part, as a Job's parts call would.
-    const served = (await t.db
-      .prepare("select run_id from pointers where dataset = 'calendar'")
-      .first()) as {
-      run_id: string;
-    };
-    await t.db
-      .prepare(
-        "insert or replace into parts (dataset, run_id, part, body) values ('calendar', ?, 'all', ?)",
-      )
-      .bind(served.run_id, JSON.stringify({ rows }))
-      .run();
     const res = await t.app.request("/api/data/calendar");
     return (await res.json()) as { run_id: string; rows: unknown[] };
   };
@@ -60,8 +54,8 @@ it("C-115-1 a Job takes a date range and a rerun of the range is allowed and lea
   // Without rerun the same day's Job is refused; Admin's Recompute reruns it.
   expect((await t.begin({ kind: "calendar", run_id: "a2" })).status).toBe(409);
   const second = await runOnce("a2", true);
-  // A rerun that changes nothing keeps serving the same stored rows (R23: no row is rewritten), so the run id stays a1.
-  expect(second.run_id).toBe("a1");
+  // The rerun is a run of its own: its Parts are served, and they hold the same rows.
+  expect(second.run_id).toBe("a2");
   expect(second.rows).toEqual(first.rows);
   expect(second.rows).toHaveLength(2);
   expect(await t.count("job_runs")).toBe(1);

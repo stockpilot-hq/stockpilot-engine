@@ -63,7 +63,9 @@ it("is the same every run, and seeding twice leaves the same rows", async () => 
   const dump = async (t: typeof a.t) =>
     JSON.stringify([
       await t.db.prepare("select * from stock_history order by symbol, date").all(),
-      await t.db.prepare("select body from dataset_rows order by dataset, seq").all(),
+      await t.db
+        .prepare("select dataset, part, body from parts order by dataset, run_id, part")
+        .all(),
     ]);
   expect(await dump(a.t)).toBe(await dump(b.t));
   const d = (await (await a.t.app.request("/api/today")).json()) as TodayResponse;

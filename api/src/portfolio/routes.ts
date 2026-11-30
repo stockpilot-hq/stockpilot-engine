@@ -12,6 +12,7 @@ import { Hono } from "hono";
 import { compare } from "../../../money/src/budget/allocation";
 import { type Ctx, istDay, istText } from "../app";
 import { ownerOnly } from "../auth/lib";
+import { readRows } from "../publish/read";
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows are untyped; each column is read once, below.
 type Row = Record<string, any>;
@@ -104,7 +105,7 @@ export default function routes(ctx: Ctx) {
     });
   });
   // This month's money and the mix against target, from rows already stored (no broker call). Funds are priced by
-  // matching the held name or scheme code to the funds feed; RSUs by the latest US close times the stored rate.
+  // matching the held name or scheme code to the funds Part; RSUs by the latest US close times the stored rate.
   app.get("/api/portfolio/plan", ownerOnly(ctx), async (c) => {
     const month = istDay(ctx.now()).slice(0, 7);
     const b = await all(ctx, "select month, amount_inr from money_budgets");
@@ -128,7 +129,7 @@ export default function routes(ctx: Ctx) {
          on x.account = h.account and x.source = h.source and x.at = h.snapshot_at
        group by h.kind, h.symbol`,
     );
-    const funds = await all(ctx, "select id, code, name, category, nav from funds");
+    const funds = (await readRows(ctx, "funds")) as Row[];
     const fx = (await all(ctx, "select usd_inr from fx_rates order by day desc limit 1"))[0];
     const positions = [];
     for (const h of held) {

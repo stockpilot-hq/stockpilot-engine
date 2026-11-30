@@ -34,7 +34,8 @@ export type Dataset = {
   name: string;
   /** The Job that produces it. */
   job: JobKind;
-  table: string;
+  /** The kept table (owner data or record) an ingest-door dataset is written to. Published data has none: it is Parts. */
+  table?: string;
   /** Plain-words schedule. */
   schedule: string;
   /** How stale it may get before health turns amber. */
@@ -45,18 +46,16 @@ export type Dataset = {
   visibility?: "public" | "private";
   recomputable: boolean;
   row: z.ZodType;
-  /** `rows` (default, up to 1,000 per run) or `file`: one content-hashed file per run, only its pointer and summary in D1. */
+  /** `rows` (default): Parts. `file`: one content-hashed file per run, only its run record in D1. */
   delivery?: "rows" | "file";
-  /** Extra row check beyond `row`'s schema: a reason holds the row back and the run goes on. */
+  /** Extra row check beyond `row`'s schema, run over the rows of the run's Parts at its finish: rows that fail count as held back. */
   rowCheck?: (row: Record<string, unknown>) => string | null;
-  /** Run check: a reason fails the run. `rows` is present for `rows` delivery only. */
+  /** Run check: a reason fails the run. `rows` (read back from the run's Parts) is present for a dataset that has a row or run check and is not a file. */
   runCheck?: (run: {
     rowCount: number;
     rows?: Record<string, unknown>[];
     summary: Record<string, unknown>;
   }) => string | null;
-  /** Most rows one run may publish as rows when the default (ROWS_LIMIT) is too small: the screens read these rows from D1 (the universe, the facts), so they cannot be a file. */
-  rowsLimit?: number;
   /** Share of a run's rows that may be held back before the run fails (default 0.2). */
   heldBackLimit?: number;
   /** When the 5-minute tick starts this dataset's Job: from `at` (IST, HH:MM) on every day, or only on trading days. Absent: only by a press. */
@@ -89,7 +88,6 @@ export const datasets = {
   calendar: {
     name: "calendar",
     job: "calendar",
-    table: "calendar",
     schedule: "every morning at 07:00 IST",
     freshnessHours: 48,
     checks: { row: ["kind is known", "date is a date"], run: ["at least one holiday listed"] },
@@ -104,7 +102,6 @@ export const datasets = {
   funds: {
     name: "funds",
     job: "funds",
-    table: "funds",
     schedule: "every night at 21:00 IST",
     freshnessHours: 72,
     checks: { row: ["at least two NAVs", "costs are not negative"], run: ["at least 100 funds"] },
@@ -118,7 +115,6 @@ export const datasets = {
   fund_calls: {
     name: "fund_calls",
     job: "funds",
-    table: "fund_calls",
     schedule: "every night at 21:00 IST, with the funds it is built from",
     freshnessHours: 72,
     checks: {
@@ -132,10 +128,20 @@ export const datasets = {
     run: { at: "21:00", on: "every" },
     runCheck: (run) => (run.rowCount < FUND_CALLS_MIN ? "fewer than 5 rows" : null),
   },
+  fund_call_record: {
+    name: "fund_call_record",
+    job: "funds",
+    table: "fund_call_days",
+    schedule: "every night at 21:00 IST, with the fund calls it records",
+    freshnessHours: 72,
+    checks: { row: ["a call row has a call", "a chance has its cases"], run: [] },
+    visibility: "private",
+    recomputable: false,
+    row: FundCallRow,
+  },
   fund_holdings: {
     name: "fund_holdings",
     job: "fundholdings",
-    table: "fund_holdings",
     schedule:
       "every night at 22:00 IST (houses publish monthly; a night with nothing new republishes the same month)",
     freshnessHours: 24 * 45,
@@ -150,7 +156,6 @@ export const datasets = {
   facts: {
     name: "facts",
     job: "facts",
-    table: "facts",
     schedule: "every morning at 03:00 IST, a share of the stocks each run until all are done",
     freshnessHours: 24 * 9,
     checks: {
@@ -159,7 +164,6 @@ export const datasets = {
     },
     visibility: "public",
     recomputable: true,
-    rowsLimit: 5000,
     row: FactsRow,
     rowCheck: factsRowCheck,
     run: { at: "03:00", on: "every" },
@@ -168,7 +172,6 @@ export const datasets = {
   screen: {
     name: "screen",
     job: "screen",
-    table: "screen_runs",
     schedule: "every trading day at 22:30 IST",
     freshnessHours: 72,
     checks: { row: [], run: ["at least 100 stocks"] },
@@ -182,7 +185,6 @@ export const datasets = {
   calls_runs: {
     name: "calls_runs",
     job: "forecast",
-    table: "calls_runs",
     schedule: "every trading day at 23:00 IST",
     freshnessHours: 72,
     checks: { row: ["id is not empty"], run: [] },
@@ -194,7 +196,6 @@ export const datasets = {
   lists: {
     name: "lists",
     job: "lists",
-    table: "list_rows",
     schedule: "every 30 minutes in market hours, and after the nightly screen",
     freshnessHours: 72,
     checks: {
@@ -213,7 +214,6 @@ export const datasets = {
   record_runs: {
     name: "record_runs",
     job: "record",
-    table: "record_runs",
     schedule: "every trading day at 23:30 IST",
     freshnessHours: 72,
     checks: { row: ["id is not empty"], run: [] },
@@ -225,7 +225,6 @@ export const datasets = {
   market: {
     name: "market",
     job: "market",
-    table: "market_health",
     schedule: "every trading day at 22:00 IST",
     freshnessHours: 72,
     checks: { row: ["at least one figure", "every sentence has Bengali"], run: [] },
@@ -238,7 +237,6 @@ export const datasets = {
   dividends: {
     name: "dividends",
     job: "dividends",
-    table: "dividends_runs",
     schedule: "every day at 06:45 IST",
     freshnessHours: 72,
     checks: { row: ["id is not empty"], run: [] },
@@ -250,7 +248,6 @@ export const datasets = {
   usprices: {
     name: "usprices",
     job: "usprices",
-    table: "usprices_runs",
     schedule: "every day at 06:30 IST",
     freshnessHours: 72,
     checks: { row: ["id is not empty"], run: [] },
@@ -262,7 +259,6 @@ export const datasets = {
   news_items: {
     name: "news_items",
     job: "news",
-    table: "news_items",
     schedule: "every 15 minutes, all day",
     freshnessHours: 2,
     checks: { row: ["id, link and title are present"], run: [] },
@@ -273,7 +269,6 @@ export const datasets = {
   history: {
     name: "history",
     job: "history",
-    table: "history_runs",
     schedule: "every trading day at 21:00 IST",
     freshnessHours: 96,
     checks: { row: ["id is not empty"], run: [] },
@@ -285,7 +280,6 @@ export const datasets = {
   mechanical: {
     name: "mechanical",
     job: "mechanical",
-    table: "mechanical_runs",
     schedule: "every trading day at 21:30 IST",
     freshnessHours: 72,
     checks: { row: ["id is not empty"], run: [] },
@@ -297,7 +291,6 @@ export const datasets = {
   universe: {
     name: "universe",
     job: "universe",
-    table: "universe",
     schedule: "every morning at 07:30 IST",
     freshnessHours: 48,
     checks: {
@@ -306,7 +299,6 @@ export const datasets = {
     },
     visibility: "public",
     recomputable: true,
-    rowsLimit: 12000,
     row: UniverseRow,
     rowCheck: universeRowCheck,
     run: { at: "07:30", on: "every" },
@@ -318,7 +310,6 @@ export const datasets = {
   stocklist: {
     name: "stocklist",
     job: "universe",
-    table: "stocklist",
     schedule: "with the universe Job, every morning at 07:30 IST",
     freshnessHours: 48,
     checks: { row: [], run: ["at least 1,500 stocks"] },

@@ -4,12 +4,10 @@ import { items, publishApp } from "../api/src/publish/testkit";
 
 it("C-021-1 a failed run leaves the last good run served, with its date", async () => {
   const t = await publishApp();
-  expect((await t.rows("small", "a", items(3), "2026-11-26")).status).toBe(200);
-  expect((await t.finish("small", "a")).status).toBe(200);
+  expect((await t.publish("small", "a", items(3), { as_of: "2026-11-26" })).status).toBe(200);
 
   // Run b fails its run check (one row only).
-  await t.rows("small", "b", items(1, 10), "2026-11-27");
-  const bad = await t.finish("small", "b");
+  const bad = await t.publish("small", "b", items(1, 10), { as_of: "2026-11-27" });
   expect(bad.status).toBe(422);
   const verdict = (await bad.json()) as {
     published: boolean;

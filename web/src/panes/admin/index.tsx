@@ -629,21 +629,11 @@ function QuietJob({ kind, again }: { kind: string; again: () => void }) {
 
 /* ---------- Details ---------- */
 
-type DView = "runs" | "failed" | "problems" | "held" | "usage";
+type DView = "runs" | "failed" | "problems" | "usage";
 function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefined }) {
   const t = useWords();
   const [v, setV] = useState<DView>("runs");
   const [kind, setKind] = useState("all");
-  const [ds, setDs] = useState(d.freshness[0]?.dataset ?? "");
-  const held = useQuery({
-    queryKey: ["held", ds],
-    queryFn: () =>
-      call<{ held: { run_id: string; seq: number; reason: string; body: string }[] }>(
-        `/api/publish/held/${encodeURIComponent(ds)}`,
-      ),
-    enabled: v === "held" && !!ds,
-    retry: false,
-  });
   const runs = d.runs.filter(
     (r) => (v !== "failed" || r.status === "failed") && (kind === "all" || r.kind === kind),
   );
@@ -651,14 +641,13 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
     runs: d.runs.length,
     failed: d.runs.filter((r) => r.status === "failed").length,
     problems: d.problems.length,
-    held: held.data?.held.length ?? 0,
     usage: d.usage.length,
   };
   return (
     <section className="ad-details">
       <div className="k-bar">
         <div className="k-chips">
-          {(["runs", "failed", "problems", "held", "usage"] as const).map((x) => (
+          {(["runs", "failed", "problems", "usage"] as const).map((x) => (
             <button
               key={x}
               type="button"
@@ -667,7 +656,7 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
               onClick={() => setV(x)}
             >
               {t(`console.d.${x}`)}
-              {x !== "held" ? <span className="num">{counts[x]}</span> : null}
+              <span className="num">{counts[x]}</span>
             </button>
           ))}
         </div>
@@ -683,18 +672,6 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
               <option key={k} value={k}>
                 {t(`console.kind.${k}`)}
               </option>
-            ))}
-          </select>
-        ) : null}
-        {v === "held" ? (
-          <select
-            className="k-input"
-            value={ds}
-            onChange={(e) => setDs(e.target.value)}
-            aria-label={t("console.dataset")}
-          >
-            {d.freshness.map((f) => (
-              <option key={f.dataset}>{f.dataset}</option>
             ))}
           </select>
         ) : null}
@@ -738,19 +715,6 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
             </li>
           ))}
           {d.problems.length === 0 ? <li className="k-note">{t("admin.noproblems")}</li> : null}
-        </ul>
-      ) : null}
-      {v === "held" ? (
-        <ul className="ad-dlist">
-          {(held.data?.held ?? []).map((h) => (
-            <li key={`${h.run_id}-${h.seq}`} className="ad-drow">
-              <b>{h.reason}</b> <code className="k-note">{h.body.slice(0, 160)}</code>
-            </li>
-          ))}
-          {held.data && held.data.held.length === 0 ? (
-            <li className="k-note">{t("console.noHeld")}</li>
-          ) : null}
-          {held.isError ? <li className="k-note">{t("panes.failed")}</li> : null}
         </ul>
       ) : null}
       {v === "usage" ? (

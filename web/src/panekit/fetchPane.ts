@@ -28,10 +28,6 @@ export type Held<T> = {
   etag: string | null;
   data: T;
   asOf?: string | null;
-  /** The route answered with only what survives a refusing database: some of this screen is paused. */
-  paused?: boolean;
-  /** `data` is the last good answer this browser held, kept while the route's own answer is thin. */
-  kept?: boolean;
 };
 export type PaneFetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -55,13 +51,9 @@ export async function fetchPane<T>(
   }
   if (!res.ok) throw new PaneHttpError(res.status, path);
   const asOf = res.headers.get("x-data-as-of");
-  const paused = res.headers.get("x-sp-paused") === "1";
-  // A paused answer is thin (what needs the database is missing): the last good answer this browser holds is shown instead.
-  if (paused && held) return { ...held, paused: true, kept: true };
   return {
     etag: res.headers.get("etag"),
     data: (await res.json()) as T,
     ...(asOf ? { asOf } : {}),
-    ...(paused ? { paused: true } : {}),
   };
 }

@@ -7,7 +7,6 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import * as core from "../drizzle/core";
 import { applyPending, type Migration } from "../migrate/run";
 import { DB_LIMIT_HEADER, isDbLimit, PAUSED_TEXT } from "./db/limit";
-import type { Trace } from "./db/paused";
 import { screenServe } from "./screens/serve";
 
 export type Env = {
@@ -49,8 +48,6 @@ export type Ctx = {
   now: () => Date;
   /** The app's own door, for checks that call routes as a client would. */
   call: (path: string, init?: RequestInit) => Promise<Response>;
-  /** Set on a per-request copy by a screen route that survives a refusing database (db/paused.ts). */
-  trace?: Trace;
   guard: { ingest: MiddlewareHandler; secret: MiddlewareHandler; person: MiddlewareHandler };
   /** Sign-in installs the real person guard here. Guards already handed to areas pick it up at once. */
   setPersonGuard: (guard: MiddlewareHandler) => void;

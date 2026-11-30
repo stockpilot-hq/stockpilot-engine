@@ -1,47 +1,33 @@
 import { expect, it } from "vitest";
-import { makeApp } from "../testkit";
 import { getFlags, memoryKv, readHealth, setFlag, writeHealth } from "./controls";
 
-const NOW = () => new Date("2026-11-29T06:00:00Z");
-const core = (t: Awaited<ReturnType<typeof makeApp>>, kv = memoryKv()) =>
-  ({ d1: t.db, env: { CONTROLS: kv }, now: NOW }) as never;
+const core = (kv = memoryKv()) => ({ env: { CONTROLS: kv } }) as never;
 
-it("a write goes to KV and to the D1 copy; a read answers from KV", async () => {
-  const t = await makeApp({ now: NOW });
-  await t.app.request("/api/ping");
-  const c = core(t);
+it("a flag is written to KV and read back from it, with the others kept", async () => {
+  const c = core();
   await setFlag(c, "banner.today", true);
-  expect(await getFlags(c)).toEqual({ "banner.today": true });
-  expect(t.db.raw.prepare("select key, enabled from flags order by key").all()).toEqual([
-    { key: "banner.today", enabled: 1 },
-  ]);
-});
-
-it("the first KV write keeps the flags the D1 copy already held", async () => {
-  const t = await makeApp({ now: NOW });
-  await t.app.request("/api/ping");
-  await setFlag({ d1: t.db, env: {}, now: NOW } as never, "pane.x", true); // before KV existed
-  const c = core(t);
   await setFlag(c, "banner.market", false);
-  expect(await getFlags(c)).toEqual({ "pane.x": true, "banner.market": false });
+  expect(await getFlags(c)).toEqual({ "banner.today": true, "banner.market": false });
 });
 
-it("a KV that throws falls back to the copy", async () => {
-  const t = await makeApp({ now: NOW });
-  await t.app.request("/api/ping");
-  await setFlag({ d1: t.db, env: {}, now: NOW } as never, "pane.x", true);
+it("flags have no copy in the database: no store bound reads as none set, and a write is refused", async () => {
+  const none = { env: {} } as never;
+  expect(await getFlags(none)).toEqual({});
+  await expect(setFlag(none, "pane.x", true)).rejects.toThrow(/KV/);
+});
+
+it("a KV that throws reads as no flag set", async () => {
   const broken = {
     get: async () => {
       throw new Error("kv down");
     },
     put: async () => {},
   };
-  expect(await getFlags(core(t, broken as never))).toEqual({ "pane.x": true });
+  expect(await getFlags(core(broken as never))).toEqual({});
 });
 
 it("health is written and read per Job, in KV only", async () => {
-  const t = await makeApp({ now: NOW });
-  const c = core(t);
+  const c = core();
   await writeHealth(c, "news", {
     status: "skipped",
     rows: 0,

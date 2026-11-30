@@ -48,11 +48,17 @@ async function withFunds(rows: FundRow[]) {
   return t;
 }
 
-async function publish(rows: unknown[]) {
+/** A run through the door as the Job sends it: its Parts, then the finish that checks them. */
+async function publish(rows: FundRow[], run_id = "f1") {
   const t = await makeApp();
-  const posted = await t.signed("POST", "/api/publish/rows", { ...stamp, run_id: "f1", rows });
+  const parts = keyedParts(rows, "2026-11-28", "navs_json", 50);
+  const posted = await t.signed("POST", "/api/publish/parts", { dataset: "funds", run_id, parts });
   expect(posted.status).toBe(200);
-  const fin = await t.signed("POST", "/api/publish/finish", { dataset: "funds", run_id: "f1" });
+  const fin = await t.signed("POST", "/api/publish/finish", {
+    ...stamp,
+    run_id,
+    rows: rows.length,
+  });
   return { t, fin };
 }
 
@@ -88,13 +94,14 @@ describe("funds routes", () => {
   it("fails a run of fewer than 100 funds, and holds back a fund with one NAV", async () => {
     const { fin } = await publish(Array.from({ length: 5 }, (_, i) => fund(i + 1)));
     expect(fin.status).toBe(422);
-    const t = await makeApp();
-    const r = await t.signed("POST", "/api/publish/rows", {
-      ...stamp,
-      run_id: "f2",
-      rows: [fund(1, { navs_json: '[["2026-11-20",12.5]]' })],
-    });
-    expect(((await r.json()) as { held_back: number }).held_back).toBe(1);
+    const rows = Array.from({ length: 120 }, (_, i) => fund(i + 1));
+    rows[0] = fund(1, { navs_json: '[["2026-11-20",12.5]]' }); // one NAV: the row check holds it back
+    const { t, fin: ok } = await publish(rows, "f2");
+    expect(ok.status).toBe(200);
+    const seen = (await (await t.app.request("/api/data/funds")).json()) as {
+      summary: Record<string, unknown>;
+    };
+    expect(seen.summary).toMatchObject({ rows: 120, held_back: 1 });
   });
 
   it("carries the call, the forecast range and the ISINs on the fund row, and the old rows without them still read", async () => {
@@ -137,6 +144,5 @@ describe("funds routes", () => {
     expect(navReads()).toHaveLength(0);
     expect((await t.app.request("/api/funds/fund-7")).status).toBe(200);
     expect(navReads()).toHaveLength(1);
-    expect(seen.filter((s) => /dataset_rows/.test(s.sql))).toEqual([]);
   });
 });

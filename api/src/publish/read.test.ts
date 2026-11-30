@@ -1,6 +1,6 @@
 // The read module (spec 293, ticket 300): the routes that read shared data read Parts, and nothing else. Each test
-// publishes only Parts (no `dataset_rows`), opens a route over HTTP and checks what it answers; the last one fails when
-// any statement of any of these routes names the old store.
+// publishes only Parts, opens a route over HTTP and checks what it answers; the last one runs every one of them on the
+// schema without the old store (#306), so a route that still read it would fail. The no-old-store gate checks the source.
 import type { IndicesResponse, ListsResponse } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
 import { keyedParts, type PartBody, smallParts, stockParts } from "../previewseed/parts";
@@ -190,14 +190,8 @@ describe("the routes that read Parts", () => {
     expect(got.fund).not.toHaveProperty("navs_json");
   });
 
-  it("none of these routes names the old store", async () => {
+  it("every one of these routes answers on the schema without the old store", async () => {
     const t = await app();
-    const seen: string[] = [];
-    const prepare = t.db.prepare.bind(t.db);
-    t.db.prepare = ((sql: string) => {
-      seen.push(sql);
-      return prepare(sql);
-    }) as typeof t.db.prepare;
     for (const path of [
       "/api/stocks/search?q=art",
       "/api/stocks/ARTX",
@@ -215,6 +209,5 @@ describe("the routes that read Parts", () => {
     await t.signed("GET", "/api/analyse/inputs/ARTX");
     await t.signed("GET", "/api/job-data/facts");
     await t.signed("GET", "/api/fundcall/inputs/F1");
-    expect(seen.filter((s) => /dataset_rows|held_rows/.test(s))).toEqual([]);
   });
 });

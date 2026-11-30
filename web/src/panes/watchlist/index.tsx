@@ -146,7 +146,6 @@ function Watchlist() {
           .sort()
           .at(-1) ?? null
       }
-      hideWhenPaused
       windowHours={24 * 365}
     >
       {(d) => <Body data={d} />}
