@@ -51,3 +51,8 @@ def test_a_feed_that_fails_is_skipped_but_all_failing_fails_the_run():
     go(feed)
     with pytest.raises(RuntimeError, match="no dividend feed"):
         go(lambda url: (_ for _ in ()).throw(OSError("down")))
+
+
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    monkeypatch.setattr(dv, "PAUSE", 0)

@@ -5,6 +5,7 @@ transport is injectable so tests talk to a mock of the contract, never the netwo
 elsewhere; nothing here can place an order.
 """
 
+import contextlib
 import gzip
 import hashlib
 import hmac
@@ -32,13 +33,30 @@ def urllib_transport(method: str, url: str, headers: dict[str, str], body: bytes
     # Cloudflare refuses Python's default User-Agent on workers.dev (403, error code 1010).
     req = urllib.request.Request(url, data=body, headers={"user-agent": "stockpilot-job", **headers}, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=30) as res:  # noqa: S310 (https endpoint from config)
+        with urllib.request.urlopen(req, timeout=30) as res:
             raw = res.read()
             if raw[:2] == b"\x1f\x8b":  # published files are served gzipped, and urllib does not undo that
                 raw = gzip.decompress(raw)
             return res.status, json.loads(raw or b"null")
     except urllib.error.HTTPError as err:
-        return err.code, None
+        return err.code, _refusal_body(err)
+
+
+def _refusal_body(err: urllib.error.HTTPError) -> object:
+    """The server's reason for a non-2xx answer: its JSON body, else its text, else the status line. Never blank."""
+    try:
+        raw = err.read() or b""
+    except Exception:  # noqa: BLE001 - an unreadable body still leaves the status
+        raw = b""
+    if raw[:2] == b"\x1f\x8b":
+        with contextlib.suppress(Exception):
+            raw = gzip.decompress(raw)
+    text = raw.decode("utf-8", "replace").strip()
+    with contextlib.suppress(ValueError):
+        parsed = json.loads(text)
+        if isinstance(parsed, dict) and (parsed.get("error") or parsed.get("reason") or parsed.get("message")):
+            return parsed
+    return {"error": text[:300] or str(err.reason or f"HTTP {err.code}")}
 
 
 def new_run_id(kind: str, now: datetime | None = None) -> str:
@@ -66,7 +84,8 @@ class Door:
             headers["x-signature"] = hmac.new(self.key.encode(), b"", hashlib.sha256).hexdigest()
         status, data = self.transport(method, self.base_url + path, headers, body)
         if status >= 300:
-            raise DoorError(f"{method} {path} answered {status}")
+            reason = data.get("error") or data.get("reason") if isinstance(data, dict) else None
+            raise DoorError(f"{method} {path} answered {status}" + (f": {reason}" if reason else ""))
         check(f"route.{route}.response", data)
         return data
 
