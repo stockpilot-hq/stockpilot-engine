@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from stockpilot.runtime.client import JobClient
 
+from . import fake
 from .kinds import model_for
 
 NEXT_UPDATE_TOMORROW = "Next update tomorrow"
@@ -52,6 +53,8 @@ def claude_command(model: str) -> list[str]:
 
 def run_claude(brief: str, model: str, *, timeout: int = 300, run=subprocess.run, env: dict | None = None) -> str:
     env = dict(os.environ if env is None else env)
+    if env.get(fake.ENV):
+        return fake.answer(brief)
     if not env.get(TOKEN_ENV):
         raise NoModelToken(f"{TOKEN_ENV} is not set")
     done = run(claude_command(model), input=brief, capture_output=True, text=True, timeout=timeout, env=env, check=False)

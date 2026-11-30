@@ -11,6 +11,7 @@ nothing, so the file froze). Public data only, no database reads.
 
 The workflow `mechanical.yml` runs this with a token that may write releases; the tick starts it like every other Job."""
 import json
+import os
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -111,7 +112,10 @@ def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None, run
         ctx.progress.line("price files topped up: " + json.dumps(added, default=str), "ok")
         doc, _ = make(prices, out)
         check_file(doc, today)
-        upload(out, prices, doc, today, run_gh)
+        if os.environ.get("STOCKPILOT_NO_RELEASE_UPLOAD"):  # the full-stack run reads the releases and never rewrites them
+            ctx.progress.line("release upload skipped (STOCKPILOT_NO_RELEASE_UPLOAD)")
+        else:
+            upload(out, prices, doc, today, run_gh)
     ctx.publish(DATASET, [{"id": doc["as_of"], "day": doc["as_of"], "stocks": doc["universe_count"],
                            "coverage": doc["observed_coverage"]}], source="exchange files", as_of=doc["as_of"])
     return f"forecast file {doc['as_of']}: {doc['universe_count']} stocks"

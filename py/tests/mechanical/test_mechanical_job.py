@@ -110,3 +110,12 @@ def test_a_refused_file_is_neither_uploaded_nor_published(tmp_path):
     with pytest.raises(RuntimeError, match="only 10 stocks"):
         go(good_doc(universe_count=10), tmp_path, calls)
     assert not [c for c in calls if c[:2] in (("release", "upload"), ("release", "create"))]
+
+
+def test_with_no_release_upload_set_the_file_is_made_and_published_but_no_release_is_written(tmp_path, monkeypatch):
+    # The full-stack run (v3.2 #298) reads the real releases and must never rewrite them.
+    monkeypatch.setenv("STOCKPILOT_NO_RELEASE_UPLOAD", "1")
+    calls = []
+    w, calls = go(good_doc(), tmp_path, calls)
+    assert not [c for c in calls if c[:2] in (("release", "upload"), ("release", "create"))]
+    assert [(r["day"], r["stocks"]) for r in w.rows["mechanical"].values()] == [("2026-11-30", 1800)]
