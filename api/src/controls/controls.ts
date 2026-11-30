@@ -9,6 +9,7 @@ import {
   PAUSE_RELEASES,
   type PauseLogEntry,
   PauseLogEntry as PauseLogEntrySchema,
+  RELEASE_PAUSE_ON,
 } from "@stockpilot/contract";
 import { type Ctx, istText } from "../app";
 import { noteHealthPut } from "../publish/partkv";
@@ -79,6 +80,7 @@ export async function getFlags(c: Where): Promise<FlagMap> {
       flags = {};
     }
   }
+  if (!RELEASE_PAUSE_ON) return { ...flags, [PAUSE_RELEASES]: false };
   const pause = kv ? await pauseFromKv(kv) : null;
   return pause === null ? flags : { ...flags, [PAUSE_RELEASES]: pause };
 }
@@ -132,7 +134,7 @@ export async function claimRollback(c: Where, version: string): Promise<boolean>
 }
 
 export const isReleasePaused = async (c: Where): Promise<boolean> =>
-  (await getFlags(c))[PAUSE_RELEASES] === true;
+  RELEASE_PAUSE_ON && (await getFlags(c))[PAUSE_RELEASES] === true;
 export const setReleasePause = (c: Where, paused: boolean) => setFlag(c, PAUSE_RELEASES, paused);
 
 /** A Job's own result, written when it ends (spec 194 D16). Held in KV only: a database outage must not hide it. */
@@ -206,6 +208,7 @@ export async function changeReleasePause(
   c: Where,
   change: { paused: boolean; actor: string; reason: string },
 ): Promise<boolean> {
+  if (!RELEASE_PAUSE_ON) return false;
   if ((await isReleasePaused(c)) === change.paused) return false;
   await setReleasePause(c, change.paused);
   await setBenchClaim(c, false);

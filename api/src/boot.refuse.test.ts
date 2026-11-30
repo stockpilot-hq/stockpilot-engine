@@ -69,7 +69,7 @@ it("a fresh App with the database refusing still answers /api/status with the fl
   const t = await makeApp({ now: NOW, db, env: { CONTROLS: kv } as never });
   const res = await t.app.request("/api/status");
   expect(res.status).toBe(200);
-  expect(await res.json()).toMatchObject({ paused: true, db: "refused", version: "v1" });
+  expect(await res.json()).toMatchObject({ paused: false, db: "refused", version: "v1" });
 });
 
 it("a cold start with the boot work refused serves the five screens from Parts, never a 503 'updating'", async () => {

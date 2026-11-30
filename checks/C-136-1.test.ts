@@ -16,7 +16,7 @@ it("C-136-1 red within the hour rolls back, opens a hotfix issue and pauses rele
   expect(r.rolledBack).toBe(true);
   expect(platform.rollbacks).toHaveLength(1);
   expect(t.github.issues.filter((i) => i.labels.includes("hotfix"))).toHaveLength(1);
-  expect(await t.flag(PAUSE_RELEASES)).toBe(true);
+  expect(await t.flag(PAUSE_RELEASES)).toBe(false); // release pause switched off
   await smoke(t.core(), { github: t.github, platform, ...done });
   expect(platform.rollbacks).toHaveLength(1);
   expect(t.github.issues).toHaveLength(1);
@@ -45,7 +45,7 @@ it("C-136-1 a failed rollback still opens the hotfix issue and pauses releases",
   });
   expect(r.rolledBack).toBe(false);
   expect(t.github.issues[0]?.body).toContain("FAILED");
-  expect(await t.flag(PAUSE_RELEASES)).toBe(true);
+  expect(await t.flag(PAUSE_RELEASES)).toBe(false); // release pause switched off
 });
 
 it("C-136-1 a red caught mid-deploy never rolls back (the C-135-1 false red)", async () => {

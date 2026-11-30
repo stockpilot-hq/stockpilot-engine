@@ -1,6 +1,6 @@
 // The bench's door: the Job reads what it last scored and reports a new score. A red report pauses releases (the
 // `pause_releases` flag the promote workflow reads); a green one lifts a pause only if the bench set it.
-import { BenchReport } from "@stockpilot/contract";
+import { BenchReport, RELEASE_PAUSE_ON } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText, rawBody } from "../app";
 import { changeReleasePause, hasBenchClaim, setBenchClaim } from "../controls/controls";
@@ -71,7 +71,7 @@ export function benchRoutes(ctx: Ctx) {
         reason: "Bench green again: lifting the pause it set",
       });
     }
-    return c.json({ ok: true, paused: red });
+    return c.json({ ok: true, paused: RELEASE_PAUSE_ON && red });
   });
 
   return app;

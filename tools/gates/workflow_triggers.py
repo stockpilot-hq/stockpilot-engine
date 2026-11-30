@@ -33,7 +33,7 @@ SCHEDULED = {
 # archive goes with `dataset_rows` (v3.1c); backup is started by the private repo's nightly step; the rest are tools.
 MANUAL = {
     "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "archive.yml", "backup.yml", "deploy-account2.yml",
-    "frontdoor.yml", "fundhouseprobe.yml", "move.yml", "release-pause.yml", "retry.yml",
+    "frontdoor.yml", "fundhouseprobe.yml", "move.yml", "retry.yml",
 }
 # News: every 15 minutes 03:30 to 10:00 UTC on weekdays, hourly at every other time. The gate also replays a week of minutes
 # against these, so a changed expression cannot drift from the spec unseen.
