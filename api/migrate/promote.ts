@@ -1,7 +1,8 @@
-// Steps `promote.yml` runs (story 135): read the pause flag, post What's new lines, wait for the
+// Steps `promote.yml` runs (story 135): post What's new lines, wait for the
 // deploy, run the check runner. Pure functions are exported for tests; the CLI is at the bottom.
 import { execFileSync } from "node:child_process";
 import { sign } from "../src/app";
+import { fetchStatus, type Status } from "./status";
 
 export type Line = { pr: number; en: string; bn: string };
 
@@ -23,13 +24,31 @@ export type Smoke = { ok: boolean; detail: string };
  * The one post-deploy smoke: the live version is the deployed commit, and the status answers. A refusing database is
  * not a red (`db: "refused"` is amber, D14); a version still mid-deploy is not a verdict either, so it is "pending".
  */
-export function judgeSmoke(
-  sha: string,
-  s: { version?: string; paused?: boolean; db?: string } | null,
-): Smoke & { pending?: boolean } {
+export function judgeSmoke(sha: string, s: Status | null): Smoke & { pending?: boolean } {
   if (!s || typeof s.paused !== "boolean") return { ok: false, detail: "status did not answer" };
   if (s.version !== sha) return { ok: true, pending: true, detail: `still serving ${s.version}` };
   return { ok: true, detail: s.db === "refused" ? "up; database refusing (amber)" : "up" };
+}
+
+/**
+ * The smoke the deploy step runs: judge the status, and on a red judge once more after a pause (D17). Only a red that
+ * holds calls `onRed`, which rolls back and pauses releases.
+ */
+export async function runSmoke(
+  sha: string,
+  d: {
+    status: () => Promise<Status | null>;
+    onRed: (detail: string) => Promise<void>;
+    sleep: (ms: number) => Promise<void>;
+  },
+): Promise<Smoke> {
+  let r = judgeSmoke(sha, await d.status());
+  if (!r.ok) {
+    await d.sleep(30_000);
+    r = judgeSmoke(sha, await d.status());
+  }
+  if (!r.ok) await d.onRed(`smoke: ${r.detail}`);
+  return r;
 }
 
 /** PR numbers named in commit subjects between two shas, as squash and queue merges write them. */
@@ -61,10 +80,7 @@ async function signedPost(path: string, body: unknown) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(cmd: string, args: string[]) {
-  if (cmd === "paused") {
-    const s = (await (await fetch(`${base()}/api/status`)).json()) as { paused: boolean };
-    console.log(s.paused ? "true" : "false");
-  } else if (cmd === "whatsnew") {
+  if (cmd === "whatsnew") {
     const [from, to] = args;
     const log = execFileSync("git", [
       "log",
@@ -92,19 +108,21 @@ async function main(cmd: string, args: string[]) {
   } else if (cmd === "wait") {
     const [sha, minutes = "15"] = args;
     for (let i = 0; i < Number(minutes) * 3; i++) {
-      const s = await fetch(`${base()}/api/status`)
-        .then((r) => r.json() as Promise<{ version?: string }>)
-        .catch(() => ({}) as { version?: string });
-      if (s.version === sha) return console.log(`production runs ${sha}`);
+      const s = await fetchStatus(base());
+      if (s?.version === sha) return console.log(`production runs ${sha}`);
       await sleep(20000);
     }
     throw new Error(`production did not reach ${sha} in ${minutes} minutes`);
   } else if (cmd === "smoke") {
     const [sha = ""] = args;
-    const s = await fetch(`${base()}/api/status`)
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    const r = judgeSmoke(sha, s as never);
+    const r = await runSmoke(sha, {
+      status: () => fetchStatus(base()),
+      onRed: async (detail) => {
+        const res = await signedPost("/api/deploy/red", { detail });
+        console.log(`red smoke: rollback and pause asked, answered ${res.status}`);
+      },
+      sleep,
+    });
     console.log(`${r.ok ? "green" : "RED  "} smoke: ${r.detail}`);
     if (!r.ok) process.exit(1);
   } else if (cmd === "checks") {
@@ -116,9 +134,7 @@ async function main(cmd: string, args: string[]) {
     for (const r of results) console.log(`${r.ok ? "green" : "RED  "} ${r.id} ${r.detail}`);
     if (results.some((r) => !r.ok)) process.exit(1);
   } else {
-    throw new Error(
-      "usage: promote.ts paused | whatsnew <from> <to> | wait <sha> | smoke <sha> | checks",
-    );
+    throw new Error("usage: promote.ts whatsnew <from> <to> | wait <sha> | smoke <sha> | checks");
   }
 }
 

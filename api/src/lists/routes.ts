@@ -16,7 +16,9 @@ import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
 import { changesOf } from "../calls/change";
 import { currentCall, latestCalls } from "../calls/latest";
+import { answer, orPaused, traced } from "../db/paused";
 import { currentPointer } from "../publish/lib";
+import { readAll } from "../publish/read";
 import { NO_INFO, stockInfo } from "../stocks/info";
 
 const DAY_MS = 86400_000;
@@ -71,35 +73,53 @@ async function addedCloses(
 export default function routes(ctx: Ctx) {
   const app = new Hono();
 
-  const callsOf = async (symbols: string[]): Promise<Map<string, CallView>> => {
+  const callsOf = async (symbols: string[], rc: Ctx = ctx): Promise<Map<string, CallView>> => {
     const out = new Map<string, CallView>();
     if (!symbols.length) return out;
-    const current = await latestCalls(ctx, symbols);
+    const current = await latestCalls(rc, symbols);
     const shown = new Map<string, CallView>();
     for (const [symbol, rows] of current) {
       const x = currentCall(rows);
       if (x) shown.set(symbol, x);
     }
-    const changes = await changesOf(ctx, symbols, shown);
+    const changes = await changesOf(rc, symbols, shown);
     for (const [symbol, x] of shown) out.set(symbol, { ...x, change: changes.get(symbol) ?? null });
     return out;
   };
 
   app.get("/api/lists", ctx.guard.person, async (c) => {
-    const p = await currentPointer(ctx, "lists");
-    const rows = p
-      ? (
-          (await ctx.d1
-            .prepare(
-              "select body from dataset_rows where dataset = 'lists' and run_id = ? order by seq",
-            )
-            .bind(p.runId)
-            .all()) as { results: { body: string }[] }
-        ).results.map((x) => JSON.parse(x.body) as ListRow)
-      : [];
-    const calls = await callsOf([...new Set(rows.map((r) => r.symbol))]);
-    const info = await stockInfo(ctx, [...new Set(rows.map((r) => r.symbol))]);
-    const screen = await currentPointer(ctx, "screen");
+    // While the database refuses, the lists and names come from the Parts' KV copies and what needs the database
+    // (each stock's call) is paused (db/paused.ts).
+    const rc = traced(ctx);
+    const symbolsOf = (r: ListRow[]) => [...new Set(r.map((x) => x.symbol))];
+    // The night's part first; the old table only while no part is published (D10).
+    const part = await orPaused(rc, () => readAll<ListRow>(rc, "lists"), null);
+    const rows =
+      part ??
+      (await orPaused(
+        rc,
+        async () => {
+          const p = await currentPointer(rc, "lists");
+          return p
+            ? (
+                (await ctx.d1
+                  .prepare(
+                    "select body from dataset_rows where dataset = 'lists' and run_id = ? order by seq",
+                  )
+                  .bind(p.runId)
+                  .all()) as { results: { body: string }[] }
+              ).results.map((x) => JSON.parse(x.body) as ListRow)
+            : [];
+        },
+        [] as ListRow[],
+      ));
+    const calls = await orPaused(
+      rc,
+      () => callsOf(symbolsOf(rows), rc),
+      new Map<string, CallView>(),
+    );
+    const info = await orPaused(rc, () => stockInfo(rc, symbolsOf(rows)), new Map());
+    const screen = await orPaused(rc, () => currentPointer(rc, "screen"), null);
     const analysed = Number(screen?.summary.analysed);
     const passed = Number(screen?.summary.passed);
     const out: ListsResponse = {
@@ -123,7 +143,7 @@ export default function routes(ctx: Ctx) {
         };
       }),
     };
-    return c.json(out);
+    return answer(c, rc, out, ["lists"]);
   });
 
   /** What the lists Job reads (Job only): the latest screen file, the latest calls, and today's movers among the quotes we hold. */
@@ -157,35 +177,62 @@ export default function routes(ctx: Ctx) {
 
   app.get("/api/watchlist", ctx.guard.person, async (c) => {
     const now = istText(ctx.now());
-    const items = (
-      (await ctx.d1
-        .prepare("select id, kind, name, added_at from watchlist order by added_at desc")
-        .all()) as {
-        results: { id: string; kind: "stock" | "fund"; name: string | null; added_at: string }[];
-      }
-    ).results;
-    const stocks = items.filter((i) => i.kind === "stock").map((i) => i.id);
-    const calls = await callsOf(stocks);
-    const info = await stockInfo(ctx, stocks);
-    const closes = await addedCloses(
-      ctx,
-      items.filter((i) => i.kind === "stock"),
+    // The watchlist is per-person data and is never kept in KV: while the database refuses it is paused (db/paused.ts).
+    const rc = traced(ctx);
+    const items = await orPaused(
+      rc,
+      async () =>
+        (
+          (await ctx.d1
+            .prepare("select id, kind, name, added_at from watchlist order by added_at desc")
+            .all()) as {
+            results: {
+              id: string;
+              kind: "stock" | "fund";
+              name: string | null;
+              added_at: string;
+            }[];
+          }
+        ).results,
+      [] as { id: string; kind: "stock" | "fund"; name: string | null; added_at: string }[],
     );
-    const notNow = (
-      (await ctx.d1
-        .prepare("select symbol, until, created_at from not_now where until > ? order by until")
-        .bind(now)
-        .all()) as { results: { symbol: string; until: string; created_at: string }[] }
-    ).results;
+    const stocks = items.filter((i) => i.kind === "stock").map((i) => i.id);
+    const calls = await orPaused(rc, () => callsOf(stocks, rc), new Map<string, CallView>());
+    const info = await orPaused(rc, () => stockInfo(rc, stocks), new Map());
+    const closes = await orPaused(
+      rc,
+      () =>
+        addedCloses(
+          ctx,
+          items.filter((i) => i.kind === "stock"),
+        ),
+      new Map<string, number>(),
+    );
+    const notNow = await orPaused(
+      rc,
+      async () =>
+        (
+          (await ctx.d1
+            .prepare("select symbol, until, created_at from not_now where until > ? order by until")
+            .bind(now)
+            .all()) as { results: { symbol: string; until: string; created_at: string }[] }
+        ).results,
+      [] as { symbol: string; until: string; created_at: string }[],
+    );
     // R29: a snooze that ended in the last week and was not set again: the row says "back from snooze".
-    const back = (
-      (await ctx.d1
-        .prepare(
-          "select symbol from not_now where until <= ? and until > ? and symbol not in (select symbol from not_now where until > ?) order by symbol",
-        )
-        .bind(now, istText(new Date(ctx.now().getTime() - 7 * DAY_MS)), now)
-        .all()) as { results: { symbol: string }[] }
-    ).results.map((x) => x.symbol);
+    const back = await orPaused(
+      rc,
+      async () =>
+        (
+          (await ctx.d1
+            .prepare(
+              "select symbol from not_now where until <= ? and until > ? and symbol not in (select symbol from not_now where until > ?) order by symbol",
+            )
+            .bind(now, istText(new Date(ctx.now().getTime() - 7 * DAY_MS)), now)
+            .all()) as { results: { symbol: string }[] }
+        ).results.map((x) => x.symbol),
+      [] as string[],
+    );
     const out = {
       back_from_snooze: back,
       items: items.map((i) => {
@@ -201,7 +248,7 @@ export default function routes(ctx: Ctx) {
       }),
       not_now: notNow,
     } as WatchlistResponse;
-    return c.json(out);
+    return answer(c, rc, out, ["universe", "calls_runs"]);
   });
 
   app.post("/api/watchlist", ctx.guard.person, async (c) => {

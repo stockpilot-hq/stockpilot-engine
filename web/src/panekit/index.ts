@@ -1,3 +1,4 @@
+export { AsOfLine } from "./asof";
 export { Banner, Bannered, useFlags } from "./Banner";
 export { Boundary } from "./Boundary";
 export { fetchPane, PaneHttpError, PaneUpdating } from "./fetchPane";

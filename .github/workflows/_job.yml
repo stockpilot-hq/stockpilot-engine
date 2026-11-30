@@ -47,6 +47,8 @@ permissions:
 jobs:
   job:
     runs-on: ubuntu-latest
+    outputs:
+      detail: ${{ steps.detail.outputs.detail }}  # how a failed run ended, for retry.yml's `detail` input
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
       STOCKPILOT_API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
@@ -56,10 +58,10 @@ jobs:
       D1_PRODUCTION_ID: ${{ secrets.D1_PRODUCTION_ID }}
       CF_D1_ARCHIVE_TOKEN: ${{ secrets.CF_D1_ARCHIVE_TOKEN }}
     steps:
-      # Jobs run the code that is live, not the branch the dispatch named.
+      # Jobs run the commit they were dispatched at, not whatever `production` points at (the run log names it).
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: production
+          ref: ${{ github.sha }}
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
@@ -73,6 +75,7 @@ jobs:
           TO: ${{ inputs.to }}
           TRADING_ONLY: ${{ inputs.trading-only }}
           STOCKPILOT_VERSION: ${{ github.sha }}
+          STOCKPILOT_RETRY: "1"  # a failure is reported by the retry chain after the last retry (retry.yml)
         run: |
           # A scheduled run can start late: take the IST day two hours back, so a run slipping past midnight still
           # asks about the day it was scheduled for.
@@ -81,4 +84,56 @@ jobs:
           [ -n "$FROM" ] && args+=(--from "$FROM")
           [ -n "$TO" ] && args+=(--to "$TO")
           [ "$TRADING_ONLY" = "true" ] && args+=(--trading-only)
-          uv run --frozen --project py python -m stockpilot.runtime "$KIND" "${args[@]}"
+          set -o pipefail
+          uv run --frozen --project py python -m stockpilot.runtime "$KIND" "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/job.log"
+      # The Job's own failure line (or the log's last line), one line of at most 300 characters. retry.yml reads it, so a
+      # budget skip is never retried.
+      - name: Read the failure detail
+        id: detail
+        if: failure()
+        run: |
+          detail=$(python3 - "$RUNNER_TEMP/job.log" <<'PY' 2>/dev/null || true
+          import json, sys
+          last = fail = ""
+          for l in open(sys.argv[1], errors="replace"):
+              l = l.strip()
+              if not l:
+                  continue
+              last = l
+              try:
+                  r = json.loads(l)
+                  if r.get("state") == "fail":
+                      fail = str(r.get("text", ""))
+              except ValueError:
+                  pass
+          print(" ".join((fail or last).split())[:300])
+          PY
+          )
+          echo "detail=$detail" >> "$GITHUB_OUTPUT"
+  # A failed Job is run again after 15 minutes and then 60 (retry.yml). Skipped when a chain for it is already running,
+  # so a retry that fails does not start another chain.
+  retry:
+    needs: job
+    if: failure() && needs.job.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WORKFLOW: ${{ github.workflow_ref }}
+    steps:
+      - name: Start the retry chain
+        env:
+          KIND: ${{ inputs.kind }}
+          SUBJECT: ${{ inputs.subject }}
+          DAY: ${{ inputs.day }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          DETAIL: ${{ needs.job.outputs.detail }}
+        run: |
+          file=$(echo "$WORKFLOW" | sed -E 's|.*/\.github/workflows/([^@]+)@.*|\1|')
+          busy=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow retry.yml --status in_progress --json displayTitle --jq "[.[] | select(.displayTitle == \"retry $file $SUBJECT\")] | length")
+          queued=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow retry.yml --status queued --json displayTitle --jq "[.[] | select(.displayTitle == \"retry $file $SUBJECT\")] | length")
+          if [ "$busy" != "0" ] || [ "$queued" != "0" ]; then echo "a retry chain for $file $SUBJECT is already running"; exit 0; fi
+          # --ref must be a branch; retry.yml's checkout uses the dispatched commit through its own inputs, not production's head.
+          gh workflow run retry.yml --repo "$GITHUB_REPOSITORY" --ref production -f workflow="$file" -f kind="$KIND" -f subject="$SUBJECT" -f day="$DAY" -f from="$FROM" -f to="$TO" -f detail="$DETAIL"

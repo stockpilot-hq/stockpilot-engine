@@ -10,7 +10,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { lakh, money, pct } from "../../format";
-import { Pane } from "../../panekit";
+import { AsOfLine, Pane } from "../../panekit";
 import { useWords } from "../../words";
 import { StockLink } from "../_kit/StockLink";
 import { openLinks } from "../_kit/stockbits";
@@ -93,7 +93,7 @@ const get = async <T,>(path: string): Promise<T> => {
   return (await r.json()) as T;
 };
 
-function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null }) {
+function Table({ rows }: { rows: RawHolding[] }) {
   const t = useWords();
   const [scope, setScope] = useState<Scope>("all");
   const symbols = [...new Set(rows.filter((r) => r.kind === "stock").map((r) => r.symbol))];
@@ -145,6 +145,7 @@ function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null
           <h1 className="num" data-testid="pf-total">
             {priced.length > 0 ? lakh(total) : t("pf.noPrice")}
           </h1>
+          <AsOfLine />
           {priced.length > 0 ? (
             <p className="k-note" data-testid="pf-gain">
               {t("pf.gainLine")}{" "}
@@ -154,9 +155,6 @@ function Table({ rows, snapshot }: { rows: RawHolding[]; snapshot: string | null
               · {priced.length} {t("pf.holdingsN")}
             </p>
           ) : null}
-          <p className="k-note" data-testid="holdings-asof">
-            {t("pf.asOf")} {asOfDay(snapshot)}
-          </p>
         </div>
         <Seg
           label={t("v2.srcT")}
@@ -274,11 +272,12 @@ export function Holdings() {
       id="holdings"
       title={t("pf.holdingsTitle")}
       route={screenRoutes.holdings}
+      asOf="panes.asof.prices"
       updatedAt={(d) => newestSnapshot(d.holdings)}
       windowHours={96}
       isEmpty={(d) => d.holdings.length === 0}
     >
-      {(d) => <Table rows={d.holdings} snapshot={newestSnapshot(d.holdings)} />}
+      {(d) => <Table rows={d.holdings} />}
     </Pane>
   );
 }

@@ -1,5 +1,5 @@
 // `pnpm shots:local [folder]`: starts the local app on a throwaway database, signs in as the bot, and screenshots
-// Today, Holdings, Watchlist, Market, News and a stock page at 1440 and 400 px (default folder .local/shots).
+// Today, Holdings, Watchlist, Worth following, Market, News and a stock page at 1440 and 400 px (default folder .local/shots).
 // Needs Chromium through Playwright (`require('playwright')`) and a web build (`pnpm --filter @stockpilot/web build`).
 import { type ChildProcess, execSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -9,7 +9,11 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const out = resolve(process.argv[2] ?? `${root}/.local/shots`);
+// --refusing: the database refuses every query (REFUSE=1 in local.ts); the shots are named refusing-<screen>-<width>.png.
+const refusing = process.argv.includes("--refusing");
+const out = resolve(
+  process.argv.slice(2).find((a) => !a.startsWith("--")) ?? `${root}/.local/shots`,
+);
 const port = Number(process.env.PORT ?? 8798);
 const base = `http://127.0.0.1:${port}`;
 const botKey = "local-bot-key-".repeat(3); // the made-up key local.ts uses
@@ -23,15 +27,24 @@ function playwright() {
   }
 }
 
-const SCREENS: [string, string][] = [
-  ["today", "/today"],
-  ["holdings", "/portfolio"],
-  ["watchlist", "/watchlist"],
-  ["market", "/market"],
-  ["news", "/market#news"],
-  ["stock", "/stock?s=ARTX"],
-  ["funds", "/funds"],
-];
+const SCREENS: [string, string][] = refusing
+  ? [
+      ["today", "/today"],
+      ["watchlist", "/watchlist"],
+      ["worth", "/worth"],
+      ["holdings", "/portfolio"],
+      ["funds", "/funds"],
+    ]
+  : [
+      ["today", "/today"],
+      ["holdings", "/portfolio"],
+      ["watchlist", "/watchlist"],
+      ["worth", "/worth"],
+      ["market", "/market"],
+      ["news", "/market#news"],
+      ["stock", "/stock?s=ARTX"],
+      ["funds", "/funds"],
+    ];
 const WIDTHS: [number, number][] = [
   [1440, 900],
   [400, 860],
@@ -46,13 +59,16 @@ try {
       ...process.env,
       PORT: String(port),
       SEED: "large",
+      ...(refusing ? { REFUSE: "1" } : {}),
       SQLITE_PATH: `${mkdtempSync(`${tmpdir()}/sp-local-`)}/db.sqlite`,
     },
-    stdio: "ignore",
+    stdio: process.env.SHOTS_LOG ? "inherit" : "ignore",
   });
   for (let i = 0; ; i++) {
     try {
-      if ((await fetch(`${base}/api/ping`)).status < 500) break;
+      // Any answer counts as up: a refusing database answers /api/ping with 503.
+      await fetch(`${base}/api/ping`);
+      break;
     } catch {}
     if (i > 120) throw new Error("the local app did not start");
     await new Promise((r) => setTimeout(r, 500));
@@ -68,7 +84,7 @@ try {
     for (const [name, path] of SCREENS) {
       await page.goto(base + path, { waitUntil: "networkidle" });
       await page.waitForTimeout(600);
-      const file = `${out}/${name}-${width}.png`;
+      const file = `${out}/${refusing ? "refusing-" : ""}${name}-${width}.png`;
       await page.screenshot({ path: file, fullPage: true });
       console.log(file);
     }

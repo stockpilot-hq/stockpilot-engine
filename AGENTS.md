@@ -39,8 +39,8 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
   `/login/bot` gives a one-hour session as person `bot`. It needs the production host, which this session cannot reach.
 
 **Facts read from the repo**
-- Jobs run the code on the `production` branch, not the branch you dispatch (`.github/workflows/_job.yml` checks out
-  `production`), so a Job change is live only after the merge is promoted.
+- Jobs through `.github/workflows/_job.yml` run the commit they were dispatched at (the log's first line names it), so a
+  re-run uses fixed code. The standalone workflows (news, backup, fundcall, postmortem) still check out `production`.
 - `main` runs `promote`, which moves `production`; `verify` then runs the Jobs named by a `Checks: history funds`
   trailer on the merged PR and posts the `verify` commit status.
 - While the database refuses writes (until 5:30 am IST), `verify` runs no Job and the status stays pending.
@@ -55,6 +55,7 @@ Work flows spec, tickets, code, with Matt's skills.
 - One cloud session per spec runs `/implement-spec <spec issue>`. It works every wave with subagents on one integration branch. No session starts other sessions.
 - Each spec belongs to one Claude account from start to finish.
 - When `/implement-spec` has finished and its code review is fixed, the same session merges its PR through the merge queue (auto-merge) once CI is green. The owner judges the running app, not the code. Merging to main deploys to production; a short outage is acceptable.
+  The deploy runs one decision first (`api/migrate/deploy-decision.ts`): release pause on skips it, an unreadable flag fails the run, and a red smoke check after the deploy rolls back and pauses releases. Details in `docs/release/README.md`.
 - Start from `origin/main` after `git fetch origin main`; local `main` in a cloud clone can be stale. Base implementer worktrees and code reviews on `origin/main` or the integration branch, never local `main`.
 - Inside a worktree, run one plain command per call; the worktree sandbox refuses compound commands (`;`, chains, heredocs) that name git.
 - Merge through the merge queue: enable auto-merge on the PR; a direct merge is refused by the repo rules.

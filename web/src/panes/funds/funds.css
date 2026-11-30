@@ -1,3 +1,15 @@
+.funds {
+  position: relative;
+}
+/* The screen has no title row, so its as-of line sits in the gap above the list and adds no height (spec 194 D1). */
+.funds .k-asof-float {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 3px;
+  line-height: 1;
+  white-space: nowrap;
+}
 .funds .fund-search {
   display: block;
   margin-bottom: var(--sp-4);

@@ -9,3 +9,6 @@ export function isDbLimit(err: unknown): boolean {
       : String(err);
   return /D1.*\b(daily|limit|quota)\b|\b(daily|limit|quota)\b.*D1|reached its .*limit/i.test(text);
 }
+
+/** What a database-only feature says while the database refuses (the daily limit resets at 5:30 am IST). */
+export const PAUSED_TEXT = "Some data is paused until 5:30 am";

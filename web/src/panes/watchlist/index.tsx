@@ -138,6 +138,7 @@ function Watchlist() {
       id="watchlist"
       title={t("v2.watchlist")}
       route={screenRoutes.watchlist}
+      asOf="panes.asof.list"
       // The list has no time of its own; the newest thing on it is when it last changed.
       updatedAt={(d) =>
         d.items
@@ -145,6 +146,7 @@ function Watchlist() {
           .sort()
           .at(-1) ?? null
       }
+      hideWhenPaused
       windowHours={24 * 365}
     >
       {(d) => <Body data={d} />}

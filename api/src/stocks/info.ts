@@ -4,6 +4,7 @@
 import type { StockInfo } from "@stockpilot/contract";
 import type { Ctx } from "../app";
 import { inChunks } from "../db/chunk";
+import { orPaused } from "../db/paused";
 import { readHistoryParts, readStocks } from "../publish/read";
 import { latestCloses } from "./stocks";
 
@@ -27,11 +28,19 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
     "universe",
     want,
   );
+  // Under a database refusal these fallback reads are paused (db/paused.ts): the names the Parts' KV copies hold still show.
   const p = uni
     ? null
-    : ((await ctx.d1.prepare("select run_id from pointers where dataset = 'universe'").first()) as {
-        run_id: string;
-      } | null);
+    : await orPaused(
+        ctx,
+        async () =>
+          (await ctx.d1
+            .prepare("select run_id from pointers where dataset = 'universe'")
+            .first()) as {
+            run_id: string;
+          } | null,
+        null,
+      );
   if (uni) {
     for (const r of [...uni].sort(
       (a, b) => (a.exchange === "NSE" ? -1 : 0) - (b.exchange === "NSE" ? -1 : 0),
@@ -62,9 +71,14 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
   );
   const fp = fac
     ? null
-    : ((await ctx.d1.prepare("select run_id from pointers where dataset = 'facts'").first()) as {
-        run_id: string;
-      } | null);
+    : await orPaused(
+        ctx,
+        async () =>
+          (await ctx.d1.prepare("select run_id from pointers where dataset = 'facts'").first()) as {
+            run_id: string;
+          } | null,
+        null,
+      );
   if (fac) {
     for (const r of fac) {
       if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
@@ -114,17 +128,22 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
     }
   } else {
     const since = new Date(ctx.now().getTime() - 50 * 86400000).toISOString().slice(0, 10);
-    const recent = await inChunks(want, async (part, marks) => {
-      const r = (await ctx.d1
-        .prepare(
-          `select symbol, date, close, prev_close from stock_history where symbol in (${marks}) and date >= ? order by date, exchange desc`,
-        )
-        .bind(...part, since)
-        .all()) as {
-        results: { symbol: string; date: string; close: number; prev_close: number | null }[];
-      };
-      return r.results;
-    });
+    const recent = await orPaused(
+      ctx,
+      () =>
+        inChunks(want, async (part, marks) => {
+          const r = (await ctx.d1
+            .prepare(
+              `select symbol, date, close, prev_close from stock_history where symbol in (${marks}) and date >= ? order by date, exchange desc`,
+            )
+            .bind(...part, since)
+            .all()) as {
+            results: { symbol: string; date: string; close: number; prev_close: number | null }[];
+          };
+          return r.results;
+        }),
+      [] as { symbol: string; date: string; close: number; prev_close: number | null }[],
+    );
     for (const r of recent) {
       const m = sparks.get(r.symbol) ?? new Map<string, number>();
       if (!m.has(r.date)) m.set(r.date, r.close);
@@ -135,9 +154,14 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
         closes.set(r.symbol, { close: r.close, prev: r.prev_close, date: r.date });
     }
   }
-  for (const r of await latestCloses(
-    ctx.d1,
-    want.filter((s) => !closes.has(s)),
+  for (const r of await orPaused(
+    ctx,
+    () =>
+      latestCloses(
+        ctx.d1,
+        want.filter((s) => !closes.has(s)),
+      ),
+    [],
   ))
     closes.set(r.symbol, { close: r.close, prev: r.prev_close, date: r.date });
   // No price fetching in the app (brief D6): the price is the last close we hold, with its day.

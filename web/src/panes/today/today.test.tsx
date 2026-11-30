@@ -89,6 +89,7 @@ describe("Today", () => {
     expect(page).toContain("1 have no fresh call yet");
     expect(page).not.toContain("CCC");
     expect(page).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(screen.getByTestId("asof").textContent).toMatch(/^Calls as of .*3:30 pm$/);
     expect(screen.getByTestId("calls-banner").textContent).toContain("Calls are from 27 Nov");
     // The right-hand pane shows the first stock; a row selects another.
     await waitFor(() => expect(screen.getByTestId("stock-detail")).toBeTruthy());

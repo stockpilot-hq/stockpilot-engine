@@ -94,6 +94,7 @@ it("shows the real counts and the top 10 in two groups, with no chips or table s
   expect(
     await screen.findByText(/1,834 stocks analysed, 212 passed our checks, the best 2 shown/),
   ).toBeTruthy();
+  expect((await screen.findByTestId("asof")).textContent).toMatch(/^List as of .*10:00 am$/);
   expect(screen.getByText("Closest to a buy")).toBeTruthy();
   expect(screen.getByText("Worth watching")).toBeTruthy();
   expect(screen.queryByText("Table")).toBeNull();

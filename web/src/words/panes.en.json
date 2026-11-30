@@ -4,6 +4,7 @@
   "stale": "Could not refresh. Showing the last numbers.",
   "failed": "This part could not load. The rest of the page is fine.",
   "retry": "Try again",
+  "paused": "Some data is paused until 5:30 am",
   "updating": "The app is updating. This takes a moment.",
   "how": "How we worked it out",
   "fresh.never": "No update yet",
@@ -18,5 +19,9 @@
   "indices.noChange": "no day change yet",
   "indices.up": "up {pct}% on the day",
   "indices.down": "down {pct}% on the day",
-  "indices.flat": "unchanged on the day"
+  "indices.flat": "unchanged on the day",
+  "asof.prices": "Prices as of {when}",
+  "asof.calls": "Calls as of {when}",
+  "asof.list": "List as of {when}",
+  "asof.funds": "Fund data as of {when}"
 }

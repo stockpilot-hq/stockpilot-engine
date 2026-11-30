@@ -6,7 +6,8 @@ import { drizzle } from "drizzle-orm/d1";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import * as core from "../drizzle/core";
 import { applyPending, type Migration } from "../migrate/run";
-import { DB_LIMIT_HEADER, isDbLimit } from "./db/limit";
+import { DB_LIMIT_HEADER, isDbLimit, PAUSED_TEXT } from "./db/limit";
+import type { Trace } from "./db/paused";
 import { screenServe } from "./screens/serve";
 import { countedD1, type WriteCounter } from "./writes/count";
 import { nonUrgent } from "./writes/guard";
@@ -50,6 +51,8 @@ export type Ctx = {
   now: () => Date;
   /** The app's own door, for checks that call routes as a client would. */
   call: (path: string, init?: RequestInit) => Promise<Response>;
+  /** Set on a per-request copy by a screen route that survives a refusing database (db/paused.ts). */
+  trace?: Trace;
   /** Rows written today, counted by the one D1 wrapper (api/src/writes). */
   writes: WriteCounter;
   guard: { ingest: MiddlewareHandler; secret: MiddlewareHandler; person: MiddlewareHandler };
@@ -59,6 +62,12 @@ export type Ctx = {
 
 const enc = new TextEncoder();
 const IST_MS = 5.5 * 3600 * 1000;
+
+/** An error's message and, when it has one, its cause: what a log line needs to say why something failed. */
+const causeText = (err: unknown): string =>
+  err instanceof Error
+    ? `${err.message}${(err as { cause?: unknown }).cause ? ` (cause: ${String((err as { cause?: unknown }).cause)})` : ""}`
+    : String(err);
 
 export const istText = (d: Date) =>
   `${new Date(d.getTime() + IST_MS).toISOString().slice(0, 19)}+05:30`;
@@ -162,13 +171,19 @@ export function createApp(deps: {
     await next();
     c.res.headers.set(CONTRACT_HEADER, CONTRACT_VERSION);
   });
+  // Boot work never turns a database refusal into an outage. A failed boot is logged with its cause and tried again on the next request; reads go on without it
+  // (a cold start still serves Parts). A write is held back by the failure, so no write runs on an old schema.
   app.use("*", async (c, next) => {
     ready ??= boot();
     try {
       await ready;
-    } catch {
+    } catch (err) {
       ready = undefined;
-      return c.json({ error: "updating" }, 503);
+      console.error(`boot failed: ${causeText(err)}`);
+      if (c.req.method !== "GET" && c.req.method !== "HEAD") throw err;
+      // Only the database's limit lets reads go on without the boot work. Anything else (a step that may not run) is a
+      // real update in progress.
+      if (!isDbLimit(err)) return c.json({ error: "updating" }, 503);
     }
     await next();
   });
@@ -192,8 +207,11 @@ export function createApp(deps: {
   // The database's free daily limit: answer 503 with the header the front door's automatic hold looks for.
   app.onError((err, c) => {
     if (isDbLimit(err))
-      return c.json({ error: "db_limit" }, 503, { [DB_LIMIT_HEADER]: "1", "Retry-After": "3600" });
-    console.error(err);
+      return c.json({ error: "db_limit", message: PAUSED_TEXT }, 503, {
+        [DB_LIMIT_HEADER]: "1",
+        "Retry-After": "3600",
+      });
+    console.error(`request failed: ${causeText(err)}`);
     return c.text("Internal Server Error", 500);
   });
   return app;

@@ -9,6 +9,7 @@ import {
   PAUSE_RELEASES,
 } from "@stockpilot/contract";
 import { type Ctx, istText } from "../app";
+import { noteHealthPut } from "../publish/partkv";
 
 /** The two calls of a Workers KV namespace that the controls use; a `Map`-backed one stands in elsewhere. */
 export type KvLike = {
@@ -24,7 +25,8 @@ export const memoryKv = (): KvLike => {
 };
 
 type Where = Pick<Ctx, "d1" | "env" | "now">;
-const kvOf = (c: Where): KvLike | undefined => (c.env as { CONTROLS?: KvLike }).CONTROLS;
+export const kvOf = (c: Pick<Ctx, "env">): KvLike | undefined =>
+  (c.env as { CONTROLS?: KvLike }).CONTROLS;
 
 const FLAGS_KEY = `${CONTROL_KEYS.flagPrefix}all`;
 
@@ -109,15 +111,34 @@ export async function setFlag(c: Where, key: string, enabled: boolean): Promise<
   }
 }
 
+/**
+ * The once-only claim on a rollback of `version`, kept in KV so it holds while the database refuses. True when this call
+ * made the claim (or there is no KV to hold one); false when it was already made. KV has no atomic put-if-absent, so two
+ * calls in the same instant can both pass; the D1 claim in `rollBack` closes that when the database answers.
+ */
+export async function claimRollback(c: Where, version: string): Promise<boolean> {
+  const kv = kvOf(c);
+  if (!kv) return true;
+  const key = `${CONTROL_KEYS.rollbackPrefix}${version}`;
+  try {
+    if ((await kv.get(key)) !== null) return false;
+    await kv.put(key, istText(c.now()));
+  } catch {
+    // KV unreadable: go on, the D1 claim still stands
+  }
+  return true;
+}
+
 export const isReleasePaused = async (c: Where): Promise<boolean> =>
   (await getFlags(c))[PAUSE_RELEASES] === true;
 export const setReleasePause = (c: Where, paused: boolean) => setFlag(c, PAUSE_RELEASES, paused);
 
-/** A Job's own result, written when it ends (brief D16). Held in KV only: a database outage must not hide it. */
+/** A Job's own result, written when it ends (spec 194 D16). Held in KV only: a database outage must not hide it. */
 export async function writeHealth(c: Where, job: string, h: JobHealth): Promise<void> {
   const kv = kvOf(c);
   if (!kv) throw new Error("controls store (KV) is not bound");
   await kv.put(`${CONTROL_KEYS.healthPrefix}${job}`, JSON.stringify(JobHealthSchema.parse(h)));
+  await noteHealthPut(c); // the health put shares the day's KV put budget with the Part copies (#256)
 }
 export async function readHealth(c: Where, job: string): Promise<JobHealth | null> {
   const raw = await kvOf(c)?.get(`${CONTROL_KEYS.healthPrefix}${job}`);

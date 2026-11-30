@@ -8,7 +8,7 @@ import { CACHE_KEY, makeClient, persistClient } from "../cache/persist";
 import { WordsProvider } from "../words";
 import { fetchPane, PaneUpdating } from "./fetchPane";
 import { freshness } from "./freshness";
-import { NumberSlot, Pane, reportError, resetReports } from "./index";
+import { AsOfLine, NumberSlot, Pane, reportError, resetReports } from "./index";
 
 const words = discoverWords(
   {
@@ -150,6 +150,47 @@ describe("Pane states", () => {
   });
 });
 
+describe("data-as-of line", () => {
+  const asOfPane = (f: (u: string, i?: RequestInit) => Promise<Response>) => (
+    <Pane<Ans>
+      id="asof"
+      title="asof"
+      path="/api/data/asof"
+      windowHours={24}
+      fetcher={f}
+      asOf="panes.asof.prices"
+      updatedAt={(d) => d.as_of}
+    >
+      {() => (
+        <>
+          <AsOfLine />
+          <i data-testid="body" />
+        </>
+      )}
+    </Pane>
+  );
+  it("words the dataset's own time as a day and a clock", async () => {
+    mount(asOfPane(async () => json({ as_of: "2026-11-27T15:30:00+05:30", rows: ["a"] })));
+    expect((await screen.findByTestId("asof")).textContent).toBe("Prices as of Fri 3:30 pm");
+  });
+  it("prefers the route's data-as-of header when the answer was kept from earlier", async () => {
+    mount(
+      asOfPane(async () =>
+        json(
+          { as_of: "2026-11-27T15:30:00+05:30", rows: ["a"] },
+          { "x-data-as-of": "2026-11-29T02:45:00.000Z" },
+        ),
+      ),
+    );
+    expect((await screen.findByTestId("asof")).textContent).toBe("Prices as of Sun 8:15 am");
+  });
+  it("shows nothing when there is no time at all", async () => {
+    mount(asOfPane(async () => json({ as_of: null, rows: ["a"] })));
+    await screen.findByTestId("body");
+    expect(screen.queryByTestId("asof")).toBeNull();
+  });
+});
+
 describe("C-018: a second visit draws before the network answers", () => {
   it("restores the saved answer into a fresh client", async () => {
     vi.useFakeTimers();
@@ -225,3 +266,95 @@ describe("reportError", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the database is at its daily limit (#256)", () => {
+  const PAUSED = "Some data is paused until 5:30 am";
+  const limit = () => json({ error: "db_limit", message: PAUSED }, { "x-sp-db-limit": "1" }, 503);
+
+  it("a read that needs the database says it is paused, in the screen, not an error", async () => {
+    mount(demo("held", async () => limit()));
+    expect((await screen.findByTestId("paused")).textContent).toBe(PAUSED);
+    expect(screen.queryByTestId("held-failed")).toBeNull();
+    expect(screen.queryByTestId("updating")).toBeNull();
+    expect(screen.getByRole("heading", { name: "held" })).toBeTruthy(); // the title stays
+  });
+
+  it("a paused answer with the last good one held shows that one, with the as-of time and the words", async () => {
+    const client = makeClient();
+    mount(
+      asOfPaneFor(async () => json({ as_of: "2026-11-27T15:30:00+05:30", rows: ["good"] })),
+      client,
+    );
+    await screen.findByText("good");
+    cleanup();
+    await client.invalidateQueries({ queryKey: ["pane", "/api/data/p"] });
+    mount(
+      asOfPaneFor(async () => json({ as_of: null, rows: [] }, { "x-sp-paused": "1" })),
+      client,
+    );
+    await waitFor(() => expect(screen.getByTestId("paused").textContent).toBe(PAUSED));
+    expect(screen.getByText("good")).toBeTruthy();
+    expect(screen.getByTestId("asof").textContent).toBe("Prices as of Fri 3:30 pm");
+  });
+
+  it("a screen made of what is paused shows its title, the as-of line and the words, not an empty body", async () => {
+    mount(
+      <Pane<Ans>
+        id="today"
+        title="Today"
+        path="/api/data/paused-screen"
+        windowHours={24}
+        fetcher={async () =>
+          json(
+            { as_of: null, rows: [] },
+            { "x-sp-paused": "1", "x-data-as-of": "2026-11-29T02:45:00.000Z" },
+          )
+        }
+        asOf="panes.asof.calls"
+        updatedAt={(d) => d.as_of}
+        hideWhenPaused
+      >
+        {() => <i data-testid="body" />}
+      </Pane>,
+    );
+    expect((await screen.findByTestId("paused")).textContent).toBe(PAUSED);
+    expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy();
+    expect(screen.getByTestId("asof").textContent).toBe("Calls as of Sun 8:15 am");
+    expect(screen.queryByTestId("body")).toBeNull();
+  });
+
+  it("a part that is only partly paused still draws, with the words above it", async () => {
+    mount(
+      asOfPaneFor(async () =>
+        json({ as_of: "2026-11-27T15:30:00+05:30", rows: ["names"] }, { "x-sp-paused": "1" }),
+      ),
+    );
+    expect((await screen.findByTestId("paused")).textContent).toBe(PAUSED);
+    expect(screen.getByText("names")).toBeTruthy();
+  });
+});
+
+function asOfPaneFor(f: (u: string, i?: RequestInit) => Promise<Response>) {
+  return (
+    <Pane<Ans>
+      id="p"
+      title="p"
+      path="/api/data/p"
+      windowHours={24}
+      fetcher={f}
+      asOf="panes.asof.prices"
+      updatedAt={(d) => d.as_of}
+    >
+      {(d) => (
+        <>
+          <AsOfLine />
+          <ul>
+            {d.rows.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Pane>
+  );
+}
