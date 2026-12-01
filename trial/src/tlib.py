@@ -12,7 +12,7 @@ import httpx
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 ARCH = os.environ.get("NSE_ARCH", "https://nsearchives.nseindia.com")
-WWW = os.environ.get("NSE_WWW", "https://www.nseindia.com")
+WWW = os.environ.get("NSE_WWW", "https://www.nseindia.in")
 THROTTLE = {403, 429, 503}
 
 
@@ -42,7 +42,7 @@ class Fetcher:
         self._next = 0.0
         self.client = httpx.Client(
             headers={"User-Agent": UA, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9",
-                     "Referer": WWW + "/" if json_api else "https://www.nseindia.com/all-reports"},
+                     "Referer": WWW + "/" if json_api else WWW + "/all-reports"},
             timeout=timeout, follow_redirects=False, limits=httpx.Limits(max_connections=threads + 2))
         self.t0 = time.time()
         if json_api:
