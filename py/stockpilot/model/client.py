@@ -1,8 +1,7 @@
 """The one model client: the Claude Code CLI with the setup token, no tools, asked through the Worker's gate.
 
 Every ask goes to `/api/model/claim` first. The Worker answers from its cache (same brief, model and
-day: free), refuses past the kind's daily cap ("Next update tomorrow"), or hands out one slot. Only then
-does the CLI run, and its answer is stored so a repeat costs nothing. Public model Jobs see public data
+day: free), or hands out one slot. Only then does the CLI run, and its answer is stored so a repeat costs nothing. Public model Jobs see public data
 only; nothing here reads holdings, tax or feedback.
 """
 import hashlib
@@ -16,16 +15,7 @@ from stockpilot.runtime.client import JobClient
 from . import fake
 from .kinds import model_for
 
-NEXT_UPDATE_TOMORROW = "Next update tomorrow"
 TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
-
-
-class OverDailyCap(RuntimeError):
-    """The kind's daily model budget is spent. The pane says "Next update tomorrow"."""
-
-    def __init__(self, kind: str):
-        super().__init__(NEXT_UPDATE_TOMORROW)
-        self.kind = kind
 
 
 class NoModelToken(RuntimeError):
@@ -70,8 +60,6 @@ def ask(kind: str, brief: str, *, client: JobClient, model: str | None = None, r
     model = model or model_for(kind)
     digest = brief_hash(brief)
     status, claim = client.post("/api/model/claim", {"kind": kind, "model": model, "brief_hash": digest})
-    if status == 429:
-        raise OverDailyCap(kind)
     if status >= 300:
         raise RuntimeError(f"the model gate answered {status}: {claim.get('error', '')}")
     if claim.get("cached"):

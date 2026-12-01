@@ -1,17 +1,15 @@
-// Test helpers for the Job runtime: the real app over SQLite, with the model caps set per test.
+// Test helpers for the Job runtime: the real app over SQLite,.
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp, type Env, sign } from "../app";
 import { KEY } from "../testkit";
 import { jobRoutes } from "./routes";
 
-export async function jobsApp(
-  opts: { now?: () => Date; caps?: Record<string, number>; env?: Partial<Env> } = {},
-) {
+export async function jobsApp(opts: { now?: () => Date; env?: Partial<Env> } = {}) {
   const db = new SqliteD1();
   const registry = await loadRegistry();
   registry.areas = registry.areas.map((a) =>
-    a.name === "jobs" ? { ...a, routes: (ctx) => jobRoutes(ctx, { caps: opts.caps }) } : a,
+    a.name === "jobs" ? { ...a, routes: (ctx) => jobRoutes(ctx) } : a,
   );
   const env = {
     INGEST_HMAC_KEY: KEY,

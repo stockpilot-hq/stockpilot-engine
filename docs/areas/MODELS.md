@@ -24,7 +24,7 @@ Status: done
 - Shared one-line edit: `analyse.yml` added to the allowed list in `checks/MOVE-2.py`.
 - News is read for Analyse through `readImpact`, never the raw sector tag; sector-only rows are left out of the brief.
 
-- Shared one-line edits: `bench` duty in `api/src/schedule/duties.ts` and `checks/C-116-3.test.ts`; `bench`, `fundcall`, `postmortem` in `JobKind` (`contract/src/core/jobs.ts`); caps for `fundcall` and `postmortem` in `api/src/jobs/models.ts`; `bench.yml` and `fundcall.yml` in `checks/MOVE-2.py`.
+- Shared one-line edits: `bench` duty in `api/src/schedule/duties.ts` and `checks/C-116-3.test.ts`; `bench`, `fundcall`, `postmortem` in `JobKind` (`contract/src/core/jobs.ts`); `bench.yml` and `fundcall.yml` in `checks/MOVE-2.py`.
 - The bench asks the model directly (main's own budget, one case at a time), not through a pane's daily gate; it checks out `main`, not `production`, so a fix that would lift a red pause can be scored before release. Red = under 95% form checks, or a hit rate more than 5 points under the code-only call's. A green run lifts only a pause the bench set.
 - Bench cases are made up (seeded, `make_cases.py`); real past public briefs with outcomes replace them when the archive has enough (left out for now).
 - `forecast_model` lives in the bench report (`GET /api/bench/status`); forecasts read it from there. Nothing reads it yet because forecasts (SIGNALS) are being built at the same time.
