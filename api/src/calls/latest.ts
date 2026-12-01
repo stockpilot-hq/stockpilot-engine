@@ -10,7 +10,6 @@ import { inChunks } from "../db/chunk";
 import { readStocks } from "../publish/read";
 
 type Raw = Omit<CallRow, "limited"> & { limited: number | boolean };
-export type CallRows = Raw[];
 export const CALL_COLUMNS =
   "id, symbol, exchange, made_on, verdict, chance, horizon_days, base_cases, base_rate, sell_line, buy_line, could_rise_to, would_buy_at, sell_at_once_at, limited, sentences_json, similar_n, similar_beat, model_version";
 
@@ -70,14 +69,14 @@ export async function latestCalls(ctx: Ctx, symbols: string[]): Promise<Map<stri
 
 /** The first wave of `latestCalls`: the night's parts of these stocks. A screen that reads several things at once starts
  * this with them, then hands the rows to `latestCallsFrom`. */
-export const readCallParts = (ctx: Ctx, symbols: string[]): Promise<CallRows> =>
+export const readCallParts = (ctx: Ctx, symbols: string[]): Promise<Raw[]> =>
   symbols.length ? readStocks<Raw>(ctx, "calls_runs", [...new Set(symbols)]) : Promise.resolve([]);
 
 /** The second wave: the stored table for the stocks the parts do not cover, laid under the parts. */
 export async function latestCallsFrom(
   ctx: Ctx,
   symbols: string[],
-  parts: CallRows,
+  parts: Raw[],
 ): Promise<Map<string, CallView[]>> {
   const list = [...new Set(symbols)];
   const out = new Map<string, CallView[]>();

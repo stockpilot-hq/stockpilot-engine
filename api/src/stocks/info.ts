@@ -7,9 +7,6 @@ import type { Ctx } from "../app";
 import { type HistoryRow, readCloses, readStocks } from "../publish/read";
 import { latestCloses } from "./stocks";
 
-/** The per-stock datasets one line of info reads. */
-export const INFO_DATASETS = ["universe", "facts", "history"];
-
 export const NO_INFO: StockInfo = {
   name: null,
   sector: null,
@@ -22,46 +19,41 @@ export const NO_INFO: StockInfo = {
 const nseFirst = <T extends { exchange?: string }>(rows: T[]): T[] =>
   [...rows].sort((a, b) => (a.exchange === "NSE" ? -1 : 0) - (b.exchange === "NSE" ? -1 : 0));
 
-export type InfoParts = {
-  uni: { symbol: string; name?: string; exchange?: string }[];
-  fac: { symbol: string; name?: string; sector?: string | null }[];
-  hist: HistoryRow[];
-};
+type Fact = { symbol: string; name?: string; exchange?: string; sector?: string | null };
+export type InfoParts = { fac: Fact[]; hist: HistoryRow[] };
 
 const wanted = (symbols: string[]) => [...new Set(symbols.map((s) => s.toUpperCase()))];
 
-/** The first wave of `stockInfo`: the three datasets' slices of these stocks, read side by side. A screen that reads
- * several things at once starts this with them, then hands the rows to `stockInfoFrom`. */
+/** The first wave of `stockInfo`: the slices of the facts and the history of these stocks, side by side. A screen that
+ * reads several things at once starts this with them, then hands the rows to `stockInfoFrom`. */
 export async function readInfoParts(ctx: Ctx, symbols: string[]): Promise<InfoParts> {
   const want = wanted(symbols);
-  if (!want.length) return { uni: [], fac: [], hist: [] };
-  const [uni, fac, hist] = await Promise.all([
-    readStocks<InfoParts["uni"][number]>(ctx, "universe", want),
-    readStocks<InfoParts["fac"][number]>(ctx, "facts", want),
+  if (!want.length) return { fac: [], hist: [] };
+  // Facts and history, each its own pointer and slices: read side by side.
+  const [fac, hist] = await Promise.all([
+    readStocks<Fact>(ctx, "facts", want),
     readCloses(ctx, want),
   ]);
-  return { uni, fac, hist };
+  return { fac, hist };
 }
 
 export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string, StockInfo>> {
   return stockInfoFrom(ctx, symbols, await readInfoParts(ctx, symbols));
 }
 
-/** The second wave: the last stored close for a stock the history Parts do not cover, and the lines built. */
+/** The second wave: what the Parts do not cover, and the lines built. */
 export async function stockInfoFrom(
   ctx: Ctx,
   symbols: string[],
-  { uni, fac, hist }: InfoParts,
+  { fac, hist }: InfoParts,
 ): Promise<Map<string, StockInfo>> {
   const out = new Map<string, StockInfo>();
   const want = wanted(symbols);
   if (!want.length) return out;
+  // The facts hold the name the universe gave, and the sector; NSE first when a stock is on both exchanges.
   const names = new Map<string, string>();
-  // NSE first when a stock is on both exchanges.
-  for (const r of nseFirst(uni)) if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
-  // Facts: the sector, and the name for a stock the universe does not hold.
   const sectors = new Map<string, string>();
-  for (const r of fac) {
+  for (const r of nseFirst(fac)) {
     if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
     if (r.sector && !sectors.has(r.symbol)) sectors.set(r.symbol, r.sector);
   }
@@ -86,11 +78,21 @@ export async function stockInfoFrom(
       date: r.dates[lastAt] as string,
     });
   }
-  // A stock the Parts hold no close for (a symbol loaded on demand): its last stored close, one primary-key read each.
-  for (const r of await latestCloses(
-    ctx.d1,
-    want.filter((s) => !closes.has(s)),
-  ))
+  // What the Parts do not cover is looked up side by side, one more trip: a stock the facts hold no name for (the
+  // universe's, read only for those) and a stock the history holds no close for (a symbol loaded on demand: its last
+  // stored close, one primary-key read each).
+  const nameless = want.filter((s) => !names.has(s));
+  const [uni, stored] = await Promise.all([
+    nameless.length
+      ? readStocks<{ symbol: string; name?: string; exchange?: string }>(ctx, "universe", nameless)
+      : [],
+    latestCloses(
+      ctx.d1,
+      want.filter((s) => !closes.has(s)),
+    ),
+  ]);
+  for (const r of nseFirst(uni)) if (r.name && !names.has(r.symbol)) names.set(r.symbol, r.name);
+  for (const r of stored)
     closes.set(r.symbol, { close: r.close, prev: r.prev_close, date: r.date });
   // No price fetching in the app (brief D6): the price is the last close we hold, with its day.
   for (const s of want) {

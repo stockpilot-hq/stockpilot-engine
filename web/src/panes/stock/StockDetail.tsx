@@ -157,9 +157,14 @@ function Head({ symbol }: { symbol: string }) {
       params={{ symbol }}
       updatedAt={(d) => d.quote?.at ?? (d.last ? atClose(d.last.date) : null)}
       windowHours={72}
-      isEmpty={(d) => !d.known}
     >
       {(d) => {
+        if (!d.known)
+          return (
+            <p className="pane-state empty" data-testid="stock-head-empty">
+              {t("stock.d.unknown")}
+            </p>
+          );
         const price = d.quote?.price ?? d.last?.close ?? null;
         const prev = d.quote?.prev_close ?? d.last?.prev_close ?? null;
         const day = dayMove(price, prev);
@@ -446,7 +451,7 @@ function FactsBody({ f }: { f: Facts }) {
     {
       k: t("v2.fPe"),
       v: n(f.pe, (x) => x.toFixed(1)),
-      sector: n(f.pe_sector, (x) => x.toFixed(1)),
+      sector: f.pe_sector === null ? t("stock.na.peers") : f.pe_sector.toFixed(1),
     },
     { k: t("stock.d.pb"), v: n(f.pb, (x) => x.toFixed(1)) },
     { k: t("stock.d.dy"), v: n(f.dividend_yield_pct, (x) => `${x.toFixed(1)}%`) },
@@ -477,7 +482,7 @@ function FactsBody({ f }: { f: Facts }) {
                 <td className="r num">
                   <b>{r.v}</b>
                 </td>
-                <td className="r num">{r.sector ?? ""}</td>
+                <td className="r num">{r.sector ?? t("stock.na.sector")}</td>
               </tr>
             ))}
           </tbody>
@@ -518,9 +523,16 @@ function FactsSec({ symbol }: { symbol: string }) {
       params={{ symbol }}
       updatedAt={(d) => d.as_of}
       windowHours={24 * 40}
-      isEmpty={(d) => d.facts === null}
     >
-      {(d) => (d.facts ? <FactsBody f={d.facts} /> : null)}
+      {(d) =>
+        d.facts ? (
+          <FactsBody f={d.facts} />
+        ) : (
+          <p className="pane-state empty" data-testid="stock-facts-empty">
+            {t("stock.d.noFacts")}
+          </p>
+        )
+      }
     </Pane>
   );
 }
@@ -537,43 +549,48 @@ function NewsSec({ symbol }: { symbol: string }) {
       params={{ symbol }}
       updatedAt={(d) => d.news[0]?.impact.judged_at ?? null}
       windowHours={36}
-      isEmpty={(d) => d.news.length === 0}
     >
-      {(d) => (
-        <ul className="k-ul k-newslist">
-          {d.news.map((n) => (
-            <li key={n.id} className="k-news">
-              <span className="k-newsrel">
-                {n.impact.sector_only || n.impact.direction === null ? (
-                  <span className="k-pill">{t("v3.sectorNews")}</span>
-                ) : (
-                  <span
-                    className={`k-pill ${n.impact.direction === "good" ? "better" : n.impact.direction === "bad" ? "worse" : ""}`}
-                  >
-                    {n.impact.direction === "good"
-                      ? `▲ ${t("v3.helps")}`
-                      : n.impact.direction === "bad"
-                        ? `▼ ${t("v3.hurts")}`
-                        : t("stock.d.mixed")}
-                  </span>
-                )}
-              </span>
-              <span>
-                <a href={n.link} target="_blank" rel="noreferrer noopener">
-                  <b>{plainText(n.title)}</b>
-                </a>
-                <span className="k-note"> {n.source}</span>
-                {!n.impact.sector_only && (lang === "bn" ? n.impact.why_bn : n.impact.why_en) ? (
-                  <span className="k-note">
-                    {" "}
-                    · {lang === "bn" ? n.impact.why_bn : n.impact.why_en}
-                  </span>
-                ) : null}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      {(d) =>
+        d.news.length === 0 ? (
+          <p className="pane-state empty" data-testid="stock-news-empty">
+            {t("stock.d.noNews")}
+          </p>
+        ) : (
+          <ul className="k-ul k-newslist">
+            {d.news.map((n) => (
+              <li key={n.id} className="k-news">
+                <span className="k-newsrel">
+                  {n.impact.sector_only || n.impact.direction === null ? (
+                    <span className="k-pill">{t("v3.sectorNews")}</span>
+                  ) : (
+                    <span
+                      className={`k-pill ${n.impact.direction === "good" ? "better" : n.impact.direction === "bad" ? "worse" : ""}`}
+                    >
+                      {n.impact.direction === "good"
+                        ? `▲ ${t("v3.helps")}`
+                        : n.impact.direction === "bad"
+                          ? `▼ ${t("v3.hurts")}`
+                          : t("stock.d.mixed")}
+                    </span>
+                  )}
+                </span>
+                <span>
+                  <a href={n.link} target="_blank" rel="noreferrer noopener">
+                    <b>{plainText(n.title)}</b>
+                  </a>
+                  <span className="k-note"> {n.source}</span>
+                  {!n.impact.sector_only && (lang === "bn" ? n.impact.why_bn : n.impact.why_en) ? (
+                    <span className="k-note">
+                      {" "}
+                      · {lang === "bn" ? n.impact.why_bn : n.impact.why_en}
+                    </span>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )
+      }
     </Pane>
   );
 }
@@ -689,31 +706,38 @@ function SimilarList({ symbols }: { symbols: string[] }) {
         d.stocks.find((x) => x.price_on)?.price_on?.concat("T15:30:00+05:30") ?? null
       }
       windowHours={96}
-      isEmpty={(d) => d.stocks.length === 0}
     >
-      {(d) => (
-        <ul className="sk-similar k-ul" data-testid="stock-similar">
-          {d.stocks.map((x) => {
-            const day = dayMove(x.price, x.prev_close);
-            return (
-              <li key={x.symbol}>
-                <StockLink symbol={x.symbol}>
-                  <b>{x.name ?? x.symbol}</b> <span className="note">{x.symbol}</span>
-                </StockLink>
-                {x.price === null ? null : (
-                  <span className="num">
-                    {" "}
-                    {money(x.price)}
-                    {day === null ? null : (
-                      <span className={day >= 0 ? "up" : "dn"}> {pct(day)}</span>
-                    )}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {(d) =>
+        d.stocks.length === 0 ? (
+          <p className="pane-state empty" data-testid="stock-similar-list-empty">
+            {t("stock.d.noPeerInfo")}
+          </p>
+        ) : (
+          <ul className="sk-similar k-ul" data-testid="stock-similar">
+            {d.stocks.map((x) => {
+              const day = dayMove(x.price, x.prev_close);
+              return (
+                <li key={x.symbol}>
+                  <StockLink symbol={x.symbol}>
+                    <b>{x.name ?? x.symbol}</b> <span className="note">{x.symbol}</span>
+                  </StockLink>
+                  {x.price === null ? (
+                    <span className="note"> {t("v3.noPrice")}</span>
+                  ) : (
+                    <span className="num">
+                      {" "}
+                      {money(x.price)}
+                      {day === null ? null : (
+                        <span className={day >= 0 ? "up" : "dn"}> {pct(day)}</span>
+                      )}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )
+      }
     </Pane>
   );
 }
@@ -730,9 +754,22 @@ function SimilarSec({ symbol }: { symbol: string }) {
       params={{ symbol }}
       updatedAt={(d) => d.as_of}
       windowHours={24 * 40}
-      isEmpty={(d) => !d.facts || d.facts.similar.length === 0}
     >
-      {(d) => <SimilarList symbols={d.facts?.similar ?? []} />}
+      {(d) =>
+        d.facts ? (
+          d.facts.similar.length === 0 ? (
+            <p className="pane-state empty" data-testid="stock-similar-empty">
+              {t("stock.d.noSimilarSector")}
+            </p>
+          ) : (
+            <SimilarList symbols={d.facts.similar} />
+          )
+        ) : (
+          <p className="pane-state empty" data-testid="stock-similar-empty">
+            {t("stock.d.noSimilar")}
+          </p>
+        )
+      }
     </Pane>
   );
 }

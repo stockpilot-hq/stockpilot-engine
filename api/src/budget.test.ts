@@ -10,10 +10,7 @@ import { BUDGET, coldRead, SCREENS, seeded } from "./db/coldread";
 import { FULL_STOCKS } from "./previewseed/full";
 
 /** Screens known to read more than BUDGET rows in total on the full-size seed, with the reason and the ticket that fixes it. */
-const OVER_TODAY: Record<string, string> = {
-  today:
-    "names, sectors, closes and calls of about 110 held and watched stocks each read a slice of 4 per-stock datasets (16 slices of universe and facts at full size): one prepared Part, #307",
-};
+const OVER_TODAY: Record<string, string> = {};
 
 it("the seed is at full size", async () => {
   const d = await seeded();

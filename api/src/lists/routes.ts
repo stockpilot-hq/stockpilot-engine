@@ -14,11 +14,11 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
-import { changesFrom, storedPairs } from "../calls/change";
-import { currentCall, latestCalls, latestCallsFrom, readCallParts } from "../calls/latest";
+import { changesOf } from "../calls/change";
+import { currentCall, latestCallsFrom, readCallParts } from "../calls/latest";
 import { currentPointer } from "../publish/lib";
 import { readDataset, warmStocks } from "../publish/read";
-import { INFO_DATASETS, NO_INFO, readInfoParts, stockInfo, stockInfoFrom } from "../stocks/info";
+import { NO_INFO, readInfoParts, stockInfo, stockInfoFrom } from "../stocks/info";
 
 const DAY_MS = 86400_000;
 
@@ -74,31 +74,24 @@ async function addedCloses(
 export default function routes(ctx: Ctx) {
   const app = new Hono();
 
-  /** The calls a screen shows, with their change marks, from the night's parts and the stored pairs. */
-  const viewsOf = (
-    symbols: string[],
-    current: Map<string, CallView[]>,
-    pairs: Awaited<ReturnType<typeof storedPairs>>,
-  ): Map<string, CallView> => {
-    const out = new Map<string, CallView>();
-    const shown = new Map<string, CallView>();
-    for (const [symbol, rows] of current) {
-      const x = currentCall(rows);
-      if (x) shown.set(symbol, x);
-    }
-    const changes = changesFrom(ctx, symbols, pairs, shown);
-    for (const [symbol, x] of shown) out.set(symbol, { ...x, change: changes.get(symbol) ?? null });
-    return out;
-  };
-
-  const callsOf = async (symbols: string[]): Promise<Map<string, CallView>> => {
-    if (!symbols.length) return new Map();
-    // The stored pairs for the change marks do not wait for the night's parts: both reads start together.
-    const [current, pairs] = await Promise.all([
-      latestCalls(ctx, symbols),
-      storedPairs(ctx, symbols),
-    ]);
-    return viewsOf(symbols, current, pairs);
+  /** The calls a screen shows with their change marks. The stored calls for the marks are read while the stored rows for
+   * uncovered stocks are (calls/change.ts takes the shown calls as a promise), so the two do not add up. */
+  const callsOf = async (symbols: string[], parts?: Awaited<ReturnType<typeof readCallParts>>) => {
+    if (!symbols.length) return new Map<string, CallView>();
+    const shown = latestCallsFrom(ctx, symbols, parts ?? (await readCallParts(ctx, symbols))).then(
+      (current) => {
+        const m = new Map<string, CallView>();
+        for (const [symbol, rows] of current) {
+          const x = currentCall(rows);
+          if (x) m.set(symbol, x);
+        }
+        return m;
+      },
+    );
+    const [calls, changes] = await Promise.all([shown, changesOf(ctx, symbols, shown)]);
+    return new Map(
+      [...calls].map(([symbol, x]) => [symbol, { ...x, change: changes.get(symbol) ?? null }]),
+    );
   };
 
   app.get("/api/lists", ctx.guard.person, async (c) => {
@@ -172,7 +165,7 @@ export default function routes(ctx: Ctx) {
         )
         .bind(now, istText(new Date(ctx.now().getTime() - 7 * DAY_MS)), now)
         .all() as Promise<{ results: { symbol: string }[] }>,
-      warmStocks(ctx, ["calls_runs", ...INFO_DATASETS]),
+      warmStocks(ctx, ["calls_runs", "facts", "history"]),
     ]);
     const back = backRows.map((x) => x.symbol);
     const stockItems = items.filter((i) => i.kind === "stock");
@@ -184,13 +177,11 @@ export default function routes(ctx: Ctx) {
     ]);
     // Wave two: the stored rows for the few stocks the Parts do not cover (none when the Parts hold them all), the
     // stored calls for the change marks and the added closes, together. Three trips deep whatever the list's length.
-    const [current, info, pairs, closes] = await Promise.all([
-      latestCallsFrom(ctx, stocks, callParts),
+    const [calls, info, closes] = await Promise.all([
+      callsOf(stocks, callParts),
       stockInfoFrom(ctx, stocks, infoParts),
-      storedPairs(ctx, stocks),
       addedCloses(ctx, stockItems),
     ]);
-    const calls = viewsOf(stocks, current, pairs);
     const out = {
       back_from_snooze: back,
       items: items.map((i) => {

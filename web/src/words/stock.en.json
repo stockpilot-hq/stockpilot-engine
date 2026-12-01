@@ -251,5 +251,13 @@
   "chg.since": "Compared with the call of {day}",
   "chg.none": "No call yet.",
   "na.fig": "not reported yet",
-  "na.level": "not available yet"
+  "na.level": "not available yet",
+  "d.noFacts": "We have no facts for this stock yet. They appear once the facts run has covered it.",
+  "d.noNews": "No news we judged is about this stock yet.",
+  "d.noSimilar": "We cannot name similar companies until we have facts for this stock.",
+  "d.noSimilarSector": "We found no similar companies in this stock's sector.",
+  "na.sector": "not compared",
+  "na.peers": "fewer than 5 similar companies",
+  "d.unknown": "We do not know this stock: it is not on our stock list and we hold no prices for it.",
+  "d.noPeerInfo": "We have no names or prices for these companies yet."
 }

@@ -205,8 +205,13 @@ describe("stock pane", () => {
     );
     await screen.findByTestId("stock-chart-none");
     await screen.findByTestId("stock-call-none");
-    await screen.findByTestId("stock-facts-empty");
-    await screen.findByTestId("stock-news-empty");
+    expect((await screen.findByTestId("stock-facts-empty")).textContent).toContain(
+      "no facts for this stock yet",
+    );
+    expect((await screen.findByTestId("stock-news-empty")).textContent).toContain(
+      "No news we judged is about this stock yet",
+    );
+    expect(document.body.textContent).not.toContain("Nothing here today");
     await waitFor(() =>
       expect(
         vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/api/portfolio/holdings")),
