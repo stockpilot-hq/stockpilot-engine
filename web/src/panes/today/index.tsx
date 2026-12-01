@@ -18,6 +18,7 @@ import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
 import type { StockView, Verdict } from "../_kit/types";
 import { VChip } from "../_kit/ui";
 import { verdictKey } from "../stock/StockDetail";
+import { EventsSection } from "./Events";
 import "./today.css";
 import { meta } from "./meta";
 
@@ -210,6 +211,7 @@ export function TodayScreen() {
       >
         {(d) => <Body d={d} />}
       </Pane>
+      <EventsSection />
     </section>
   );
 }

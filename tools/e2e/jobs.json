@@ -2,5 +2,5 @@
   "_why": "The Jobs the recorded whole-app run executes, in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are in py/tests/fixtures/replay.",
   "from": "2026-11-20",
   "to": "2026-11-20",
-  "jobs": ["prices_nse", "indices"]
+  "jobs": ["prices_nse", "master", "indices", "announcements"]
 }

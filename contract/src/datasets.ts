@@ -227,6 +227,16 @@ export const datasets = {
     recomputable: true,
     row: PayloadEnvelope,
   },
+  payload_events: {
+    name: "payload_events",
+    job: "announcements",
+    schedule: "after each Job that feeds Today's Events section, when its content changed",
+    freshnessHours: 96,
+    checks: { row: ["hash is present"], run: [] },
+    visibility: "public",
+    recomputable: true,
+    row: PayloadEnvelope,
+  },
   dividends: {
     name: "dividends",
     job: "dividends",
