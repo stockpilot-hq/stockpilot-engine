@@ -1,0 +1,36 @@
+"""Issue 7 follow-up: find where the dated feeds stop and what replaces them."""
+import json, sys
+from tlib import *
+out = sys.argv[1]
+f = Fetcher("diag7b", out, threads=1, interval=1.1, json_api=True, timeout=25)
+W = WWW + "/api"; res = []
+def q(name, path, show=0):
+    st, b = f.get("diag", name, f"{W}/{path}", retry_throttle=False, retries=0)
+    info = dict(name=name, status=st, bytes=len(b or b""))
+    if b:
+        try:
+            j = json.loads(b); rows = j if isinstance(j, list) else (j.get("data") if isinstance(j, dict) and isinstance(j.get("data"), list) else None)
+            info["type"] = type(j).__name__
+            if isinstance(j, dict): info["keys"] = list(j)[:12]
+            if rows is not None:
+                info["rows"] = len(rows)
+                if rows and show: info["sample"] = [json.dumps(r, default=str)[:700] for r in rows[:show]]
+            elif isinstance(j, dict) and show: info["sample"] = [json.dumps(j, default=str)[:900]]
+        except Exception: info["head"] = b[:200].decode("utf8", "replace")
+    res.append(info); print(json.dumps(info)[:600], flush=True)
+    json.dump(res, open(f"{out}/diag7b.json", "w"), indent=1); f.dump()
+for d in ("29-03-2026", "30-03-2026", "31-03-2026", "01-04-2026", "07-04-2026", "15-04-2026", "30-04-2026", "15-05-2026"):
+    q(f"X16 day {d}", f"corporates-pit?index=equities&from_date={d}&to_date={d}")
+q("X16 Apr-Dec 2025 control Dec", "corporates-pit?index=equities&from_date=01-12-2025&to_date=31-12-2025")
+for p in ("results-comparision?symbol=RELIANCE", "results-comparision?symbol=TCS", "corporates-financial-results-comparision?symbol=RELIANCE",
+          "quote-equity?symbol=RELIANCE&section=trade_info", "board-meetings?index=equities", "corporates-board-meetings?index=equities&from_date=01-12-2026&to_date=31-12-2026",
+          "corporate-announcements?index=equities&symbol=RELIANCE&from_date=01-10-2026&to_date=30-11-2026",
+          "corporate-announcements?index=equities&from_date=01-11-2026&to_date=03-11-2026&subject=Outcome%20of%20Board%20Meeting",
+          "corporate-announcements?index=equities&from_date=10-11-2026&to_date=10-11-2026&subject=Financial%20Result%20Updates",
+          "corporates-financial-results?index=equities&symbol=RELIANCE&period=Quarterly&from_date=01-01-2025&to_date=30-11-2026",
+          "corporates-financial-results?index=equities&period=Quarterly&from_date=01-03-2025&to_date=31-03-2025",
+          "corporates-financial-results?index=equities&period=Quarterly&from_date=01-05-2025&to_date=31-05-2025",
+          "corporates-financial-results?index=equities&period=Quarterly&from_date=01-08-2025&to_date=31-08-2025",
+          "corporates-financial-results?index=equities&period=Quarterly&from_date=01-12-2025&to_date=31-12-2025"):
+    q(p[:90], p, show=2)
+f.dump()

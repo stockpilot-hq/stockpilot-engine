@@ -56,6 +56,18 @@ jobs:
     if: always() && contains(needs.plan.outputs.stages, 'bench')
     uses: ./.github/workflows/trial-bench.yml
     with: {n: '20', t: '4', shards: '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]'}
+  diag7b:
+    needs: plan
+    if: contains(needs.plan.outputs.stages, 'diag7b')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: cd trial && uv sync --frozen && uv run python src/diag7b.py ../out/diag7b
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: diag7b, path: out/diag7b, retention-days: 3}
   daily:
     needs: plan
     if: contains(needs.plan.outputs.stages, 'daily')
