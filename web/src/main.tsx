@@ -7,9 +7,9 @@ import {
   RouterProvider,
   redirect,
 } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { discoverPanes, discoverWords } from "./areas";
+import { discoverWords, lazyPanes, type Pane } from "./areas";
 import { makeClient, persistClient } from "./cache/persist";
 import { Bannered, installErrorReporting } from "./panekit";
 import { morePane, Shell, samplePanes } from "./shell";
@@ -20,9 +20,13 @@ import { applyStored, getLang } from "./theme/theme";
 import { WordsProvider } from "./words";
 
 applyStored();
-// The prototype's sample screens show until each area's own pane folder replaces them.
+// Each pane's code is its own chunk (web/vite.config.ts), loaded on first visit. The prototype's sample screens show until each area's own pane folder replaces them.
 // A real pane replaces the sample screen with the same id, in the same rail place.
-const found = discoverPanes(import.meta.glob("./panes/*/index.tsx", { eager: true }));
+const found = lazyPanes(
+  import.meta.glob("./panes/*/meta.ts", { eager: true }),
+  import.meta.glob<{ default: Pane }>("./panes/*/index.tsx"),
+  lazy,
+);
 const byId = new Map(found.map((p) => [p.id, p]));
 const panes = [
   ...[...samplePanes, morePane].map((p) => byId.get(p.id) ?? p),
@@ -52,7 +56,9 @@ const children = panes.map((p) =>
     // Every screen sits behind its banner flag (panekit/Banner.tsx).
     component: () => (
       <Bannered screen={p.id}>
-        <p.Component />
+        <Suspense fallback={<p className="pane-state loading">…</p>}>
+          <p.Component />
+        </Suspense>
       </Bannered>
     ),
   }),

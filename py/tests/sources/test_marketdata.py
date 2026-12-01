@@ -59,13 +59,6 @@ def test_bse_bhavcopy_brings_in_bse_only_stocks(tmp_path):
     assert rows["SOLARIUM"] == 96.48        # BSE SME (group M)
 
 
-def test_index_closes_carry_valuation(tmp_path):
-    db = store.open(tmp_path / "sp.duckdb")
-    assert marketdata.ingest_index_closes(db, date(2026, 11, 20), fixture_fetch) == 4
-    row = db.execute("select close, pe, pb from index_levels where name = 'Nifty 50'").fetchone()
-    assert row == (25800.6, 21.02, 3.17)
-
-
 def test_bse_page_instead_of_the_file_says_bse_has_not_published_the_day(tmp_path):
     import pytest
     db = store.open(tmp_path / "sp.duckdb")

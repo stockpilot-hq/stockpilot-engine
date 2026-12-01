@@ -61,15 +61,26 @@ class Output:
 
 
 @dataclass(frozen=True)
+class Payload:
+    """One section of one screen payload (ADR 0019) that a Job feeds. `build(table_rows, model)` returns the section's JSON
+    body from the Job's whole model table; `model` reads the other model tables (a Job that feeds a payload runs `after` them)."""
+
+    key: str  # the payload: "market"
+    section: str  # the part of the payload this Job owns: "indices"
+    build: Callable[[list[dict], object], dict]
+
+
+@dataclass(frozen=True)
 class Job:
     name: str
     sources: Mapping[str, Source]
     transform: Callable[[Mapping[str, list]], list[dict]]  # {source: [Raw]} -> rows
     output: Output
     after: tuple[str, ...] = ()  # Jobs that must run first
+    payloads: tuple[Payload, ...] = ()  # the payload sections this Job feeds
 
     @classmethod
     def from_module(cls, name: str, module) -> Job:
-        """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER)."""
+        """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER and PAYLOADS)."""
         sources = {s.name: s for s in module.SOURCES}
-        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())))
+        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "PAYLOADS", ())))

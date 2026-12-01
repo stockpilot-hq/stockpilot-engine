@@ -8,7 +8,6 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date
 
 from stockpilot.io.clock import ist_now
 
@@ -24,7 +23,13 @@ from .client import (
 )
 from .fanout import fan_out, leg_items
 from .job import Item, Job, Window
-from .publish import MODEL_TAG, check_rows, publish_table
+from .publish import (
+    MODEL_TAG,
+    check_rows,
+    merge_existing,
+    publish_payloads,
+    publish_table,
+)
 from .releases import RAW_LIMIT, RawLimit, compress, raw_name, raw_tag
 from .report import Gap, JobReport, post_summaries
 from .watermark import Watermarks
@@ -180,6 +185,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         if rows:
             pub = publish_table(ctx["store"], job.output, rows)
             rep.rows_written = len(rows) if pub.written else 0
+        if job.payloads:
+            rep.payloads_sent = publish_payloads(ctx["store"], job, merge_existing(ctx["store"], job.output, []), ctx["payload_sink"], lambda: ist_now().isoformat(timespec="seconds"))
     except ReplayMiss as e:
         rep.ok, rep.error = False, f"no recording: {e}"
     except Exception as e:  # noqa: BLE001 - one Job's failure is its report, never the run's
@@ -218,6 +225,7 @@ def run(
     refetch: bool = False,
     sleep: Callable[[float], None] = time.sleep,
     door=None,
+    payload_sink=None,
 ) -> list[JobReport]:
     """Run Jobs in dependency order. A failing Job never skips an unrelated one. With STOCKPILOT_REPLAY=<dir> every
     request answers from recordings and a missing one fails the Job."""
@@ -226,7 +234,7 @@ def run(
         transport = replay_transport(env["STOCKPILOT_REPLAY"])
     transport = transport or urllib_transport
     wm, http = _load_state(releases)
-    ctx = dict(store=releases, transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch, sleep=sleep)
+    ctx = dict(store=releases, transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch, sleep=sleep, payload_sink=payload_sink)
     reports: dict[str, JobReport] = {}
     for job in _order(jobs):
         failed = [a for a in job.after if a in reports and not reports[a].ok]

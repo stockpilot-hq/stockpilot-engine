@@ -100,23 +100,3 @@ def ingest_special_sessions(db: duckdb.DuckDBPyConnection, first: date, today: d
         day = date.fromordinal(day.toordinal() + 1)
     return found
 
-
-INDEX_URL = NSE_ARCHIVES + "/content/indices/ind_close_all_{day:%d%m%Y}.csv"
-
-
-def ingest_index_closes(db: duckdb.DuckDBPyConnection, day: date, fetch) -> int:
-    """Every NSE index's close with its P/E, P/B and dividend yield, for one day."""
-    blob = fetch(INDEX_URL.format(day=day))
-    if not blob:
-        return 0
-    with tempfile.TemporaryDirectory() as tmp:
-        path = f"{tmp}/idx.csv"
-        with open(path, "wb") as f:
-            f.write(blob)
-        db.execute("delete from index_levels where date = ?", [day])
-        db.execute("""
-            insert or replace into index_levels
-            select distinct ?::date, "Index Name", try_cast("Closing Index Value" as double),
-                   try_cast("P/E" as double), try_cast("P/B" as double), try_cast("Div Yield" as double)
-            from read_csv(?, header = true, delim = ',', quote = '"', all_varchar = true)""", [day, path])
-    return db.execute("select count(*) from index_levels where date = ?", [day]).fetchone()[0]

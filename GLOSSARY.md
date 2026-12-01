@@ -188,7 +188,7 @@ A parquet table derived from the raw layer, keyed by ISIN, that scores and forec
 _Avoid_: silver, feature store
 
 **Screen payload**:
-What a screen reads: a small prepared file or Part built from model tables (ADR 0013).
+What a screen reads: one envelope per key (`market`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; served by `GET /api/payload/:key` with an ETag (ADR 0013, ADR 0019).
 _Avoid_: gold, view
 
 **Master list**:

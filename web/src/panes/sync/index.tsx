@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Pane } from "../../areas";
 import { useWords } from "../../words";
+import { meta } from "./meta";
 import { SyncDot } from "./SyncDot";
 import { shortTime, syncQuery } from "./useSynced";
 
@@ -56,5 +57,5 @@ export function SyncPane() {
   );
 }
 
-const pane: Pane = { id: "sync", path: "/sync", titleKey: "sync.title", Component: SyncPane };
+const pane: Pane = { ...meta, Component: SyncPane };
 export default pane;

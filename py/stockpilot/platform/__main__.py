@@ -25,13 +25,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--local", default=None, help="a folder to use instead of GitHub releases (full local run)")
     a = ap.parse_args(argv)
     store = DirReleases(a.local) if a.local else GithubReleases(os.environ["GITHUB_REPOSITORY"])
-    door = None
+    door = sink = None
     if os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY") and not a.leg:
         from stockpilot.io.door import Door
 
         door = Door.from_env()
+        from stockpilot.io.clock import ist_now, ist_text
+        from stockpilot.runtime.client import JobClient
+
+        from .publish import DoorSink
+
+        sink = DoorSink(JobClient(door), f"platform-{ist_now():%Y%m%d%H%M%S}", lambda: ist_text(ist_now()))
     reports = run(load([j for j in a.jobs.split(",") if j]), releases=store, start=a.start or None, end=a.end or None,
-                  workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door)
+                  workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink)
     print(render(reports))
     return 0 if all(r.ok for r in reports) else 1
 
