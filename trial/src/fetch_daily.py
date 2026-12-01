@@ -7,7 +7,7 @@ today = dt.date.today()
 days = weekdays(today, ndays)
 mine = [d for i, d in enumerate(days) if i % n == shard]
 recent60 = set(days[-60:]); recent30 = set(days[-30:])
-f = Fetcher(f"daily-{shard}", out, threads=threads, interval=0.0, stop_after=4)
+f = Fetcher(f"daily-{shard}", out, threads=threads, interval=0.0, stop_after=4, cooldown_s=30, max_cooldowns=4)
 members_log = {}
 
 def work(task):

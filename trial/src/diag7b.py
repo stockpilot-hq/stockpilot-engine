@@ -47,3 +47,15 @@ for name, u in {
     except Exception as e: res.append(dict(name=name, status=0, head=repr(e)[:150]))
     print(res[-1], flush=True)
 json.dump(res, open(f"{out}/diag7b.json", "w"), indent=1)
+
+ah = {"User-Agent": UA, "Referer": "https://www.amfiindia.com/research-information/aum-data/average-aum", "Accept": "application/json"}
+for t in ("Schemewise", "Scheme-wise", "Scheme", "Fundwise", "Categorywise"):
+    for fy, per in ((2, 4), (1, 1)):
+        u = f"https://www.amfiindia.com/api/average-aum-schemewise?strType={t}&fyId={fy}&periodId={per}&MF_ID=0"
+        try:
+            r = httpx.get(u, headers=ah, timeout=25); j = r.json() if r.status_code == 200 else None
+            rows = j.get("data") if isinstance(j, dict) else j
+            info = dict(name=f"AUM {t} fy{fy} p{per}", status=r.status_code, bytes=len(r.content), n=len(rows) if isinstance(rows, list) else None, sample=str(rows[0])[:400] if isinstance(rows, list) and rows else r.text[:150])
+        except Exception as e: info = dict(name=f"AUM {t}", status=0, head=repr(e)[:120])
+        res.append(info); print(info, flush=True)
+json.dump(res, open(f"{out}/diag7b.json", "w"), indent=1)

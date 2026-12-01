@@ -7,7 +7,7 @@ out, shard, n, uni = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4
 syms = list(pd.read_csv(uni)["symbol"])
 mine = [s for i, s in enumerate(syms) if i % n == shard]
 fj = Fetcher(f"xbrl-idx-{shard}", out, threads=2, interval=0.6, json_api=True, stop_after=4)
-fa = Fetcher(f"xbrl-files-{shard}", out, threads=4, interval=0.0, stop_after=4)
+fa = Fetcher(f"xbrl-files-{shard}", out, threads=4, interval=0.0, stop_after=4, cooldown_s=30, max_cooldowns=6)
 W = WWW + "/api"
 def p(s):
     try: return dt.datetime.strptime(s, "%d-%b-%Y")

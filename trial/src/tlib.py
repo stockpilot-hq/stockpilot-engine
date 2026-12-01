@@ -33,12 +33,13 @@ def weekdays(end: dt.date, days: int):
 
 
 class Fetcher:
-    def __init__(self, tag, outdir, threads=4, interval=0.0, stop_after=3, json_api=False, timeout=40):
+    def __init__(self, tag, outdir, threads=4, interval=0.0, stop_after=3, json_api=False, timeout=40, cooldown_s=0, max_cooldowns=0):
         self.tag, self.out = tag, pathlib.Path(outdir)
         self.out.mkdir(parents=True, exist_ok=True)
         self.threads, self.interval, self.stop_after = threads, interval, stop_after
         self.rows, self.lock = [], threading.Lock()
         self.consec, self.stopped, self.stop_info = 0, False, None
+        self.cooldown_s, self.max_cooldowns, self.cooldowns, self.paused_until = cooldown_s, max_cooldowns, [], 0.0
         self._next = 0.0
         self.client = httpx.Client(
             headers={"User-Agent": UA, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9",
@@ -76,6 +77,8 @@ class Fetcher:
         status, body, t, n = 0, None, 0.0, 0
         err, loc = None, None
         for n in range(1, retries + 2):
+            w = self.paused_until - time.time()
+            if w > 0: time.sleep(w)
             self._pace()
             t = time.time()
             try:
@@ -98,8 +101,13 @@ class Fetcher:
             if status in THROTTLE:
                 self.consec += 1
                 if self.consec >= self.stop_after and not self.stopped:
-                    self.stopped = True
-                    self.stop_info = dict(at_request=len(self.rows) + 1, t=round(time.time() - self.t0, 1), status=status, key=key)
+                    info = dict(at_request=len(self.rows) + 1, t=round(time.time() - self.t0, 1), status=status, key=key)
+                    if self.stop_info is None: self.stop_info = info
+                    if len(self.cooldowns) < self.max_cooldowns:
+                        self.cooldowns.append(info); self.consec = 0
+                        self.paused_until = time.time() + self.cooldown_s
+                    else:
+                        self.stopped = True
             elif status in (200, 404, 299):
                 self.consec = 0
         self.log(source, key, status, len(body or b""), secs, n, err, extra=({'loc': loc} if loc else None))
@@ -121,7 +129,7 @@ class Fetcher:
             for r in self.rows:
                 f.write(json.dumps(r) + "\n")
         if self.stop_info:
-            (self.out / f"stop-{self.tag}.json").write_text(json.dumps(self.stop_info))
+            (self.out / f"stop-{self.tag}.json").write_text(json.dumps(dict(first=self.stop_info, cooldowns=self.cooldowns, gave_up=self.stopped)))
 
 
 def html_stub(b: bytes) -> bool:

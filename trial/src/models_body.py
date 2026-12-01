@@ -66,8 +66,12 @@ fm["amfi_code"] = fm["Scheme Code"]
 fm["nav"] = num(fm["Net Asset Value"]); fm["nav_date"] = dtp(fm["Date"], "%d-%b-%Y")
 fm["isin_main"] = fm[isin_cols[0]].where(fm[isin_cols[0]].str.startswith("IN", na=False))
 name = fm["Scheme Name"].str.lower()
-fm["plan"] = np.where(name.str.contains("direct"), "direct", np.where(name.str.contains("regular"), "regular", "other"))
-fm["option"] = np.where(name.str.contains("idcw|dividend|payout|reinvest"), "idcw", np.where(name.str.contains("growth"), "growth", "other"))
+pl_ = fm["Plan"].fillna("").str.lower() if "Plan" in fm else name
+op_ = fm["Option"].fillna("").str.lower() if "Option" in fm else name
+fm["plan"] = np.where(pl_.str.contains("direct") | name.str.contains("direct"), "direct", np.where(pl_.str.contains("regular") | name.str.contains("regular"), "regular", "other"))
+fm["option"] = np.where(op_.str.contains("growth") | name.str.contains("growth"), "growth", np.where(op_.str.contains("idcw|dividend|payout|reinvest") | name.str.contains("idcw|dividend"), "idcw", "other"))
+S["plan_raw_values"] = fm["Plan"].value_counts().head(6).to_dict() if "Plan" in fm else None
+S["option_raw_values"] = fm["Option"].value_counts().head(6).to_dict() if "Option" in fm else None
 fm["category"] = fm["category_raw"].str.extract(r"\((.*)\)")[0]
 amfi_isins = set(fm["isin_main"].dropna()) | set(fm[isin_cols[1]].dropna()) if len(isin_cols) > 1 else set(fm["isin_main"].dropna())
 sm["amfi_code"] = sm["isin"].map(fm.drop_duplicates("isin_main").set_index("isin_main")["amfi_code"])
@@ -105,8 +109,18 @@ if x2 and b1 is not None:
                            worst=m.reindex(m.diff_pct.abs().sort_values(ascending=False).index).head(8)[["TckrSymb", "nse_close", "bse_close", "diff_pct"]].round(2).to_dict("records"),
                            nse_only_isin=int((~nse.ISIN.isin(bse.ISIN)).sum()), bse_only_isin=int((~bse.ISIN.isin(nse.ISIN)).sum()))
     S["master"]["bse_ticker_equals_nse_symbol_share"] = round(float((m.TckrSymb == m.bse_tick).mean()), 3)
+    extra = ud[~ud["TckrSymb"].isin(sm["symbol"])][["TckrSymb", "ISIN", "FinInstrmNm", "SctySrs"]].rename(columns={"TckrSymb": "symbol", "ISIN": "isin", "FinInstrmNm": "name", "SctySrs": "series"}).drop_duplicates("symbol")
+    extra["exchange_nse"] = True; extra["source"] = "udiff"
+    sm = pd.concat([sm, extra], ignore_index=True)
+    sm["amfi_code"] = sm["isin"].map(fm.drop_duplicates("isin_main").set_index("isin_main")["amfi_code"])
+    sm.to_parquet(f"{out}/tables/security_master.parquet", index=False)
+    S["master"]["added_from_udiff_not_in_equity_l"] = len(extra); S["master"]["etf_or_fund_units_with_amfi_code"] = int(sm.amfi_code.notna().sum()); S["master"]["master_rows"] = len(sm)
+    uidx = set(uni["isin"].dropna())
+    mu = m[m.ISIN.isin(uidx)]
+    S["nse_vs_bse"]["universe_dual_listed"] = len(mu); S["nse_vs_bse"]["universe_within_0_5pct"] = int((mu.diff_pct.abs() <= 0.5).sum()); S["nse_vs_bse"]["universe_over_2pct"] = int((mu.diff_pct.abs() > 2).sum())
+    S["nse_vs_bse"]["universe_worst"] = mu.reindex(mu.diff_pct.abs().sort_values(ascending=False).index).head(5)[["TckrSymb", "nse_close", "bse_close", "diff_pct"]].round(2).to_dict("records")
 # ---------------- PR mcap vs computed ----------------
-mc = find("N3/*/Mcap*")
+mc = find("N3/*/mcap*")
 S["mcap_files"] = len(mc)
 mcap_chk = None
 prz = find("N3/PR.zip.gz") or find("N3/PR.zip")
@@ -334,6 +348,12 @@ else: flags["loss_two_quarters"] = False
 rule_cols = ["surveillance_asm_gsm", "pledge_ge_25", "loss_two_quarters"]
 flags["any_flag"] = flags[rule_cols].any(axis=1)
 flags.to_parquet(f"{out}/tables/red_flags.parquet", index=False)
+sens = {}
+pp = uni.get("pledge_pct", pd.Series(np.nan, index=uni.index))
+for th in (25, 30, 40, 50): sens[f"pledge>={th}"] = int((pp >= th).sum())
+sens["any_if_pledge_30"] = int((flags["surveillance_asm_gsm"] | (pp >= 30).values | flags["loss_two_quarters"]).sum())
+sens["any_if_gsm_only"] = int((uni["isin"].isin(gsm_isins).values | (pp >= 25).values | flags["loss_two_quarters"]).sum())
+S["red_flag_sensitivity"] = sens
 S["red_flags"] = dict(universe=len(flags), per_rule={c: int(flags[c].sum()) for c in rule_cols}, any=int(flags.any_flag.sum()), share=round(float(flags.any_flag.mean()), 4), target_max=0.10,
                       rules="ASM/GSM surveillance list; promoter pledge >=25% of holding; net loss in each of the last 2 quarters")
 # ---------------- funds: master, proving set, NAV tables ----------------
