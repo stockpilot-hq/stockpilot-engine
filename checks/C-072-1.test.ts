@@ -42,7 +42,7 @@ it("C-072-1 Refresh dispatches documents.yml in the private repo and keys the ru
   expect(github.dispatched).toHaveLength(1);
 });
 
-it("C-072-1 until cutover nothing is started", async () => {
+it("C-072-1 until launch nothing is started", async () => {
   const { app, github } = await appWith(false);
   expect((await app.request("/api/refresh", { method: "POST" })).status).toBe(503);
   expect(github.dispatched).toHaveLength(0);

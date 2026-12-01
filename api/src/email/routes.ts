@@ -17,7 +17,6 @@ const MORNING_JOBS = [
   "lists",
   "funds",
   "universe",
-  "backup",
   "cloudflare",
 ];
 

@@ -2,7 +2,7 @@
 The workbook is built in memory with the layout of the real files (checked on FY 2023-24 to 2025-26)."""
 from datetime import date
 
-from stockpilot import backup, store
+from stockpilot import store
 from stockpilot.trades import consolepnl, feed
 from xlsx_make import make_xlsx
 
@@ -104,8 +104,6 @@ def test_store_keeps_the_newer_file_when_two_cover_one_year(tmp_path):
     assert db.execute("select count(*) from console_pnl where source_ref = 'd1'").fetchone()[0] == 0
 
 
-def test_the_new_tables_are_in_state_backup():
-    assert {"console_pnl", "console_pnl_totals"} <= set(backup.STATE_TABLES)
 
 
 def test_feed_routes_a_taxpnl_workbook_and_store_all_saves_it(tmp_path):

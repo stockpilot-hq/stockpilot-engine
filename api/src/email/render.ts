@@ -13,7 +13,7 @@ export type EmailData = {
   news: EmailNews[];
   comingUp?: string[];
   changes?: string[];
-  /** Until cutover: build progress and the v3 address. Until the tag: the soak counter. */
+  /** Until launch: build progress and the v3 address. Until the tag: the soak counter. */
   progress?: { line: string; link?: string } | null;
   soak?: { day: number; of: number } | null;
   /** The day's Job health from the controls store (D16): amber for skipped, red for failed. Owner's copy only. */
