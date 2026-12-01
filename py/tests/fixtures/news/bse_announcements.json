@@ -1,2 +1,18 @@
-{"Table":[{"NEWS_DT":"2026-11-25T09:20:00","SLONGNAME":"Fixture Alpha Ltd","SCRIP_CD":599001,"HEADLINE":"Fixture Alpha Ltd Q2 profit jumps 40% on strong demand","ATTACHMENTNAME":"fixalpha-q2.pdf"},
- {"NEWS_DT":"2026-11-25T07:00:00","SLONGNAME":"Fixture Delta Industries","SCRIP_CD":599004,"HEADLINE":"Intimation of AGM date","ATTACHMENTNAME":"fixdelta-agm.pdf"}]}
+{
+  "Table": [
+    {
+      "NEWS_DT": "2026-11-25T09:20:00",
+      "SLONGNAME": "Fixture Alpha Ltd",
+      "SCRIP_CD": 599001,
+      "HEADLINE": "Fixture Alpha Ltd Q2 profit jumps 40% on strong demand",
+      "ATTACHMENTNAME": "fixalpha-q2.pdf"
+    },
+    {
+      "NEWS_DT": "2026-11-25T07:00:00",
+      "SLONGNAME": "Fixture Delta Industries",
+      "SCRIP_CD": 599004,
+      "HEADLINE": "Intimation of AGM date",
+      "ATTACHMENTNAME": "fixdelta-agm.pdf"
+    }
+  ]
+}

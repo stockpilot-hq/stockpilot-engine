@@ -19,6 +19,7 @@ import { useWords } from "../../words";
 import { Toast } from "../_kit/Toast";
 import { Seg } from "../_kit/ui";
 import { watch } from "../_kit/watch";
+import { meta } from "./meta";
 import { Screens } from "./Screens";
 
 type Run = AdminOverview["runs"][number];
@@ -786,10 +787,5 @@ function AdminPane() {
   );
 }
 
-const pane: PaneDef = {
-  id: "admin",
-  path: "/admin",
-  titleKey: "admin.title",
-  Component: AdminPane,
-};
+const pane: PaneDef = { ...meta, Component: AdminPane };
 export default pane;

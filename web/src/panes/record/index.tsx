@@ -9,6 +9,7 @@ import { useWords } from "../../words";
 import { useCountUp } from "../_kit/hooks";
 import { Tile } from "../_kit/ui";
 import "./record.css";
+import { meta } from "./meta";
 
 const pct1 = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
 
@@ -206,10 +207,5 @@ function RecordScreen() {
     </section>
   );
 }
-const pane: Pane = {
-  id: "record",
-  path: "/record",
-  titleKey: "shell.nav.record",
-  Component: RecordScreen,
-};
+const pane: Pane = { ...meta, Component: RecordScreen };
 export default pane;

@@ -1,12 +1,67 @@
 {
-  "SBI Mutual Fund": {"status": "unfound", "pages": [], "files": [], "note": "No official portfolio-disclosure page address was confirmed. Search found only scheme documents on sbimf.com. Not guessed."},
-  "ICICI Prudential Mutual Fund": {"status": "unfound", "pages": [], "files": [], "note": "No official portfolio-disclosure page address was confirmed. Search found only filings on BSE and factsheets on icicipruamc.com. Not guessed."},
-  "HDFC Mutual Fund": {"status": "page-found", "pages": ["https://www.hdfcfund.com/statutory-disclosure/portfolio/monthly-portfolio"], "files": [], "note": "Official Monthly Portfolio page on hdfcfund.com. Not readable: answers 403 to a GitHub Actions request (probe run). Stays page-found with no files; no address guessed."},
-  "Nippon India Mutual Fund": {"status": "page-found", "pages": ["https://mf.nipponindiaim.com/investor-service/downloads/factsheet-portfolio-and-other-disclosures"], "files": [], "note": "Read from Actions (probe run): the page lists monthly files NIMF-MONTHLY-PORTFOLIO-<day>-<Mon>-<yy>.xls in static HTML, plus fortnightly debt files (skipped). The file serves xlsx content under a .xls name (read by content; xlrd also handles true binary .xls). Probe run read the Oct 2026 file end to end: 108 scheme sheets, 101 matched to AMFI funds, 7 unmatched (interval/debt series and sheets with no name row)."},
-  "Kotak Mahindra Mutual Fund": {"status": "page-found", "pages": ["https://www.kotakmf.com/Information/forms-and-downloads"], "files": [], "note": "Not readable: Actions get a 15 KB bot-check (captcha) page, no file links (probe run). Stays without files."},
-  "Aditya Birla Sun Life Mutual Fund": {"status": "page-found", "pages": ["https://mutualfund.adityabirlacapital.com/resources/monthly-portfolio", "https://mutualfund.adityabirlacapital.com/forms-and-downloads/portfolio"], "files": [], "note": "The resources page loads (200) but lists no files; its own links point to /forms-and-downloads/portfolio, added as a second page (link read from the page, not guessed). Whether that page lists files is still to be read."},
-  "UTI Mutual Fund": {"status": "unfound", "pages": [], "files": [], "note": "No official portfolio-disclosure page address was confirmed. Search found only scheme documents. Not guessed."},
-  "Axis Mutual Fund": {"status": "page-found", "pages": ["https://www.axismf.com/statutory-disclosures"], "files": [], "note": "Page loads (200, 170 KB) but lists no portfolio files in static HTML; the list is built by script and its API address was not visible in the page (probe run). Stays without files."},
-  "Mirae Asset Mutual Fund": {"status": "unfound", "pages": [], "files": [], "note": "No official portfolio-disclosure page on miraeassetmf.co.in was confirmed. Monthly PDFs were seen on NSE's archive, but PDFs cannot be read by this reader. Not guessed."},
-  "DSP Mutual Fund": {"status": "unfound", "pages": [], "files": [], "note": "No official portfolio-disclosure page address was confirmed. Search found only factsheets and scheme documents on dspim.com. Not guessed."}
+  "SBI Mutual Fund": {
+    "status": "unfound",
+    "pages": [],
+    "files": [],
+    "note": "No official portfolio-disclosure page address was confirmed. Search found only scheme documents on sbimf.com. Not guessed."
+  },
+  "ICICI Prudential Mutual Fund": {
+    "status": "unfound",
+    "pages": [],
+    "files": [],
+    "note": "No official portfolio-disclosure page address was confirmed. Search found only filings on BSE and factsheets on icicipruamc.com. Not guessed."
+  },
+  "HDFC Mutual Fund": {
+    "status": "page-found",
+    "pages": ["https://www.hdfcfund.com/statutory-disclosure/portfolio/monthly-portfolio"],
+    "files": [],
+    "note": "Official Monthly Portfolio page on hdfcfund.com. Not readable: answers 403 to a GitHub Actions request (probe run). Stays page-found with no files; no address guessed."
+  },
+  "Nippon India Mutual Fund": {
+    "status": "page-found",
+    "pages": [
+      "https://mf.nipponindiaim.com/investor-service/downloads/factsheet-portfolio-and-other-disclosures"
+    ],
+    "files": [],
+    "note": "Read from Actions (probe run): the page lists monthly files NIMF-MONTHLY-PORTFOLIO-<day>-<Mon>-<yy>.xls in static HTML, plus fortnightly debt files (skipped). The file serves xlsx content under a .xls name (read by content; xlrd also handles true binary .xls). Probe run read the Oct 2026 file end to end: 108 scheme sheets, 101 matched to AMFI funds, 7 unmatched (interval/debt series and sheets with no name row)."
+  },
+  "Kotak Mahindra Mutual Fund": {
+    "status": "page-found",
+    "pages": ["https://www.kotakmf.com/Information/forms-and-downloads"],
+    "files": [],
+    "note": "Not readable: Actions get a 15 KB bot-check (captcha) page, no file links (probe run). Stays without files."
+  },
+  "Aditya Birla Sun Life Mutual Fund": {
+    "status": "page-found",
+    "pages": [
+      "https://mutualfund.adityabirlacapital.com/resources/monthly-portfolio",
+      "https://mutualfund.adityabirlacapital.com/forms-and-downloads/portfolio"
+    ],
+    "files": [],
+    "note": "The resources page loads (200) but lists no files; its own links point to /forms-and-downloads/portfolio, added as a second page (link read from the page, not guessed). Whether that page lists files is still to be read."
+  },
+  "UTI Mutual Fund": {
+    "status": "unfound",
+    "pages": [],
+    "files": [],
+    "note": "No official portfolio-disclosure page address was confirmed. Search found only scheme documents. Not guessed."
+  },
+  "Axis Mutual Fund": {
+    "status": "page-found",
+    "pages": ["https://www.axismf.com/statutory-disclosures"],
+    "files": [],
+    "note": "Page loads (200, 170 KB) but lists no portfolio files in static HTML; the list is built by script and its API address was not visible in the page (probe run). Stays without files."
+  },
+  "Mirae Asset Mutual Fund": {
+    "status": "unfound",
+    "pages": [],
+    "files": [],
+    "note": "No official portfolio-disclosure page on miraeassetmf.co.in was confirmed. Monthly PDFs were seen on NSE's archive, but PDFs cannot be read by this reader. Not guessed."
+  },
+  "DSP Mutual Fund": {
+    "status": "unfound",
+    "pages": [],
+    "files": [],
+    "note": "No official portfolio-disclosure page address was confirmed. Search found only factsheets and scheme documents on dspim.com. Not guessed."
+  }
 }

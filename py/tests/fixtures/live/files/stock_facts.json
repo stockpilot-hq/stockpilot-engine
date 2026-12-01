@@ -44,7 +44,5 @@
       "text_bn": null
     }
   ],
-  "not_available": [
-    "pe_own_10y_median"
-  ]
+  "not_available": ["pe_own_10y_median"]
 }

@@ -19,6 +19,7 @@ class JobReport:
     error: str = ""
     rows_written: int = 0
     rows_read: int = 0
+    payloads_sent: int = 0
     seconds: float = 0.0
     coverage: float = 1.0
     gaps: list[Gap] = field(default_factory=list)
@@ -32,7 +33,7 @@ class JobReport:
 def render(reports: list[JobReport]) -> str:
     lines = []
     for r in reports:
-        lines.append(f"{'ok  ' if r.ok else 'FAIL'} {r.name}: wrote {r.rows_written} rows, read {r.rows_read}, {r.seconds:.1f}s, coverage {r.coverage:.0%}, {len(r.gaps)} gaps")
+        lines.append(f"{'ok  ' if r.ok else 'FAIL'} {r.name}: wrote {r.rows_written} rows, {r.payloads_sent} payloads sent, read {r.rows_read}, {r.seconds:.1f}s, coverage {r.coverage:.0%}, {len(r.gaps)} gaps")
         if r.error:
             lines.append(f"     error: {r.error}")
         lines.extend(f"     {k}: {v}" for k, v in r.notes.items())

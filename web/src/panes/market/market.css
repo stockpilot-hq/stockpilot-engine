@@ -321,3 +321,60 @@
   border-radius: var(--r-card);
   padding: var(--sp-4);
 }
+
+/* Indices and breadth */
+.mk-idx {
+  display: grid;
+  gap: 12px;
+}
+.mk-nifty h3 {
+  margin: 0 0 4px;
+}
+.mk-val {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 16px;
+  margin: 8px 0 0;
+}
+.mk-val div {
+  min-width: 0;
+}
+.mk-val dt {
+  margin: 0;
+}
+.mk-val dd {
+  margin: 0;
+  font-weight: 600;
+}
+.mk-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--line);
+}
+.mk-bar .up-bg {
+  background: var(--gain);
+}
+.mk-bar .dn-bg {
+  background: var(--loss);
+}
+.mk-bar .flat-bg {
+  background: var(--text-2);
+}
+.mk-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.mk-table th {
+  text-align: left;
+  font-weight: 500;
+}
+.mk-table td {
+  text-align: right;
+}
+.mk-table th,
+.mk-table td {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -98,3 +100,69 @@ def publish_payloads(store, files: dict[str, bytes]) -> int:
         store.put(PAYLOAD_TAG, name, data)
         written += 1
     return written
+
+
+# ---- screen payloads (ADR 0019): sections kept in the model release, one envelope per key, sent only when its hash changed ----
+
+PAYLOAD_VERSION = 1
+
+
+class ModelReader:
+    """Reads other model tables from the release store, only the columns and days asked for."""
+
+    def __init__(self, store):
+        self.store = store
+
+    def rows(self, table: str, columns: list[str] | None = None, since: str | None = None) -> list[dict]:
+        raw = self.store.get(MODEL_TAG, f"{table}.parquet")
+        if raw is None:
+            return []
+        filters = [("date", ">=", date.fromisoformat(since))] if since else None
+        return pq.read_table(io.BytesIO(raw), columns=columns, filters=filters).to_pylist()
+
+
+def _payload_file(key: str) -> str:
+    return f"payload_{key}.json"
+
+
+def _canonical(body) -> bytes:
+    return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Callable[[], str]) -> int:
+    """Rebuild this Job's sections, merge them into each payload's file in the release, and send the envelope through
+    `sink` only when its content hash differs from the one last sent. Returns how many payloads were sent."""
+    sent = 0
+    reader = ModelReader(store)
+    for key in sorted({p.key for p in job.payloads}):
+        name = _payload_file(key)
+        raw = store.get(MODEL_TAG, name)
+        state = json.loads(raw) if raw else {"sections": {}, "sent_hash": None}
+        for p in (p for p in job.payloads if p.key == key):
+            body = p.build(table_rows, reader)
+            state["sections"][p.section] = {"as_of": body["as_of"], "body": body}
+        body = {"version": PAYLOAD_VERSION, "sections": {k: v["body"] for k, v in sorted(state["sections"].items())}}
+        digest = hashlib.sha256(_canonical(body)).hexdigest()
+        if sink is not None and digest != state.get("sent_hash"):
+            as_of = max((v["as_of"] for v in state["sections"].values() if v["as_of"]), default=None)
+            sink.publish(key, {"key": key, "as_of": as_of, "built_at": now(), "hash": digest, "body": body})
+            state["sent_hash"] = digest
+            sent += 1
+        out = json.dumps(state, sort_keys=True, indent=1).encode()
+        if out != raw:
+            store.put(MODEL_TAG, name, out)
+    return sent
+
+
+class DoorSink:
+    """Sends an envelope to the app as one Part `body` of dataset `payload_<key>` (ADR 0011), then finishes the run."""
+
+    def __init__(self, client, run_id: str, fetched_at: Callable[[], str]):
+        self.client, self.run_id, self.fetched_at = client, run_id, fetched_at
+
+    def publish(self, key: str, envelope: dict) -> None:
+        dataset, run_id = f"payload_{key}", f"{self.run_id}-{envelope['hash'][:8]}"
+        self.client.publish_parts(dataset, run_id, {"body": envelope})
+        out = self.client.publish_finish(dataset, run_id, source="platform", fetched_at=self.fetched_at(), as_of=envelope["as_of"] or "", rows=1)
+        if not out.get("published"):
+            raise RuntimeError(f"{dataset} was not published: {out.get('reason')}")

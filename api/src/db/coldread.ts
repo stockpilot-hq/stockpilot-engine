@@ -6,7 +6,6 @@ import { seedScreens } from "../previewseed/screens";
 import { makeApp } from "../testkit";
 import { MeasuredD1 } from "./rowsread";
 
-export const BUDGET = 300;
 const NOW = () => new Date("2026-11-28T06:00:00Z");
 
 /** Screen -> the routes one open calls (from web/src/panes). */
@@ -16,7 +15,7 @@ export const SCREENS: Record<string, string[]> = {
   // header's search box loads on every screen (`useStarsLoaded`). The budget and mix routes are writes, not reads.
   holdings: ["/api/flags", "/api/portfolio/overview", "/api/sync", "/api/watchlist"],
   watchlist: ["/api/flags", "/api/watchlist", "/api/stocks/info?symbols=CHPH,FACH,GGPW"],
-  market: ["/api/flags", "/api/market/indices", "/api/news"],
+  market: ["/api/flags", "/api/payload/market", "/api/news"],
   stock: [
     "/api/stocks/ARTX",
     "/api/stocks/ARTX/chart",

@@ -14,6 +14,7 @@ import type { StockView, Verdict } from "../_kit/types";
 import { useWatch, watch } from "../_kit/watch";
 import { addedLine, fundRows, stockRows } from "./rows";
 import "./watchlist.css";
+import { meta } from "./meta";
 
 function Hidden({ data }: { data: WatchlistResponse }) {
   const t = useWords();
@@ -156,10 +157,5 @@ function Watchlist() {
   );
 }
 
-const pane: PaneDef = {
-  id: "watchlist",
-  path: "/watchlist",
-  titleKey: "shell.nav.watchlist",
-  Component: Watchlist,
-};
+const pane: PaneDef = { ...meta, Component: Watchlist };
 export default pane;

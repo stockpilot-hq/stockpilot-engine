@@ -10,6 +10,7 @@ import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
 import type { StockView, Verdict } from "../_kit/types";
 import { verdictOf } from "../watchlist/rows";
+import { meta } from "./meta";
 
 type Item = ListsResponse["lists"][number]["rows"][number];
 const GROUPS = ["buy", "watch"] as const satisfies readonly Verdict[];
@@ -89,10 +90,5 @@ function Worth() {
     </Pane>
   );
 }
-const pane: PaneDef = {
-  id: "worth",
-  path: "/worth",
-  titleKey: "shell.nav.worth",
-  Component: Worth,
-};
+const pane: PaneDef = { ...meta, Component: Worth };
 export default pane;

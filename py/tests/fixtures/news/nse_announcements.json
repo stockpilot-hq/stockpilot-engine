@@ -1,2 +1,16 @@
-[{"an_dt":"25-Nov-2026 09:12:00","symbol":"FIXA","desc":"Outcome of Board Meeting","attchmntText":"Fixture Alpha Ltd Q2 profit jumps 40% on strong demand","attchmntFile":"https://example.invalid/nse/FIXA_1.pdf"},
- {"an_dt":"25-Nov-2026 08:00:00","symbol":"FIXC","desc":"Updates","attchmntText":"","attchmntFile":"https://example.invalid/nse/FIXC_1.pdf"}]
+[
+  {
+    "an_dt": "25-Nov-2026 09:12:00",
+    "symbol": "FIXA",
+    "desc": "Outcome of Board Meeting",
+    "attchmntText": "Fixture Alpha Ltd Q2 profit jumps 40% on strong demand",
+    "attchmntFile": "https://example.invalid/nse/FIXA_1.pdf"
+  },
+  {
+    "an_dt": "25-Nov-2026 08:00:00",
+    "symbol": "FIXC",
+    "desc": "Updates",
+    "attchmntText": "",
+    "attchmntFile": "https://example.invalid/nse/FIXC_1.pdf"
+  }
+]

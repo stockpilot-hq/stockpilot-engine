@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Pane } from "../../areas";
 import { useWords } from "../../words";
+import { meta } from "./meta";
 
 /** The tax year now running: starts 1 April (IST day text is not needed to pick a default). */
 export function currentFy(now: Date = new Date()): number {
@@ -39,5 +40,5 @@ export function ItrPane() {
   );
 }
 
-const pane: Pane = { id: "itr", path: "/itr", titleKey: "itr.title", Component: ItrPane };
+const pane: Pane = { ...meta, Component: ItrPane };
 export default pane;

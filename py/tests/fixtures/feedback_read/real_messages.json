@@ -1,30 +1,30 @@
 {
- "5": {
-  "person": "owner",
-  "text": "Bangla translation er por o onek english sentence dekhachhe"
- },
- "6": {
-  "person": "owner",
-  "text": "Feedback likhle seta queue te dekhachhe na, ar UI ta bhalo na ekhane, track korar jonno."
- },
- "7": {
-  "person": "father",
-  "text": "kono list update hole ba prediction change hole amake yellow notification e dekhabe"
- },
- "8": {
-  "person": "father",
-  "text": "chart guiote historical data nei, ar zoom in zoom out, puro kite er moton o nei, ota dorkar"
- },
- "9": {
-  "person": "father",
-  "text": "sob stock er lifetime chart laagbe, ar onek bugs aache buttons e, ogulo think koro, ar full view te chart boro dekhao"
- },
- "10": {
-  "person": "father",
-  "text": "NSE er sathe BSE and SME stock o thakbe, jemon ANAWIL stock ta ami khuje pelam na. TO amar sob stock chai."
- },
- "11": {
-  "person": "father",
-  "text": "market news sobsomoy live ar update thakte hobe, sei bujhe ota sobsomoy updated thakbe, saathe saathe special stocks er list o"
- }
+  "5": {
+    "person": "owner",
+    "text": "Bangla translation er por o onek english sentence dekhachhe"
+  },
+  "6": {
+    "person": "owner",
+    "text": "Feedback likhle seta queue te dekhachhe na, ar UI ta bhalo na ekhane, track korar jonno."
+  },
+  "7": {
+    "person": "father",
+    "text": "kono list update hole ba prediction change hole amake yellow notification e dekhabe"
+  },
+  "8": {
+    "person": "father",
+    "text": "chart guiote historical data nei, ar zoom in zoom out, puro kite er moton o nei, ota dorkar"
+  },
+  "9": {
+    "person": "father",
+    "text": "sob stock er lifetime chart laagbe, ar onek bugs aache buttons e, ogulo think koro, ar full view te chart boro dekhao"
+  },
+  "10": {
+    "person": "father",
+    "text": "NSE er sathe BSE and SME stock o thakbe, jemon ANAWIL stock ta ami khuje pelam na. TO amar sob stock chai."
+  },
+  "11": {
+    "person": "father",
+    "text": "market news sobsomoy live ar update thakte hobe, sei bujhe ota sobsomoy updated thakbe, saathe saathe special stocks er list o"
+  }
 }

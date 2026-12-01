@@ -5,8 +5,41 @@
       "what": "Portfolio: the Add a statement section renders and has no sideways scroll or missing words",
       "path": "/portfolio",
       "selector": "[data-testid=pf-upload]",
-      "widths": [1440, 400],
-      "locales": ["en-IN", "bn-IN"]
+      "widths": [
+        1440,
+        400
+      ],
+      "locales": [
+        "en-IN",
+        "bn-IN"
+      ]
+    }
+  ],
+  "_why": "One entry per section: { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms }. `section` is the pane's data-pane id on the screen's route /<screen>. Every data ticket adds its sections.",
+  "checks": [
+    {
+      "screen": "market",
+      "section": "indices",
+      "expect": [
+        "Nifty 50",
+        "25,800\\.60",
+        "21\\.02",
+        "3\\.17",
+        "1\\.32%",
+        "\\d+\\s.*\\d+\\s.*\\d+"
+      ],
+      "expect_bn": [
+        "Nifty 50",
+        "25,800\\.60",
+        "সমাপনী"
+      ],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance"
+      ],
+      "as_of": true,
+      "max_open_ms": 1000
     }
   ]
 }

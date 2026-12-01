@@ -19,6 +19,7 @@ import type { StockView, Verdict } from "../_kit/types";
 import { VChip } from "../_kit/ui";
 import { verdictKey } from "../stock/StockDetail";
 import "./today.css";
+import { meta } from "./meta";
 
 const GROUPS = [
   { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell", chip: "sell" },
@@ -213,10 +214,5 @@ export function TodayScreen() {
   );
 }
 
-const pane: PaneDef = {
-  id: "today",
-  path: "/today",
-  titleKey: "today.title",
-  Component: TodayScreen,
-};
+const pane: PaneDef = { ...meta, Component: TodayScreen };
 export default pane;

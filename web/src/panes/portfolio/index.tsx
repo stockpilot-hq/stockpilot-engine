@@ -5,6 +5,7 @@ import { Toast } from "../_kit/Toast";
 import { Holdings } from "./Holdings";
 import { Upload } from "./Upload";
 import "./portfolio.css";
+import { meta } from "./meta";
 
 function PortfolioScreen() {
   return (
@@ -15,10 +16,5 @@ function PortfolioScreen() {
     </section>
   );
 }
-const pane: Pane = {
-  id: "portfolio",
-  path: "/portfolio",
-  titleKey: "shell.nav.portfolio",
-  Component: PortfolioScreen,
-};
+const pane: Pane = { ...meta, Component: PortfolioScreen };
 export default pane;
