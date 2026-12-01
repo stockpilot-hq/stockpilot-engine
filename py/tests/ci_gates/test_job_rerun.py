@@ -15,9 +15,10 @@ def dispatch_inputs(path):
     return (load(path)[True].get("workflow_dispatch") or {}).get("inputs") or {}
 
 
-# A Job dispatch workflow runs a Job, directly through stockpilot.runtime or by calling _job.yml.
+# A Job dispatch workflow runs a Job, directly through stockpilot.runtime or by calling _job.yml. rebuild.yml (#312) runs them
+# all once from a push and never sets `rerun`: a locked Job is re-run by hand from its own workflow.
 JOBS = sorted(p for p in WORKFLOWS.glob("*.yml")
-              if p.name != "_job.yml" and ("stockpilot.runtime" in p.read_text() or "_job.yml" in p.read_text()))
+              if p.name not in ("_job.yml", "rebuild.yml") and ("stockpilot.runtime" in p.read_text() or "_job.yml" in p.read_text()))
 
 
 def test_there_are_job_workflows_to_check():

@@ -33,6 +33,7 @@ def test_only_the_allowed_workflows_are_in_github_workflows():
         "market.yml",
         "mechanical.yml",
         "fullstack.yml",
+        "rebuild.yml",
     }
     found = {p.name for p in (ROOT / ".github/workflows").glob("*.yml")}
     assert {"ci.yml", "promote.yml"} <= found <= allowed

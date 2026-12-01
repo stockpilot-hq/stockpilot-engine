@@ -40,9 +40,10 @@ class Result:
     detail: str
 
 
-def plan(fund_id: str | None, symbols: list[str] | None = None) -> list[Step]:
+def plan(fund_id: str | None, symbols: list[str] | None = None, only: list[str] | None = None) -> list[Step]:
     """Dependency order: the lists first, prices, then what reads them (facts, the forecast file, the screen), then the
-    datasets built on those, news, and the model Jobs last. `bench` is left out: it is a 90-minute benchmark, not a data Job."""
+    datasets built on those, news, and the model Jobs last. `bench` is left out: it is a 90-minute benchmark, not a data Job.
+    `only` keeps just those kinds, in plan order (the production rebuild runs the Jobs `_job.yml` cannot in jobs of its own)."""
     steps = [
         Step("universe", "universe"),
         Step("calendar", "calendar"),
@@ -64,7 +65,7 @@ def plan(fund_id: str | None, symbols: list[str] | None = None) -> list[Step]:
     if fund_id:
         steps.append(Step("fundcall", fund_id, 10))
     steps.append(Step("postmortem", "all", 10))
-    return steps
+    return [s for s in steps if only is None or s.kind in only]
 
 
 def _lines(log: str):
@@ -139,9 +140,9 @@ def render_summary(results: list[Result], tests: dict, timings: list[dict], fake
     return "\n".join(out) + "\n"
 
 
-def _run_job(step: Step, base_url: str, key: str) -> tuple[bool, str, float]:
+def _run_job(step: Step, base_url: str, key: str, upload_releases: bool = False) -> tuple[bool, str, float]:
     env = {**os.environ, "STOCKPILOT_API_URL": base_url, "STOCKPILOT_INGEST_KEY": key,
-           "STOCKPILOT_NO_RELEASE_UPLOAD": "1", **step.env}
+           **({} if upload_releases else {"STOCKPILOT_NO_RELEASE_UPLOAD": "1"}), **step.env}
     started = time.monotonic()
     try:
         done = subprocess.run(["uv", "run", "--frozen", "--project", "py", "python", "-m", "stockpilot.runtime", step.kind,
@@ -170,6 +171,9 @@ def main(argv: list[str] | None = None) -> int:
     j.add_argument("--url", default="http://127.0.0.1:8787")
     j.add_argument("--key", default=os.environ.get("LOCAL_INGEST_KEY", "k" * 40))
     j.add_argument("--out", default="results.json")
+    j.add_argument("--only", help="comma-separated Job kinds to run (default: all)")
+    j.add_argument("--fund", help="fund id for fundcall; empty skips it (default: the first fund the app lists)")
+    j.add_argument("--upload-releases", action="store_true", help="let mechanical upload its release (production)")
     r = sub.add_parser("report")
     r.add_argument("--results", default="results.json")
     r.add_argument("--tests", help="vitest --reporter=json file")
@@ -177,7 +181,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--sha", default=os.environ.get("GITHUB_SHA", "local"))
     a = ap.parse_args(argv)
     if a.cmd == "jobs":
-        results = run_steps(plan(_first_fund_id(a.url)), lambda s: _run_job(s, a.url, a.key))
+        fund = _first_fund_id(a.url) if a.fund is None else a.fund or None
+        only = a.only.split(",") if a.only else None
+        results = run_steps(plan(fund, only=only), lambda s: _run_job(s, a.url, a.key, a.upload_releases))
         Path(a.out).write_text(json.dumps([asdict(x) for x in results], indent=1))
         return 0 if all(x.ok for x in results) else 1
     results = [Result(**x) for x in json.loads(Path(a.results).read_text())]

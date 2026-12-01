@@ -36,6 +36,10 @@ on:
         description: Skip the run on a day the market is shut (scheduled runs of trading-day Jobs)
         type: boolean
         default: false
+    outputs:
+      rows:
+        description: "The N of the Job's last rows-written line (empty when it never got that far); the rebuild workflow reads it"
+        value: ${{ jobs.job.outputs.rows }}
     secrets:
       INGEST_HMAC_KEY:
         required: true
@@ -44,6 +48,8 @@ permissions:
 jobs:
   job:
     runs-on: ubuntu-latest
+    outputs:
+      rows: ${{ steps.rows.outputs.rows }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
       STOCKPILOT_API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
@@ -79,3 +85,9 @@ jobs:
           [ "$RERUN" = "true" ] && args+=(--rerun)
           set -o pipefail
           uv run --frozen --project py python -m stockpilot.runtime "$KIND" "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/job.log"
+      - name: Read the rows written
+        id: rows
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/job.log" ] || exit 0
+          echo "rows=$(uv run --frozen --project py python -c 'import sys; from stockpilot.fullstack import rows_written; n = rows_written(open(sys.argv[1]).read()); print("" if n is None else n)' "$RUNNER_TEMP/job.log")" >> "$GITHUB_OUTPUT"
