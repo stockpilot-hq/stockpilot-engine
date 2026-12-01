@@ -1,5 +1,6 @@
 """Parse daily bhavdata into prices_raw.parquet; pick top 500 by 6-month average traded value."""
-import glob, gzip, io, json, sys, datetime as dt
+import glob, gzip, io, json, sys, time, datetime as dt
+T0 = time.time()
 import pandas as pd
 
 inp, out = sys.argv[1], sys.argv[2]
@@ -18,7 +19,7 @@ num = {"PREV_CLOSE": "prev_close", "OPEN_PRICE": "open", "HIGH_PRICE": "high", "
        "NO_OF_TRADES": "trades", "DELIV_QTY": "deliv_qty", "DELIV_PER": "deliv_pct"}
 px = pd.DataFrame({"date": raw["date"], "symbol": raw["SYMBOL"].str.strip(), "series": raw["SERIES"].str.strip()})
 for k, v in num.items():
-    px[v] = pd.to_numeric(raw[k].str.strip().replace("-", None), errors="coerce")
+    px[v] = pd.to_numeric(raw[k].str.strip().replace("-", float("nan")), errors="coerce")
 px = px.dropna(subset=["date", "close"]).sort_values(["symbol", "series", "date"]).reset_index(drop=True)
 px.to_parquet(f"{out}/prices_raw.parquet", index=False)
 latest = px["date"].max(); start = latest - pd.Timedelta(days=183)
@@ -33,5 +34,6 @@ g.to_csv(f"{out}/universe.csv", index=False)
 summ = dict(price_rows=len(px), symbols=int(px.symbol.nunique()), trading_days=int(px.date.nunique()), first=str(px.date.min().date()), last=str(latest.date()),
             window_days=int(ndays), universe=len(g), universe_no_isin=int(g.isin.isna().sum()), turnover_500th_lakh=float(g.avg_turnover_lakh.iloc[-1]), turnover_1st_lakh=float(g.avg_turnover_lakh.iloc[0]),
             series_counts=px.series.value_counts().head(8).to_dict())
+summ["parse_secs"] = round(time.time() - T0, 1)
 json.dump(summ, open(f"{out}/universe-summary.json", "w"), indent=1, default=str)
 print(summ)
