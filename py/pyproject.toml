@@ -12,6 +12,7 @@ dependencies = [
   "cryptography>=50.0.2",
   "jsonschema>=4.26.0",
   "xlrd",
+  "zstandard>=0.23",
 ]
 
 [dependency-groups]
