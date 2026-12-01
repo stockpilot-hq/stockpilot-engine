@@ -101,7 +101,7 @@ story,check_id,ticket,kind,what
 69,C-069-3,MONEYLOTS,unit,"lint fails any Date use in money; rounding helpers match Python's round, // and int on fixtures"
 70,C-070-1,SYNC,contract,the Kite callback stores raw holdings and trades and reports the count of changes
 70,C-070-2,SYNC,preview e2e,Sync steps run to done with a mock Kite
-70,C-070-3,SYNC,production health,a real Sync in production stores holdings and reports changes (after cutover)
+70,C-070-3,SYNC,production health,a real Sync in production stores holdings and reports changes (after launch)
 71,C-071-1,CIGATES,unit,the never-order check fails any broker order endpoint in code
 72,C-072-1,SYNC,contract,Refresh starts the documents workflow; it reads new files only and writes rows by job key
 73,C-073-1,SYNC,unit,made-up documents in the real layouts parse to the known rows
@@ -140,7 +140,6 @@ story,check_id,ticket,kind,what
 98,C-098-1,MIGRATE,contract,"on fixtures in v2's shapes, migrated feedback count equals v2's"
 99,C-099-1,ADMIN,preview e2e,Admin sections render; Try again requeues a Job
 99,C-099-2,ADMIN,prototype review,"the owner said ""looks good"" to the live Admin prototype"
-100,C-100-1,ORCH,unit,a UI ticket labelled prototype-waiting is never resumed by dispatch and counts toward the cap of 3; no UI ticket starts above 80% of the month's build minutes
 101,C-101-1,ADMINCTL,contract,paused releases move nothing to production
 102,C-102-1,SKELAPI,contract,a flagged pane is hidden until switched on
 103,C-103-1,ADMINCTL,contract,a paused Job kind starts no Job
@@ -174,8 +173,8 @@ story,check_id,ticket,kind,what
 122,C-122-1,OPS,production health,a forced red opens exactly one issue
 123,C-123-1,OPS,production health,promise results are stored daily
 124,C-124-1,OPS,production health,each dependency check reports
-125,C-125-1,BACKUP,production health,the backup heartbeat is green nightly (after cutover)
-126,C-126-1,BACKUP,production health,"the drill restores into the preview D1, compares counts and reports (after cutover)"
+125,C-125-1,BACKUP,production health,the backup heartbeat is green nightly (after launch)
+126,C-126-1,BACKUP,production health,"the drill restores into the preview D1, compares counts and reports (after launch)"
 127,C-127-1,BACKUP,production health,the tracker lists every secret in the secrets list with its expiry
 128,C-128-1,BACKUP,contract,rows past the archive age move to Parquet and leave D1
 129,C-129-1,JOBS,contract,past the daily cap a model Job is refused and the pane says next update tomorrow; a repeat brief returns the cached answer
@@ -201,23 +200,13 @@ story,check_id,ticket,kind,what
 148,C-148-1,HARDEN,unit,the Renovate config is valid; patch updates auto-merge
 149,C-149-1,SKELAPI,unit,"new-area creates the contract file, route, schema, pane, words and a passing test, and the new area touches no file outside its folders and contract/"
 150,C-150-1,SETUP,session report,every setup step is recorded green in setup.md
-151,C-151-1,ORCH,unit,dispatch picks ready tickets with disjoint files and claims each once per account
-151,C-151-2,ORCH,unit,two dispatchers claiming one ticket: the earliest claim comment wins and the other withdraws; a claim with no push for 6 hours while its account is refused is released
-152,C-152-1,ORCH,unit,a stopped builder with a red PR is resumed with the failing output; a merged PR's session is archived; builders hold their own PR subscription
-152,C-152-2,ORCH,unit,"a builder silent 45 minutes, disconnected or failed is nudged, then replaced from lane/<key> at the next wake, then labelled needs-planner after three; a prototype-waiting builder is never touched"
-153,C-153-1,ORCH,unit,a builder that stopped with unticked checks is resumed; a Left over line outside owned paths becomes a ticket
-153,C-153-2,ORCH,unit,a due private-run check plans one session in private; the trace copy differing from the private trace plans a sync PR
-153,C-153-3,ORCH,unit,a ticket with no owned paths runs alone until its claim comment declares them
-154,C-154-1,ORCH,unit,an open hotfix issue plans a builder on the next wake even above 90%
-155,C-155-1,ORCH,unit,"pace reads each session's rate-limit status and starts nothing at allowed_warning, at rejected before resetsAt, or at a seven-day warning on the driver"
 155,C-155-2,SKELAPI,contract,"/api/status answers without a secret, carries check results and budget percentages, and no private value"
-156,C-156-1,ORCH,unit,"each account's pinned comment shows its quota reading, running tickets and prototypes waiting"
 157,C-157-1,SETUP,session report,the banner is shown; no sp-* timer or v2 workflow runs
-158,C-158-1,CUTOVER,contract,"the final migration report matches every table's count and checksum, by the per-table list"
+158,C-158-1,LAUNCH,contract,"the final migration report matches every table's count and checksum, by the per-table list"
 158,C-158-2,MIGRATE,contract,"on fixtures, every v2 D1 table, the KV queue and the vault's tables is copied, rebuilt or dropped per its list, and a rerun changes nothing"
-159,C-159-1,CUTOVER,production health,the cutover gate reads every check green except those marked after cutover
+159,C-159-1,LAUNCH,production health,the launch gate reads every check green except those marked after launch
 159,C-159-2,SKELAPI,production health,"after each promotion the check runner stores every production check's result, shown on health"
-160,C-160-1,CUTOVER,production health,the soak counter shows in the morning email until the tag (after cutover)
+160,C-160-1,LAUNCH,production health,the soak counter shows in the morning email until the tag (after launch)
 161,C-161-1,RETIRE,production health,each retired path answers gone or is absent
 162,C-162-1,VMCLEAN,session report,"sp-* units, the DuckDB file and site/ are absent"
 163,C-163-1,RETIRE,unit,"doc check: pointers resolve, ADRs are indexed"
@@ -225,7 +214,7 @@ story,check_id,ticket,kind,what
 165,C-165-1,EMAIL,contract,the digest route lists newly waiting prototypes with links and is empty when none are new
 166,C-166-1,MIGRATE,session report,the cockpit ran the rehearsal into v3 production; holdings at the v3 address equal the last Kite snapshot
 167,C-167-1,SETUP,session report,a forced red health makes the hourly Apps Script check send its email
-168,C-168-1,CUTOVER,production health,stockpilotgn.pages.dev serves v3 through the front door and the Kite callback path answers; a rollback restores v2
+168,C-168-1,LAUNCH,production health,stockpilotgn.pages.dev serves v3 through the front door and the Kite callback path answers; a rollback restores v2
 169,C-169-1,OPS,contract,watcher issues are opened by stockpilot-bot
 169,C-169-2,FEEDBACK,contract,feedback tickets are opened by stockpilot-bot
 170,C-170-1,CALLS,contract,"a call outside 5% to 95%, without a base rate of 30 cases or a horizon is held back; a thin or moved bucket adds ""limited evidence""; the screen is deterministic"

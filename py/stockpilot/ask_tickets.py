@@ -1,7 +1,7 @@
 """ASKS (spec #24 stories 87 and 88): the father's asks become GitHub tickets, and a closed ticket moves its ask to Done.
 
 An ask is ready for a ticket when the code routed it `auto` and it was understood, or when the owner pressed Approve (the Worker sets
-`being_built` and leaves `issue_number` empty). The ticket quotes the original words, carries `ready-for-agent` so the orchestrator
+`being_built` and leaves `issue_number` empty). The ticket quotes the original words, carries `ready-for-agent` so the spec session
 picks it up (CLAUDE.md: new tickets get that label) and one of `auto` or `owner-approved`. An ask the father marked "not what I meant"
 gets no ticket. When the ticket closes, the ask is `done` (completed) or `declined` (closed as not planned) and its author gets a yellow mark.
 

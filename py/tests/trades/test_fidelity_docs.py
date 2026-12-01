@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from stockpilot import backup, store
+from stockpilot import store
 from stockpilot.trades import fidelity_docs as fd
 
 FIX = Path(__file__).parents[1] / "fixtures" / "trades"
@@ -58,13 +58,12 @@ def test_a_statement_with_no_activity_has_no_events_and_is_not_an_error():
     assert fd.parse_text("STOCK PLAN SERVICES REPORT\nFebruary 1, 2026 - February 28, 2026\nAccount Summary\n").events == []
 
 
-def test_save_replaces_one_documents_rows_and_the_table_is_in_state_backup(tmp_path):
+def test_save_replaces_one_documents_rows(tmp_path):
     db = store.open(tmp_path / "a.duckdb")
     doc = fd.parse_text(read("fidelity_year_end.txt"))
     fd.save(db, doc, "f1")
     fd.save(db, doc, "f1")
     assert db.execute("select count(*) from fidelity_events").fetchone()[0] == 4
-    assert "fidelity_events" in backup.STATE_TABLES
 
 
 # --- the stage 7 reconciliation with the vests and sales we hold -------------------------------------------------
