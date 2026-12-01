@@ -40,7 +40,7 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
 
 **How long to wait** (measured 30 Nov 2026; wait on the run, never a guessed sleep)
 - `ci`: about 3 min, 4 at most (`py` 3, `ts` 2, every gate under 20 s). Lint fails within 20 s.
-- `promote`: up to 5 min when it deploys.
+- `deploy` (manual): up to 5 min.
 - Wait with `gh pr checks <n> --watch --fail-fast` or `gh run watch <id> --exit-status`, under `timeout 360`. If the
   timeout passes, read `gh run view <id> --json status,jobs`: a check can stay "pending" after its run has ended.
 
@@ -61,7 +61,7 @@ A claude.ai cloud session on this repo. Each line below was tried in such a sess
 **Facts read from the repo**
 - Jobs through `.github/workflows/_job.yml` run the commit they were dispatched at (the log's first line names it), so a
   re-run uses fixed code. The standalone workflows (news, fundcall, postmortem) still check out `production`.
-- `main` runs `promote`, a plain `wrangler deploy` to production on Cloudflare account 2. No pause, smoke or verify step. Account 1 serves preview only.
+- Production deploys only when someone dispatches `deploy.yml` on `main`: apply migrations, then a plain `wrangler deploy` to Cloudflare account 2. No pause, smoke or verify step. Account 1 serves preview only.
 
 ## How work flows
 
@@ -73,7 +73,7 @@ Work flows spec, tickets, code, with Matt's skills.
 - One spec is active at a time; specs run in order. A cloud session runs `/implement-spec <spec issue>` and works every wave with subagents on one integration branch. When its account's usage runs out, a session on another account runs the same line and carries on from the tickets and the integration branch. No session starts other sessions.
 - When `/implement-spec` has finished and its code review is fixed, the same session merges its PR once CI is green: enable auto-merge, and it merges when the `gate` check passes. The owner judges the running app, not the code. Merging to main deploys to production; a short outage is acceptable.
   There is no pause, smoke check or rollback. Details in `docs/release/README.md`.
-- A spec is done when it is deployed, not when it merges. After merging, the same session reads the `promote` log for the merge commit, runs the tickets' post-merge steps and fixes a red one forward through a new PR. It stops only for what the owner alone can do, and says exactly what to click. A spec with post-merge steps is closed after them, so its PR names it without a closing keyword.
+- A spec is done when it is deployed, not when it merges. After merging, the same session dispatches `deploy.yml`, reads its log, runs the tickets' post-merge steps and fixes a red one forward through a new PR. It stops only for what the owner alone can do, and says exactly what to click. A spec with post-merge steps is closed after them, so its PR names it without a closing keyword.
 - Cloud sessions run on the `stockpilot-engine` environment, one per Claude account; how to create it is in `docs/agents/cloud-environment.md`.
 - Start from `origin/main` after `git fetch origin main`; local `main` in a cloud clone can be stale. Base implementer worktrees and code reviews on `origin/main` or the integration branch, never local `main`.
 - Inside a worktree, run one plain command per call; the worktree sandbox refuses compound commands (`;`, chains, heredocs) that name git.

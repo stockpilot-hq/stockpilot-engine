@@ -10,7 +10,7 @@ CI = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
 def test_only_the_allowed_workflows_are_in_github_workflows():
     allowed = {
         "ci.yml",
-        "promote.yml",
+        "deploy.yml",
         "calendar.yml",
         "_job.yml",
         "funds.yml",
@@ -36,7 +36,7 @@ def test_only_the_allowed_workflows_are_in_github_workflows():
         "rebuild.yml",
     }
     found = {p.name for p in (ROOT / ".github/workflows").glob("*.yml")}
-    assert {"ci.yml", "promote.yml"} <= found <= allowed
+    assert {"ci.yml", "deploy.yml"} <= found <= allowed
 
 
 def test_ci_keeps_the_merge_group_trigger():

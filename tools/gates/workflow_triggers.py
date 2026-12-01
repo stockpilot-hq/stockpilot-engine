@@ -1,4 +1,4 @@
-"""Workflow-triggers gate: every workflow except ci.yml and promote.yml starts only by workflow_dispatch (v3.2, #297: Jobs start by hand only until launch, so
+"""Workflow-triggers gate: every workflow except ci.yml starts only by workflow_dispatch (v3.2, #297: Jobs start by hand only until launch, so
 no workflow carries a `schedule`). The one exception to "dispatch only" is fullstack.yml (v3.2 #298): a push to a named
 integration branch plus workflow_dispatch, with explicit `permissions` and no Cloudflare secret or address. The other is rebuild.yml
 (v3.2 #312): a push to `main` limited to the paths `ops/rebuild/**`, plus workflow_dispatch, with explicit `permissions`. No other push, pull_request or other event may start one.
@@ -18,14 +18,14 @@ import re
 
 import yaml
 
-EXEMPT = {"ci.yml", "promote.yml"}
+EXEMPT = {"ci.yml"}
 FULLSTACK = {"fullstack.yml"}  # v3.2 #298: a push to the named integration branch, or by hand; no Cloudflare, explicit permissions
 REBUILD = {"rebuild.yml"}  # v3.2 #312: runs every Job once in production; started by merging a change under ops/rebuild/, or by hand
 REUSABLE = {"_job.yml"}  # called by the dispatch-only workflows; starts nothing by itself
 MAIN_GUARD = "refs/heads/main"
 CLOUDFLARE = re.compile(r"secrets\.(CF_|D1_|INGEST_HMAC_KEY|SP_)|vars\.APP_URL|workers\.dev|CLOUDFLARE|wrangler")
 PRODUCTION_READ = re.compile(
-    r"\b(curl|wget)\b|migrate/promote\.ts|/api/(status|checks|health|admin)\b|tools/check-status"
+    r"\b(curl|wget)\b|/api/(status|checks|health|admin)\b|tools/check-status"
 )
 
 
@@ -34,7 +34,7 @@ PRODUCTION_READ = re.compile(
 MANUAL = {
     "calendar.yml", "dividends.yml", "facts.yml", "forecast.yml", "fundholdings.yml", "funds.yml", "history.yml", "lists.yml",
     "market.yml", "mechanical.yml", "news.yml", "record.yml", "screen.yml", "universe.yml", "usprices.yml",
-    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml",
+    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml", "deploy.yml",
 }
 
 
