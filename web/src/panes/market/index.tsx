@@ -183,7 +183,7 @@ function MarketScreen() {
   return (
     <section className="mk">
       <header className="k-head">
-        <p className="k-eyebrow">{t("v2.market")}</p>
+        <p className="k-eyebrow">{t("market.market")}</p>
         <h1>{t("mk.title")}</h1>
         <p>{t("v3.every15")}</p>
       </header>
@@ -194,7 +194,7 @@ function MarketScreen() {
         <aside className="mk-side">
           <IndicesStrip />
           <Later section="sector" title={t("v3.sectorMood")} body={t("mk.sectorLater")} />
-          <Later section="funds" title={t("v2.mFlows")} body={t("mk.fundsLater")} />
+          <Later section="funds" title={t("market.mFlows")} body={t("mk.fundsLater")} />
           <Later section="exposure" title={t("v3.exposure")} body={t("mk.exposureLater")} />
         </aside>
       </div>

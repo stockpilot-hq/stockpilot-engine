@@ -200,9 +200,9 @@ export function ListPage({
                         type="button"
                         className="k-star"
                         aria-pressed={w.star.has(s.id)}
-                        aria-label={t("v2.watchStar")}
+                        aria-label={t("_kit.watchStar")}
                         onClick={() =>
-                          watch.toggleStar(s.id, t("v2.added"), t("v2.removed"), s.name)
+                          watch.toggleStar(s.id, t("_kit.added"), t("_kit.removed"), s.name)
                         }
                       >
                         {w.star.has(s.id) ? "★" : "☆"}
@@ -223,7 +223,7 @@ export function ListPage({
         </div>
       )}
       <Toast />
-      {live ? null : <p className="k-sample">{t("v2.proto")}</p>}
+      {live ? null : <p className="k-sample">{t("_kit.proto")}</p>}
     </section>
   );
 }
@@ -241,11 +241,11 @@ const SCREEN: Record<
     })),
   },
   chance: {
-    label: "v2.uChance",
+    label: "_kit.uChance",
     opts: [
-      { id: "60", label: "v2.uChP60", test: (s) => s.strength >= 60 },
-      { id: "50", label: "v2.uChP50", test: (s) => s.strength >= 50 && s.strength < 60 },
-      { id: "lo", label: "v2.uChLow", test: (s) => s.strength < 50 },
+      { id: "60", label: "_kit.uChP60", test: (s) => s.strength >= 60 },
+      { id: "50", label: "_kit.uChP50", test: (s) => s.strength >= 50 && s.strength < 60 },
+      { id: "lo", label: "_kit.uChLow", test: (s) => s.strength < 50 },
     ],
   },
 };
@@ -285,11 +285,11 @@ function Screener({
       ))}
       {any && (
         <button type="button" className="k-link" onClick={() => setSf({})}>
-          {t("v2.uClear")}
+          {t("_kit.uClear")}
         </button>
       )}
       <span className="k-note">
-        {total} {t("v2.uStocks")}
+        {total} {t("_kit.uStocks")}
       </span>
     </div>
   );

@@ -47,7 +47,7 @@ function Body({ d }: { d: ListsResponse }) {
       live
       plain
       keepOrder
-      eyebrow={t("v2.follow")}
+      eyebrow={t("worth.follow")}
       title={t("worth.title")}
       sub={
         d.counts
@@ -79,7 +79,7 @@ function Worth() {
     <Pane<ListsResponse>
       bare="titled"
       id="worth"
-      title={t("v2.follow")}
+      title={t("worth.follow")}
       route={screenRoutes.lists}
       asOf="panes.asof.list"
       updatedAt={(d) => d.lists.find((l) => l.list === "top10")?.updated_at ?? null}
