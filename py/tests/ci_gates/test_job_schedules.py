@@ -44,6 +44,28 @@ def test_a_nested_job_asking_for_more_permission_than_its_caller_gives_fails():
     assert problems({"_job.yml": job, "x.yml": caller_ok}, "permission") == []
 
 
+FEEDS = {"on": {"schedule": [{"cron": "30 14 * * *"}], "workflow_dispatch": None}, "permissions": {"contents": "write"}}
+
+
+def feeds(**over):
+    return yaml.safe_dump({"name": "feeds", **{**FEEDS, **over}, "jobs": {"a": {"runs-on": "x", "steps": [{"run": "true"}]}}})
+
+
+def test_feeds_may_have_the_one_schedule():
+    assert wt.check({"feeds.yml": feeds()}) == []
+
+
+def test_a_second_workflow_with_a_schedule_fails():
+    assert problems({"feeds.yml": feeds(), "calendar.yml": wf("calendar", ["30 1 * * *"])}, "calendar.yml")
+
+
+def test_feeds_fails_on_cloudflare_or_production_reads_or_wider_permissions():
+    bad = yaml.safe_dump({"name": "feeds", **FEEDS, "jobs": {"a": {"runs-on": "x", "steps": [{"run": "curl https://x.workers.dev/api/status", "env": {"K": "${{ secrets.CF_TOKEN }}"}}]}}})
+    found = wt.check({"feeds.yml": bad})
+    assert any("Cloudflare" in p for p in found) and any("reads production" in p for p in found)
+    assert wt.check({"feeds.yml": feeds(permissions={"contents": "write", "actions": "write"})})
+
+
 def test_the_repo_has_no_schedule_problems():
     files = {p.name: p.read_text() for p in WORKFLOWS.glob("*.y*ml")}
     assert [p for p in wt.check(files) if any(k in p for k in ("schedule", "cron", "classified", "permission"))] == []
