@@ -5,7 +5,7 @@ from tlib import *
 
 out = sys.argv[1]
 today = dt.date.today()
-days = [d for d in weekdays(today, 10)][::-1]
+days = weekdays(today, 10)[::-1]
 fa = Fetcher("probe-arch", out, threads=2, interval=0.5)
 fj = Fetcher("probe-json", out, threads=1, interval=1.1, json_api=True)
 res = []
@@ -31,7 +31,7 @@ def rec(source, f, key, url, **kw):
     res.append(info)
 # find latest published day
 latest = None
-for d in reversed(days):
+for d in days:
     st, b = fa.get("N1", ddmmyyyy(d), f"{ARCH}/products/content/sec_bhavdata_full_{ddmmyyyy(d)}.csv")
     if st == 200:
         latest = d; break
@@ -54,6 +54,14 @@ for k, u in {
  "O2": "https://query1.finance.yahoo.com/v8/finance/chart/RELIANCE.NS?range=5d&interval=1d",
 }.items():
     rec(k, fa, k, u, retry_throttle=False)
+import sys as _s
+for host in ("https://www.nseindia.in", "https://www.nseindia.com", "https://nseindia.com"):
+    try:
+        r = fj.client.get(host + "/api/holiday-master?type=trading")
+        print("HOSTTEST", host, r.status_code, r.headers.get("location"), len(r.content), r.content[:100])
+        r = fj.client.get(host + "/api/holiday-master?type=trading", follow_redirects=True)
+        print("HOSTTEST-follow", host, r.status_code, str(r.url), len(r.content), r.content[:100])
+    except Exception as e: print("HOSTTEST", host, "ERR", repr(e)[:150])
 W = WWW + "/api"
 fd = dmy(L - dt.timedelta(days=30)); td = dmy(L)
 for k, u in {

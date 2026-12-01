@@ -48,7 +48,7 @@ class Fetcher:
         if json_api:
             try:
                 r = self.client.get(WWW + "/", follow_redirects=True)
-                self.log("prime", "home", r.status_code, len(r.content), 0)
+                self.log("prime", "home", r.status_code, len(r.content), 0, extra={'final': str(r.url)})
             except Exception as e:  # noqa: BLE001
                 self.log("prime", "home", 0, 0, 0, err=repr(e)[:120])
 
@@ -74,13 +74,14 @@ class Fetcher:
             self.log(source, key, -1, 0, 0)
             return -1, None
         status, body, t, n = 0, None, 0.0, 0
-        err = None
+        err, loc = None, None
         for n in range(1, retries + 2):
             self._pace()
             t = time.time()
             try:
                 r = self.client.get(url, headers=headers)
                 status, body, err = r.status_code, r.content, None
+                loc = r.headers.get('location')
                 if status == 200 and stub_check and stub_check(body):
                     status = 299
             except Exception as e:  # noqa: BLE001
@@ -101,7 +102,7 @@ class Fetcher:
                     self.stop_info = dict(at_request=len(self.rows) + 1, t=round(time.time() - self.t0, 1), status=status, key=key)
             elif status in (200, 404, 299):
                 self.consec = 0
-        self.log(source, key, status, len(body or b""), secs, n, err)
+        self.log(source, key, status, len(body or b""), secs, n, err, extra=({'loc': loc} if loc else None))
         return status, (body if status == 200 else None)
 
     def save(self, rel, data: bytes, compress=True):
