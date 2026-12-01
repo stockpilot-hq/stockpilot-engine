@@ -7,11 +7,13 @@ concurrency: {group: trial-data, cancel-in-progress: true}
 jobs:
   plan:
     runs-on: ubuntu-latest
-    outputs: {stages: "${{ steps.s.outputs.stages }}"}
+    outputs: {stages: "${{ steps.s.outputs.stages }}", reuse: "${{ steps.r.outputs.reuse }}"}
     steps:
       - uses: actions/checkout@v4
       - id: s
         run: echo "stages=$(python3 trial/src/plan.py)" >> $GITHUB_OUTPUT
+      - id: r
+        run: echo "reuse=$(python3 -c "import json;print(json.load(open('trial/run.json')).get('reuse',''))")" >> $GITHUB_OUTPUT
   probe:
     needs: plan
     if: contains(needs.plan.outputs.stages, ',probe,')
@@ -146,7 +148,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.reuse == ''
         with: {path: in}
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.reuse != ''
+        with: {path: in, run-id: "${{ needs.plan.outputs.reuse }}", github-token: "${{ github.token }}"}
       - run: cd trial && uv sync --frozen && uv run python src/build_models.py ../in ../out/m
       - uses: actions/upload-artifact@v4
         if: always()
@@ -159,7 +165,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.reuse == ''
         with: {path: in}
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.reuse != ''
+        with: {path: in, run-id: "${{ needs.plan.outputs.reuse }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.reuse != ''
+        with: {path: in/models, name: models}
       - run: cd trial && uv sync --frozen && uv run python src/report.py ../in ../out/report
       - uses: actions/upload-artifact@v4
         if: always()
