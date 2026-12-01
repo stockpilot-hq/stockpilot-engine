@@ -16,6 +16,7 @@ jobs:
     needs: plan
     if: contains(needs.plan.outputs.stages, 'probe')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -27,6 +28,7 @@ jobs:
     needs: plan
     if: contains(needs.plan.outputs.stages, 'diag7')
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -34,3 +36,106 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: diag7, path: out/diag7, retention-days: 3}
+  bench-1x1:
+    needs: plan
+    if: always() && contains(needs.plan.outputs.stages, 'bench')
+    uses: ./.github/workflows/trial-bench.yml
+    with: {n: '1', t: '1', shards: '[0]'}
+  bench-1x4:
+    needs: [plan, bench-1x1]
+    if: always() && contains(needs.plan.outputs.stages, 'bench')
+    uses: ./.github/workflows/trial-bench.yml
+    with: {n: '1', t: '4', shards: '[0]'}
+  bench-5x4:
+    needs: [plan, bench-1x4]
+    if: always() && contains(needs.plan.outputs.stages, 'bench')
+    uses: ./.github/workflows/trial-bench.yml
+    with: {n: '5', t: '4', shards: '[0,1,2,3,4]'}
+  bench-20x4:
+    needs: [plan, bench-5x4]
+    if: always() && contains(needs.plan.outputs.stages, 'bench')
+    uses: ./.github/workflows/trial-bench.yml
+    with: {n: '20', t: '4', shards: '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]'}
+  daily:
+    needs: plan
+    if: contains(needs.plan.outputs.stages, 'daily')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: {shard: [0, 1, 2, 3, 4]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: cd trial && uv sync --frozen && uv run python src/fetch_daily.py ../out/d ${{ matrix.shard }} 5 4 285
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "daily-${{ matrix.shard }}", path: out/d, retention-days: 3}
+  latest:
+    needs: plan
+    if: contains(needs.plan.outputs.stages, 'latest')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: cd trial && uv sync --frozen && uv run python src/fetch_latest.py ../out/l
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: latest, path: out/l, retention-days: 3}
+  nav:
+    needs: plan
+    if: contains(needs.plan.outputs.stages, 'nav')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: cd trial && uv sync --frozen && uv run python src/fetch_nav.py ../out/n 365
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: nav, path: out/n, retention-days: 3}
+  universe:
+    needs: [plan, daily, latest]
+    if: ${{ !cancelled() && contains(needs.plan.outputs.stages, 'universe') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/download-artifact@v4
+        with: {path: in}
+      - run: cd trial && uv sync --frozen && uv run python src/build_universe.py ../in ../out/u
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: universe, path: out/u, retention-days: 3}
+  xbrl:
+    needs: [plan, universe]
+    if: ${{ !cancelled() && contains(needs.plan.outputs.stages, 'xbrl') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: {shard: [0, 1, 2, 3, 4]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/download-artifact@v4
+        with: {name: universe, path: in-u}
+      - run: cd trial && uv sync --frozen && uv run python src/fetch_xbrl.py ../out/x ${{ matrix.shard }} 5 ../in-u/universe.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "xbrl-${{ matrix.shard }}", path: out/x, retention-days: 3}
+  models:
+    needs: [plan, universe, xbrl, nav]
+    if: ${{ !cancelled() && contains(needs.plan.outputs.stages, 'models') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/download-artifact@v4
+        with: {path: in}
+      - run: cd trial && uv sync --frozen && uv run python src/build_models.py ../in ../out/m
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: models, path: out/m, retention-days: 3}

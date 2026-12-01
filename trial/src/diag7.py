@@ -3,7 +3,7 @@ import datetime as dt, json, sys, collections
 from tlib import *
 
 out = sys.argv[1]
-f = Fetcher("diag7", out, threads=1, interval=1.1, json_api=True)
+f = Fetcher("diag7", out, threads=1, interval=1.1, json_api=True, timeout=25)
 W = WWW + "/api"
 res = []
 
@@ -31,6 +31,8 @@ def q(name, path, **extra):
             elif not rows: info["head"] = b[:150].decode("utf8", "replace")
         except Exception as e: info["parse_err"] = repr(e)[:80]
     res.append(info); print(json.dumps(info)[:420], flush=True)
+    json.dump(res, open(f"{out}/diag7.json", "w"), indent=1)
+    f.dump()
 
 windows = {
  "2026-Q1": (dt.date(2026,1,1), dt.date(2026,3,31)), "2026-Jun": (dt.date(2026,6,1), dt.date(2026,6,30)),

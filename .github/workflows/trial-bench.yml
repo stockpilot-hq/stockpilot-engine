@@ -1,0 +1,22 @@
+name: trial-bench
+on:
+  workflow_call:
+    inputs:
+      n: {type: string, required: true}
+      t: {type: string, required: true}
+      shards: {type: string, required: true}
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: cd trial && uv sync --frozen && uv run python src/bench.py ../out/b ${{ matrix.shard }} ${{ inputs.n }} ${{ inputs.t }} 60 16
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "bench-${{ inputs.n }}x${{ inputs.t }}-${{ matrix.shard }}", path: out/b, retention-days: 3}
