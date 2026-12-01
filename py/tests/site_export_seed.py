@@ -51,9 +51,6 @@ def seed(path):
     db.execute("insert into surveillance values (?, 'ASMCO', 'ASM stage 2')", [AS_OF - timedelta(days=1)])   # WIPRO entered today
     db.execute("insert into results_calendar values ('TCS', ?, 'Financial Results', ''), ('TCS', ?, 'Financial Results', '')",
                [AS_OF + timedelta(days=20), AS_OF - timedelta(days=70)])
-    for n in range(6):
-        day = AS_OF - timedelta(days=n)
-        db.execute("insert into flows values (?, 'FII', 1000, 1200, ?), (?, 'DII', 1500, 1300, ?)", [day, -200 - n, day, 200 + n])
     for name, base in [("Nifty Bank", 44000), ("NIFTY Midcap 100", 50000), ("Nifty Smallcap 250", 15000), ("India VIX", 13)]:
         for n in range(30):
             db.execute("insert into index_levels values (?, ?, ?, null, null, null)", [AS_OF - timedelta(days=n), name, base + n])

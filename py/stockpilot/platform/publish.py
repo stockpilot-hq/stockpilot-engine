@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from .job import Output
@@ -119,6 +120,16 @@ class ModelReader:
             return []
         filters = [("date", ">=", date.fromisoformat(since))] if since else None
         return pq.read_table(io.BytesIO(raw), columns=columns, filters=filters).to_pylist()
+
+
+    def days(self, table: str, since: str | None = None) -> list[str]:
+        """The distinct days a model table has rows for (from `since`), oldest first; reads the `date` column only."""
+        raw = self.store.get(MODEL_TAG, f"{table}.parquet")
+        if raw is None:
+            return []
+        filters = [("date", ">=", date.fromisoformat(since))] if since else None
+        col = pq.read_table(io.BytesIO(raw), columns=["date"], filters=filters)["date"]
+        return sorted(d.isoformat() for d in pc.unique(col).to_pylist())
 
 
 def _payload_file(key: str) -> str:

@@ -38,9 +38,47 @@ export const MarketIndices = z.object({
 });
 export type MarketIndices = z.infer<typeof MarketIndices>;
 
+/** One category's cash figures for a day, in rupees crore. */
+export const FlowAmounts = z.object({ buy: z.number(), sell: z.number(), net: z.number() });
+export type FlowAmounts = z.infer<typeof FlowAmounts>;
+
+/** `market.flows`: FII and DII cash buy, sell and net, the last 20 saved days newest first (the first is the latest day), the
+ *  first day ever saved, and trading days with prices but no saved file (named, never a zero row). */
+export const MarketFlows = z.object({
+  as_of: IsoDate.nullable(),
+  since: IsoDate.nullable(),
+  missing_days: z.array(IsoDate),
+  days: z.array(z.object({ date: IsoDate, fii: FlowAmounts, dii: FlowAmounts })),
+});
+export type MarketFlows = z.infer<typeof MarketFlows>;
+
+/** One stock in the movers lists; `name` is null when the master list does not know the stock. */
+export const Mover = z.object({
+  symbol: z.string().min(1),
+  name: z.string().nullable(),
+  close: z.number(),
+  change_pct: z.number(),
+  turnover_cr: z.number(),
+});
+export type Mover = z.infer<typeof Mover>;
+
+/** `market.movers`: the day's top gainers and losers among stocks that traded at least `floor_cr` crore rupees. */
+export const MarketMovers = z.object({
+  as_of: IsoDate.nullable(),
+  floor_cr: z.number(),
+  gainers: z.array(Mover),
+  losers: z.array(Mover),
+  unnamed: z.number().int().min(0),
+});
+export type MarketMovers = z.infer<typeof MarketMovers>;
+
 export const MarketPayloadBody = z.object({
   version: z.literal(1),
-  sections: z.object({ indices: MarketIndices.optional() }),
+  sections: z.object({
+    indices: MarketIndices.optional(),
+    flows: MarketFlows.optional(),
+    movers: MarketMovers.optional(),
+  }),
 });
 export type MarketPayloadBody = z.infer<typeof MarketPayloadBody>;
 

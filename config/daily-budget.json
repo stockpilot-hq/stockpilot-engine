@@ -101,6 +101,8 @@
     "prices_nse": { "platform": true, "rows_read": 0, "rows_written": 0 },
     "master": { "platform": true, "rows_read": 0, "rows_written": 0 },
     "indices": { "platform": true, "rows_read": 0, "rows_written": 2 },
+    "flows": { "platform": true, "rows_read": 0, "rows_written": 2 },
+    "movers": { "platform": true, "rows_read": 0, "rows_written": 2 },
     "stock payloads": { "rows_read": 0, "rows_written": 9000 },
     "fund payloads": { "rows_read": 0, "rows_written": 1600 },
     "screen payloads": { "rows_read": 0, "rows_written": 100 },

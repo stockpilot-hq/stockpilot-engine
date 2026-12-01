@@ -1,4 +1,4 @@
-"""The seeded site DB plus the sources lane R3 builds (delivery, deals, results calendar, flows, headlines), the
+"""The seeded site DB plus the sources lane R3 builds (delivery, deals, results calendar, headlines), the
 base rates and the sector indices the forecaster reads. Tables R3 owns are created here only when they are missing."""
 import json
 from datetime import date, datetime, timedelta
@@ -10,7 +10,6 @@ R3_TABLES = [
     "create table delivery (date date, symbol varchar, series varchar, deliv_qty double, deliv_pct double)",
     "create table deals (date date, symbol varchar, kind varchar, client varchar, side varchar, quantity double, price double)",
     "create table results_calendar (symbol varchar, date date, purpose varchar, detail varchar)",
-    "create table flows (date date, category varchar, buy_cr double, sell_cr double, net_cr double)",
     "create table headlines (symbol varchar, published_at timestamp, title varchar, source varchar, url varchar, fetched_on date)",
 ]
 SECTOR_INDEX = {"IT": "Nifty IT", "Banks": "Nifty Bank", "Auto": "Nifty Auto", "Pharma": "Nifty Pharma", "FMCG": "Nifty FMCG"}
@@ -34,9 +33,6 @@ def add_sources(db, day=AS_OF):
     for n, d in enumerate(days):
         for sym in ("INFY", "SBIN", "WIPRO", "TCS", "ICICIBANK"):
             db.execute("insert into delivery values (?, ?, 'EQ', 100000, ?)", [d, sym, 40 + (n % 5) * 3 + (15 if d == day and sym == "SBIN" else 0)])
-        if n >= 25:
-            db.execute("insert into flows values (?, 'FII', 9000, 11000, ?)", [d, -2000 - n])
-            db.execute("insert into flows values (?, 'DII', 11000, 9500, 1500)", [d])
     db.execute("insert into deals values (?, 'SBIN', 'bulk', 'Societe Generale', 'BUY', 4500000, 812.5)", [day - timedelta(days=6)])
     db.execute("insert into results_calendar values ('WIPRO', ?, 'Financial Results', 'Q2')", [day + timedelta(days=15)])
     db.execute("insert into results_calendar values ('INFY', ?, 'Financial Results', 'Q2')", [day + timedelta(days=6)])

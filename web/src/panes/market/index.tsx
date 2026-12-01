@@ -13,7 +13,9 @@ import { dayMove, pct, plainText, stamp } from "../../format";
 import { Bannered, Pane } from "../../panekit";
 import { useWords } from "../../words";
 import { Spark, VChip } from "../_kit/ui";
+import { FlowsSection } from "./Flows";
 import { IndicesSection } from "./Indices";
+import { MoversSection } from "./Movers";
 import "./market.css";
 import { meta } from "./meta";
 
@@ -195,6 +197,8 @@ function MarketScreen() {
         </div>
         <aside className="mk-side">
           <IndicesSection />
+          <FlowsSection />
+          <MoversSection />
           <Later section="sector" title={t("v3.sectorMood")} body={t("mk.sectorLater")} />
           <Later section="funds" title={t("market.mFlows")} body={t("mk.fundsLater")} />
           <Later section="exposure" title={t("v3.exposure")} body={t("mk.exposureLater")} />

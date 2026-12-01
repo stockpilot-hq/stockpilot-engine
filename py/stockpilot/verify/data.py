@@ -202,7 +202,6 @@ SOURCES = [
     ("Fund NAVs", "select max(date) from navs", 3, False),
     ("USD to INR rate", "select max(date) from fx where pair = 'USDINR'", 4, False),
     ("Delivery percentages", "select max(date) from delivery", 3, False),
-    ("Fund flows (FII, DII)", "select max(date) from flows", 4, False),
     ("Company announcements", "select max(announced_at) from announcements", 5, True),
     ("News headlines", "select max(published_at) from headlines", 5, True),
     ("Kite holdings", "select max(snapshot_at) from holdings", 3, True),
