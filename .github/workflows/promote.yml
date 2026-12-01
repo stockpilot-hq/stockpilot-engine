@@ -40,6 +40,10 @@ jobs:
         env:
           WORKERS_CI_BRANCH: production
           WRANGLER_CONFIG: wrangler.account2.toml
+      - name: Detach the old duties queue consumer
+        # #297 removed the queue handler. The live Worker still has the consumer attached, and Cloudflare refuses a
+        # version without a handler. Remove this step once one deploy has gone through.
+        run: pnpm exec wrangler queues consumer remove stockpilot-duties stockpilot-app || echo "no consumer attached"
       - name: Deploy
         run: pnpm exec wrangler deploy --config wrangler.account2.toml
       - name: Post What's new lines
