@@ -39,8 +39,8 @@ jobs:
         if: always()
         with: {name: diag7, path: out/diag7, retention-days: 3}
   bench-1x1:
-    needs: plan
-    if: always() && contains(needs.plan.outputs.stages, ',bench,')
+    needs: [plan, models]
+    if: ${{ !cancelled() && contains(needs.plan.outputs.stages, ',bench,') }}
     uses: ./.github/workflows/trial-bench.yml
     with: {n: '1', t: '1', shards: '[0]'}
   bench-1x4:

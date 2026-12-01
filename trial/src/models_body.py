@@ -360,36 +360,34 @@ S["red_flags"] = dict(universe=len(flags), per_rule={c: int(flags[c].sum()) for 
 fm.to_parquet(f"{out}/tables/fund_master.parquet", index=False)
 eqh = fm[fm["category_raw"].fillna("").str.contains(r"Equity Scheme|Hybrid Scheme", case=False)]
 S["funds"] = dict(schemes=len(fm), amcs=int(fm.amc.nunique()), plans=fm.plan.value_counts().to_dict(), equity_hybrid_schemes=len(eqh), equity_hybrid_categories=int(eqh.category.nunique()))
-aum = None
+aum = None; aum_name = None
+cands = []
 for pth in find("F5/aum_fy*.json.gz"):
     try:
-        cand = json.loads(rd(pth))
-        if (isinstance(cand, dict) and any(isinstance(v, list) and len(v) > 50 for v in cand.values())) or (isinstance(cand, list) and len(cand) > 50): aum = cand; S["aum_file"] = os.path.basename(pth); break
+        cand = json.loads(rd(pth)); n = len(cand.get("data") or []) if isinstance(cand, dict) else 0
+        mm_ = re.search(r"fy(\d+)_p(\d+)", pth); cands.append((int(mm_.group(1)), -int(mm_.group(2)), n, pth, cand))
     except Exception: pass
-if aum is None: aum = load_json("F5/aum.json*")
-S["aum_shape"] = (str(type(aum).__name__), (list(aum.keys())[:10] if isinstance(aum, dict) else None), (str(aum[0])[:300] if isinstance(aum, list) and aum else None)) if aum is not None else None
+cands = [c for c in cands if c[2] > 50]
+cands.sort()  # fy1 (newest year) first, highest period first
+if cands: aum, aum_name = cands[0][4], os.path.basename(cands[0][3])
+S["aum_file"] = aum_name
 proving = pd.DataFrame()
-rows = None
-if isinstance(aum, dict):
-    for k, v in aum.items():
-        if isinstance(v, list) and v and isinstance(v[0], dict): rows = v; break
-elif isinstance(aum, list): rows = aum
-if rows:
-    ad = pd.DataFrame(rows)
-    S["aum_columns"] = list(ad.columns)[:30]
-    cs = {c.lower(): c for c in ad.columns}
-    codec = next((cs[c] for c in cs if "code" in c), None); aumc = next((cs[c] for c in cs if "aum" in c and "fof" not in c and "excl" not in c.replace("excluding", "excl") or "aum" in c), None)
-    namec = next((cs[c] for c in cs if "scheme" in c and "name" in c), None)
-    S["aum_cols_used"] = dict(code=codec, aum=aumc, name=namec)
-    if aumc:
-        ad["aum_v"] = num(ad[aumc])
-        if codec: ad["amfi_code"] = ad[codec].astype(str)
-        if "amfi_code" in ad:
-            j = fm.merge(ad[["amfi_code", "aum_v"]], on="amfi_code", how="inner")
-            j = j[j.plan == "direct"][j.option == "growth"] if ((j.plan == "direct") & (j.option == "growth")).any() else j
-            j = j[j.category_raw.fillna("").str.contains("Equity Scheme|Hybrid Scheme", case=False)]
-            proving = j.sort_values("aum_v", ascending=False).groupby("category").head(5)
-            proving = proving[proving.groupby("category")["amfi_code"].transform("count") >= 1]
+flat = []
+if aum:
+    for r in aum["data"]:
+        for sc in (r.get("schemes") or []):
+            av = (sc.get("AverageAumForTheMonth") or {})
+            flat.append(dict(amfi_code=str(sc.get("AMFI_Code")), scheme=sc.get("SchemeNAVName"), amc=r.get("Mfname"), category=r.get("SchemeCat_Desc"), aum_cr=num(pd.Series([av.get("ExcludingFundOfFundsDomesticButIncludingFundOfFundsOverseas")]))[0]))
+ad = pd.DataFrame(flat)
+S["aum"] = dict(period_file=aum_name, schemes=len(ad), with_aum=int(ad.aum_cr.notna().sum()) if len(ad) else 0, categories=int(ad.category.nunique()) if len(ad) else 0,
+                codes_in_navall=int(ad.amfi_code.isin(fm.amfi_code).sum()) if len(ad) else 0, categories_sample=ad.category.value_counts().head(60).index.tolist() if len(ad) else [])
+if len(ad):
+    dg = ad[ad.scheme.str.contains("direct", case=False, na=False) & ad.scheme.str.contains("growth", case=False, na=False) & ad.category.str.contains("equity|hybrid", case=False, na=False)]
+    catsum = dg.groupby("category").aum_cr.sum().sort_values(ascending=False)
+    top_cats = catsum.head(20).index
+    proving = dg[dg.category.isin(top_cats)].sort_values("aum_cr", ascending=False).groupby("category").head(5)
+    proving = proving.rename(columns={"scheme": "Scheme Name", "aum_cr": "aum_v"}).merge(fm[["amfi_code", "category_raw"]], on="amfi_code", how="left")
+    S["funds"]["proving_categories_list"] = list(top_cats)
 if proving.empty:  # fallback: no AUM available: the first 5 direct-growth schemes per category by code (documented)
     j = eqh[(eqh.plan == "direct") & (eqh.option == "growth")]
     proving = j.sort_values("amfi_code").groupby("category").head(5).assign(aum_v=np.nan)
@@ -440,3 +438,49 @@ json.dump(S, open(f"{out}/model-summary.json", "w"), indent=1, default=str)
 sizes = {os.path.basename(p): os.path.getsize(p) for p in glob.glob(f"{out}/tables/*")}
 json.dump(sizes, open(f"{out}/table-sizes.json", "w"))
 print(json.dumps(S, indent=1, default=str)[:6000])
+# ---------------- coverage of the universe per source ----------------
+cov = {}
+U_syms = set(uni.symbol); U_isin = set(uni["isin"].dropna()); nU = len(uni)
+def cv(name, have, n=nU): cov[name] = dict(covered=len(have), of=n, pct=round(100 * len(have) / n, 1))
+cv("N1 bhavdata (latest day)", U_syms & set(prices[prices.date == latest].symbol))
+cv("N1 bhavdata (>=200 days)", U_syms & set(prices.groupby("symbol").date.nunique().loc[lambda s: s >= 200].index))
+for name, pat, col in [("N5 52-week", "N5/52wk.csv.gz", "SYMBOL"), ("N6 volatility", "N6/cmvolt.csv.gz", "Symbol")]:
+    try:
+        txt_ = rd(find(pat)[0]).decode("utf8", "replace").splitlines()
+        hi_ = next(i for i, l in enumerate(txt_[:10]) if "symbol" in l.lower())
+        d_ = pd.read_csv(io.StringIO("\n".join(txt_[hi_:])), skipinitialspace=True); d_.columns = [str(c).strip() for c in d_.columns]
+        c_ = next((c for c in d_.columns if c.strip().lower() == col.lower()), None)
+        if c_: cv(name, U_syms & set(d_[c_].astype(str).str.strip()))
+        else: cov[name] = dict(error="no symbol column", cols=list(d_.columns)[:8])
+    except Exception as e: cov[name] = dict(error=repr(e)[:100])
+try:
+    t_ = rd(find("N16/mto.dat.gz")[0]).decode().splitlines()
+    syms = {l.split(",")[2] for l in t_ if l.startswith("20,")}
+    cv("N16 delivery (MTO)", U_syms & syms)
+except Exception as e: cov["N16 delivery (MTO)"] = dict(error=repr(e)[:100])
+if b1 is not None: cv("B1 BSE close (by ISIN)", U_isin & set(b1["ISIN"].dropna()), len(U_isin))
+cv("N3 mcap (PR zip)", U_syms & set(mdf["symbol"]) if "mdf" in globals() and "symbol" in mdf else set())
+cv("X2 shareholding (any quarter)", U_syms & set(shd.symbol) if len(shd) else set())
+if len(shd): cv("X2 shareholding (latest quarter 2026-09)", U_syms & set(shd[shd.quarter_end >= "2026-09-01"].symbol))
+cv("X3 pledge (name join)", set(uni[uni.get("pledge_pct", pd.Series(np.nan, index=uni.index)).notna()].symbol))
+if len(fu): cv("N12 XBRL fundamentals (any quarter)", U_syms & set(fu.symbol)); cv("N12 XBRL with 4 consecutive quarters", set(ey[ey.quarters == 4].symbol) & U_syms if len(ey) else set())
+if len(cat): cv("X4 corporate actions (12 months, any)", U_syms & set(cat.symbol)); cv("X4 dividend (12 months)", U_syms & set(cat[cat.kind == "dividend"].symbol))
+pit = []
+for p in find("X16/*.json.gz"):
+    j = json.loads(rd(p)); pit += (j.get("data") or []) if isinstance(j, dict) else []
+pitd = pd.DataFrame(pit)
+if len(pitd): cv("X16 insider trades (12-month windows)", U_syms & set(pitd.symbol)); cov["X16 insider trades (12-month windows)"]["rows"] = len(pitd); cov["X16 insider trades (12-month windows)"]["last_date"] = str(pd.to_datetime(pitd["date"], format="%d-%b-%Y %H:%M", errors="coerce").max())
+sast = []
+for p in find("X14/2*.json.gz"):
+    j = json.loads(rd(p)); sast += (j.get("data") or []) if isinstance(j, dict) else []
+sd = pd.DataFrame(sast)
+if len(sd): cv("X14 SAST reg29 (12 months)", U_syms & set(sd.symbol)); cov["X14 SAST reg29 (12 months)"]["rows"] = len(sd)
+try:
+    a9 = json.loads(rd(find("X9/20*.json.gz")[0])); cv("X9 announcements (latest day)", U_syms & {r["symbol"] for r in a9}); cov["X9 announcements (latest day)"]["rows"] = len(a9)
+except Exception as e: cov["X9 announcements (latest day)"] = dict(error=repr(e)[:100])
+for nm, pt in (("N10 bulk deals (latest day)", "N10/bulk.csv.gz"), ("N10 block deals (latest day)", "N10/block.csv.gz")):
+    try:
+        d_ = csv_(find(pt)[0]); cv(nm, U_syms & set(d_["Symbol"].astype(str).str.strip())); cov[nm]["rows"] = len(d_)
+    except Exception as e: cov[nm] = dict(error=repr(e)[:100])
+cv("N8 EQUITY_L", U_syms & set(sm.symbol))
+S["coverage"] = cov
