@@ -135,7 +135,7 @@ One execution of a scheduled job, archived with its brief, calls and dashboard.
 (v1) A job an owner asked for from a dashboard button, queued in KV. In v2 this is a **Job**.
 
 **Tick**:
-(Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker has no cron trigger and runs no duty; a Job starts only by `workflow_dispatch`, by hand or from a button.
+(Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker has no cron trigger and runs no duty; a Job starts only by `workflow_dispatch`, by hand or from a button. From launch (ADR 0018), a Cloudflare cron only *dispatches* GitHub runs; it does no work itself.
 
 **Door**:
 A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports), the publish door (Parts and files only, then a finish), the ingest door (kept records) and the bench door. A request carries a signature made with a shared key.
@@ -212,7 +212,7 @@ A sudden move or disclosure, shown as news of the day and never counted as a fla
 _Avoid_: spike, alert
 
 **Neighbour**:
-A stock close to another in sector and size, used to compare it fairly.
+A stock linked to another by the same industry, by prices that move together, or by being held by the same funds or index. Each link has a strength. An Event on one stock flags its Neighbours as possibly affected.
 _Avoid_: peer, comp
 
 **Scorecard**:
