@@ -13,7 +13,7 @@ ITEM_CLASS = {
     "history": PRIVATE,  # its series run reads the stocks held or watched; its other runs say counts too
     # Items from public lists, files and feeds.
     "analyse": PUBLIC, "archive": PUBLIC, "bench": PUBLIC, "calendar": PUBLIC, "documents": PUBLIC,
-    "facts": PUBLIC, "forecast": PUBLIC, "fundcall": PUBLIC, "fundholdings": PUBLIC, "funds": PUBLIC,
+    "facts": PUBLIC, "feeds": PUBLIC, "forecast": PUBLIC, "fundcall": PUBLIC, "fundholdings": PUBLIC, "funds": PUBLIC,
     "lists": PUBLIC, "market": PUBLIC, "mechanical": PUBLIC, "move": PUBLIC, "news": PUBLIC, "ping": PUBLIC,
     "postmortem": PUBLIC, "record": PUBLIC, "screen": PUBLIC, "universe": PUBLIC,
 }
