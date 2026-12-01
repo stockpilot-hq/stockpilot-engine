@@ -1,6 +1,6 @@
 # 0011: Five kinds of data; owner data and records are kept, published data is rebuilt
 
-**Status:** accepted 30 Nov 2026 for v3.2. Replaces 0010, which extended 0008 and 0009 and is deleted with them.
+**Status:** accepted 30 Nov 2026 for v3.2. To be revisited after the storage measurement (ADRs 0012 to 0018 add the layered, point-in-time model; where Parts live is open). Replaces 0010, which extended 0008 and 0009 and is deleted with them.
 
 **Context.** ADR 0010 named four kinds (shared daily, near-live, per person, controls). It said where each lives but not what happens to it when its shape changes or a Job reruns, and it kept shared data in two stores. Production has no users yet (`AGENTS.md`, "Stage: pre-release"), so the data rule can be stated plainly: what a person gave us and what we said on a day is kept; whatever a Job computes is rebuilt.
 
