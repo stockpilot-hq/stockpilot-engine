@@ -1,20 +1,32 @@
-"""The Documents Job: the readers over new Drive files and Gmail attachments, trades written by key.
+"""The Documents Job: one file the owner uploaded on the dashboard, read and stored (v3.3 #368).
 
-Runs in the private repo's `documents.yml` (the real documents never reach the public repo). It reads new files
-only: `done` holds the (id, version) of every file already handled, kept between runs by the workflow. Each trade
-goes to the door as a row keyed by its trade key, so a file read twice writes the same row twice, never two rows.
-"""
-import json
+Runs in `documents.yml`, started with the upload id by the Worker. The Job is on the platform: its source is the signed
+door (`door://upload/<id>`, the pieces joined), its output goes back through the door, so the owner's file never reaches
+a release. Each trade goes in as a row keyed by its trade key, so a file read twice stores nothing twice. The upload is
+ended with counts only (the repo is public: no names, no amounts in any log or status)."""
 import sys
-from datetime import timedelta
-from pathlib import Path
+import tempfile
+from datetime import date
 
-from stockpilot.heartbeat import beat
+from stockpilot import platform
 from stockpilot.io import Door, new_run_id
+from stockpilot.io.clock import ist_now
+from stockpilot.platform.client import door_transport
+from stockpilot.platform.job import Job, Output, Source
+from stockpilot.platform.releases import DirReleases
 
-KIND = "documents"
+from .read import Document, Unreadable, read
+
 DATASET = "documents"
 ACCOUNT = "primary"
+BATCH = 5000  # the ingest door's most rows in one call
+REASONS = ("password", "unknown", "empty", "broken")
+
+
+class Rows(list):
+    """The rows a read gave, with the document they came from (the platform hands it to the report)."""
+
+    info: Document | None = None
 
 
 def trade_rows(trades, account: str = ACCOUNT) -> list[dict]:
@@ -26,50 +38,56 @@ def trade_rows(trades, account: str = ACCOUNT) -> list[dict]:
     } for t in trades if t.status == "confirmed" and t.side in ("buy", "sell", "vest", "credit", "debit")]
 
 
-def read_new(bridge, pan: str, done: set, since: str | None = None, limit: int | None = None):
-    """Run the readers over files not in `done`; returns the feed result (trades, failures, handled documents)."""
-    from stockpilot.trades import feed
-    return feed.fetch(bridge, pan, since, done=done, limit=limit)
+def build(door, upload_id: str, pan: str, today: date) -> Job:
+    def transform(raw) -> Rows:
+        pieces = raw.get("upload") or []
+        if not pieces:
+            raise Unreadable("broken")
+        doc = read(pieces[0].body, pan, as_of=today)
+        rows = Rows(trade_rows(doc.trades) + doc.lots)
+        rows.info = doc
+        return rows
+
+    def write(rows: list[dict]) -> int:
+        """Trades through the ingest door in batches, lots through the outside-India door; returns the rows that changed."""
+        trades = [r for r in rows if "trade_key" in r]
+        lots = [r for r in rows if "acquired_on" in r]
+        run_id, written = new_run_id(DATASET), 0
+        for i in range(0, len(trades), BATCH):
+            written += door.write_rows(DATASET, run_id, trades[i:i + BATCH]).get("written", 0)
+        if lots:
+            written += door.load_outside_india([], lots)["lots_written"]
+        return written
+
+    source = Source("upload", [f"door://upload/{upload_id}"], private=True)
+    return Job(DATASET, {"upload": source}, transform, Output(DATASET, (), {}, door=write))
 
 
-def run(door: Door, bridge, pan: str, done: set, limit: int | None = None) -> tuple[str, set]:
-    """Start, read new files, write rows by key, finish, beat. Returns the run id and the updated `done` set."""
-    run_id = new_run_id(KIND)
-    door.job_begin(KIND, run_id)
-    try:
-        result = read_new(bridge, pan, done, limit=limit)
-        rows = trade_rows(result.trades)
-        if rows:
-            door.write_rows(DATASET, run_id, rows)
-        note = (f"Read {len(result.handled)} new files: {len(rows)} trades, {len(result.failed)} could not be read"
-                + (", more waiting" if result.more else ""))
-    except Exception as err:
-        door.job_end(run_id, ok=False, error=str(err))
-        beat(door, "job.documents", ok=False, error=str(err), every=timedelta(days=1))
-        raise
-    # Files that failed stay out of `done`, so the next run reads them again.
-    done = done | {(h["id"], h["version"]) for h in result.handled}
-    door.job_end(run_id, ok=True, result=note)
-    beat(door, "job.documents", ok=True, every=timedelta(days=1))
-    return run_id, done
-
-
-def load_done(path: Path) -> set:
-    return {tuple(x) for x in json.loads(path.read_text())} if path.exists() else set()
-
-
-def save_done(path: Path, done: set) -> None:
-    path.write_text(json.dumps(sorted(done)))
+def process(door, upload_id: str, pan: str, today: date | None = None) -> dict:
+    """Read one upload, store what it gives, end it with a status. Never raises for a bad file: that is a `failed` status."""
+    today = today or ist_now().date()
+    day = today.isoformat()
+    with tempfile.TemporaryDirectory() as tmp:  # the platform's state file; nothing of the file's goes in it
+        [rep] = platform.run([build(door, upload_id, pan, today)], releases=DirReleases(tmp), transport=door_transport(door),
+                             env={}, start=day, end=day, door=door)
+    if rep.ok and isinstance(rep.info, Document):
+        found = rep.rows_read
+        counts = {"kind": rep.info.kind, "found": found, "already": found - rep.rows_written, "stored": rep.info.stored}
+        status = {"state": "done", "message": None, "counts": counts}
+    else:
+        status = {"state": "failed", "message": rep.error if rep.error in REASONS else "broken", "counts": None}
+    door.upload_finish(upload_id, **status)
+    return status
 
 
 def main(argv: list[str]) -> int:
-    from stockpilot import config
-    from stockpilot.jobs.docs import bridge_from
-    state = Path(argv[1] if len(argv) > 1 else "documents-done.json")
-    bridge, pan = bridge_from(config.load())
-    _, done = run(Door.from_env(), bridge, pan, load_done(state))
-    save_done(state, done)
-    return 0
+    import os
+    if len(argv) != 2:
+        print("usage: python -m stockpilot.jobs.documents <upload id>", file=sys.stderr)
+        return 2
+    status = process(Door.from_env(), argv[1], os.environ.get("OWNER_PAN", ""))
+    print(f"documents: {status['state']}" + (f", {status['counts']['found']} found, {status['counts']['already']} already there" if status["counts"] else f" ({status['message']})"))
+    return 0 if status["state"] == "done" else 1
 
 
 if __name__ == "__main__":

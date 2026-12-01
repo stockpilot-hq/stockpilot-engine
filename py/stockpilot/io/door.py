@@ -105,6 +105,15 @@ class Door:
     def market_status(self) -> dict:
         return self._call("market_status", "GET", "/api/market/status", None)  # type: ignore[return-value]
 
+    def upload_chunk(self, upload_id: str, seq: int) -> dict:
+        """One piece of an uploaded file (base64 text) and how many pieces there are; `data` is None for a piece nobody sent."""
+        return self._call("upload_chunk", "POST", "/api/ingest/upload-chunk", {"id": upload_id, "seq": seq})  # type: ignore[return-value]
+
+    def upload_finish(self, upload_id: str, state: str, message: str | None, counts: dict | None) -> dict:
+        """End an upload: its status is set and its pieces are deleted. `message` is a reason code, `counts` numbers only."""
+        body = {"id": upload_id, "state": state, "message": message, "counts": counts}
+        return self._call("upload_finish", "POST", "/api/ingest/upload-finish", body)  # type: ignore[return-value]
+
     def load_outside_india(self, holdings: list[dict], lots: list[dict]) -> dict:
         return self._call("outside_india_load", "POST", "/api/holdings/outside-india", {"holdings": holdings, "lots": lots})  # type: ignore[return-value]
 

@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  UploadChunkRequest,
+  UploadChunkResponse,
+  UploadFinish,
+  UploadFinishResponse,
+} from "../documents/documents";
 import { JobBeginRequest, JobBeginResponse, JobEndRequest, JobEndResponse } from "../jobs/jobs";
 import { OutsideIndiaLoad, OutsideIndiaLoadResponse } from "../lots/lots";
 import { IngestRequest, IngestResponse, MarketStatus } from "./door";
@@ -70,6 +76,20 @@ export const routes = {
     auth: "ingest",
     request: Heartbeat,
     response: HeartbeatAck,
+  }),
+  upload_chunk: route({
+    method: "POST",
+    path: "/api/ingest/upload-chunk",
+    auth: "ingest",
+    request: UploadChunkRequest,
+    response: UploadChunkResponse,
+  }),
+  upload_finish: route({
+    method: "POST",
+    path: "/api/ingest/upload-finish",
+    auth: "ingest",
+    request: UploadFinish,
+    response: UploadFinishResponse,
   }),
   outside_india_load: route({
     method: "POST",

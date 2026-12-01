@@ -43,4 +43,6 @@ export const OutsideIndiaLoadResponse = z.object({
   ok: z.literal(true),
   holdings: z.number().int(),
   lots: z.number().int(),
+  /** Lots that changed the table (a lot already stored with the same values writes nothing). */
+  lots_written: z.number().int().min(0),
 });

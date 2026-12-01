@@ -225,3 +225,35 @@
     content: none;
   }
 }
+
+/* Add a statement: a drop zone and one status line per file. */
+.pf-up {
+  gap: var(--sp-3);
+}
+.pf-drop {
+  display: grid;
+  place-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-5);
+  border: 2px dashed var(--line);
+  border-radius: var(--r-control);
+  text-align: center;
+  cursor: pointer;
+}
+.pf-drop:hover,
+.pf-drop:focus-within {
+  border-color: var(--primary);
+}
+.pf-drop input {
+  max-width: 100%;
+}
+.pf-up-list {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-up-list li {
+  overflow-wrap: anywhere;
+}

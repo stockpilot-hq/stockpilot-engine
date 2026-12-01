@@ -17,6 +17,13 @@ dataset (and the same number of old Parts dropped at the next finish). `calls_ru
 records a Job keeps (calls, scores, the fund calls of a night, documents trades) are small rows written only where new.
 Every Job's last log line, `rows written: N`, is its own count; the full-stack run reads it.
 
+## Documents (upload)
+
+`documents.yml` has no schedule: the Worker starts it with the upload id when the last piece of a file the owner added on the
+Portfolio screen arrives (#368). Rows: the page's POST writes at most 25 `uploads` rows and one `upload_status` row per file
+(a 10 MB file is 20); the Job reads at most 25 pieces, writes the trades it found (up to 5,000 for a first statement, a row
+already stored with the same values writes nothing), then deletes the pieces. Logs and status carry counts only.
+
 ## Logs on a public repo: counts, not names (#281)
 
 Every Job kind is classed in `py/stockpilot/runtime/itemclass.py` (a test lists every kind and fails on an unclassed one).

@@ -21,7 +21,7 @@ def door():
     def transport(method, url, headers, body):
         calls.append((method, url, headers, json.loads(body)))
         payload = calls[-1][3]
-        return 200, {"ok": True, "holdings": len(payload["holdings"]), "lots": len(payload["lots"])}
+        return 200, {"ok": True, "holdings": len(payload["holdings"]), "lots": len(payload["lots"]), "lots_written": len(payload["lots"])}
 
     return Door("https://x.example", "k", transport=transport), calls
 
@@ -35,7 +35,7 @@ def write(tmp_path: Path, data) -> Path:
 def test_sends_the_file_signed_and_reports_the_counts(tmp_path):
     d, calls = door()
     done = load.run(write(tmp_path, {"holdings": [HOLDING], "lots": [LOT]}), d, repo=NOT_THE_REPO)
-    assert done == {"ok": True, "holdings": 1, "lots": 1}
+    assert done == {"ok": True, "holdings": 1, "lots": 1, "lots_written": 1}
     method, url, headers, body = calls[0]
     assert (method, url) == ("POST", "https://x.example/api/holdings/outside-india")
     assert headers["x-signature"] and body == {"holdings": [HOLDING], "lots": [LOT]}
