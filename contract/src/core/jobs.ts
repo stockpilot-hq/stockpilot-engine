@@ -22,6 +22,7 @@ export const JobKind = z.enum([
   "history",
   "facts",
   "usprices",
+  "prices_nse",
   "dividends",
   "news",
   "bench",
