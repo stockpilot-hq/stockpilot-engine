@@ -146,13 +146,16 @@ bp = M.get("build_secs", {})
 L.append(f"Parse and write time measured in the build jobs (13 months of daily files, one runner): {bp}.\n")
 L.append("## 5. Master list and cross-checks\n")
 L.append("```json\n" + json.dumps({k: M.get(k) for k in ("master", "nse_vs_bse", "mcap_check", "udiff_columns")}, indent=1, default=str)[:5000] + "\n```\n")
+L.append("### Coverage of the 500-stock universe by source\n")
+cov = M.get("coverage", {})
+L.append(md_table(pd.DataFrame([dict(source=k, **v) for k, v in cov.items()])))
 L.append("## 6. Model tables\n")
 tbl = [dict(table=k, mb=round(v / 1e6, 2)) for k, v in TS.items()]
 L.append(md_table(pd.DataFrame(tbl)))
-for k in ("corporate_actions", "fundamentals", "shareholding", "fund_nav", "mfapi_check"):
+for k in ("corporate_actions", "fundamentals", "shareholding", "pledge_join", "fund_nav", "aum", "mfapi_check", "errors"):
     L.append(f"**{k}**: `{json.dumps(M.get(k), default=str)[:1400]}`\n")
 L.append("## 7. Methods and red flags\n")
-for k in ("momentum", "earnings_yield", "red_flags"):
+for k in ("momentum", "earnings_yield", "red_flags", "red_flag_sensitivity"):
     L.append(f"**{k}**: `{json.dumps(M.get(k), default=str)[:1800]}`\n")
 L.append("## 8. Issue 7: empty NSE dated windows (results index, insider trades)\n")
 d7 = pd.DataFrame([{k: v for k, v in r.items() if k in ("name", "status", "rows", "bytes", "toDate_counter", "head")} for r in D7])

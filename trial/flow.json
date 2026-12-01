@@ -1,0 +1,1371 @@
+{
+ "nodes": [
+  {
+   "id": "src_N1",
+   "kind": "source",
+   "label": "NSE sec_bhavdata_full (prices + delivery)",
+   "family": "prices",
+   "requests": 2,
+   "ok": 1,
+   "mb": 0.41,
+   "kb_per_file": 407.8,
+   "p50_s": 0.03,
+   "rows": 933645,
+   "raw_files": 286,
+   "gz_mb": 37.6
+  },
+  {
+   "id": "raw_N1",
+   "kind": "raw",
+   "label": "N1 raw files (gzip)",
+   "family": "prices"
+  },
+  {
+   "id": "src_N2",
+   "kind": "source",
+   "label": "NSE UDiFF bhavcopy (ISIN)",
+   "family": "prices",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.21,
+   "kb_per_file": 211.6,
+   "p50_s": 0.07,
+   "rows": 35073407,
+   "raw_files": 55,
+   "gz_mb": 11.4
+  },
+  {
+   "id": "raw_N2",
+   "kind": "raw",
+   "label": "N2 raw files (gzip)",
+   "family": "prices"
+  },
+  {
+   "id": "src_N3",
+   "kind": "source",
+   "label": "NSE PR zip (mcap, corporate actions, board meetings)",
+   "family": "prices",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.67,
+   "kb_per_file": 671.4,
+   "p50_s": 0.29,
+   "rows": 3462605,
+   "raw_files": 805,
+   "gz_mb": 30.56
+  },
+  {
+   "id": "raw_N3",
+   "kind": "raw",
+   "label": "N3 raw files (gzip)",
+   "family": "prices"
+  },
+  {
+   "id": "src_N4",
+   "kind": "source",
+   "label": "NSE ind_close_all (170 indices, P/E P/B)",
+   "family": "prices",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.02,
+   "kb_per_file": 17.9,
+   "p50_s": 0.32,
+   "rows": 41536,
+   "raw_files": 269,
+   "gz_mb": 1.87
+  },
+  {
+   "id": "raw_N4",
+   "kind": "raw",
+   "label": "N4 raw files (gzip)",
+   "family": "prices"
+  },
+  {
+   "id": "src_N5",
+   "kind": "source",
+   "label": "NSE 52-week high/low",
+   "family": "prices",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.33,
+   "kb_per_file": 325.7,
+   "p50_s": 1.64,
+   "rows": 332982,
+   "raw_files": 56,
+   "gz_mb": 4.27
+  },
+  {
+   "id": "raw_N5",
+   "kind": "raw",
+   "label": "N5 raw files (gzip)",
+   "family": "prices"
+  },
+  {
+   "id": "src_N6",
+   "kind": "source",
+   "label": "NSE CM volatility",
+   "family": "prices",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.31,
+   "kb_per_file": 309.6,
+   "p50_s": 0.59,
+   "rows": 275424,
+   "raw_files": 55,
+   "gz_mb": 4.98
+  },
+  {
+   "id": "raw_N6",
+   "kind": "raw",
+   "label": "N6 raw files (gzip)",
+   "family": "prices"
+  },
+  {
+   "id": "src_N16",
+   "kind": "source",
+   "label": "NSE MTO delivery",
+   "family": "prices",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.13,
+   "kb_per_file": 133.6,
+   "p50_s": 0.29,
+   "rows": 190044,
+   "raw_files": 55,
+   "gz_mb": 3.19
+  },
+  {
+   "id": "raw_N16",
+   "kind": "raw",
+   "label": "N16 raw files (gzip)",
+   "family": "prices"
+  },
+  {
+   "id": "src_B1",
+   "kind": "source",
+   "label": "BSE UDiFF bhavcopy",
+   "family": "prices",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.9,
+   "kb_per_file": 898.1,
+   "p50_s": 0.51,
+   "rows": 143727,
+   "raw_files": 28,
+   "gz_mb": 7.61
+  },
+  {
+   "id": "raw_B1",
+   "kind": "raw",
+   "label": "B1 raw files (gzip)",
+   "family": "prices"
+  },
+  {
+   "id": "src_N8",
+   "kind": "source",
+   "label": "NSE EQUITY_L (ISIN master)",
+   "family": "reference",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.19,
+   "kb_per_file": 186.5,
+   "p50_s": 0.02,
+   "rows": 3224,
+   "raw_files": 2,
+   "gz_mb": 0.08
+  },
+  {
+   "id": "raw_N8",
+   "kind": "raw",
+   "label": "N8 raw files (gzip)",
+   "family": "reference"
+  },
+  {
+   "id": "src_N9",
+   "kind": "source",
+   "label": "NSE index membership lists",
+   "family": "reference",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.03,
+   "kb_per_file": 32.8,
+   "p50_s": 0.04,
+   "rows": 1709,
+   "raw_files": 5,
+   "gz_mb": 0.04
+  },
+  {
+   "id": "raw_N9",
+   "kind": "raw",
+   "label": "N9 raw files (gzip)",
+   "family": "reference"
+  },
+  {
+   "id": "src_N10",
+   "kind": "source",
+   "label": "NSE bulk and block deals",
+   "family": "ownership",
+   "rows": 192,
+   "raw_files": 2,
+   "gz_mb": 0.0
+  },
+  {
+   "id": "raw_N10",
+   "kind": "raw",
+   "label": "N10 raw files (gzip)",
+   "family": "ownership"
+  },
+  {
+   "id": "src_N19",
+   "kind": "source",
+   "label": "NSE participant OI",
+   "family": "market",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.0,
+   "kb_per_file": 1.0,
+   "p50_s": 0.28,
+   "rows": 14,
+   "raw_files": 2,
+   "gz_mb": 0.0
+  },
+  {
+   "id": "raw_N19",
+   "kind": "raw",
+   "label": "N19 raw files (gzip)",
+   "family": "market"
+  },
+  {
+   "id": "src_N13",
+   "kind": "source",
+   "label": "NSE F&O bhavcopy",
+   "family": "derivatives",
+   "requests": 1,
+   "ok": 1,
+   "mb": 1.17,
+   "kb_per_file": 1168.0,
+   "p50_s": 0.26,
+   "rows": 6752893,
+   "raw_files": 1,
+   "gz_mb": 1.17
+  },
+  {
+   "id": "raw_N13",
+   "kind": "raw",
+   "label": "N13 raw files (gzip)",
+   "family": "derivatives"
+  },
+  {
+   "id": "src_X1",
+   "kind": "source",
+   "label": "NSE results index (JSON)",
+   "family": "fundamentals",
+   "requests": 1000,
+   "ok": 1000,
+   "mb": 35.21,
+   "kb_per_file": 35.2,
+   "p50_s": 0.45,
+   "rows": 45743,
+   "raw_files": 1000,
+   "gz_mb": 2.65
+  },
+  {
+   "id": "raw_X1",
+   "kind": "raw",
+   "label": "X1 raw files (gzip)",
+   "family": "fundamentals"
+  },
+  {
+   "id": "src_N12",
+   "kind": "source",
+   "label": "NSE results XBRL files",
+   "family": "fundamentals",
+   "requests": 1986,
+   "ok": 1902,
+   "mb": 98.4,
+   "kb_per_file": 51.7,
+   "p50_s": 0.28,
+   "rows": 1902,
+   "raw_files": 1902,
+   "gz_mb": 9.77
+  },
+  {
+   "id": "raw_N12",
+   "kind": "raw",
+   "label": "N12 raw files (gzip)",
+   "family": "fundamentals"
+  },
+  {
+   "id": "src_X2",
+   "kind": "source",
+   "label": "NSE shareholding pattern (JSON)",
+   "family": "ownership",
+   "requests": 5,
+   "ok": 5,
+   "mb": 2.85,
+   "kb_per_file": 570.4,
+   "p50_s": 0.42,
+   "rows": 2698,
+   "raw_files": 5,
+   "gz_mb": 0.43
+  },
+  {
+   "id": "raw_X2",
+   "kind": "raw",
+   "label": "X2 raw files (gzip)",
+   "family": "ownership"
+  },
+  {
+   "id": "src_X3",
+   "kind": "source",
+   "label": "NSE promoter pledge (JSON)",
+   "family": "ownership",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.97,
+   "kb_per_file": 973.3,
+   "p50_s": 0.95,
+   "rows": 1556,
+   "raw_files": 1,
+   "gz_mb": 0.13
+  },
+  {
+   "id": "raw_X3",
+   "kind": "raw",
+   "label": "X3 raw files (gzip)",
+   "family": "ownership"
+  },
+  {
+   "id": "src_X4",
+   "kind": "source",
+   "label": "NSE corporate actions (JSON)",
+   "family": "actions",
+   "requests": 14,
+   "ok": 14,
+   "mb": 0.71,
+   "kb_per_file": 50.8,
+   "p50_s": 0.42,
+   "rows": 2338,
+   "raw_files": 14,
+   "gz_mb": 0.08
+  },
+  {
+   "id": "raw_X4",
+   "kind": "raw",
+   "label": "X4 raw files (gzip)",
+   "family": "actions"
+  },
+  {
+   "id": "src_X9",
+   "kind": "source",
+   "label": "NSE announcements (JSON)",
+   "family": "events",
+   "requests": 2,
+   "ok": 2,
+   "mb": 0.74,
+   "kb_per_file": 371.6,
+   "p50_s": 1.45,
+   "rows": 529,
+   "raw_files": 2,
+   "gz_mb": 0.15
+  },
+  {
+   "id": "raw_X9",
+   "kind": "raw",
+   "label": "X9 raw files (gzip)",
+   "family": "events"
+  },
+  {
+   "id": "src_X10",
+   "kind": "source",
+   "label": "NSE credit ratings (JSON)",
+   "family": "events",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.26,
+   "kb_per_file": 255.7,
+   "p50_s": 0.38,
+   "rows": 225,
+   "raw_files": 1,
+   "gz_mb": 0.01
+  },
+  {
+   "id": "raw_X10",
+   "kind": "raw",
+   "label": "X10 raw files (gzip)",
+   "family": "events"
+  },
+  {
+   "id": "src_X14",
+   "kind": "source",
+   "label": "NSE SAST reg 29 (JSON)",
+   "family": "ownership",
+   "requests": 13,
+   "ok": 13,
+   "mb": 4.07,
+   "kb_per_file": 312.9,
+   "p50_s": 0.4,
+   "rows": 3529,
+   "raw_files": 13,
+   "gz_mb": 0.48
+  },
+  {
+   "id": "raw_X14",
+   "kind": "raw",
+   "label": "X14 raw files (gzip)",
+   "family": "ownership"
+  },
+  {
+   "id": "src_X16",
+   "kind": "source",
+   "label": "NSE insider trades (JSON)",
+   "family": "ownership",
+   "requests": 12,
+   "ok": 12,
+   "mb": 5.11,
+   "kb_per_file": 426.2,
+   "p50_s": 0.47,
+   "rows": 2972,
+   "raw_files": 12,
+   "gz_mb": 0.48
+  },
+  {
+   "id": "raw_X16",
+   "kind": "raw",
+   "label": "X16 raw files (gzip)",
+   "family": "ownership"
+  },
+  {
+   "id": "src_X7",
+   "kind": "source",
+   "label": "NSE ASM/GSM surveillance (JSON)",
+   "family": "risk",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.04,
+   "kb_per_file": 42.1,
+   "p50_s": 0.35,
+   "rows": 1,
+   "raw_files": 1,
+   "gz_mb": 0.0
+  },
+  {
+   "id": "raw_X7",
+   "kind": "raw",
+   "label": "X7 raw files (gzip)",
+   "family": "risk"
+  },
+  {
+   "id": "src_X8",
+   "kind": "source",
+   "label": "NSE FII/DII cash (JSON)",
+   "family": "market",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.0,
+   "kb_per_file": 0.2,
+   "p50_s": 0.27,
+   "rows": 2,
+   "raw_files": 1,
+   "gz_mb": 0.0
+  },
+  {
+   "id": "raw_X8",
+   "kind": "raw",
+   "label": "X8 raw files (gzip)",
+   "family": "market"
+  },
+  {
+   "id": "src_F1",
+   "kind": "source",
+   "label": "AMFI NAVAll",
+   "family": "funds",
+   "requests": 1,
+   "ok": 1,
+   "mb": 1.53,
+   "kb_per_file": 1534.1,
+   "p50_s": 2.49,
+   "rows": 18314,
+   "raw_files": 1,
+   "gz_mb": 0.26
+  },
+  {
+   "id": "raw_F1",
+   "kind": "raw",
+   "label": "F1 raw files (gzip)",
+   "family": "funds"
+  },
+  {
+   "id": "src_F2",
+   "kind": "source",
+   "label": "AMFI NAV history (all schemes)",
+   "family": "funds",
+   "requests": 5,
+   "ok": 5,
+   "mb": 355.24,
+   "kb_per_file": 71048.5,
+   "p50_s": 41.31,
+   "rows": 2696814,
+   "raw_files": 5,
+   "gz_mb": 18.21
+  },
+  {
+   "id": "raw_F2",
+   "kind": "raw",
+   "label": "F2 raw files (gzip)",
+   "family": "funds"
+  },
+  {
+   "id": "src_F3",
+   "kind": "source",
+   "label": "AMFI scheme master",
+   "family": "funds",
+   "requests": 1,
+   "ok": 1,
+   "mb": 4.14,
+   "kb_per_file": 4138.2,
+   "p50_s": 5.24,
+   "rows": 16560,
+   "raw_files": 1,
+   "gz_mb": 0.34
+  },
+  {
+   "id": "raw_F3",
+   "kind": "raw",
+   "label": "F3 raw files (gzip)",
+   "family": "funds"
+  },
+  {
+   "id": "src_F4",
+   "kind": "source",
+   "label": "AMFI TER",
+   "family": "funds",
+   "requests": 1,
+   "ok": 1,
+   "mb": 4.55,
+   "kb_per_file": 4546.3,
+   "p50_s": 33.37,
+   "rows": 1,
+   "raw_files": 1,
+   "gz_mb": 4.55
+  },
+  {
+   "id": "raw_F4",
+   "kind": "raw",
+   "label": "F4 raw files (gzip)",
+   "family": "funds"
+  },
+  {
+   "id": "src_F5",
+   "kind": "source",
+   "label": "AMFI average AUM",
+   "family": "funds",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.0,
+   "kb_per_file": 1.1,
+   "p50_s": 1.19,
+   "rows": 6817,
+   "raw_files": 7,
+   "gz_mb": 0.97
+  },
+  {
+   "id": "raw_F5",
+   "kind": "raw",
+   "label": "F5 raw files (gzip)",
+   "family": "funds"
+  },
+  {
+   "id": "src_F6",
+   "kind": "source",
+   "label": "mfapi.in NAV per scheme",
+   "family": "funds",
+   "requests": 100,
+   "ok": 100,
+   "mb": 11.48,
+   "kb_per_file": 114.8,
+   "p50_s": 0.24,
+   "rows": 38083,
+   "raw_files": 1,
+   "gz_mb": 0.81
+  },
+  {
+   "id": "raw_F6",
+   "kind": "raw",
+   "label": "F6 raw files (gzip)",
+   "family": "funds"
+  },
+  {
+   "id": "src_W1",
+   "kind": "source",
+   "label": "Publisher news RSS",
+   "family": "news",
+   "rows": 5,
+   "raw_files": 5,
+   "gz_mb": 0.04
+  },
+  {
+   "id": "raw_W1",
+   "kind": "raw",
+   "label": "W1 raw files (gzip)",
+   "family": "news"
+  },
+  {
+   "id": "src_W2",
+   "kind": "source",
+   "label": "Google News RSS",
+   "family": "news",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.16,
+   "kb_per_file": 161.4,
+   "p50_s": 0.41,
+   "rows": 1,
+   "raw_files": 1,
+   "gz_mb": 0.03
+  },
+  {
+   "id": "raw_W2",
+   "kind": "raw",
+   "label": "W2 raw files (gzip)",
+   "family": "news"
+  },
+  {
+   "id": "src_B2",
+   "kind": "source",
+   "label": "BSE announcements RSS",
+   "family": "events",
+   "requests": 1,
+   "ok": 1,
+   "mb": 2.84,
+   "kb_per_file": 2840.6,
+   "p50_s": 0.25,
+   "rows": 1,
+   "raw_files": 1,
+   "gz_mb": 0.15
+  },
+  {
+   "id": "raw_B2",
+   "kind": "raw",
+   "label": "B2 raw files (gzip)",
+   "family": "events"
+  },
+  {
+   "id": "src_O1",
+   "kind": "source",
+   "label": "Frankfurter USD/INR",
+   "family": "market",
+   "requests": 1,
+   "ok": 1,
+   "mb": 0.0,
+   "kb_per_file": 0.1,
+   "p50_s": 0.08,
+   "rows": 1,
+   "raw_files": 1,
+   "gz_mb": 0.0
+  },
+  {
+   "id": "raw_O1",
+   "kind": "raw",
+   "label": "O1 raw files (gzip)",
+   "family": "market"
+  },
+  {
+   "id": "src_O2",
+   "kind": "source",
+   "label": "Yahoo chart (cross-check)",
+   "family": "prices",
+   "requests": 5,
+   "ok": 0,
+   "mb": 0.0,
+   "kb_per_file": 0,
+   "p50_s": NaN
+  },
+  {
+   "id": "raw_O2",
+   "kind": "raw",
+   "label": "O2 raw files (gzip)",
+   "family": "prices"
+  },
+  {
+   "id": "t_security_master",
+   "kind": "table",
+   "label": "security_master (ISIN key + aliases)"
+  },
+  {
+   "id": "t_prices",
+   "kind": "table",
+   "label": "prices_raw (daily, unadjusted)"
+  },
+  {
+   "id": "t_actions",
+   "kind": "table",
+   "label": "corporate_actions"
+  },
+  {
+   "id": "t_fund",
+   "kind": "table",
+   "label": "fund_master + fund_nav (per plan)"
+  },
+  {
+   "id": "t_fundamentals",
+   "kind": "table",
+   "label": "fundamentals (XBRL + announcement time)"
+  },
+  {
+   "id": "t_shareholding",
+   "kind": "table",
+   "label": "shareholding + pledge (filing date)"
+  },
+  {
+   "id": "t_events",
+   "kind": "table",
+   "label": "events (announcements, deals, ratings)"
+  },
+  {
+   "id": "t_index",
+   "kind": "table",
+   "label": "index_levels"
+  },
+  {
+   "id": "m_momentum",
+   "kind": "method",
+   "label": "Momentum 12-1"
+  },
+  {
+   "id": "m_value",
+   "kind": "method",
+   "label": "Earnings-yield value"
+  },
+  {
+   "id": "m_flags",
+   "kind": "method",
+   "label": "Red flags (code rules)"
+  },
+  {
+   "id": "m_fundrank",
+   "kind": "method",
+   "label": "Fund rank (return, risk, cost)"
+  },
+  {
+   "id": "m_adjust",
+   "kind": "method",
+   "label": "Price adjustment from actions"
+  },
+  {
+   "id": "sec_today_calls",
+   "kind": "section",
+   "label": "Calls: what to do today",
+   "screen": "screen_today"
+  },
+  {
+   "id": "sec_today_events",
+   "kind": "section",
+   "label": "Events and news that matter",
+   "screen": "screen_today"
+  },
+  {
+   "id": "sec_watch_list",
+   "kind": "section",
+   "label": "Watch list with call and range",
+   "screen": "screen_watchlist"
+  },
+  {
+   "id": "sec_watch_stock",
+   "kind": "section",
+   "label": "Stock page: chart, results, holders",
+   "screen": "screen_watchlist"
+  },
+  {
+   "id": "sec_market_index",
+   "kind": "section",
+   "label": "Indices and breadth",
+   "screen": "screen_market"
+  },
+  {
+   "id": "sec_market_flows",
+   "kind": "section",
+   "label": "FII/DII flows and movers",
+   "screen": "screen_market"
+  },
+  {
+   "id": "sec_hold_positions",
+   "kind": "section",
+   "label": "Positions and P&L (owner broker data, not in trial)",
+   "screen": "screen_holdings"
+  },
+  {
+   "id": "sec_hold_flags",
+   "kind": "section",
+   "label": "Red flags on holdings",
+   "screen": "screen_holdings"
+  },
+  {
+   "id": "sec_fund_rank",
+   "kind": "section",
+   "label": "Fund ranking by category",
+   "screen": "screen_funds"
+  },
+  {
+   "id": "sec_fund_detail",
+   "kind": "section",
+   "label": "Fund page: NAV, cost, risk",
+   "screen": "screen_funds"
+  },
+  {
+   "id": "screen_today",
+   "kind": "screen",
+   "label": "Today"
+  },
+  {
+   "id": "screen_watchlist",
+   "kind": "screen",
+   "label": "Watchlist"
+  },
+  {
+   "id": "screen_market",
+   "kind": "screen",
+   "label": "Market"
+  },
+  {
+   "id": "screen_holdings",
+   "kind": "screen",
+   "label": "Holdings"
+  },
+  {
+   "id": "screen_funds",
+   "kind": "screen",
+   "label": "Funds"
+  }
+ ],
+ "edges": [
+  {
+   "from": "raw_N8",
+   "to": "t_security_master",
+   "why": "ISIN key and aliases"
+  },
+  {
+   "from": "raw_N9",
+   "to": "t_security_master",
+   "why": "ISIN key and aliases"
+  },
+  {
+   "from": "raw_B1",
+   "to": "t_security_master",
+   "why": "ISIN key and aliases"
+  },
+  {
+   "from": "raw_N2",
+   "to": "t_security_master",
+   "why": "ISIN key and aliases"
+  },
+  {
+   "from": "raw_F3",
+   "to": "t_security_master",
+   "why": "ISIN key and aliases"
+  },
+  {
+   "from": "raw_F1",
+   "to": "t_security_master",
+   "why": "ISIN key and aliases"
+  },
+  {
+   "from": "raw_N1",
+   "to": "t_prices",
+   "why": "daily prices, delivery, volatility"
+  },
+  {
+   "from": "raw_N16",
+   "to": "t_prices",
+   "why": "daily prices, delivery, volatility"
+  },
+  {
+   "from": "raw_N5",
+   "to": "t_prices",
+   "why": "daily prices, delivery, volatility"
+  },
+  {
+   "from": "raw_N6",
+   "to": "t_prices",
+   "why": "daily prices, delivery, volatility"
+  },
+  {
+   "from": "raw_N3",
+   "to": "t_prices",
+   "why": "daily prices, delivery, volatility"
+  },
+  {
+   "from": "raw_B1",
+   "to": "t_prices",
+   "why": "BSE close for cross-check"
+  },
+  {
+   "from": "raw_N4",
+   "to": "t_index",
+   "why": "index levels, P/E, P/B"
+  },
+  {
+   "from": "raw_X4",
+   "to": "t_actions",
+   "why": "splits, bonus, dividends"
+  },
+  {
+   "from": "raw_N3",
+   "to": "t_actions",
+   "why": "forward actions (bc)"
+  },
+  {
+   "from": "raw_X1",
+   "to": "t_fundamentals",
+   "why": "filing index and timestamps"
+  },
+  {
+   "from": "raw_N12",
+   "to": "t_fundamentals",
+   "why": "numbers from XBRL"
+  },
+  {
+   "from": "raw_X2",
+   "to": "t_shareholding",
+   "why": "promoter and public %"
+  },
+  {
+   "from": "raw_X3",
+   "to": "t_shareholding",
+   "why": "pledge %"
+  },
+  {
+   "from": "raw_X9",
+   "to": "t_events",
+   "why": "dated events and news"
+  },
+  {
+   "from": "raw_X10",
+   "to": "t_events",
+   "why": "dated events and news"
+  },
+  {
+   "from": "raw_X14",
+   "to": "t_events",
+   "why": "dated events and news"
+  },
+  {
+   "from": "raw_X16",
+   "to": "t_events",
+   "why": "dated events and news"
+  },
+  {
+   "from": "raw_N10",
+   "to": "t_events",
+   "why": "dated events and news"
+  },
+  {
+   "from": "raw_B2",
+   "to": "t_events",
+   "why": "dated events and news"
+  },
+  {
+   "from": "raw_W1",
+   "to": "t_events",
+   "why": "dated events and news"
+  },
+  {
+   "from": "raw_W2",
+   "to": "t_events",
+   "why": "dated events and news"
+  },
+  {
+   "from": "raw_X7",
+   "to": "m_flags",
+   "why": "surveillance list"
+  },
+  {
+   "from": "raw_X8",
+   "to": "t_index",
+   "why": "flows"
+  },
+  {
+   "from": "raw_F2",
+   "to": "t_fund",
+   "why": "NAV history per plan"
+  },
+  {
+   "from": "raw_F6",
+   "to": "t_fund",
+   "why": "NAV history per plan"
+  },
+  {
+   "from": "raw_F4",
+   "to": "t_fund",
+   "why": "cost and AUM"
+  },
+  {
+   "from": "raw_F5",
+   "to": "t_fund",
+   "why": "cost and AUM"
+  },
+  {
+   "from": "t_prices",
+   "to": "m_adjust",
+   "why": ""
+  },
+  {
+   "from": "t_actions",
+   "to": "m_adjust",
+   "why": ""
+  },
+  {
+   "from": "m_adjust",
+   "to": "m_momentum",
+   "why": "adjusted close"
+  },
+  {
+   "from": "t_prices",
+   "to": "m_value",
+   "why": "price"
+  },
+  {
+   "from": "t_fundamentals",
+   "to": "m_value",
+   "why": "TTM EPS"
+  },
+  {
+   "from": "t_shareholding",
+   "to": "m_flags",
+   "why": "pledge"
+  },
+  {
+   "from": "t_fundamentals",
+   "to": "m_flags",
+   "why": "loss streak"
+  },
+  {
+   "from": "t_fund",
+   "to": "m_fundrank",
+   "why": ""
+  },
+  {
+   "from": "m_momentum",
+   "to": "sec_today_calls",
+   "why": ""
+  },
+  {
+   "from": "m_value",
+   "to": "sec_today_calls",
+   "why": ""
+  },
+  {
+   "from": "m_flags",
+   "to": "sec_today_calls",
+   "why": ""
+  },
+  {
+   "from": "m_flags",
+   "to": "sec_hold_flags",
+   "why": ""
+  },
+  {
+   "from": "m_flags",
+   "to": "sec_watch_list",
+   "why": ""
+  },
+  {
+   "from": "m_momentum",
+   "to": "sec_watch_list",
+   "why": ""
+  },
+  {
+   "from": "m_value",
+   "to": "sec_watch_list",
+   "why": ""
+  },
+  {
+   "from": "t_events",
+   "to": "sec_today_events",
+   "why": ""
+  },
+  {
+   "from": "t_fundamentals",
+   "to": "sec_watch_stock",
+   "why": ""
+  },
+  {
+   "from": "t_shareholding",
+   "to": "sec_watch_stock",
+   "why": ""
+  },
+  {
+   "from": "t_prices",
+   "to": "sec_watch_stock",
+   "why": ""
+  },
+  {
+   "from": "t_index",
+   "to": "sec_market_index",
+   "why": ""
+  },
+  {
+   "from": "t_events",
+   "to": "sec_market_flows",
+   "why": ""
+  },
+  {
+   "from": "t_prices",
+   "to": "sec_market_flows",
+   "why": ""
+  },
+  {
+   "from": "m_fundrank",
+   "to": "sec_fund_rank",
+   "why": ""
+  },
+  {
+   "from": "t_fund",
+   "to": "sec_fund_detail",
+   "why": ""
+  },
+  {
+   "from": "t_security_master",
+   "to": "sec_hold_positions",
+   "why": "ISIN join to owner holdings"
+  },
+  {
+   "from": "t_prices",
+   "to": "sec_hold_positions",
+   "why": ""
+  },
+  {
+   "from": "src_N1",
+   "to": "raw_N1",
+   "why": "download"
+  },
+  {
+   "from": "src_N2",
+   "to": "raw_N2",
+   "why": "download"
+  },
+  {
+   "from": "src_N3",
+   "to": "raw_N3",
+   "why": "download"
+  },
+  {
+   "from": "src_N4",
+   "to": "raw_N4",
+   "why": "download"
+  },
+  {
+   "from": "src_N5",
+   "to": "raw_N5",
+   "why": "download"
+  },
+  {
+   "from": "src_N6",
+   "to": "raw_N6",
+   "why": "download"
+  },
+  {
+   "from": "src_N16",
+   "to": "raw_N16",
+   "why": "download"
+  },
+  {
+   "from": "src_B1",
+   "to": "raw_B1",
+   "why": "download"
+  },
+  {
+   "from": "src_N8",
+   "to": "raw_N8",
+   "why": "download"
+  },
+  {
+   "from": "src_N9",
+   "to": "raw_N9",
+   "why": "download"
+  },
+  {
+   "from": "src_N10",
+   "to": "raw_N10",
+   "why": "download"
+  },
+  {
+   "from": "src_N19",
+   "to": "raw_N19",
+   "why": "download"
+  },
+  {
+   "from": "src_N13",
+   "to": "raw_N13",
+   "why": "download"
+  },
+  {
+   "from": "src_X1",
+   "to": "raw_X1",
+   "why": "download"
+  },
+  {
+   "from": "src_N12",
+   "to": "raw_N12",
+   "why": "download"
+  },
+  {
+   "from": "src_X2",
+   "to": "raw_X2",
+   "why": "download"
+  },
+  {
+   "from": "src_X3",
+   "to": "raw_X3",
+   "why": "download"
+  },
+  {
+   "from": "src_X4",
+   "to": "raw_X4",
+   "why": "download"
+  },
+  {
+   "from": "src_X9",
+   "to": "raw_X9",
+   "why": "download"
+  },
+  {
+   "from": "src_X10",
+   "to": "raw_X10",
+   "why": "download"
+  },
+  {
+   "from": "src_X14",
+   "to": "raw_X14",
+   "why": "download"
+  },
+  {
+   "from": "src_X16",
+   "to": "raw_X16",
+   "why": "download"
+  },
+  {
+   "from": "src_X7",
+   "to": "raw_X7",
+   "why": "download"
+  },
+  {
+   "from": "src_X8",
+   "to": "raw_X8",
+   "why": "download"
+  },
+  {
+   "from": "src_F1",
+   "to": "raw_F1",
+   "why": "download"
+  },
+  {
+   "from": "src_F2",
+   "to": "raw_F2",
+   "why": "download"
+  },
+  {
+   "from": "src_F3",
+   "to": "raw_F3",
+   "why": "download"
+  },
+  {
+   "from": "src_F4",
+   "to": "raw_F4",
+   "why": "download"
+  },
+  {
+   "from": "src_F5",
+   "to": "raw_F5",
+   "why": "download"
+  },
+  {
+   "from": "src_F6",
+   "to": "raw_F6",
+   "why": "download"
+  },
+  {
+   "from": "src_W1",
+   "to": "raw_W1",
+   "why": "download"
+  },
+  {
+   "from": "src_W2",
+   "to": "raw_W2",
+   "why": "download"
+  },
+  {
+   "from": "src_B2",
+   "to": "raw_B2",
+   "why": "download"
+  },
+  {
+   "from": "src_O1",
+   "to": "raw_O1",
+   "why": "download"
+  },
+  {
+   "from": "src_O2",
+   "to": "raw_O2",
+   "why": "download"
+  },
+  {
+   "from": "sec_today_calls",
+   "to": "screen_today",
+   "why": "section of screen"
+  },
+  {
+   "from": "sec_today_events",
+   "to": "screen_today",
+   "why": "section of screen"
+  },
+  {
+   "from": "sec_watch_list",
+   "to": "screen_watchlist",
+   "why": "section of screen"
+  },
+  {
+   "from": "sec_watch_stock",
+   "to": "screen_watchlist",
+   "why": "section of screen"
+  },
+  {
+   "from": "sec_market_index",
+   "to": "screen_market",
+   "why": "section of screen"
+  },
+  {
+   "from": "sec_market_flows",
+   "to": "screen_market",
+   "why": "section of screen"
+  },
+  {
+   "from": "sec_hold_positions",
+   "to": "screen_holdings",
+   "why": "section of screen"
+  },
+  {
+   "from": "sec_hold_flags",
+   "to": "screen_holdings",
+   "why": "section of screen"
+  },
+  {
+   "from": "sec_fund_rank",
+   "to": "screen_funds",
+   "why": "section of screen"
+  },
+  {
+   "from": "sec_fund_detail",
+   "to": "screen_funds",
+   "why": "section of screen"
+  }
+ ],
+ "legend": {
+  "source": "where it comes from",
+  "raw": "saved compressed file",
+  "table": "model table (parquet)",
+  "method": "computed score",
+  "section": "part of a screen",
+  "screen": "screen"
+ }
+}
