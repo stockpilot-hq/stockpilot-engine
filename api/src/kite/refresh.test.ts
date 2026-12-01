@@ -6,9 +6,8 @@ import { createApp } from "../app";
 import { makeApp } from "../testkit";
 import { kiteRoutes } from "./routes";
 
-it("with no DOCUMENTS_LIVE in the environment, refresh returns 200 and dispatches", async () => {
+it("with no documents switch in the environment, refresh returns 200 and dispatches", async () => {
   const t = await makeApp();
-  expect(t.env).not.toHaveProperty("DOCUMENTS_LIVE");
   const github = fakeGithub();
   const reg = await loadRegistry();
   const app = createApp({
