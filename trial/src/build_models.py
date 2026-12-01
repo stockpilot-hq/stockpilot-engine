@@ -241,12 +241,11 @@ pld = pd.DataFrame(pl["data"]) if isinstance(pl, dict) and pl.get("data") else p
 S["pledge_columns"] = list(pld.columns)[:30]
 S["pledge_rows"] = len(pld)
 if len(pld):
-    cs = {c.lower(): c for c in pld.columns}
-    pc = next((cs[c] for c in cs if "pledg" in c and ("%" in c or "per" in c) and "promoter" not in c.replace("promotershare", "")), None) or next((cs[c] for c in cs if "pledg" in c and "per" in c), None)
-    nc = next((cs[c] for c in cs if c in ("comname", "company", "companyname", "name", "comnamelist")), None) or next((cs[c] for c in cs if "name" in c), None)
+    pc, nc = "percSharesPledged", "comName"
     S["pledge_cols_used"] = dict(pct=pc, name=nc)
-    if pc and nc:
-        pld["pledge_pct"] = num(pld[pc]); pld["_name"] = pld[nc].astype(str).str.strip().str.lower()
+    pld["pledge_pct"] = num(pld[pc]); pld["_name"] = pld[nc].astype(str).str.strip().str.lower()
+    pld["pledge_quarter"] = dtp(pld["shp"], "%d-%b-%Y"); pld["pledge_broadcast"] = pd.to_datetime(pld["broadcastDt"], format="%d-%b-%Y %H:%M:%S", errors="coerce")
+    pld[["comName", "pledge_pct", "numSharesPledged", "percPromoterHolding", "pledge_quarter", "pledge_broadcast"]].to_parquet(f"{out}/tables/pledge.parquet", index=False)
 shd.to_parquet(f"{out}/tables/shareholding.parquet", index=False)
 S["shareholding"] = dict(rows=len(shd), symbols=int(shd.symbol.nunique()) if len(shd) else 0, quarters=shd.quarter_end.dt.strftime("%Y-%m").value_counts().sort_index().tail(6).to_dict() if len(shd) else {}, revised_rows=int(shd.revised.sum()) if len(shd) else 0)
 # join pledge to universe by name (feed carries no symbol)
@@ -335,7 +334,13 @@ S["red_flags"] = dict(universe=len(flags), per_rule={c: int(flags[c].sum()) for 
 fm.to_parquet(f"{out}/tables/fund_master.parquet", index=False)
 eqh = fm[fm["category_raw"].fillna("").str.contains(r"Equity Scheme|Hybrid Scheme", case=False)]
 S["funds"] = dict(schemes=len(fm), amcs=int(fm.amc.nunique()), plans=fm.plan.value_counts().to_dict(), equity_hybrid_schemes=len(eqh), equity_hybrid_categories=int(eqh.category.nunique()))
-aum = load_json("F5/aum.json.gz")
+aum = None
+for pth in find("F5/aum_fy*.json"):
+    try:
+        cand = json.loads(rd(pth))
+        if (isinstance(cand, dict) and any(isinstance(v, list) and len(v) > 50 for v in cand.values())) or (isinstance(cand, list) and len(cand) > 50): aum = cand; S["aum_file"] = os.path.basename(pth); break
+    except Exception: pass
+if aum is None: aum = load_json("F5/aum.json*")
 S["aum_shape"] = (str(type(aum).__name__), (list(aum.keys())[:10] if isinstance(aum, dict) else None), (str(aum[0])[:300] if isinstance(aum, list) and aum else None)) if aum is not None else None
 proving = pd.DataFrame()
 rows = None

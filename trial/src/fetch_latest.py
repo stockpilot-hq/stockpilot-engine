@@ -71,6 +71,12 @@ for k, u, rel in [
 ]:
     st, b = fa.get(k, rel, u, headers=amfi_h, retries=1)
     if b: fa.save(rel, b, compress=False)
+# F5 needs a financial year and a period id: probe a few combos and keep the first big answer
+for fy in (1, 2):
+    for per in (1, 2, 3, 4):
+        st, b = fa.get("F5q", f"fy{fy}-p{per}", f"https://www.amfiindia.com/api/average-aum-schemewise?strType=Categorywise&fyId={fy}&periodId={per}&MF_ID=0", headers=amfi_h, retries=0)
+        if b:
+            fa.save(f"F5/aum_fy{fy}_p{per}.json", b)
 # Yahoo sample (is it reachable from an Actions runner?)
 for s in ["RELIANCE", "TCS", "INFY", "HDFCBANK", "SBIN"]:
     fa.get("O2", s, f"https://query1.finance.yahoo.com/v8/finance/chart/{s}.NS?range=1y&interval=1d", retry_throttle=False, retries=0)

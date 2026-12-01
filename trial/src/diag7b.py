@@ -34,3 +34,16 @@ for p in ("results-comparision?symbol=RELIANCE", "results-comparision?symbol=TCS
           "corporates-financial-results?index=equities&period=Quarterly&from_date=01-12-2025&to_date=31-12-2025"):
     q(p[:90], p, show=2)
 f.dump()
+
+import httpx
+bh = {"User-Agent": UA, "Referer": "https://www.bseindia.com/", "Origin": "https://www.bseindia.com", "Accept": "application/json"}
+for name, u in {
+  "BSE results announcements": "https://api.bseindia.com/BseIndiaAPI/api/AnnSubCategoryGetData/w?pageno=1&strCat=Result&strPrevDate=20261101&strScrip=&strSearch=P&strToDate=20261130&strType=C",
+  "BSE corp actions": "https://api.bseindia.com/BseIndiaAPI/api/DefaultData/w?Fdate=20261101&Purposecode=&TDate=20261231&ddlcategorys=E&ddlindustrys=&scripcode=&segment=0&strSearch=S",
+  "BSE shareholding": "https://api.bseindia.com/BseIndiaAPI/api/shpSecSummCategory/w?scripcode=500325"}.items():
+    try:
+        r = httpx.get(u, headers=bh, timeout=25)
+        res.append(dict(name=name, status=r.status_code, bytes=len(r.content), head=r.text[:200]))
+    except Exception as e: res.append(dict(name=name, status=0, head=repr(e)[:150]))
+    print(res[-1], flush=True)
+json.dump(res, open(f"{out}/diag7b.json", "w"), indent=1)
