@@ -8,7 +8,6 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date
 
 from stockpilot.io.clock import ist_now
 
@@ -24,7 +23,7 @@ from .client import (
 )
 from .fanout import fan_out, leg_items
 from .job import Item, Job, Window
-from .publish import MODEL_TAG, check_rows, publish_table
+from .publish import MODEL_TAG, check_rows, publish_payloads, publish_table, read_table
 from .releases import RAW_LIMIT, RawLimit, compress, raw_name, raw_tag
 from .report import Gap, JobReport, post_summaries
 from .watermark import Watermarks
@@ -182,15 +181,24 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         rep.coverage = got / planned if planned else 1.0
         if ctx["leg"]:
             return _finish(rep, t0)
-        rows = job.transform(raw)
+        tables = {t: read_table(ctx["store"], t) for t in job.reads}
+        rows = job.transform(raw, tables) if job.reads else job.transform(raw)
         rep.rows_read = len(rows)
         rep.info = getattr(rows, "info", None)
         check_rows(rows, job.output, raw)
+        extra = job.also(rows, raw, tables) if job.also else None
         if rows and job.output.door:
             rep.rows_written = job.output.door(rows)
         elif rows:
             pub = publish_table(ctx["store"], job.output, rows)
             rep.rows_written = len(rows) if pub.written else 0
+        if extra:
+            for output, more in extra.tables:
+                check_rows(more, output, raw)
+                if (more or not output.cumulative) and publish_table(ctx["store"], output, more).written:
+                    rep.rows_written += len(more)
+            rep.rows_written += publish_payloads(ctx["store"], dict(extra.payloads))
+            rep.notes.update(extra.notes)
     except ReplayMiss as e:
         rep.ok, rep.error = False, f"no recording: {e}"
     except Exception as e:  # noqa: BLE001 - one Job's failure is its report, never the run's

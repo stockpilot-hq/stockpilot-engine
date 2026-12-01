@@ -62,6 +62,16 @@ class Output:
     # Owner data goes back through the signed door instead of a release: `door(rows)` sends them and returns how many
     # changed the database (a row already there with the same values counts none). An empty `key` skips the duplicate check.
     door: Callable[[list[dict]], int] | None = None
+    cumulative: bool = True  # False: each run's rows replace the whole table (a report, not a history)
+
+
+@dataclass(frozen=True)
+class Extra:
+    """What a Job adds beside its main table: more model tables, payload files (published by content hash) and report notes."""
+
+    tables: tuple[tuple[Output, list[dict]], ...] = ()
+    payloads: Mapping[str, bytes] = field(default_factory=dict)
+    notes: Mapping[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -71,9 +81,11 @@ class Job:
     transform: Callable[[Mapping[str, list]], list[dict]]  # {source: [Raw]} -> rows
     output: Output
     after: tuple[str, ...] = ()  # Jobs that must run first
+    reads: tuple[str, ...] = ()  # model tables handed to `transform` and `also` as a second argument ({table: rows}; [] before the first run)
+    also: Callable[..., Extra] | None = None  # (rows, raw, tables) -> Extra
 
     @classmethod
     def from_module(cls, name: str, module) -> Job:
-        """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER)."""
+        """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER, READS and `also`)."""
         sources = {s.name: s for s in module.SOURCES}
-        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())))
+        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None))

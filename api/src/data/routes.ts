@@ -49,15 +49,6 @@ export function dataRoutes(ctx: Ctx, opts: { datasets?: Datasets; fetch?: typeof
   app.get("/data/:file", async (c) => {
     const name = c.req.param("file");
     if (!FILE_NAME.test(name)) return c.json({ error: "not found" }, 404);
-    // The stock list lives in the database as one row (gzip), read once and then cached for a year by name.
-    if (name.startsWith("stocklist.")) {
-      const f = (await ctx.d1
-        .prepare("select body from stocklist_files where name = ?")
-        .bind(name)
-        .first()) as { body: string } | null;
-      if (!f) return c.json({ error: "not found" }, 404);
-      return gzipFile(f.body);
-    }
     // Every other file dataset (screen) is stored the same way, by name, in dataset_files.
     const stored = (await ctx.d1
       .prepare("select body from dataset_files where name = ?")

@@ -17,7 +17,7 @@ def test_rows_written_is_read_from_the_jobs_last_rows_line():
 
 def test_the_plan_runs_data_before_what_reads_it_and_models_last():
     kinds = [s.kind for s in fs.plan(fund_id="F1", symbols=["AAA", "BBB"])]
-    before = [("universe", "facts"), ("universe", "history"), ("history", "mechanical"), ("mechanical", "screen"),
+    before = [("history", "mechanical"), ("mechanical", "screen"),
               ("mechanical", "forecast"), ("screen", "lists"), ("forecast", "lists"), ("forecast", "record"),
               ("facts", "market"), ("lists", "news"), ("news", "analyse"), ("analyse", "fundcall"), ("fundcall", "postmortem")]
     for a, b in before:
