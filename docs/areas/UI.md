@@ -7,7 +7,6 @@ Status: building
 - `gate` blockers fixed: `web/src/panes/admin/admin.test.tsx` rewritten for the approved Admin (glance and Details); English and Bengali words files added for every pane folder (`web/src/words/{_kit,fundoverlap,market,portfolio,record,watchlist}.{en,bn}.json`). No screen look changed.
 - Local: lint, typecheck, web and api tests, py tests, never-order, workflow-triggers, contract-additive, trace green.
 
-- Baseline screenshots of ten approved screens (1440 light, 400 light, 1440 dark): `docs/prototypes/ui/baseline/`.
 - Screen checks without real data: `web/src/panes/screens.test.tsx` (eight screens, English and Bengali: heading shown, no missing word keys).
 - Portfolio budget and money left read `GET /api/portfolio/settings` and `/trades`, budget saves with `PUT /api/portfolio/budget` (`web/src/panes/portfolio/index.tsx`, helpers and tests in `web/src/panes/_kit/plan.ts`). Made-up numbers stay where a route does not answer (preview, father).
 

@@ -18,3 +18,35 @@ describe("word table", () => {
     expect(() => assertWordsComplete(files)).not.toThrow();
   });
 });
+
+describe("word keys in the screens", () => {
+  const words = import.meta.glob("../words/*.en.json", { eager: true }) as Record<
+    string,
+    { default: Record<string, string> }
+  >;
+  const known = new Set<string>();
+  for (const [f, m] of Object.entries(words)) {
+    const area = (f.split("/").pop() ?? "").replace(".en.json", "");
+    for (const k of Object.keys(m.default)) known.add(`${area}.${k}`);
+  }
+  const sources = import.meta.glob(["../**/*.{ts,tsx}", "!../**/*.test.*"], {
+    eager: true,
+    query: "?raw",
+    import: "default",
+  }) as Record<string, string>;
+
+  it("has no word file for the retired v2 screens", () => {
+    expect([...known].filter((k) => /^v2\./.test(k))).toEqual([]);
+  });
+  it("every word key a screen names exists in English", () => {
+    const area =
+      /^(v3|shell|today|stock|pf|mk|rc|market|watchlist|worth|record|search|_kit|funds|fundoverlap)\./;
+    const missing: string[] = [];
+    for (const [file, src] of Object.entries(sources))
+      for (const m of src.matchAll(/["'`]([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9]*)["'`]/g)) {
+        const key = m[1] ?? "";
+        if (area.test(key) && !known.has(key)) missing.push(`${file}: ${key}`);
+      }
+    expect(missing).toEqual([]);
+  });
+});

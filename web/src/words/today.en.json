@@ -40,5 +40,16 @@
   "chance": "{n} in 100 chance of beating the Nifty",
   "noView": "No view yet",
   "callsFrom": "Calls are from {day}.",
-  "callsOld": "Newer calls are made after the market closes."
+  "callsOld": "Newer calls are made after the market closes.",
+  "secSell": "Sell",
+  "secSellP": "We think these will do worse than the Nifty, or the reason to own them has gone.",
+  "secWeak": "Trim",
+  "secWeakP": "Forecast is low. Take some off; do not add.",
+  "secKeep": "Hold",
+  "secKeepP": "Nothing to do.",
+  "secNear": "Close to a buy",
+  "secNearP": "Stocks you do not own whose chance is near the buy line. All of them are on the Worth following page.",
+  "secOdd": "Unusual today",
+  "secOddP": "Something out of the ordinary happened in these watchlist stocks today. This is not a forecast.",
+  "youHoldT": "You hold it"
 }

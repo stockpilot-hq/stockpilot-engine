@@ -30,7 +30,7 @@ export function Analyse({ what }: { what: string }) {
     <div className="k-analyse">
       <div className="k-bar">
         <button type="button" className="sk-btn sk-tonal" disabled={p !== null} onClick={start}>
-          {p !== null ? t("v3.analysing") : done ? t("v3.analyseAgain") : t("v2.ask")}
+          {p !== null ? t("v3.analysing") : done ? t("v3.analyseAgain") : t("_kit.ask")}
         </button>
         {done && <span className="k-pill better k-in">{t("v3.analysedNow")}</span>}
       </div>

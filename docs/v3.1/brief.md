@@ -6,7 +6,7 @@ Settled with the owner on 29 Nov 2026. This page is the contract for every v3.1 
 
 ## Product
 
-- **D1 Screens are frozen.** Today, Holdings, Watchlist, Market & News and the Stock pane keep their approved layouts (`docs/prototypes/ui/baseline/`). Every API answer keeps its contract type (`contract/`). v3.1 changes what sits behind the routes, and wording or empty figures inside the layouts, nothing else. A PR touching `web/src/panes/` attaches local screenshots beside the baseline at 1440 and 400 px.
+- **D1 Screens are frozen.** Today, Holdings, Watchlist, Market & News and the Stock pane keep their approved layouts. Every API answer keeps its contract type (`contract/`). v3.1 changes what sits behind the routes, and wording or empty figures inside the layouts, nothing else. A PR touching `web/src/panes/` attaches local screenshots at 1440 and 400 px.
 - **D2 No model calls in v3.1.** The app spends no Claude usage. One listed exception (owner, 29 Nov): news keeps using Haiku. Judgement and the scorecard screen come in v3.2. Call history starts being kept now (D8).
 
 ## Data

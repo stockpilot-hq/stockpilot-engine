@@ -1,3 +1,17 @@
 {
-  "title": "ভাগ করা অংশ"
+  "title": "ভাগ করা অংশ",
+  "ask": "Analyst-কে জিজ্ঞেস করুন",
+  "watchStar": "এই stock নজরে রাখুন",
+  "added": "Watchlist-এ যোগ হল।",
+  "removed": "Watchlist থেকে সরানো হল।",
+  "proto": "(Prototype: কিছু পাঠানো হয়নি।)",
+  "uChance": "Nifty-কে হারানোর সম্ভাবনা",
+  "uChP60": "৬০% বা বেশি",
+  "uChP50": "৫০ থেকে ৬০%",
+  "uChLow": "৫০%-এর কম",
+  "uClear": "filter মুছুন",
+  "uStocks": "টা স্টক",
+  "undo": "পূর্বাবস্থায় ফেরান",
+  "backSnooze": "Snooze শেষ, ফিরে এসেছে",
+  "all": "সব"
 }

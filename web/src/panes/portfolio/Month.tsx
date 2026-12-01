@@ -67,7 +67,7 @@ export function Month({
       </header>
       <div className="pf-money">
         <div>
-          <span className="k-eyebrow">{t("v2.tLeft")}</span>
+          <span className="k-eyebrow">{t("pf.tLeft")}</span>
           {left === null || budget === null ? (
             noBudget
           ) : (
@@ -86,7 +86,7 @@ export function Month({
           )}
         </div>
         <div>
-          <span className="k-eyebrow">{t("v2.setBudget")}</span>
+          <span className="k-eyebrow">{t("pf.setBudget")}</span>
           {edit ? (
             <div className="pf-edit k-in">
               <input
@@ -94,7 +94,7 @@ export function Month({
                 type="number"
                 step={1000}
                 value={budget ?? 0}
-                aria-label={t("v2.setBudget")}
+                aria-label={t("pf.setBudget")}
                 onChange={(e) => setDraft(Number(e.target.value))}
               />
               <button
@@ -104,7 +104,7 @@ export function Month({
                 onClick={() => {
                   setEdit(false);
                   if (budgetOf && budget !== null) save.mutate(budget);
-                  watch.say(t("v2.budgetSet"));
+                  watch.say(t("pf.budgetSet"));
                 }}
               >
                 {t("pf.save")}
@@ -115,7 +115,7 @@ export function Month({
               {budget === null ? noBudget : <b className="pf-big num">{money(budget, 0)}</b>}
               {budgetOf ? (
                 <button type="button" className="k-link" onClick={() => setEdit(true)}>
-                  {t("v2.change")}
+                  {t("pf.change")}
                 </button>
               ) : null}
             </p>
@@ -125,7 +125,7 @@ export function Month({
         </div>
       </div>
       <div className="pf-mixh">
-        <span className="k-eyebrow">{t("v2.pMix")}</span>
+        <span className="k-eyebrow">{t("pf.pMix")}</span>
       </div>
       {mix.length === 0 ? (
         <p className="k-note">{t("pf.mixNone")}</p>
