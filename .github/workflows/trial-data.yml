@@ -79,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: cd trial && uv sync --frozen && uv run python src/fetch_daily.py ../out/d ${{ matrix.shard }} 5 4 285
+      - run: cd trial && uv sync --frozen && uv run python src/fetch_daily.py ../out/d ${{ matrix.shard }} 5 4 400
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "daily-${{ matrix.shard }}", path: out/d, retention-days: 3}
