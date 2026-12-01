@@ -1,4 +1,4 @@
-// What's new, once per person. promote.yml posts the lines to POST /api/whatsnew; this area stores them,
+// What's new, once per person. The lines arrive by POST /api/whatsnew; this area stores them,
 // answers which a person has not seen yet, and records that they have.
 import { WhatsNewPost } from "@stockpilot/contract";
 import { desc, eq } from "drizzle-orm";

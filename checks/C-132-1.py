@@ -30,9 +30,12 @@ def test_a_schedule_fails_even_beside_dispatch():
     assert check({"calendar.yml": wf({"schedule": [{"cron": "0 0 * * *"}], "workflow_dispatch": None})})  # Jobs start by hand only (#297)
 
 
-def test_ci_and_promote_are_exempt_but_other_names_are_not():
-    assert check({"ci.yml": wf({"push": {}}), "promote.yml": wf({"push": {}})}) == []
+def test_only_ci_is_exempt_and_deploy_is_manual_only():
+    assert check({"ci.yml": wf({"push": {}})}) == []
     assert check({"ci.yaml": wf({"push": {}})})
+    assert check({"deploy.yml": wf("workflow_dispatch")}) == []
+    assert check({"deploy.yml": wf({"push": {}})})  # a deploy never starts itself
+    assert check({"promote.yml": wf("workflow_dispatch")})  # the old promote workflow is gone, so it is unclassified
 
 
 def test_models_environment_must_be_guarded_to_main():
