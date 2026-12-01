@@ -28,7 +28,9 @@ from .publish import (
     check_rows,
     merge_existing,
     publish_payloads,
+    publish_screen_payloads,
     publish_table,
+    read_table,
 )
 from .releases import RAW_LIMIT, RawLimit, compress, raw_name, raw_tag
 from .report import Gap, JobReport, post_summaries
@@ -179,17 +181,26 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         rep.coverage = got / planned if planned else 1.0
         if ctx["leg"]:
             return _finish(rep, t0)
-        rows = job.transform(raw)
+        tables = {t: read_table(ctx["store"], t) for t in job.reads}
+        rows = job.transform(raw, tables) if job.reads else job.transform(raw)
         rep.rows_read = len(rows)
         check_rows(rows, job.output, raw)
+        extra = job.also(rows, raw, tables) if job.also else None
         if rows:
             pub = publish_table(ctx["store"], job.output, rows)
             rep.rows_written = len(rows) if pub.written else 0
+        if extra:
+            for output, more in extra.tables:
+                check_rows(more, output, raw)
+                if (more or not output.cumulative) and publish_table(ctx["store"], output, more).written:
+                    rep.rows_written += len(more)
+            rep.rows_written += publish_payloads(ctx["store"], dict(extra.payloads))
+            rep.notes.update(extra.notes)
         if job.payloads:
-            rep.payloads_sent = publish_payloads(ctx["store"], job, merge_existing(ctx["store"], job.output, []), ctx["payload_sink"], lambda: ist_now().isoformat(timespec="seconds"))
+            rep.payloads_sent = publish_screen_payloads(ctx["store"], job, merge_existing(ctx["store"], job.output, []), ctx["payload_sink"], lambda: ist_now().isoformat(timespec="seconds"))
     except ReplayMiss as e:
         rep.ok, rep.error = False, f"no recording: {e}"
-    except Exception as e:  # noqa: BLE001 - one Job's failure is its report, never the run's
+    except Exception as e:
         rep.ok, rep.error = False, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)
     return _finish(rep, t0)
 

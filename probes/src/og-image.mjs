@@ -12,7 +12,9 @@ export async function readOgImage(response, pageUrl) {
       try {
         const u = new URL(raw, pageUrl || undefined);
         if (u.protocol === "http:" || u.protocol === "https:") found = u.href;
-      } catch { /* not a usable address */ }
+      } catch {
+        /* not a usable address */
+      }
     },
   });
   // Draining the transformed body is what runs the handlers.

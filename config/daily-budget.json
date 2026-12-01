@@ -1,7 +1,15 @@
 {
   "_why": "50% of the free D1 day (5,000,000 rows read, 100,000 written). Every later data ticket adds its line. If a total fails, fix the route or Job; never raise a cap.",
   "caps": { "rows_read": 2500000, "rows_written": 50000 },
-  "opens_per_day": { "today": 100, "watchlist": 50, "stock": 80, "market": 30, "portfolio": 20, "funds": 10, "tax_itr": 10 },
+  "opens_per_day": {
+    "today": 100,
+    "watchlist": 50,
+    "stock": 80,
+    "market": 30,
+    "portfolio": 20,
+    "funds": 10,
+    "tax_itr": 10
+  },
   "screens": {
     "today": ["auth", "today", "record", "feedback", "marks"],
     "watchlist": ["auth", "watchlist", "marks"],
@@ -18,11 +26,31 @@
     "watchlist": { "ceiling": 1000, "paths": ["/api/watchlist"], "probe": ["/api/watchlist"] },
     "stock_page": {
       "ceiling": 600,
-      "paths": ["/api/stocks/:symbol", "/api/stocks/:symbol/chart", "/api/facts/:symbol", "/api/calls/:symbol", "/api/news/stock/:symbol"],
-      "probe": ["/api/stocks/ARTX", "/api/stocks/ARTX/chart", "/api/facts/ARTX", "/api/calls/ARTX", "/api/news/stock/ARTX"]
+      "paths": [
+        "/api/stocks/:symbol",
+        "/api/stocks/:symbol/chart",
+        "/api/facts/:symbol",
+        "/api/calls/:symbol",
+        "/api/news/stock/:symbol"
+      ],
+      "probe": [
+        "/api/stocks/ARTX",
+        "/api/stocks/ARTX/chart",
+        "/api/facts/ARTX",
+        "/api/calls/ARTX",
+        "/api/news/stock/ARTX"
+      ]
     },
-    "portfolio": { "ceiling": 6000, "paths": ["/api/portfolio/overview", "/api/portfolio/holdings", "/api/portfolio/trades"], "probe": ["/api/portfolio/overview", "/api/portfolio/holdings", "/api/portfolio/trades"] },
-    "tax_itr": { "ceiling": 6000, "paths": ["/api/itr/pack", "/api/money/tax"], "probe": ["/api/itr/pack", "/api/money/tax"] },
+    "portfolio": {
+      "ceiling": 6000,
+      "paths": ["/api/portfolio/overview", "/api/portfolio/holdings", "/api/portfolio/trades"],
+      "probe": ["/api/portfolio/overview", "/api/portfolio/holdings", "/api/portfolio/trades"]
+    },
+    "tax_itr": {
+      "ceiling": 6000,
+      "paths": ["/api/itr/pack", "/api/money/tax"],
+      "probe": ["/api/itr/pack", "/api/money/tax"]
+    },
     "fund_page": { "ceiling": 300, "paths": ["/api/funds/:id"], "probe": ["/api/funds/MADE0001"] },
     "funds_list": { "ceiling": 20, "paths": ["/api/funds"], "probe": ["/api/funds?limit=1000"] },
     "record": { "ceiling": 2320, "paths": ["/api/record"], "probe": ["/api/record"] },
@@ -32,25 +60,59 @@
   "not_on_a_screen_open": {
     "_why": "Person-facing GET routes that read D1 but no screen opens as part of its normal load (menus, admin, one-off tools, routes the old Market and News panes still call until their tickets rebuild them). A ticket that puts one on a screen moves it into `routes` with a ceiling.",
     "paths": [
-      "/api/admin/state", "/api/analyse/:symbol", "/api/calls", "/api/calls/compare", "/api/data/:dataset", "/api/errors",
-      "/api/fund-calls", "/api/fund-holdings", "/api/fund-holdings/:id", "/api/flags", "/api/job/run", "/api/layout", "/api/lists",
-      "/api/market/indices", "/api/money/calendar", "/api/money/risk", "/api/money/rsu", "/api/money/xirr", "/api/news", "/api/notes/nightly",
-      "/api/og", "/api/ping", "/api/portfolio/corporate-actions", "/api/portfolio/settings", "/api/postmortems", "/api/publish/runs",
-      "/api/stocks/:symbol/history", "/api/stocks/info", "/api/stocks/search", "/api/sync", "/api/whatsnew", "/api/whatsnew/unseen",
-      "/kite/callback", "/kite/login"
+      "/api/admin/state",
+      "/api/analyse/:symbol",
+      "/api/calls",
+      "/api/calls/compare",
+      "/api/data/:dataset",
+      "/api/errors",
+      "/api/fund-calls",
+      "/api/fund-holdings",
+      "/api/fund-holdings/:id",
+      "/api/flags",
+      "/api/job/run",
+      "/api/layout",
+      "/api/lists",
+      "/api/market/indices",
+      "/api/money/calendar",
+      "/api/money/risk",
+      "/api/money/rsu",
+      "/api/money/xirr",
+      "/api/news",
+      "/api/notes/nightly",
+      "/api/og",
+      "/api/ping",
+      "/api/portfolio/corporate-actions",
+      "/api/portfolio/settings",
+      "/api/postmortems",
+      "/api/publish/runs",
+      "/api/stocks/:symbol/history",
+      "/api/stocks/info",
+      "/api/sync",
+      "/api/whatsnew",
+      "/api/whatsnew/unseen",
+      "/kite/callback",
+      "/kite/login"
     ]
   },
   "jobs": {
     "_why": "rows_read and rows_written are D1 rows per daily run. `platform` Jobs are modules under py/stockpilot/jobs that declare SOURCES; each must have a line. A recorded run must not report more D1 rows (2 per payload sent: its Part and the run record) than its line.",
     "prices_nse": { "platform": true, "rows_read": 0, "rows_written": 0 },
+    "master": { "platform": true, "rows_read": 0, "rows_written": 0 },
     "indices": { "platform": true, "rows_read": 0, "rows_written": 2 },
     "stock payloads": { "rows_read": 0, "rows_written": 9000 },
     "fund payloads": { "rows_read": 0, "rows_written": 1600 },
     "screen payloads": { "rows_read": 0, "rows_written": 100 },
     "search": { "rows_read": 0, "rows_written": 8 },
     "run records": { "rows_read": 0, "rows_written": 100 },
-    "records (call log, scores, news judgements, post-mortems, fund calls)": { "rows_read": 0, "rows_written": 3000 },
-    "people writes (Kite sync, marks, feedback, uploads)": { "rows_read": 0, "rows_written": 10000 },
+    "records (call log, scores, news judgements, post-mortems, fund calls)": {
+      "rows_read": 0,
+      "rows_written": 3000
+    },
+    "people writes (Kite sync, marks, feedback, uploads)": {
+      "rows_read": 0,
+      "rows_written": 10000
+    },
     "all Jobs together": { "rows_read": 60000, "rows_written": 0 }
   }
 }

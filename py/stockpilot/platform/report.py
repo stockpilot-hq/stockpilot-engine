@@ -23,6 +23,7 @@ class JobReport:
     seconds: float = 0.0
     coverage: float = 1.0
     gaps: list[Gap] = field(default_factory=list)
+    notes: dict = field(default_factory=dict)  # a Job's own coverage figures, printed in the report
 
     def summary(self) -> dict:
         return {"kind": self.name, "ok": self.ok, "rows": self.rows_written, "seconds": round(self.seconds, 2), "coverage": round(self.coverage, 4), "gaps": len(self.gaps)}
@@ -34,6 +35,7 @@ def render(reports: list[JobReport]) -> str:
         lines.append(f"{'ok  ' if r.ok else 'FAIL'} {r.name}: wrote {r.rows_written} rows, {r.payloads_sent} payloads sent, read {r.rows_read}, {r.seconds:.1f}s, coverage {r.coverage:.0%}, {len(r.gaps)} gaps")
         if r.error:
             lines.append(f"     error: {r.error}")
+        lines.extend(f"     {k}: {v}" for k, v in r.notes.items())
         lines.extend(f"     gap: {g.what}: {g.reason}" for g in r.gaps[:20])
     return "\n".join(lines)
 

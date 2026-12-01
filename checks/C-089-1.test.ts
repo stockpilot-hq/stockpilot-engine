@@ -69,7 +69,11 @@ it("C-089-1 only a missed Buy or Avoid is due, once its three months are over", 
 
 it("C-089-1 a missed call gets one post-mortem row, and a second write is ignored", async () => {
   const t = await seed();
-  const first = await t.signed("POST", "/api/postmortem/row", row("MISS|2026-08-01", "MISS", "buy"));
+  const first = await t.signed(
+    "POST",
+    "/api/postmortem/row",
+    row("MISS|2026-08-01", "MISS", "buy"),
+  );
   expect((await first.json()) as { written: number }).toEqual({ written: 1 });
   const again = await t.signed(
     "POST",

@@ -6,7 +6,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
-from gates import workflow_triggers as wt  # noqa: E402
+from gates import workflow_triggers as wt
 
 
 def measure(step="curl -s ${{ vars.PREVIEW_URL }}/api/_probe/cache", on=None):

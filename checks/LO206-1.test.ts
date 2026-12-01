@@ -8,8 +8,7 @@ it("LO206 health carries the new parts and folds the calendar check in", async (
   const h = (await (await withSecret("/api/health")).json()) as {
     parts: { part: string; status: string; error: string | null }[];
   };
-  for (const p of ["job.calendar"])
-    expect(PARTS).toContain(p);
+  for (const p of ["job.calendar"]) expect(PARTS).toContain(p);
   const cal = h.parts.find((p) => p.part === "job.calendar");
   expect(cal?.status).toBe("amber");
   expect(cal?.error).toContain("market calendar");
