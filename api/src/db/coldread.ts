@@ -24,8 +24,6 @@ export const SCREENS: Record<string, string[]> = {
     "/api/calls/ARTX",
     "/api/news/stock/ARTX",
   ],
-  // The search box (every screen's header): reads the universe parts, not the universe's rows.
-  search: ["/api/stocks/search?q=art"],
 };
 
 let db: MeasuredD1;
