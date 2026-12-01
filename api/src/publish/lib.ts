@@ -39,7 +39,7 @@ const memoryOf = (ctx: Ctx): Memory => {
   return m;
 };
 
-export type PointerRow = {
+type PointerRow = {
   dataset: string;
   run_id: string;
   previous_run_id: string | null;
@@ -56,23 +56,6 @@ export function peekPointer(ctx: Ctx, dataset: string): Pointer | null | undefin
   return hit && ctx.now().getTime() - hit.at < POINTER_TTL_MS ? hit.p : undefined;
 }
 
-const toPointer = (row: PointerRow): Pointer => ({
-  dataset: row.dataset,
-  runId: row.run_id,
-  previousRunId: row.previous_run_id,
-  asOf: row.as_of,
-  publishedAt: row.published_at,
-  rows: row.rows,
-  file: row.file,
-  summary: JSON.parse(row.summary) as Record<string, unknown>,
-});
-
-/** Keeps a pointer row a statement already read (a read that fetched the pointer with a part), so the next read of
- * this dataset costs no trip for it. */
-export function rememberPointer(ctx: Ctx, row: PointerRow): void {
-  memoryOf(ctx).pointers.set(row.dataset, { at: ctx.now().getTime(), p: toPointer(row) });
-}
-
 export async function currentPointer(ctx: Ctx, dataset: string): Promise<Pointer | null> {
   const mem = memoryOf(ctx);
   const hit = mem.pointers.get(dataset);
@@ -81,7 +64,18 @@ export async function currentPointer(ctx: Ctx, dataset: string): Promise<Pointer
     .prepare("select * from pointers where dataset = ?")
     .bind(dataset)
     .first()) as PointerRow | null;
-  const p: Pointer | null = row ? toPointer(row) : null;
+  const p: Pointer | null = row
+    ? {
+        dataset: row.dataset,
+        runId: row.run_id,
+        previousRunId: row.previous_run_id,
+        asOf: row.as_of,
+        publishedAt: row.published_at,
+        rows: row.rows,
+        file: row.file,
+        summary: JSON.parse(row.summary) as Record<string, unknown>,
+      }
+    : null;
   mem.pointers.set(dataset, { at: ctx.now().getTime(), p });
   return p;
 }
