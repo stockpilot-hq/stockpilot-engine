@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: s
-        run: echo "stages=$(python3 -c "import json;print(json.load(open('trial/run.json'))['stages'])" | tr -d \"[]' \" )" >> $GITHUB_OUTPUT
+        run: echo "stages=$(python3 trial/src/plan.py)" >> $GITHUB_OUTPUT
   probe:
     needs: plan
     if: contains(needs.plan.outputs.stages, 'probe')
