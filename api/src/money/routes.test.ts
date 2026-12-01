@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { sign } from "../app";
 import { publishPartsTo, smallParts, stockParts } from "../previewseed/parts";
-import { makeApp } from "../testkit";
+import { KEY, makeApp } from "../testkit";
 
 const trade = (key: string, side: string, date: string, qty: number, price: number) =>
   `insert into trades (trade_key,account,source,source_ref,kind,symbol,isin,side,trade_date,quantity,price,currency,status)
@@ -154,6 +155,50 @@ describe("money rsu route", () => {
     expect(j.symbols[0]?.view.shares).toBe(10);
     expect(j.symbols[0]?.view.valueInr).toBe(90000);
     expect(j.symbols[0]?.view.gainInr).toBe(90000 - 10 * 50 * 80);
+  });
+});
+
+describe("money shows the holdings outside India (made-up statement, no trades)", () => {
+  const statement = `
+    insert into fx_rates (day, usd_inr) values ('2024-03-15', 80), ('2026-06-30', 85);
+    insert into fidelity_holdings (as_of, symbol, isin, quantity, cost_basis_inr, value_inr, price_usd)
+      values ('2026-06-30', 'TSTCO', 'TEST000000001', 10, 50000, 70000, 84);
+    insert into fidelity_lots (as_of, symbol, isin, acquired_on, quantity, cost_basis_inr, cost_per_share_inr, value_inr, gain_inr, sale_available, grant_date, term)
+      values ('2026-06-30', 'TSTCO', 'TEST000000001', '2024-03-15', 4, 20000, 5000, 28000, 8000, null, null, 'long'),
+             ('2026-06-30', 'TSTCO', 'TEST000000001', '2025-03-15', 6, 30000, 5000, 42000, 12000, null, null, 'long');`;
+  it("lists the statement's shares with the statement's price and day when no later price is stored", async () => {
+    const { app, db } = await makeApp({ now: () => new Date("2026-07-01T00:00:00Z") });
+    await app.request("/api/money/rsu");
+    await db.exec(statement);
+    const j = (await (await app.request("/api/money/rsu")).json()) as {
+      symbols: {
+        symbol: string;
+        priceUsd: number | null;
+        priceDate: string | null;
+        view: { shares: number; valueInr: number } | null;
+      }[];
+      warnings: string[];
+    };
+    const s = j.symbols.find((x) => x.symbol === "TSTCO");
+    expect(s?.view?.shares).toBe(10);
+    expect(s?.priceUsd).toBe(84);
+    expect(s?.priceDate).toBe("2026-06-30");
+    expect(s?.view?.valueInr).toBe(10 * 84 * 85);
+    expect(j.warnings).toEqual([]);
+  });
+});
+
+describe("fx-refresh door", () => {
+  it("refuses a body that is not JSON instead of filling from the wrong day", async () => {
+    const { app } = await makeApp({ now: () => new Date("2026-06-01T00:00:00Z") });
+    await app.request("/api/ping");
+    const raw = "{since:";
+    const res = await app.request("/api/money/fx-refresh", {
+      method: "POST",
+      body: raw,
+      headers: { "content-type": "application/json", "x-signature": await sign(KEY, raw) },
+    });
+    expect(res.status).toBe(400);
   });
 });
 

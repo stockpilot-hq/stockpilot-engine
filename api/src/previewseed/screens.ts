@@ -323,6 +323,8 @@ export async function seedScreens(
     "not_now",
     "money_budgets",
     "news_judged",
+    "fidelity_holdings",
+    "fidelity_lots",
   ])
     out.push(q(`delete from ${t}`));
   for (const ds of ["universe", "facts", "market", "news_items", "funds"]) {
@@ -796,6 +798,50 @@ export async function seedScreens(
       last.slice(0, 7),
       50000,
       stamp,
+    ),
+  );
+
+  // One made-up holding outside India (an invented company, made-up figures) with two lots, so Holdings and Money show one.
+  out.push(
+    q(
+      "insert into fidelity_holdings (as_of, symbol, isin, quantity, cost_basis_inr, value_inr, price_usd) values (?,?,?,?,?,?,?)",
+      last,
+      "ZZUSX",
+      "ZZ0000000001",
+      10,
+      50000,
+      70000,
+      84,
+    ),
+    q(
+      "insert into fidelity_lots (as_of, symbol, isin, acquired_on, quantity, cost_basis_inr, cost_per_share_inr, value_inr, gain_inr, sale_available, grant_date, term) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+      last,
+      "ZZUSX",
+      "ZZ0000000001",
+      days[Math.max(0, days.length - 300)],
+      4,
+      20000,
+      5000,
+      28000,
+      8000,
+      null,
+      null,
+      "long",
+    ),
+    q(
+      "insert into fidelity_lots (as_of, symbol, isin, acquired_on, quantity, cost_basis_inr, cost_per_share_inr, value_inr, gain_inr, sale_available, grant_date, term) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+      last,
+      "ZZUSX",
+      "ZZ0000000001",
+      days[Math.max(0, days.length - 100)],
+      6,
+      30000,
+      5000,
+      42000,
+      12000,
+      null,
+      null,
+      "short",
     ),
   );
 

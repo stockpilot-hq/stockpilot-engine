@@ -28,14 +28,14 @@ export async function readList<T = Record<string, unknown>>(
   ctx: Ctx,
   dataset: string,
 ): Promise<{ as_of: string | null; rows: T[] }> {
-  const meta = await readCurrent<{ n?: number; as_of?: string; parts?: string[] }>(
-    ctx,
-    dataset,
-    "meta",
-  );
+  // `meta` and `all` are asked together: a dataset that is one part `all` is then read in one trip, not two.
+  const [meta, whole] = await Promise.all([
+    readCurrent<{ n?: number; as_of?: string; parts?: string[] }>(ctx, dataset, "meta"),
+    readCurrent<Rows<T>>(ctx, dataset, "all"),
+  ]);
   if (!meta) {
     // A dataset written as one part `all` and no `meta`. The pointer is asked only when a run exists.
-    const rows = await readDataset<T>(ctx, dataset);
+    const rows = whole && Array.isArray(whole.body.rows) ? whole.body.rows : [];
     return {
       as_of: rows.length ? ((await currentPointer(ctx, dataset))?.asOf ?? null) : null,
       rows,

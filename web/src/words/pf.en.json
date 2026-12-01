@@ -42,5 +42,15 @@
   "class.gold": "Gold",
   "class.foreign": "US shares (RSUs)",
   "class.other_funds": "Other funds",
-  "noView": "no view yet"
+  "noView": "no view yet",
+  "noPriceFund": "fund price not shown here",
+  "noStatementValue": "not on the statement",
+  "noCallKind": "calls cover stocks only",
+  "noCallsYet": "calls not published yet",
+  "noQty": "not on the statement",
+  "srcOutside": "Outside India",
+  "outside": "Outside India",
+  "statementOn": "statement of {d}",
+  "budgetOwners": "The monthly budget is shown to the owners only.",
+  "budgetFail": "Could not save the budget. Try again."
 }

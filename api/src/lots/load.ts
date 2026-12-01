@@ -51,8 +51,6 @@ export async function loadRebuild(d1: D1Like, opts: LoadOptions = {}): Promise<R
     status: r.status,
     tradeKey: r.trade_key,
   }));
-  if (trades.length === 0) return { lots: [], sales: [], unmatchedSells: [] };
-
   const actions: Action[] = (
     await all(
       d1,
@@ -125,6 +123,9 @@ export async function loadRebuild(d1: D1Like, opts: LoadOptions = {}): Promise<R
   }));
 
   const priced = Boolean(opts.rateOn);
+  // The statement alone (no document trades yet) still gives lots: holdings outside India show before any vest document.
+  if (trades.length === 0 && !(priced && (fidelityLots.length > 0 || fidelityHoldings.length > 0)))
+    return { lots: [], sales: [], unmatchedSells: [] };
   return rebuild({
     trades,
     actions,
