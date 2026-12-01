@@ -1,10 +1,14 @@
 """Security master, model tables (parquet), two methods, red flags, cross-checks."""
 import glob, gzip, io, json, os, re, sys, zipfile, datetime as dt
+import time
 import numpy as np
 import pandas as pd
 from tlib import Fetcher
 
 inp, out = sys.argv[1], sys.argv[2]
+T0 = time.time(); TM = {}
+def mark(k):
+    TM[k] = round(time.time() - T0, 1)
 os.makedirs(f"{out}/tables", exist_ok=True)
 S = {}  # summary
 
@@ -70,7 +74,7 @@ sm["amfi_code"] = sm["isin"].map(fm.drop_duplicates("isin_main").set_index("isin
 sm.to_parquet(f"{out}/tables/security_master.parquet", index=False)
 u = uni.merge(sm.drop(columns=["name"]), on=["symbol", "isin"], how="left")
 S["master"] = dict(
-    nse_listed=len(sm), universe=len(uni), universe_isin=int(uni.isin.notna().sum()),
+    nse_listed=len(sm), universe=len(uni), universe_isin=int(uni["isin"].notna().sum()),
     universe_with_bse_code=int(u["bse_code"].notna().sum()) if "bse_code" in u else 0,
     universe_with_amfi_code=int(u["amfi_code"].notna().sum()), nse_with_bse_code=int(sm["bse_code"].notna().sum()) if "bse_code" in sm else 0,
     etf_like_isins=int(sm["isin"].str.startswith("INF", na=False).sum()), amfi_schemes=len(fm),
@@ -131,6 +135,7 @@ if prz:
                             examples=ok.assign(rel=rel).sort_values("rel", ascending=False).head(6)[["symbol", "computed", "listed"]].to_dict("records"), cols=dict(issue=issc, cap=capc, close=clsc))
 S["mcap_check"] = mcap_chk
 
+mark("master_done")
 # ---------------- corporate actions ----------------
 ca = []
 for p in find("X4/*.json.gz"):
@@ -317,7 +322,7 @@ if isinstance(asm, dict):
     for k in ("longterm", "shortterm"):
         asm_isins |= {r.get("isin") for r in (asm.get(k) or {}).get("data", [])}
 gsm_isins = {r.get("isin") for r in gsm} if isinstance(gsm, list) else set()
-flags["surveillance_asm_gsm"] = uni.isin.isin(asm_isins | gsm_isins).values
+flags["surveillance_asm_gsm"] = uni["isin"].isin(asm_isins | gsm_isins).values
 flags["pledge_ge_25"] = (uni.get("pledge_pct", pd.Series(np.nan, index=uni.index)) >= 25).values
 if len(fu) and "pat" in fu:
     q2 = fu[fu.period_type == "Quarterly"].sort_values("period_end").drop_duplicates(["symbol", "period_end"], keep="last")
@@ -375,6 +380,7 @@ keep = cats.index[:20]
 proving = proving[proving.category.isin(keep)]
 proving[["amfi_code", "Scheme Name", "category", "amc", "aum_v"]].to_csv(f"{out}/tables/proving_funds.csv", index=False)
 S["funds"]["proving_funds"] = len(proving); S["funds"]["proving_categories"] = len(keep)
+mark("before_nav")
 # NAV history chunks
 navs = []
 for p in find("F2/*.txt.gz"):
@@ -393,6 +399,7 @@ if navs:
     nvp = proving.amfi_code.tolist()
 else:
     S["fund_nav"] = dict(rows=0)
+mark("nav_parsed")
 # mfapi cross-check for the proving set (full history per scheme, second source for NAV)
 fa = Fetcher("mfapi", out, threads=4, interval=0.0)
 cmp = []
@@ -407,6 +414,7 @@ def mf(code):
 fa.map(mf, proving.amfi_code.astype(str).tolist()); fa.dump()
 c = pd.DataFrame(cmp)
 if len(c): S["mfapi_check"] = dict(funds=len(c), ok=int((c.max_abs_diff.fillna(1) < 0.01).sum()), median_rows_mfapi=int(c.rows_mfapi.median()), earliest=c.first_mfapi.min(), worst=c.sort_values("max_abs_diff", ascending=False).head(3).to_dict("records"))
+mark("end"); S["build_secs"] = TM
 json.dump(S, open(f"{out}/model-summary.json", "w"), indent=1, default=str)
 sizes = {os.path.basename(p): os.path.getsize(p) for p in glob.glob(f"{out}/tables/*")}
 json.dump(sizes, open(f"{out}/table-sizes.json", "w"))

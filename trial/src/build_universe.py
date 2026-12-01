@@ -32,7 +32,7 @@ eq.columns = [c.strip() for c in eq.columns]
 g = g.reset_index().merge(eq[["SYMBOL", "NAME OF COMPANY", "ISIN NUMBER"]].rename(columns={"SYMBOL": "symbol", "NAME OF COMPANY": "name", "ISIN NUMBER": "isin"}), on="symbol", how="left")
 g.to_csv(f"{out}/universe.csv", index=False)
 summ = dict(price_rows=len(px), symbols=int(px.symbol.nunique()), trading_days=int(px.date.nunique()), first=str(px.date.min().date()), last=str(latest.date()),
-            window_days=int(ndays), universe=len(g), universe_no_isin=int(g.isin.isna().sum()), turnover_500th_lakh=float(g.avg_turnover_lakh.iloc[-1]), turnover_1st_lakh=float(g.avg_turnover_lakh.iloc[0]),
+            window_days=int(ndays), universe=len(g), universe_no_isin=int(g["isin"].isna().sum()), turnover_500th_lakh=float(g.avg_turnover_lakh.iloc[-1]), turnover_1st_lakh=float(g.avg_turnover_lakh.iloc[0]),
             series_counts=px.series.value_counts().head(8).to_dict())
 summ["parse_secs"] = round(time.time() - T0, 1)
 json.dump(summ, open(f"{out}/universe-summary.json", "w"), indent=1, default=str)
