@@ -1,5 +1,5 @@
 // Admin's one read, and Try again. Needs you, freshness per dataset, recent Job runs, Problems, usage.
-import { AdminRetry, type AdminTicket, datasets } from "@stockpilot/contract";
+import { type AdminTicket, datasets } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istText } from "../app";
@@ -169,21 +169,6 @@ export function adminRoutes(
     const body = { tickets, available };
     ticketCache.set(ctx.d1 as object, { at, body });
     return c.json(body);
-  });
-
-  // Try again: a failed Job goes back to queued; the 5-minute tick starts it.
-  app.post("/api/admin/retry", ctx.guard.person, async (c) => {
-    const body = AdminRetry.safeParse(await c.req.json().catch(() => undefined));
-    if (!body.success) return c.json({ error: "bad body" }, 400);
-    const r = await ctx.d1
-      .prepare(
-        "update job_runs set status = 'queued', queued_at = ?, retry_at = null, error = null, dispatched_at = null where key = ? and status = 'failed'",
-      )
-      .bind(istText(ctx.now()), body.data.key)
-      .run();
-    const changed = r?.meta?.changes ?? r?.changes ?? 0;
-    if (!changed) return c.json({ error: "only a failed Job can be tried again" }, 409);
-    return c.json({ key: body.data.key, status: "queued" });
   });
   return app;
 }

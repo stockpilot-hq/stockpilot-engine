@@ -10,7 +10,7 @@ import {
 } from "@stockpilot/contract";
 import type { Ctx } from "../app";
 import { currentCall, latestCalls } from "../calls/latest";
-import { readLayouts, readRows } from "../publish/read";
+import { readList, warmStocks } from "../publish/read";
 import { stockInfo } from "../stocks/info";
 import { mixOf } from "./mix";
 import { all, budgetRows, latestHoldings, outsideHoldings, type Row, spentIn } from "./store";
@@ -32,7 +32,7 @@ async function ownerTables(ctx: Ctx, month: string) {
     all(ctx, "select asset_class, share from money_mix"),
     all(ctx, "select usd_inr from fx_rates order by day desc limit 1"),
     // The funds Part prices a held fund (its NAV and category): one trip, `meta` and `all` asked together.
-    readRows<Row>(ctx, "funds"),
+    readList<Row>(ctx, "funds").then((l) => l.rows),
   ]);
   return { budget, spent, mix, funds, usdInr: (fx[0]?.usd_inr as number | undefined) ?? null };
 }
@@ -45,7 +45,7 @@ export async function readOverview(
     latestHoldings(ctx),
     outsideHoldings(ctx),
     opts.owner ? ownerTables(ctx, opts.month) : Promise.resolve(null),
-    readLayouts(ctx, ["universe", "facts", "history", "calls_runs"]),
+    warmStocks(ctx, ["universe", "facts", "history", "calls_runs"]),
   ]);
   const symbols = [...new Set(held.filter((h) => h.kind === "stock").map((h) => String(h.symbol)))];
   const rsus = [...new Set(held.filter((h) => h.kind === "rsu").map((h) => String(h.symbol)))];

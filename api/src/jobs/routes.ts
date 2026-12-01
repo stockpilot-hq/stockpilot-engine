@@ -1,4 +1,4 @@
-// The Job runtime's routes: Jobs begin and end here (signed), people press, pause and look.
+// The Job runtime's routes: Jobs begin and end here (signed), people press and look.
 import {
   IsoDate,
   JobBeginRequest,

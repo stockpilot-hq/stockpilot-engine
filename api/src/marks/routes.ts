@@ -4,8 +4,8 @@
 import { diffRows, hasNews, type MarksAnswer, SeenBody } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
-import { type Datasets, defaultDatasets, lookup } from "../publish/lib";
-import { readPublished, readRuns } from "../publish/read";
+import { type Datasets, defaultDatasets } from "../publish/lib";
+import { readRuns } from "../publish/read";
 
 export async function computeMarks(
   ctx: Ctx,
@@ -20,9 +20,11 @@ export async function computeMarks(
   );
   const items: MarksAnswer["items"] = [];
   const news: MarksAnswer["news"] = [];
-  for (const dataset of await readPublished(ctx)) {
-    if (!lookup(all, dataset)) continue;
-    const runs = await readRuns(ctx, dataset);
+  // A dataset with no run reads as null and is skipped.
+  const names = Object.keys(all).sort();
+  const published = await Promise.all(names.map((dataset) => readRuns(ctx, dataset)));
+  for (const [i, runs] of published.entries()) {
+    const dataset = names[i] as string;
     if (!runs) continue;
     const { runId, current, previous } = runs;
     const changed = diffRows(previous, current);

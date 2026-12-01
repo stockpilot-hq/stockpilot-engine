@@ -180,19 +180,3 @@ def test_run_next_takes_the_oldest_queued_job():
     b = r.enqueue("sync", {}, asked_by="owner")
     assert r.run_next() == a and sink.jobs[b]["status"] == "queued"
     assert r.run_next() == b and r.run_next() is None
-
-
-def test_legacy_job_runs_behind_the_entry_point():
-    """A v1 tick job (`fn(m, now, force) -> dict`) moves behind the runner without being rewritten."""
-    def old(m, now, force):
-        return {"status": "ok", "rows": 7}
-    r, sink = runner()
-    r.register("nightly", jobrun.legacy(old, machine=object(), now=lambda: T0, say="Nightly run"))
-    job_id = r.run(r.enqueue("nightly", {}, asked_by="system"))
-    assert sink.jobs[job_id]["status"] == "done" and sink.jobs[job_id]["result"] == "Done, 7 rows"
-
-    def old_failed(m, now, force):
-        return {"status": "failed", "error": "Traceback boom"}
-    r.register("nightly", jobrun.legacy(old_failed, machine=object(), now=lambda: T0, say="Nightly run"))
-    job_id = r.run(r.enqueue("nightly", {}, asked_by="system"))
-    assert sink.jobs[job_id]["status"] == "failed" and "Traceback" not in sink.jobs[job_id]["error"]

@@ -216,13 +216,3 @@ class JobRunner:
         return self.run(queued[0]) if queued else None
 
 
-def legacy(fn, machine, now, say: str):
-    """Put a v1 tick job (`fn(machine, now, force) -> dict`) behind the entry point without rewriting it."""
-    def handler(ctx):
-        ctx.progress(f"{say} started")
-        out = fn(machine, now(), False) or {}
-        if out.get("status") == "failed":
-            raise JobFailed(f"{say} did not finish. The owner has been told.")
-        rows = out.get("rows")
-        return f"Done, {rows} rows" if rows is not None else "Done"
-    return handler

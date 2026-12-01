@@ -2,6 +2,7 @@
   "funds": "Funds you watch",
   "line": "{n} close to a buy. Best chance of beating the Nifty: {b}.",
   "saveFailed": "Could not save that. It was put back.",
+  "loadFailed": "Could not load your stars. They may not show.",
   "added": "Added {day}",
   "since": "{move} since added",
   "sinceNone": "No price from that day"

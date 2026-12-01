@@ -2,7 +2,7 @@ import { AdminOverview } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { makeApp } from "../testkit";
 
-it("admin overview parses, try again requeues a failed Job, a click writes one count", async () => {
+it("admin overview parses, a failed Job needs you, a click writes one count", async () => {
   const { app, db } = await makeApp();
   await app.request("/api/admin"); // boots migrations
   await db
@@ -13,15 +13,6 @@ it("admin overview parses, try again requeues a failed Job, a click writes one c
   const o = AdminOverview.parse(await (await app.request("/api/admin")).json());
   expect(o.runs[0]?.status).toBe("failed");
   expect(o.needs_you.length).toBeGreaterThan(0);
-  const r = await app.request("/api/admin/retry", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ key: "ping|all|2026-11-28" }),
-  });
-  expect(r.status).toBe(200);
-  expect(AdminOverview.parse(await (await app.request("/api/admin")).json()).runs[0]?.status).toBe(
-    "queued",
-  );
   for (let i = 0; i < 2; i++)
     await app.request("/api/usage", {
       method: "POST",

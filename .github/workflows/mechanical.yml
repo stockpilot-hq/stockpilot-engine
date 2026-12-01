@@ -1,5 +1,5 @@
-# The mechanical Job (R39): makes the nightly forecast file the forecast and screen Jobs read. Scheduled below (GitHub
-# Actions, brief D15), or started by hand (dataset `mechanical`, 21:30 IST on trading days). Public data only: the release
+# The mechanical Job (R39): makes the nightly forecast file the forecast and screen Jobs read. Started by hand
+# with workflow_dispatch (no schedule until launch, #297). Public data only: the release
 # `history-prices` and the exchanges' daily files. It needs its own file, not _job.yml, because it writes releases
 # (contents: write); the ingest key is the same one every Job holds. Jobs run the code on `production`.
 name: mechanical

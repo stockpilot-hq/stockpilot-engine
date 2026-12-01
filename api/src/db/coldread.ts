@@ -12,8 +12,9 @@ const NOW = () => new Date("2026-11-28T06:00:00Z");
 /** Screen -> the routes one open calls (from web/src/panes). */
 export const SCREENS: Record<string, string[]> = {
   today: ["/api/flags", "/api/today"],
-  // Holdings (the portfolio screen, plan card included): the one overview read, and the Sync line.
-  holdings: ["/api/flags", "/api/portfolio/overview", "/api/sync"],
+  // Holdings (the portfolio screen, plan card included): the one overview read, the Sync line, and the saved stars the
+  // header's search box loads on every screen (`useStarsLoaded`). The budget and mix routes are writes, not reads.
+  holdings: ["/api/flags", "/api/portfolio/overview", "/api/sync", "/api/watchlist"],
   watchlist: ["/api/flags", "/api/watchlist", "/api/stocks/info?symbols=CHPH,FACH,GGPW"],
   market: ["/api/flags", "/api/market/indices", "/api/news"],
   stock: [

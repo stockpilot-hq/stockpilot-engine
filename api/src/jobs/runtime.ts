@@ -1,5 +1,5 @@
 // The Job runtime (decisions §6): a unique key per (kind, subject, day), one lock per kind, retry with
-// backoff, an expected time from past runs, a pause per kind. Python only calls begin and end.
+// backoff, an expected time from past runs. Python only calls begin and end.
 import { JOB_MAX_ATTEMPTS } from "@stockpilot/contract";
 import type { Ctx } from "../app";
 import { istDay, istText } from "../app";

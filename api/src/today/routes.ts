@@ -2,6 +2,7 @@
 // held and watched stocks grouped by their call. Money left and the portfolio are not headline items: they ride along.
 import {
   BUSY_MOVE_PCT,
+  callChip,
   type TodayResponse,
   type TodayStock,
   type Verdict,
@@ -11,7 +12,7 @@ import { callLine } from "../../../money/src/callline/callline";
 import { type Ctx, istDay, istText } from "../app";
 import { changesOf } from "../calls/change";
 import { currentCall, latestCalls } from "../calls/latest";
-import { readDataset, readLayouts } from "../publish/read";
+import { readDataset, warmStocks } from "../publish/read";
 import { stockInfo } from "../stocks/info";
 
 type CallRow = {
@@ -22,14 +23,16 @@ type CallRow = {
   made_on: string;
 };
 
-const GROUP: Record<string, keyof TodayResponse["groups"]> = {
-  Sell: "sell",
-  Weak: "weak",
-  Trim: "weak",
-  Hold: "fine_keep",
-  Watch: "close_to_buy",
-  Buy: "close_to_buy",
-};
+/** The Today group a call chip's word belongs to. */
+const GROUP_OF_CHIP = {
+  sell: "sell",
+  weak: "weak",
+  keep: "fine_keep",
+  buy: "close_to_buy",
+} as const satisfies Record<
+  NonNullable<ReturnType<typeof callChip>>,
+  keyof TodayResponse["groups"]
+>;
 
 /** The rows a statement answers. */
 const rowsOf = <T>(done: Promise<unknown>): Promise<T[]> =>
@@ -78,7 +81,7 @@ export default function routes(ctx: Ctx) {
       ),
       // The night's market Part: one row.
       readDataset<Record<string, unknown>>(ctx, "market").then((rows) => rows[0]),
-      readLayouts(ctx, ["calls_runs", "facts", "history", "universe"]),
+      warmStocks(ctx, ["calls_runs", "facts", "history", "universe"]),
     ] as const);
     const moneyLeft = budget ? budget.amount_inr - (spent?.s ?? 0) : null;
     const mine = (symbol: string) =>
@@ -146,7 +149,8 @@ export default function routes(ctx: Ctx) {
     };
     const grouped = new Set<string>();
     for (const x of calls) {
-      const g = GROUP[x.verdict];
+      const chip = callChip(x.verdict as Verdict);
+      const g = chip && GROUP_OF_CHIP[chip];
       if (g && mine(x.symbol)) {
         groups[g].push(stock(x.symbol));
         grouped.add(x.symbol);

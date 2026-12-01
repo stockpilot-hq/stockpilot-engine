@@ -165,7 +165,7 @@ export default function routes(ctx: Ctx) {
         )
         .bind(now, istText(new Date(ctx.now().getTime() - 7 * DAY_MS)), now)
         .all() as Promise<{ results: { symbol: string }[] }>,
-      warmStocks(ctx, ["calls_runs", "facts", "history"]),
+      warmStocks(ctx, ["calls_runs", "facts", "history"], { pointers: true }),
     ]);
     const back = backRows.map((x) => x.symbol);
     const stockItems = items.filter((i) => i.kind === "stock");

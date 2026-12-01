@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useWords } from "../words";
 import { AsOfContext } from "./asof";
 import { Boundary } from "./Boundary";
-import { fetchPane, type Held, type PaneFetcher, PanePaused, PaneUpdating } from "./fetchPane";
+import { fetchPane, type Held, type PaneFetcher, PaneUpdating } from "./fetchPane";
 import { asOfWhen, fill, isStale } from "./freshness";
 import { FreshnessChip } from "./parts";
 
@@ -36,15 +36,6 @@ export type PaneProps<T> = {
   bare?: boolean | "titled";
 };
 
-function PausedNote() {
-  const t = useWords();
-  return (
-    <output className="pane-state paused k-note" data-testid="paused">
-      {t("panes.paused")}
-    </output>
-  );
-}
-
 function Failed({ id, retry }: { id: string; retry: () => void }) {
   const t = useWords();
   return (
@@ -68,7 +59,7 @@ function Inner<T>(p: PaneProps<T>) {
       const got = await fetchPane<T>(path, qc.getQueryData<Held<T>>(["pane", path]), p.fetcher);
       return p.route ? { ...got, data: p.route.response.parse(got.data) as T } : got;
     },
-    retry: (n, err) => !(err instanceof PaneUpdating) && !(err instanceof PanePaused) && n < 1,
+    retry: (n, err) => !(err instanceof PaneUpdating) && n < 1,
     retryDelay: 300,
     staleTime: 15_000,
     refetchInterval: p.refetchMs,
@@ -87,13 +78,6 @@ function Inner<T>(p: PaneProps<T>) {
       </Wrap>
     );
   if (!q.data) {
-    if (q.error instanceof PanePaused)
-      return (
-        <Wrap className={cls} data-pane={p.id}>
-          {title}
-          <PausedNote />
-        </Wrap>
-      );
     if (q.isError)
       return (
         <Wrap className={cls} data-pane={p.id}>
@@ -111,7 +95,7 @@ function Inner<T>(p: PaneProps<T>) {
     );
   }
   const data = q.data.data;
-  const when = p.asOf ? asOfWhen(q.data.asOf || p.updatedAt(data)) : undefined;
+  const when = p.asOf ? asOfWhen(p.updatedAt(data)) : undefined;
   const asOfText = p.asOf && when ? fill(t(p.asOf), { when }) : null;
   return (
     <Wrap className={cls} data-pane={p.id}>
@@ -126,8 +110,7 @@ function Inner<T>(p: PaneProps<T>) {
             <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
           </header>
         )}
-        {q.error instanceof PanePaused ? <PausedNote /> : null}
-        {q.isError && !(q.error instanceof PanePaused) ? (
+        {q.isError ? (
           <output className="pane-state stale" data-testid={`${p.id}-stale`}>
             {t("panes.stale")}
           </output>

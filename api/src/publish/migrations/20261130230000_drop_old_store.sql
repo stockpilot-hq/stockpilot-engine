@@ -31,6 +31,17 @@ from dataset_rows
 where dataset = 'fund_calls' and json_extract(body, '$.kind') = 'call' and json_extract(body, '$.as_of') is not null
   and json_extract(body, '$.name') is not null and json_extract(body, '$.quartile') is not null;
 
+-- 2b. Feedback: the one-time v2 copy posted the owners' asks through the door, so any still staged in dataset_rows is
+--     copied by id (an ask already kept stays as it is).
+insert or ignore into feedback (id, text, understanding, status, ticket, stale_ticket, created_at, reviewed_at, updated_at)
+select json_extract(body, '$.id'), json_extract(body, '$.text'), json_extract(body, '$.understanding'),
+  json_extract(body, '$.status'), json_extract(body, '$.ticket'), json_extract(body, '$.stale_ticket'),
+  json_extract(body, '$.created_at'), json_extract(body, '$.reviewed_at'), json_extract(body, '$.updated_at')
+from dataset_rows
+where dataset = 'feedback' and json_extract(body, '$.id') is not null and json_extract(body, '$.text') is not null
+  and json_extract(body, '$.status') is not null and json_extract(body, '$.created_at') is not null
+  and json_extract(body, '$.updated_at') is not null;
+
 -- 3. Run summaries (a night's calls written, scores written, the history window, dividends and prices read, the forecast
 --    file): the one summary row of the served run joins the run record's summary, which `/api/data` reads.
 update pointers

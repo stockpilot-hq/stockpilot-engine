@@ -86,14 +86,11 @@ it("renders the sections and Try again posts the failed Job's key", async () => 
   await screen.findByText("Kite login");
   expect(screen.getByTestId("admin-needs").textContent).toContain("Kite login");
   expect(screen.getByTestId("admin-keys").textContent).toContain("42 days left");
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Run now" })[0] as HTMLElement);
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/admin/retry",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ key: "history:all:2026-11-28" }),
-      }),
+      "/api/job/press",
+      expect.objectContaining({ method: "POST" }),
     ),
   );
 });

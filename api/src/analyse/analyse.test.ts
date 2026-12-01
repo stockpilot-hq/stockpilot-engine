@@ -83,6 +83,26 @@ describe("analyse routes", () => {
     expect((await app.request("/api/analyse/ABC%21/run", { method: "POST" })).status).toBe(400);
   });
 
+  it("a press that cannot be dispatched says it failed, and the next press starts again", async () => {
+    let refuse = true;
+    const github = fakeGithub({ failDispatch: () => refuse });
+    const registry = await loadRegistry();
+    registry.areas = registry.areas.map((a) =>
+      a.name === "analyse" ? { ...a, routes: (ctx) => analyseRoutes(ctx, { github }) } : a,
+    );
+    const app = createApp({
+      d1: new SqliteD1(),
+      env: { INGEST_HMAC_KEY: KEY, HEALTH_SECRET: "h".repeat(24), SP_ENV: "dev" } as never,
+      registry,
+    });
+    const first = await app.request("/api/analyse/abc/run", { method: "POST" });
+    expect(first.status).toBe(502);
+    expect(((await first.json()) as { state: string }).state).toBe("failed");
+    refuse = false;
+    expect((await app.request("/api/analyse/abc/run", { method: "POST" })).status).toBe(202);
+    expect(github.dispatched).toHaveLength(1);
+  });
+
   it("stores a fund call, refuses one without Bengali, and has no holding column", async () => {
     const t = await makeApp();
     const fund = {

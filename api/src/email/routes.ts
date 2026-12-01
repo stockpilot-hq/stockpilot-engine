@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { type Ctx, istDay } from "../app";
 import { jobHealthLines } from "../health/jobhealth";
 import { readImpact } from "../news/impact";
-import { readDataset, readRows } from "../publish/read";
+import { readDataset, readList } from "../publish/read";
 import { type EmailData, renderEmail } from "./render";
 
 /** The Jobs whose last result the owner's morning email lists; a Job with no result yet is left out. */
@@ -34,7 +34,7 @@ export function mood(rows: { direction: string | null; sector_only?: boolean }[]
 
 /** Calendar rows from `from` to `to` (inclusive), as short lines. */
 export async function upcoming(ctx: Ctx, from: string, to: string): Promise<string[]> {
-  const rows = (await readRows<CalendarRow>(ctx, "calendar")).filter(
+  const rows = (await readList<CalendarRow>(ctx, "calendar")).rows.filter(
     (r) => r.date >= from && r.date <= to,
   );
   return rows

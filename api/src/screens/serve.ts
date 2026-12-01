@@ -1,11 +1,7 @@
-// What every screen route answers with (brief D12, D14). A successful JSON answer is kept in this isolate's memory,
-// per person and URL, and gets a version tag; a request carrying that tag gets a 304. When the database refuses
-// with its limit error, the last good answer is served instead of a 503, marked "data as of <time>" in a header.
-// The contract types are untouched (D1): the time rides in `x-data-as-of`.
+// What every screen route answers with (brief D12). A successful JSON answer is kept in this isolate's memory,
+// per person and URL, and gets a version tag; a request carrying that tag gets a 304.
 import type { Context, Next } from "hono";
-import { DB_LIMIT_HEADER } from "../db/limit";
 
-export const AS_OF_HEADER = "x-data-as-of";
 const MAX_KEPT = 200;
 /** A kept answer this young is trusted for a matching tag: the 304 is sent before the route runs, so it reads no
  * row (D12). The memory is per isolate: a write handled by another isolate, a Job or a publish does not clear it, so
@@ -64,20 +60,6 @@ export function screenServe(owner: object, now: () => Date) {
         c.req.header("if-none-match") === tag
           ? new Response(null, { status: 304, headers })
           : new Response(body, { status: 200, headers });
-      return;
-    }
-    if (res.status === 503 && res.headers.get(DB_LIMIT_HEADER) && person) {
-      const last = store.get(key);
-      if (last)
-        c.res = new Response(last.body, {
-          status: 200,
-          headers: {
-            "content-type": "application/json",
-            "cache-control": "private, no-cache",
-            etag: last.tag,
-            [AS_OF_HEADER]: last.at,
-          },
-        });
     }
   };
 }

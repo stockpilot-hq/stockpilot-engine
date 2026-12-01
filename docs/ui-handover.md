@@ -82,7 +82,7 @@ Owner's scope after round 1 (round 1 questions withdrawn):
 - Tier 1, keep as is: Today, Watchlist, Worth following (only add things that make life easier).
 - Tier 2, brush layout: Market and news, Portfolio, Funds.
 - Tier 3, complete overhaul as working screens, not charts: Feedback, Admin, Settings, Record. Most of the running of the app (asks, jobs) is done from here.
-Backend these screens can drive (already exists): GET /api/admin (needs, freshness, runs, problems, usage), POST /api/admin/retry, GET /api/admin/state + PUT flags, layout, POST /api/admin/recompute, POST /api/job/press (kind, subject, range, rerun), GET /api/job/run, GET /api/publish/runs, GET /api/secrets, GET /api/monitor (usage today), GET /api/model/status, GET/POST /api/feedback + POST /api/feedback/:id/review (owner only), GET /api/sync + POST /api/refresh (Kite), GET /api/itr/pack, GET /api/me (owner or father), GET /api/calendar/status.
+Backend these screens can drive (already exists): GET /api/admin (needs, freshness, runs, problems, usage), GET /api/admin/state + PUT flags, layout, POST /api/admin/recompute, POST /api/job/press (kind, subject, range, rerun), GET /api/job/run, GET /api/publish/runs, GET /api/secrets, GET /api/monitor (usage today), GET /api/model/status, GET/POST /api/feedback + POST /api/feedback/:id/review (owner only), GET /api/sync + POST /api/refresh (Kite), GET /api/itr/pack, GET /api/me (owner or father), GET /api/calendar/status.
 Round 2 answers (paraphrased):
 - Both owners see Admin. Feedback keeps no review controls; review moves to Admin.
 - Feedback: v2 shape was fine; improve its design.

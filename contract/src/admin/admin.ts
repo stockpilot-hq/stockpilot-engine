@@ -62,8 +62,6 @@ export const AdminOverview = z.object({
 });
 export type AdminOverview = z.infer<typeof AdminOverview>;
 
-export const AdminRetry = z.object({ key: z.string().min(1).max(200) });
-
 /** An ask's GitHub ticket as the Admin board shows it: title, open or closed, its pull request and the checks on it. */
 export const AdminTicket = z.object({
   ticket: z.number().int().positive(),

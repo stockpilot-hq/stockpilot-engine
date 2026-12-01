@@ -6,7 +6,6 @@ import { drizzle } from "drizzle-orm/d1";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import * as core from "../drizzle/core";
 import { applyPending, type Migration } from "../migrate/run";
-import { DB_LIMIT_HEADER, isDbLimit, PAUSED_TEXT } from "./db/limit";
 import { screenServe } from "./screens/serve";
 
 export type Env = {
@@ -174,25 +173,16 @@ export function createApp(deps: {
     } catch (err) {
       ready = undefined;
       console.error(`boot failed: ${causeText(err)}`);
-      if (c.req.method !== "GET" && c.req.method !== "HEAD") throw err;
-      // Only the database's limit lets reads go on without the boot work. Anything else (a step that may not run) is a
-      // real update in progress.
-      if (!isDbLimit(err)) return c.json({ error: "updating" }, 503);
+      return c.json({ error: "updating" }, 503);
     }
     await next();
   });
 
-  // Screen answers carry a version tag (304 on a match) and survive a database refusal from memory (brief D12, D14).
+  // Screen answers carry a version tag (304 on a match; brief D12).
   app.use("*", screenServe(deps.d1, now));
   for (const area of deps.registry.areas) if (area.routes) app.route("/", area.routes(ctx));
   app.notFound((c) => c.json({ error: "not found" }, 404));
-  // The database's free daily limit: answer 503 with the header the front door's automatic hold looks for.
   app.onError((err, c) => {
-    if (isDbLimit(err))
-      return c.json({ error: "db_limit", message: PAUSED_TEXT }, 503, {
-        [DB_LIMIT_HEADER]: "1",
-        "Retry-After": "3600",
-      });
     console.error(`request failed: ${causeText(err)}`);
     return c.text("Internal Server Error", 500);
   });

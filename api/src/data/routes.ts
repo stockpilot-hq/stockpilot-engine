@@ -3,7 +3,7 @@
 import { type Context, Hono } from "hono";
 import type { Ctx } from "../app";
 import { type Datasets, defaultDatasets, lookup, servePane } from "../publish/lib";
-import { readRows } from "../publish/read";
+import { readList } from "../publish/read";
 
 /** Datasets whose Parts are not their rows (a night's calls, the price history): the run record's summary says all a
  * reader of /api/data needs, and reading their Parts here would cost a night's worth of them. */
@@ -37,7 +37,7 @@ export function dataRoutes(ctx: Ctx, opts: { datasets?: Datasets; fetch?: typeof
       run_id: p?.runId ?? null,
       as_of: p?.asOf ?? null,
       published_at: p?.publishedAt ?? null,
-      rows: p && !p.file && !NO_ROWS.has(ds.name) ? await readRows(ctx, ds.name) : [],
+      rows: p && !p.file && !NO_ROWS.has(ds.name) ? (await readList(ctx, ds.name)).rows : [],
       file: p?.file ? `/data/${p.file}` : null,
       summary: p?.summary ?? {},
     }));

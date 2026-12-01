@@ -51,14 +51,6 @@ export async function readList<T = Record<string, unknown>>(
   return { as_of: meta.body.as_of ?? null, rows: parts.flatMap((p) => p.rows) };
 }
 
-/** Every row of a dataset (`readList` without the date). Empty before the first run. */
-export async function readRows<T = Record<string, unknown>>(
-  ctx: Ctx,
-  dataset: string,
-): Promise<T[]> {
-  return (await readList<T>(ctx, dataset)).rows;
-}
-
 const TABLE = (() => {
   const t: number[] = [];
   for (let n = 0; n < 256; n++) {
@@ -109,12 +101,6 @@ async function slices<B>(ctx: Ctx, dataset: string, run: string, names: string[]
   return got.filter((b): b is B => b !== null);
 }
 
-/** Ask for the layout of several per-stock datasets together, so the later `readStocks` of each starts at its slices:
- * a screen that reads stocks of three datasets makes one trip for all three layouts instead of one each in turn. */
-export async function readLayouts(ctx: Ctx, datasets: string[]): Promise<void> {
-  await Promise.all(datasets.map((d) => layout(ctx, d)));
-}
-
 /** The rows of a per-stock dataset that belong to these symbols (a stock on both exchanges has two rows). */
 export async function readStocks<T extends { symbol?: unknown }>(
   ctx: Ctx,
@@ -146,14 +132,6 @@ export async function readEveryStock<T = Record<string, unknown>>(
 /** The day the dataset's current run is as of, or null before its first run. */
 export async function readAsOf(ctx: Ctx, dataset: string): Promise<string | null> {
   return (await currentPointer(ctx, dataset))?.asOf ?? null;
-}
-
-/** Every dataset with a published run (the run record, not the data). */
-export async function readPublished(ctx: Ctx): Promise<string[]> {
-  const r = (await ctx.d1.prepare("select dataset from pointers order by dataset").all()) as {
-    results: { dataset: string }[];
-  };
-  return r.results.map((x) => x.dataset);
 }
 
 async function rowsAtRun(
@@ -219,8 +197,16 @@ export async function readCloses(ctx: Ctx, symbols: string[]): Promise<HistoryRo
 
 /** Read the layout (`meta`) of per-stock datasets side by side, so a later `readStocks`, `readCloses` or `readEveryStock`
  * of them goes straight to its slices. A route starts this together with its first owner reads: the layouts then cost
- * no round trip of their own depth. */
-export async function warmStocks(ctx: Ctx, datasets: string[]): Promise<void> {
-  // The pointer and the layout are asked together, so both are in memory for the reads that follow.
-  await Promise.all(datasets.map((d) => Promise.all([currentPointer(ctx, d), layout(ctx, d)])));
+ * no round trip of their own depth. With `pointers`, each dataset's pointer is asked in the same step too, for a route
+ * whose later reads need it (one more row per dataset, so only where a trip is saved). */
+export async function warmStocks(
+  ctx: Ctx,
+  datasets: string[],
+  opts: { pointers?: boolean } = {},
+): Promise<void> {
+  await Promise.all(
+    datasets.map((d) =>
+      Promise.all([opts.pointers ? currentPointer(ctx, d) : undefined, layout(ctx, d)]),
+    ),
+  );
 }

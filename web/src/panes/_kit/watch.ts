@@ -1,5 +1,6 @@
 // A tiny shared store so the star, "Hide for 30 days" and "Never show" agree on every screen. Star and Hide write to the API (/api/watchlist, /api/not-now); the Watchlist pane loads the saved sets.
 import { useEffect, useSyncExternalStore } from "react";
+import { useWords } from "../../words";
 
 type S = {
   star: Set<string>;
@@ -56,20 +57,22 @@ async function send(method: "POST" | "DELETE", url: string, body: unknown, undo:
 let loading: Promise<void> | null = null;
 export const watch = {
   /** Read the saved stars and hidden stocks once, so a star is right on every screen that draws one, not only after
-   * Watchlist has been opened. A second call, or a call after Watchlist's own load, does nothing. */
+   * Watchlist has been opened. A second call, or a call after Watchlist's own load, does nothing. Rejects when the
+   * read fails, so the caller can say the stars did not load. */
   ensureLoaded(): Promise<void> {
     if (s.loaded) return Promise.resolve();
     loading ??= fetch("/api/watchlist")
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (!r.ok) throw new Error(`GET /api/watchlist failed: ${r.status}`);
+        return r.json();
+      })
       .then(
-        (
-          j: {
-            items?: { id: string }[];
-            not_now?: { symbol: string }[];
-            back_from_snooze?: string[];
-          } | null,
-        ) => {
-          if (!j || s.loaded) return;
+        (j: {
+          items?: { id: string }[];
+          not_now?: { symbol: string }[];
+          back_from_snooze?: string[];
+        }) => {
+          if (s.loaded) return;
           s.star = new Set((j.items ?? []).map((i) => i.id));
           s.snooze = new Set((j.not_now ?? []).map((n) => n.symbol));
           s.back = new Set(j.back_from_snooze ?? []);
@@ -77,7 +80,6 @@ export const watch = {
           emit();
         },
       )
-      .catch(() => {})
       .finally(() => {
         loading = null;
       });
@@ -158,7 +160,9 @@ export function useWatch() {
 
 /** Call where a star is drawn: loads the saved stars once. */
 export function useStarsLoaded() {
+  const t = useWords();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: load once; the words only matter if the read fails
   useEffect(() => {
-    void watch.ensureLoaded();
+    watch.ensureLoaded().catch(() => watch.say(t("watchlist.loadFailed")));
   }, []);
 }

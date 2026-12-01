@@ -8,12 +8,6 @@ export class PaneUpdating extends Error {
     super("updating");
   }
 }
-/** The database is at its daily limit and this read needs it: the pane says "Some data is paused until 5:30 am". */
-export class PanePaused extends Error {
-  constructor() {
-    super("paused");
-  }
-}
 export class PaneHttpError extends Error {
   constructor(
     readonly status: number,
@@ -23,11 +17,9 @@ export class PaneHttpError extends Error {
   }
 }
 
-/** `asOf` is the route's `x-data-as-of` time: set only when the answer was kept from earlier (the database refused). */
 export type Held<T> = {
   etag: string | null;
   data: T;
-  asOf?: string | null;
 };
 export type PaneFetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -47,13 +39,7 @@ export async function fetchPane<T>(
   if (res.status === 503) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     if (body.error === "updating") throw new PaneUpdating();
-    if (body.error === "db_limit") throw new PanePaused();
   }
   if (!res.ok) throw new PaneHttpError(res.status, path);
-  const asOf = res.headers.get("x-data-as-of");
-  return {
-    etag: res.headers.get("etag"),
-    data: (await res.json()) as T,
-    ...(asOf ? { asOf } : {}),
-  };
+  return { etag: res.headers.get("etag"), data: (await res.json()) as T };
 }

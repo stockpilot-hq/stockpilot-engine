@@ -58,8 +58,6 @@ export type Dataset = {
   }) => string | null;
   /** Share of a run's rows that may be held back before the run fails (default 0.2). */
   heldBackLimit?: number;
-  /** When the 5-minute tick starts this dataset's Job: from `at` (IST, HH:MM) on every day, or only on trading days. Absent: only by a press. */
-  run?: { at: string; on: "trading" | "every" };
 };
 
 export const datasets = {
@@ -95,7 +93,6 @@ export const datasets = {
     recomputable: true,
     row: CalendarRow,
     rowCheck: calendarRowCheck,
-    run: { at: "07:00", on: "every" },
     runCheck: (run) =>
       (run.rows ?? []).some((r) => r.kind === "holiday") ? null : "no holiday listed",
   },
@@ -109,7 +106,6 @@ export const datasets = {
     recomputable: true,
     row: FundRow,
     rowCheck: fundRowCheck,
-    run: { at: "21:00", on: "every" },
     runCheck: (run) => (run.rowCount < FUNDS_MIN ? "fewer than 100 funds" : null),
   },
   fund_calls: {
@@ -125,7 +121,6 @@ export const datasets = {
     recomputable: true,
     row: FundCallRow,
     rowCheck: fundCallRowCheck,
-    run: { at: "21:00", on: "every" },
     runCheck: (run) => (run.rowCount < FUND_CALLS_MIN ? "fewer than 5 rows" : null),
   },
   fund_call_record: {
@@ -150,7 +145,6 @@ export const datasets = {
     recomputable: true,
     row: FundHoldingsRow,
     rowCheck: fundHoldingsRowCheck,
-    run: { at: "22:00", on: "every" },
     runCheck: (run) => (run.rowCount < FUND_HOLDINGS_MIN ? "fewer than 20 funds" : null),
   },
   facts: {
@@ -166,7 +160,6 @@ export const datasets = {
     recomputable: true,
     row: FactsRow,
     rowCheck: factsRowCheck,
-    run: { at: "03:00", on: "every" },
     runCheck: (run) => (run.rowCount < FACTS_MIN ? "fewer than 100 stocks" : null),
   },
   screen: {
@@ -179,7 +172,6 @@ export const datasets = {
     recomputable: true,
     row: ScreenRow,
     delivery: "file",
-    run: { at: "22:30", on: "trading" },
     runCheck: (run) => (run.rowCount < SCREEN_MIN ? "fewer than 100 stocks" : null),
   },
   calls_runs: {
@@ -191,7 +183,6 @@ export const datasets = {
     visibility: "public",
     recomputable: true,
     row: CallsRun,
-    run: { at: "23:00", on: "trading" },
   },
   lists: {
     name: "lists",
@@ -220,7 +211,6 @@ export const datasets = {
     visibility: "public",
     recomputable: true,
     row: RecordRun,
-    run: { at: "23:30", on: "trading" },
   },
   market: {
     name: "market",
@@ -232,7 +222,6 @@ export const datasets = {
     recomputable: true,
     row: MarketRow,
     rowCheck: marketRowCheck,
-    run: { at: "22:00", on: "trading" },
   },
   dividends: {
     name: "dividends",
@@ -243,7 +232,6 @@ export const datasets = {
     visibility: "public",
     recomputable: true,
     row: DividendsRun,
-    run: { at: "06:45", on: "every" },
   },
   usprices: {
     name: "usprices",
@@ -254,7 +242,6 @@ export const datasets = {
     visibility: "public",
     recomputable: true,
     row: UsPricesRun,
-    run: { at: "06:30", on: "every" },
   },
   news_items: {
     name: "news_items",
@@ -275,7 +262,6 @@ export const datasets = {
     visibility: "public",
     recomputable: true,
     row: HistoryRun,
-    run: { at: "21:00", on: "trading" },
   },
   mechanical: {
     name: "mechanical",
@@ -286,7 +272,6 @@ export const datasets = {
     visibility: "public",
     recomputable: true,
     row: MechanicalRun,
-    run: { at: "21:30", on: "trading" },
   },
   universe: {
     name: "universe",
@@ -301,7 +286,6 @@ export const datasets = {
     recomputable: true,
     row: UniverseRow,
     rowCheck: universeRowCheck,
-    run: { at: "07:30", on: "every" },
     runCheck: (run) =>
       (run.rows ?? []).filter((r) => r.exchange === "NSE" && r.status === "listed").length >= 1500
         ? null

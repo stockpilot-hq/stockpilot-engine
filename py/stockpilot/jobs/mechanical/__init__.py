@@ -5,11 +5,11 @@ nothing, so the file froze). Public data only, no database reads.
 2. Add the days since the newest stored day from the exchanges' own daily files (the same top-up the history files always
    used; v3's `history` Job posts to the database and never touched this release).
 3. Fit, test walk-forward and write `<day>.json`, `report-<day>.json`, `report-<day>.md` (`stockpilot.mechanical.run`).
-4. Refuse a thin or stale file. A refusal fails the Job, so Admin shows it and the 5-minute tick tries again with backoff.
+4. Refuse a thin or stale file. A refusal fails the Job, so Admin shows it.
 5. Attach the files to the release `mechanical-latest`, keep the topped-up price files on `history-prices`, and publish one
    summary row (the `mechanical` dataset) so Admin shows when the last file was made.
 
-The workflow `mechanical.yml` runs this with a token that may write releases; the tick starts it like every other Job."""
+The workflow `mechanical.yml` runs this with a token that may write releases; it is started like every other Job."""
 import json
 import os
 import subprocess

@@ -412,12 +412,10 @@ function JobCard({
   const [days, setDays] = useState<number | null>(null);
   const ds = recomputable(kind);
   const act = useMutation({
-    mutationFn: (what: "run" | "retry" | "rerun") =>
+    mutationFn: (what: "run" | "rerun") =>
       what === "run"
         ? call("/api/job/press", "POST", { kind, subject: "all" })
-        : what === "retry"
-          ? call("/api/admin/retry", "POST", { key: run?.key })
-          : call("/api/admin/recompute", "POST", { dataset: ds, days }),
+        : call("/api/admin/recompute", "POST", { dataset: ds, days }),
     onSuccess: (_d, what) => {
       watch.say(t(`console.did.${what}`));
       setDays(null);
@@ -467,25 +465,14 @@ function JobCard({
       {fresh?.schedule ? <p className="k-note ad-sched">{fresh.schedule}</p> : null}
       {run?.status === "failed" && run.error ? <p className="ad-err">{run.error}</p> : null}
       <div className="ad-acts">
-        {run?.status === "failed" ? (
-          <button
-            type="button"
-            className="sk-btn sk-tonal"
-            disabled={act.isPending}
-            onClick={() => act.mutate("retry")}
-          >
-            {t("admin.retry")}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="sk-btn sk-tonal"
-            disabled={act.isPending || state === "running"}
-            onClick={() => act.mutate("run")}
-          >
-            {t("console.runNow")}
-          </button>
-        )}
+        <button
+          type="button"
+          className="sk-btn sk-tonal"
+          disabled={act.isPending || state === "running"}
+          onClick={() => act.mutate("run")}
+        >
+          {t("console.runNow")}
+        </button>
         {ds ? (
           <button
             type="button"

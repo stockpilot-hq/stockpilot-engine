@@ -173,17 +173,6 @@ describe("data-as-of line", () => {
     mount(asOfPane(async () => json({ as_of: "2026-11-27T15:30:00+05:30", rows: ["a"] })));
     expect((await screen.findByTestId("asof")).textContent).toBe("Prices as of Fri 3:30 pm");
   });
-  it("prefers the route's data-as-of header when the answer was kept from earlier", async () => {
-    mount(
-      asOfPane(async () =>
-        json(
-          { as_of: "2026-11-27T15:30:00+05:30", rows: ["a"] },
-          { "x-data-as-of": "2026-11-29T02:45:00.000Z" },
-        ),
-      ),
-    );
-    expect((await screen.findByTestId("asof")).textContent).toBe("Prices as of Sun 8:15 am");
-  });
   it("shows nothing when there is no time at all", async () => {
     mount(asOfPane(async () => json({ as_of: null, rows: ["a"] })));
     await screen.findByTestId("body");
@@ -264,18 +253,5 @@ describe("reportError", () => {
     reportError(new Error("same"), "p", f);
     reportError(new Error("same"), "p", f);
     expect(f).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("the database is at its daily limit (#256)", () => {
-  const PAUSED = "Some data is paused until 5:30 am";
-  const limit = () => json({ error: "db_limit", message: PAUSED }, { "x-sp-db-limit": "1" }, 503);
-
-  it("a read that needs the database says it is paused, in the screen, not an error", async () => {
-    mount(demo("held", async () => limit()));
-    expect((await screen.findByTestId("paused")).textContent).toBe(PAUSED);
-    expect(screen.queryByTestId("held-failed")).toBeNull();
-    expect(screen.queryByTestId("updating")).toBeNull();
-    expect(screen.getByRole("heading", { name: "held" })).toBeTruthy(); // the title stays
   });
 });

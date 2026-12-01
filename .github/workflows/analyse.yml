@@ -1,5 +1,4 @@
-# The Analyse Job: started by the Analyse button (the Worker dispatches it at once) and by the 5-minute tick for a
-# queued retry. Public data only: it reads facts, history and news impact through the Worker and asks the model
+# The Analyse Job: started by the Analyse button (the Worker dispatches it at once) or by hand. Public data only: it reads facts, history and news impact through the Worker and asks the model
 # once for English and Bengali together. The model token is the secret of the protected `models` environment
 # (main only); no other workflow can read it. The model worker has one slot, so one Analyse runs at a time.
 name: analyse

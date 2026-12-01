@@ -100,6 +100,35 @@ describe("the old store is dropped after its records are kept", () => {
     ]); // the track-record rows are computed, not what was said on a day
   });
 
+  it("the asks the one-time v2 copy staged through the door land in feedback, beside the ones already kept", async () => {
+    const db = await before();
+    const ask = (id: string, text: string) => ({
+      id,
+      text,
+      understanding: "u",
+      status: "received",
+      ticket: null,
+      stale_ticket: null,
+      created_at: "2026-11-20T10:00:00+05:30",
+      reviewed_at: null,
+      updated_at: "2026-11-20T10:00:00+05:30",
+    });
+    await stage(db, "feedback", "f1", [ask("a1", "from v2"), ask("a2", "also v2")]);
+    await db.batch([
+      db.prepare(
+        "insert into feedback (id, text, status, created_at, updated_at) values ('a1','typed here','received','2026-11-21T10:00:00+05:30','2026-11-21T10:00:00+05:30')",
+      ),
+    ] as never);
+    await applyPending(db, migrationFiles());
+    const kept = (await db.prepare("select id, text from feedback order by id").all()) as {
+      results: unknown[];
+    };
+    expect(kept.results).toEqual([
+      { id: "a1", text: "typed here" }, // a kept ask is never overwritten
+      { id: "a2", text: "also v2" },
+    ]);
+  });
+
   it("a run summary joins the run record before the rows are dropped", async () => {
     const db = await before();
     await db.batch([

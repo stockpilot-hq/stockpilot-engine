@@ -2,12 +2,7 @@
 // date: the father may skip a Sync, so the page says "as of" and never pretends the snapshot is live. One read
 // (GET /api/portfolio/overview) carries the rows, the names and prices, the calls and the holdings outside India, so
 // the screen opens on one answer; a figure that is blank always says why.
-import {
-  type OverviewResponse,
-  type RawHolding,
-  screenRoutes,
-  type TodayResponse,
-} from "@stockpilot/contract";
+import { type OverviewResponse, type RawHolding, screenRoutes } from "@stockpilot/contract";
 import { useState } from "react";
 import { lakh, money, pct } from "../../format";
 import { AsOfLine, Pane } from "../../panekit";
@@ -39,26 +34,6 @@ export function dayMonth(day: string): string {
 /** The newest snapshot time among the rows (IST text compares as text), or null with none. */
 export const newestSnapshot = (rows: RawHolding[]): string | null =>
   rows.reduce<string | null>((a, r) => (a === null || r.snapshot_at > a ? r.snapshot_at : a), null);
-
-const GROUP_CHIP: Record<keyof TodayResponse["groups"], string> = {
-  sell: "sell",
-  weak: "weak",
-  fine_keep: "keep",
-  close_to_buy: "buy",
-  unusual: "watch",
-};
-/** Today's call for a symbol as the call chip's word and our chance; null when no call is made. */
-export function callOf(
-  today: TodayResponse | undefined,
-  symbol: string,
-): { chip: string; chance: number | null } | null {
-  if (!today) return null;
-  for (const g of Object.keys(GROUP_CHIP) as (keyof TodayResponse["groups"])[]) {
-    const hit = today.groups[g].find((x) => x.symbol === symbol);
-    if (hit) return { chip: GROUP_CHIP[g], chance: hit.chance };
-  }
-  return null;
-}
 
 type Chip = OverviewResponse["calls"][number]["chip"];
 type Line = {

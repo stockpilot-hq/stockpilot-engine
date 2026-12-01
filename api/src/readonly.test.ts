@@ -78,15 +78,3 @@ it("POST /login says sign-in is unavailable until 5:30 am when writes are refuse
     t.bridge.restore();
   }
 });
-
-it("a D1 limit error on a read answers 503 with the limit header the front door's hold looks for", async () => {
-  const db = new RefusingD1();
-  const t = await makeApp({ now: NOW, db });
-  await t.app.request("/api/ping");
-  db.prepare = (() => {
-    throw new Error("D1_ERROR: daily read limit reached");
-  }) as never;
-  const res = await t.app.request("/api/watchlist");
-  expect(res.status).toBe(503);
-  expect(res.headers.get("x-sp-db-limit")).toBe("1");
-});

@@ -133,7 +133,7 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     });
   });
 
-  // The Analyse button: the Job is dispatched at once, not at the next tick. A second press shows the same Job.
+  // The Analyse button: the Job is dispatched at once. A second press shows the same Job.
   app.post("/api/analyse/:symbol/run", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
     if (!SYMBOL.test(symbol)) return c.json({ error: "bad symbol" }, 400);
@@ -167,8 +167,15 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
         )
         .bind(istText(ctx.now()), key)
         .run();
-    } catch {
-      // left queued: the 5-minute tick dispatches it
+    } catch (e) {
+      // Nothing re-dispatches a queued Job: say it failed and keep why, so the next press starts again.
+      const error =
+        `could not start the analysis: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
+      await ctx.d1
+        .prepare("update job_runs set status = 'failed', error = ? where key = ?")
+        .bind(error, key)
+        .run();
+      return c.json({ state: "failed", key, error }, 502);
     }
     return c.json(
       { state: "queued", key, expected_seconds: await expectedSeconds(ctx, KIND) },
