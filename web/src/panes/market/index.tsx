@@ -3,19 +3,16 @@
 // and say so plainly until their data lands. News is ordered by time; ranking by impact comes with the model.
 import {
   type NewsCard,
+  type NewsLook,
   type NewsResponse,
-  type StockInfoResponse,
   screenRoutes,
-  type TodayResponse,
 } from "@stockpilot/contract";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
 import { dayMove, pct, plainText, stamp } from "../../format";
 import { Bannered, IndicesStrip, Pane } from "../../panekit";
 import { useWords } from "../../words";
 import { Spark, VChip } from "../_kit/ui";
-import { callOf } from "../portfolio/Holdings";
 import "./market.css";
 
 const IST_MS = 5.5 * 3600_000;
@@ -43,43 +40,10 @@ export function byTime(items: NewsCard[]): NewsCard[] {
 
 const KIND: Record<number, string> = { 3: "filing", 2: "wire", 1: "blog" };
 
-/** What each stock a story touches looks like: name, call chip (when we have a call), small chart, today's move. */
-type Look = { name: string | null; spark: number[]; day: number | null; chip: string | null };
-function useLooks(symbols: string[]): Map<string, Look> {
-  const key = [...new Set(symbols)].sort().join(",");
-  const info = useQuery({
-    queryKey: ["market", "info", key],
-    queryFn: async () => {
-      const r = await fetch(`/api/stocks/info?symbols=${encodeURIComponent(key)}`);
-      if (!r.ok) throw new Error(String(r.status));
-      return (await r.json()) as StockInfoResponse;
-    },
-    enabled: key !== "",
-    retry: false,
-  });
-  const today = useQuery({
-    queryKey: ["holdings", "today"],
-    queryFn: async () => {
-      const r = await fetch("/api/today");
-      if (!r.ok) throw new Error(String(r.status));
-      return (await r.json()) as TodayResponse;
-    },
-    retry: false,
-  });
-  const out = new Map<string, Look>();
-  for (const x of info.data?.stocks ?? [])
-    out.set(x.symbol, {
-      name: x.name,
-      spark: x.spark,
-      day: dayMove(x.price, x.prev_close),
-      chip: callOf(today.data, x.symbol)?.chip ?? null,
-    });
-  return out;
-}
-
-function Tile({ i, look }: { i: NewsCard["impacts"][number]; look: Look | undefined }) {
+function Tile({ i, look }: { i: NewsCard["impacts"][number]; look: NewsLook | undefined }) {
   const t = useWords();
   const dir = i.direction;
+  const day = look ? dayMove(look.price, look.prev_close) : null;
   return (
     <div className="mk-tile" data-testid="news-tile">
       <div className="mk-tt">
@@ -99,10 +63,10 @@ function Tile({ i, look }: { i: NewsCard["impacts"][number]; look: Look | undefi
                 : `◆ ${t("stock.d.mixed")}`}
           </span>
         )}
-        {!look ? null : look.day == null ? (
+        {day === null ? (
           <span className="k-note">{t("v3.noDay")}</span>
         ) : (
-          <span className={`num ${look.day >= 0 ? "up" : "dn"}`}>{pct(look.day)}</span>
+          <span className={`num ${day >= 0 ? "up" : "dn"}`}>{pct(day)}</span>
         )}
         {i.sector_only ? null : <span className="k-note">{DOTS[i.size]}</span>}
       </div>
@@ -121,7 +85,7 @@ function ago(at: string, t: (k: string) => string, now = Date.now()): string {
   return stamp(istParts(at)?.stamp);
 }
 
-function Card({ c, looks }: { c: NewsCard; looks: Map<string, Look> }) {
+function Card({ c, looks }: { c: NewsCard; looks: Record<string, NewsLook> }) {
   const t = useWords();
   const bn = t("mk.lang") === "bn";
   const why = c.impacts
@@ -146,7 +110,7 @@ function Card({ c, looks }: { c: NewsCard; looks: Map<string, Look> }) {
       {c.impacts.length ? (
         <div className="mk-tiles">
           {c.impacts.map((i) => (
-            <Tile key={i.id} i={i} look={looks.get(i.symbol)} />
+            <Tile key={i.id} i={i} look={looks[i.symbol]} />
           ))}
         </div>
       ) : null}
@@ -154,13 +118,12 @@ function Card({ c, looks }: { c: NewsCard; looks: Map<string, Look> }) {
   );
 }
 
-function Latest({ items }: { items: NewsCard[] }) {
+function Latest({ items, looks }: { items: NewsCard[]; looks: Record<string, NewsLook> }) {
   const t = useWords();
   // Stories that arrive while the page is open wait behind an "N new" pill, so the list never jumps under the reader.
   const [known, setKnown] = useState(() => new Set(items.map((c) => c.id)));
   const waiting = items.filter((c) => !known.has(c.id)).length;
   const rows = byTime(items.filter((c) => known.has(c.id)));
-  const looks = useLooks(rows.flatMap((c) => c.impacts.map((i) => i.symbol)));
   return (
     <section className="mk-latest mk-stories">
       {waiting > 0 ? (
@@ -196,7 +159,7 @@ function News() {
       refetchMs={5 * 60_000}
       isEmpty={(d) => d.items.length === 0}
     >
-      {(d) => <Latest items={d.items} />}
+      {(d) => <Latest items={d.items} looks={d.looks} />}
     </Pane>
   );
 }

@@ -60,8 +60,19 @@ describe("GET /api/market/indices", () => {
     expect(got.indices[0]?.change_pct).toBe(want);
   });
 
-  it("is empty when the row has no close", async () => {
+  it("a published row with no close still names the Nifty, with no figure, so the pane says why", async () => {
     const app = await withMarket([{ day: "2026-11-26", nifty_close: null }]);
-    expect((await indices(app)).indices).toEqual([]);
+    expect(await indices(app)).toEqual({
+      as_of: "2026-11-26T15:30:00+05:30",
+      indices: [{ id: "nifty50", name: "Nifty 50", close: null, change_pct: null }],
+    });
+  });
+
+  it("a row with no readable day has no date but is not hidden", async () => {
+    const app = await withMarket([{ day: "soon", nifty_close: 100 }]);
+    expect(await indices(app)).toEqual({
+      as_of: null,
+      indices: [{ id: "nifty50", name: "Nifty 50", close: 100, change_pct: null }],
+    });
   });
 });

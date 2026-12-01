@@ -2,7 +2,7 @@
 // Each test publishes only the Part, opens a route over HTTP and checks what the screen would draw.
 import type { NewsResponse, StockNewsResponse } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { smallParts } from "../previewseed/parts";
+import { publishPartsTo, smallParts, stockParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");
@@ -102,5 +102,99 @@ describe("news from the news_items Part", () => {
     expect((await t.app.request("/api/news")).status).toBe(200);
     expect((await t.app.request("/api/news/stock/ABC")).status).toBe(200);
     expect((await t.signed("GET", "/api/news/items")).status).toBe(200);
+  });
+});
+
+describe("the stocks a story touches arrive with the news", () => {
+  const call = (symbol: string, verdict: string) => ({
+    id: `${symbol}:2026-11-28:30`,
+    symbol,
+    exchange: "NSE",
+    made_on: "2026-11-28",
+    verdict,
+    chance: 0.6,
+    horizon_days: 30,
+    limited: 0,
+    similar_n: null,
+    similar_beat: null,
+  });
+
+  async function withStocks() {
+    const t = await app([item("a", "2026-11-28T09:00:00+05:30")]);
+    const asOf = { asOf: "2026-11-28", rows: 1 };
+    await publishPartsTo(
+      t.db,
+      "universe",
+      "u1",
+      stockParts([{ symbol: "ABC", name: "Abc Ltd", exchange: "NSE" }], "2026-11-28"),
+      asOf,
+    );
+    await publishPartsTo(
+      t.db,
+      "facts",
+      "f1",
+      stockParts([{ symbol: "ABC", name: "Abc Ltd", sector: "Steel" }], "2026-11-28"),
+      asOf,
+    );
+    await publishPartsTo(
+      t.db,
+      "history",
+      "h1",
+      [
+        { part: "meta", body: { n: 1, rows: 1, as_of: "2026-11-28" } },
+        {
+          part: "s0000",
+          body: {
+            dates: ["2026-11-26", "2026-11-27", "2026-11-28"],
+            rows: [{ symbol: "ABC", exchange: "NSE", c: [100, 102, 105], p: 102 }],
+          },
+        },
+      ],
+      asOf,
+    );
+    await publishPartsTo(
+      t.db,
+      "calls_runs",
+      "c1",
+      stockParts([call("ABC", "Hold")], "2026-11-28"),
+      asOf,
+    );
+    await t.signed("POST", "/api/news/impact", {
+      rows: [impact("a", "ABC"), impact("a", "ZZZ")],
+      judged_ids: ["a"],
+    });
+    return t;
+  }
+
+  it("each touched stock has its name, chart closes, price, previous close and call chip", async () => {
+    const t = await withStocks();
+    const r = (await (await t.app.request("/api/news")).json()) as NewsResponse;
+    expect(r.looks.ABC).toEqual({
+      name: "Abc Ltd",
+      spark: [100, 102, 105],
+      price: 105,
+      prev_close: 102,
+      chip: "keep",
+    });
+  });
+
+  it("a stock we know nothing about is all nulls, so the screen can say why", async () => {
+    const t = await withStocks();
+    const r = (await (await t.app.request("/api/news")).json()) as NewsResponse;
+    expect(r.looks.ZZZ).toEqual({
+      name: null,
+      spark: [],
+      price: null,
+      prev_close: null,
+      chip: null,
+    });
+  });
+
+  it("a story's impacts carry only what a card draws", async () => {
+    const t = await withStocks();
+    const r = (await (await t.app.request("/api/news")).json()) as NewsResponse;
+    expect(Object.keys(r.items[0]?.impacts[0] ?? {}).sort()).toEqual(
+      ["direction", "id", "sector_only", "size", "symbol", "why_bn", "why_en"].sort(),
+    );
   });
 });

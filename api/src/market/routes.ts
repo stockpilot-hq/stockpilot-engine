@@ -19,17 +19,25 @@ function dayChangePct(close: number, prev: unknown): number | null {
 export default function routes(ctx: Ctx) {
   const app = new Hono();
   app.get("/api/market/indices", ctx.guard.person, async (c) => {
-    const empty: IndicesResponse = { as_of: null, indices: [] };
-    // The night's market Part: one row a day, the newest last. Empty before the first run.
+    // The night's market Part: one row a day, the newest last. Empty before the first run. A row that is there but
+    // unreadable still names the Nifty with no figure, so the pane says "no figure" instead of hiding the failure.
     const row = (await readDataset<MarketRow>(ctx, "market")).at(-1);
-    if (!row) return c.json(empty);
+    if (!row) return c.json({ as_of: null, indices: [] } satisfies IndicesResponse);
     const day = typeof row.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.day) ? row.day : null;
-    const close = typeof row.nifty_close === "number" ? row.nifty_close : null;
-    if (!day || close === null) return c.json(empty);
-    const change_pct = dayChangePct(close, row.nifty_prev_close);
+    const close =
+      typeof row.nifty_close === "number" && Number.isFinite(row.nifty_close)
+        ? row.nifty_close
+        : null;
     return c.json({
-      as_of: `${day}T15:30:00+05:30`,
-      indices: [{ id: "nifty50", name: "Nifty 50", close, change_pct }],
+      as_of: day ? `${day}T15:30:00+05:30` : null,
+      indices: [
+        {
+          id: "nifty50",
+          name: "Nifty 50",
+          close,
+          change_pct: close === null ? null : dayChangePct(close, row.nifty_prev_close),
+        },
+      ],
     } satisfies IndicesResponse);
   });
   return app;
