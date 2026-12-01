@@ -162,8 +162,11 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     const entry = await findStock(ctx, symbol);
     const exchange = entry?.exchange ?? "NSE";
     // A read writes nothing (brief D5, D6): opening a stock no longer records a quote watch.
-    // The stored series blob plus the days since (one row and a few), else the stock's own rows as before.
-    const series = await readSeries(ctx.d1, symbol, exchange);
+    // The series and the load state are read side by side, one trip after the stock.
+    const [series, load] = await Promise.all([
+      readSeries(ctx.d1, symbol, exchange),
+      loadState(ctx, symbol),
+    ]);
     const stats = {
       days: series.length,
       first: series.at(0)?.date ?? null,
@@ -186,7 +189,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       last,
       history: { days: stats.days, first: stats.first, last: stats.last },
       quote: null, // no price fetching in the app (brief D6)
-      load: await loadState(ctx, symbol),
+      load,
     });
   });
 
@@ -236,8 +239,18 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
         )
         .bind(istText(ctx.now()), key)
         .run();
-    } catch {
-      // left queued: the 5-minute tick dispatches it
+    } catch (e) {
+      // No tick re-dispatches (the Worker's 5-minute tick is gone): say it failed, and keep why, so the page shows it
+      // and the next press starts again.
+      const error = `could not start the load: ${e instanceof Error ? e.message : String(e)}`.slice(
+        0,
+        300,
+      );
+      await ctx.d1
+        .prepare("update job_runs set status = 'failed', error = ? where key = ?")
+        .bind(error, key)
+        .run();
+      return c.json({ state: "failed", key, error } satisfies LoadJob, 502);
     }
     return c.json({ state: "queued", key, error: null } satisfies LoadJob, 202);
   });

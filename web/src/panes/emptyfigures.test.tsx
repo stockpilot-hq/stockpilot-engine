@@ -238,8 +238,11 @@ describe("stock pane", () => {
     const row = facts.closest("tr") as HTMLElement;
     expect([...row.querySelectorAll("td")].map(bare).slice(1)).toEqual([
       "not reported yet",
-      "not reported yet",
+      "fewer than 5 similar companies",
     ]);
+    // Rows the sector is not compared on say so, never a blank cell.
+    const pb = (await screen.findByText("Price to book")).closest("tr") as HTMLElement;
+    expect(bare(pb.querySelectorAll("td")[2] as HTMLElement)).toBe("not compared");
     const levels = await screen.findByText("It could rise to");
     expect(bare(levels.parentElement?.querySelector("dd") as HTMLElement)).toBe(
       "not available yet",

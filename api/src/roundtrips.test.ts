@@ -12,8 +12,6 @@ export const MAX_SEQUENTIAL_TRIPS = 3;
 const OVER_TODAY: Record<string, string> = {
   today: "held, watched, calls, budget, news and market are read one after another: #307",
   watchlist: "one history lookup per watched stock, one after another: #309",
-  stock:
-    "the stock, its series, its load state, its calls and its news are read one after another: #311",
 };
 
 describe.each(Object.entries(SCREENS))("%s open", (screen, routes) => {
