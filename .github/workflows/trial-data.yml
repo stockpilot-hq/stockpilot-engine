@@ -23,3 +23,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: probe, path: out/probe, retention-days: 3}
+  diag7:
+    needs: plan
+    if: contains(needs.plan.outputs.stages, 'diag7')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: cd trial && uv sync --frozen && uv run python src/diag7.py ../out/diag7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: diag7, path: out/diag7, retention-days: 3}
