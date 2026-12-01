@@ -46,8 +46,6 @@ def decide(brief: dict, client, *, runner=None) -> dict:
         rejected += verdict.reasons
     except Rejected:
         pass
-    except model_client.OverDailyCap:
-        row["note"] = model_client.NEXT_UPDATE_TOMORROW
     except model_client.NoModelToken:
         row["note"] = "no model token"
     except RuntimeError as err:
