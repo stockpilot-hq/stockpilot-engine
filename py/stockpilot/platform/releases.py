@@ -1,0 +1,126 @@
+"""GitHub releases as storage: raw files (one release per source per year) and model tables (release tag `model`).
+`DirReleases` is the same interface on a local folder, for tests and full local runs."""
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import os
+import re
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+RAW_LIMIT = 365  # assets per raw release (GitHub allows 1000; one per day-file keeps a year readable)
+
+
+@dataclass(frozen=True)
+class Asset:
+    name: str
+    sha256: str
+    size: int
+
+
+def raw_tag(source: str, day: str) -> str:
+    return f"raw-{source}-{day[:4]}"
+
+
+def raw_name(url: str, day: str) -> str:
+    base = re.sub(r"[^A-Za-z0-9._-]", "_", url.rsplit("/", 1)[-1].split("?")[0])[:60]
+    return f"{day}-{hashlib.sha1(url.encode()).hexdigest()[:8]}-{base}.gz"
+
+
+def compress(body: bytes) -> bytes:
+    return gzip.compress(body, mtime=0)
+
+
+class RawLimit(Exception):
+    pass
+
+
+class DirReleases:
+    def __init__(self, root: str | Path):
+        self.root = Path(root)
+        self.puts = 0
+
+    def _dir(self, tag: str) -> Path:
+        return self.root / tag
+
+    def assets(self, tag: str) -> dict[str, Asset]:
+        d = self._dir(tag)
+        if not d.is_dir():
+            return {}
+        out = {}
+        for p in sorted(d.iterdir()):
+            b = p.read_bytes()
+            out[p.name] = Asset(p.name, hashlib.sha256(b).hexdigest(), len(b))
+        return out
+
+    def get(self, tag: str, name: str) -> bytes | None:
+        p = self._dir(tag) / name
+        return p.read_bytes() if p.exists() else None
+
+    def put(self, tag: str, name: str, data: bytes) -> None:
+        d = self._dir(tag)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_bytes(data)
+        self.puts += 1
+
+
+class GithubReleases:
+    """The same interface over the GitHub REST API (releases and assets). Needs GITHUB_TOKEN with contents:write."""
+
+    def __init__(self, repo: str, token: str | None = None):
+        self.repo, self.token = repo, token or os.environ.get("GITHUB_TOKEN", "")
+        self._ids: dict[str, int] = {}
+        self._cache: dict[str, dict[str, dict]] = {}
+        self.puts = 0
+
+    def _call(self, method: str, url: str, body: bytes | None = None, ctype: str = "application/json", accept: str = "application/vnd.github+json"):
+        req = urllib.request.Request(url, data=body, method=method, headers={"Authorization": f"Bearer {self.token}", "Accept": accept, "Content-Type": ctype, "User-Agent": "stockpilot-job"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.read()
+
+    def _release(self, tag: str, create: bool = False) -> int | None:
+        if tag in self._ids:
+            return self._ids[tag]
+        try:
+            rel = json.loads(self._call("GET", f"https://api.github.com/repos/{self.repo}/releases/tags/{tag}"))
+        except urllib.error.HTTPError as e:
+            if e.code != 404 or not create:
+                if e.code == 404:
+                    return None
+                raise
+            rel = json.loads(self._call("POST", f"https://api.github.com/repos/{self.repo}/releases", json.dumps({"tag_name": tag, "name": tag, "body": "Public data written by Jobs."}).encode()))
+        self._ids[tag] = rel["id"]
+        return rel["id"]
+
+    def _assets(self, tag: str) -> dict[str, dict]:
+        if tag not in self._cache:
+            rid = self._release(tag)
+            found: dict[str, dict] = {}
+            page = 1
+            while rid is not None:
+                batch = json.loads(self._call("GET", f"https://api.github.com/repos/{self.repo}/releases/{rid}/assets?per_page=100&page={page}"))
+                found.update({a["name"]: a for a in batch})
+                if len(batch) < 100:
+                    break
+                page += 1
+            self._cache[tag] = found
+        return self._cache[tag]
+
+    def assets(self, tag: str) -> dict[str, Asset]:
+        return {n: Asset(n, str(a.get("digest", "")).removeprefix("sha256:"), a["size"]) for n, a in self._assets(tag).items()}
+
+    def get(self, tag: str, name: str) -> bytes | None:
+        a = self._assets(tag).get(name)
+        return self._call("GET", a["url"], accept="application/octet-stream") if a else None
+
+    def put(self, tag: str, name: str, data: bytes) -> None:
+        rid = self._release(tag, create=True)
+        old = self._assets(tag).get(name)
+        if old:
+            self._call("DELETE", old["url"])
+        up = self._call("POST", f"https://uploads.github.com/repos/{self.repo}/releases/{rid}/assets?name={name}", data, "application/octet-stream")
+        self._cache[tag][name] = json.loads(up)
+        self.puts += 1

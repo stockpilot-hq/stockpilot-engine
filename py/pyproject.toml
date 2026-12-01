@@ -12,6 +12,13 @@ dependencies = [
   "cryptography>=50.0.2",
   "jsonschema>=4.26.0",
   "xlrd",
+  "numpy",
+  "pandas",
+  "scipy",
+  "pyarrow",
+  "scikit-learn",
+  "statsmodels",
+  "arch",
   "zstandard>=0.23",
 ]
 
