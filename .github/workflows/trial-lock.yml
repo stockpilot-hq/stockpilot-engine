@@ -1,0 +1,15 @@
+name: trial-lock
+on:
+  push:
+    branches: [trial/data]
+    paths: [trial/pyproject.toml, .github/workflows/trial-lock.yml]
+  workflow_dispatch:
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: cd trial && uv lock && cat uv.lock | head -5
+      - uses: actions/upload-artifact@v4
+        with: {name: uvlock, path: trial/uv.lock, retention-days: 1}
