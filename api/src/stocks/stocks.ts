@@ -6,50 +6,23 @@ import {
   type UniverseRow,
   universeRowCheck,
 } from "@stockpilot/contract";
-import type { D1Like } from "../app";
+import type { Ctx, D1Like } from "../app";
+import { readEveryStock, readStocks } from "../publish/read";
 
-// One isolate keeps the last universe it read, keyed by the run it came from. Reading the pointer is one row;
-// reading the universe is thousands, so only a new run (or a cold isolate) pays for it.
-let cached: { key: string; rows: UniverseRow[] } | null = null;
-
-export async function loadUniverse(d1: D1Like): Promise<UniverseRow[]> {
-  const p = (await d1
-    .prepare("select run_id, published_at, rows from pointers where dataset = 'universe'")
-    .first()) as { run_id: string; published_at: string; rows: number } | null;
-  if (!p) return [];
-  const key = `${p.run_id}|${p.published_at}|${p.rows}`;
-  if (cached?.key === key) return cached.rows;
-  const r = (await d1
-    .prepare("select body from dataset_rows where dataset = 'universe' and run_id = ? order by seq")
-    .bind(p.run_id)
-    .all()) as { results: { body: string }[] };
-  const rows = r.results
-    .map((x) => JSON.parse(x.body) as UniverseRow)
-    .filter((u) => !universeRowCheck(u));
-  cached = { key, rows };
-  return rows;
+/** Every stock of the universe Parts whose row passes its check. Empty before the first run. */
+export async function loadUniverse(ctx: Ctx): Promise<UniverseRow[]> {
+  return (await readEveryStock<UniverseRow>(ctx, "universe")).filter((u) => !universeRowCheck(u));
 }
 
 /** Search by symbol or name (the one ranking, in the contract, shared with the browser's search). */
 export const searchUniverse = (rows: UniverseRow[], q: string, limit = 20): UniverseRow[] =>
   searchStocks(rows, q, limit);
 
-/** One stock by symbol, read through the symbol index (dataset_rows_universe_symbol): a handful of rows, not the universe. */
-export async function findStock(d1: D1Like, symbol: string): Promise<UniverseRow | null> {
-  const want = symbol.toUpperCase();
-  const p = (await d1
-    .prepare("select run_id from pointers where dataset = 'universe'")
-    .first()) as { run_id: string } | null;
-  if (!p) return null;
-  const r = (await d1
-    .prepare(
-      "select body from dataset_rows indexed by dataset_rows_universe_symbol where dataset = 'universe' and run_id = ? and json_extract(body, '$.symbol') = ? order by seq",
-    )
-    .bind(p.run_id, want)
-    .all()) as { results: { body: string }[] };
-  const hits = r.results
-    .map((x) => JSON.parse(x.body) as UniverseRow)
-    .filter((u) => !universeRowCheck(u));
+/** One stock by symbol, from its slice of the universe Parts; the NSE row when it trades on both exchanges. */
+export async function findStock(ctx: Ctx, symbol: string): Promise<UniverseRow | null> {
+  const hits = (await readStocks<UniverseRow>(ctx, "universe", [symbol.toUpperCase()])).filter(
+    (u) => !universeRowCheck(u),
+  );
   return hits.find((u) => u.exchange === "NSE") ?? hits[0] ?? null;
 }
 
@@ -63,22 +36,27 @@ export type LatestClose = {
 
 /** The newest stored close of each symbol, NSE winning a tie on the day. Reads two primary-key rows per symbol. */
 export async function latestCloses(d1: D1Like, symbols: string[]): Promise<LatestClose[]> {
-  const out: LatestClose[] = [];
   const sql =
     "select symbol, exchange, date, close, prev_close from stock_history where symbol = ? and exchange = ? order by date desc limit 1";
-  for (let i = 0; i < symbols.length; i += 40) {
-    const part = symbols.slice(i, i + 40);
-    const res = (await d1.batch(
-      part.flatMap((s) => [d1.prepare(sql).bind(s, "NSE"), d1.prepare(sql).bind(s, "BSE")]),
-    )) as { results: LatestClose[] }[];
-    part.forEach((_, k) => {
-      const nse = res[2 * k]?.results[0];
-      const bse = res[2 * k + 1]?.results[0];
-      const best = nse && (!bse || nse.date >= bse.date) ? nse : bse;
-      if (best) out.push(best);
-    });
-  }
-  return out;
+  // One batch per 40 symbols, the batches side by side.
+  const parts: string[][] = [];
+  for (let i = 0; i < symbols.length; i += 40) parts.push(symbols.slice(i, i + 40));
+  const got = await Promise.all(
+    parts.map(async (part) => {
+      const res = (await d1.batch(
+        part.flatMap((s) => [d1.prepare(sql).bind(s, "NSE"), d1.prepare(sql).bind(s, "BSE")]),
+      )) as { results: LatestClose[] }[];
+      const rows: LatestClose[] = [];
+      part.forEach((_, k) => {
+        const nse = res[2 * k]?.results[0];
+        const bse = res[2 * k + 1]?.results[0];
+        const best = nse && (!bse || nse.date >= bse.date) ? nse : bse;
+        if (best) rows.push(best);
+      });
+      return rows;
+    }),
+  );
+  return got.flat();
 }
 
 /**
@@ -138,32 +116,42 @@ export async function readHistory(
   return r.results;
 }
 
-/** The long series for a tracked stock (the blob the Job stored) followed by the newer days stock_history holds. Falls back to stock_history alone. */
+/** The long series for a tracked stock (the blob the Job stored) followed by the newer days stock_history holds, or
+ * stock_history alone when there is no blob. One round trip: the blob and the days after its `as_of` are read side by side. */
 export async function readSeries(
   d1: D1Like,
   symbol: string,
   exchange: string,
 ): Promise<CloseRow[]> {
-  const b = (await d1
-    .prepare("select as_of, body from stock_series where symbol = ? and exchange = ?")
-    .bind(symbol, exchange)
-    .first()) as { as_of: string; body: string } | null;
-  if (!b) return readHistory(d1, symbol, exchange);
-  const old = (
-    JSON.parse(b.body) as [
-      string,
-      number | null,
-      number | null,
-      number | null,
-      number,
-      number | null,
-      number | null,
-    ][]
-  ).map(
-    ([date, open, high, low, close, prev_close, volume]) =>
-      ({ date, open, high, low, close, prev_close, volume }) as CloseRow,
-  );
-  const next = new Date(`${b.as_of}T00:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  return [...old, ...(await readHistory(d1, symbol, exchange, next.toISOString().slice(0, 10)))];
+  const [blob, days] = (await Promise.all([
+    d1
+      .prepare("select body from stock_series where symbol = ? and exchange = ?")
+      .bind(symbol, exchange)
+      .all(),
+    d1
+      .prepare(
+        `select date, open, high, low, close, prev_close, volume from stock_history where symbol = ? and exchange = ?
+         and date >= coalesce((select date(as_of, '+1 day') from stock_series where symbol = ? and exchange = ?), '0000-00-00') order by date`,
+      )
+      .bind(symbol, exchange, symbol, exchange)
+      .all(),
+  ])) as { results: ({ body: string } & CloseRow)[] }[];
+  const body = (blob?.results[0] as { body: string } | undefined)?.body;
+  const old = body
+    ? (
+        JSON.parse(body) as [
+          string,
+          number | null,
+          number | null,
+          number | null,
+          number,
+          number | null,
+          number | null,
+        ][]
+      ).map(
+        ([date, open, high, low, close, prev_close, volume]) =>
+          ({ date, open, high, low, close, prev_close, volume }) as CloseRow,
+      )
+    : [];
+  return [...old, ...((days?.results ?? []) as CloseRow[])];
 }

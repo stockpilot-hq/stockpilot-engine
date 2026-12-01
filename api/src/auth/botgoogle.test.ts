@@ -133,7 +133,7 @@ describe("bot sign-in", () => {
 });
 
 describe("Google sign-in", () => {
-  const AUTH = { GOOGLE_CLIENT_ID: CLIENT, SITE_URL: "https://site.example.test" };
+  const AUTH = { GOOGLE_CLIENT_ID: CLIENT };
   async function start(t: Awaited<ReturnType<typeof makeT>>) {
     const res = await t.app.request("/login/google/start?next=/holdings");
     expect(res.status).toBe(303);
@@ -158,9 +158,7 @@ describe("Google sign-in", () => {
     expect(loc.searchParams.get("response_mode")).toBe("form_post");
     expect(loc.searchParams.get("response_type")).toBe("id_token");
     expect(loc.searchParams.get("client_id")).toBe(CLIENT);
-    expect(loc.searchParams.get("redirect_uri")).toBe(
-      "https://site.example.test/login/google/callback",
-    );
+    expect(loc.searchParams.get("redirect_uri")).toBe("http://localhost/login/google/callback");
     expect(set).toContain("SameSite=None");
     expect(set).toContain("Secure");
     expect(set).toContain("HttpOnly");

@@ -4,9 +4,10 @@ import { AnalyseCall, analyseCallCheck } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
-import { expectedSeconds, getJob, isPaused, jobKey } from "../jobs/runtime";
+import { expectedSeconds, getJob, jobKey } from "../jobs/runtime";
 import { readImpact } from "../news/impact";
-import { dispatchJob, queueJob } from "../schedule/tick";
+import { readDataset, readStocks } from "../publish/read";
+import { dispatchJob, queueJob } from "../schedule/dispatch";
 import { findStock, readHistory } from "../stocks/stocks";
 import { benchRoutes } from "./bench";
 import { fundcallRoutes } from "./fundcall";
@@ -37,21 +38,6 @@ const shape = (r: Stored) => ({
   risks: JSON.parse(r.risks) as unknown,
 });
 
-async function pointerRows(ctx: Ctx, dataset: string, where = "", bind: unknown[] = []) {
-  const p = (await ctx.d1
-    .prepare("select run_id from pointers where dataset = ?")
-    .bind(dataset)
-    .first()) as { run_id: string } | null;
-  if (!p) return [];
-  const r = (await ctx.d1
-    .prepare(
-      `select body from dataset_rows where dataset = ? and run_id = ? ${where} order by seq limit 600`,
-    )
-    .bind(dataset, p.run_id, ...bind)
-    .all()) as { results: { body: string }[] };
-  return r.results.map((x) => JSON.parse(x.body) as Record<string, unknown>);
-}
-
 export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
   app.route("/", benchRoutes(ctx));
@@ -60,7 +46,7 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   app.get("/api/analyse/inputs/:symbol", ctx.guard.ingest, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
     if (!SYMBOL.test(symbol)) return c.json({ error: "bad symbol" }, 400);
-    const entry = await findStock(ctx.d1, symbol);
+    const entry = await findStock(ctx, symbol);
     const exchange = entry?.exchange ?? "NSE";
     const from = new Date(ctx.now().getTime() - HISTORY_DAYS * 86400_000)
       .toISOString()
@@ -69,16 +55,17 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       date: r.date,
       close: r.close,
     }));
-    const [facts] = await pointerRows(ctx, "facts", "and json_extract(body, '$.symbol') = ?", [
-      symbol,
-    ]);
+    const [facts] = await readStocks<Record<string, unknown>>(ctx, "facts", [symbol]);
     const impacts = await readImpact(ctx.d1, {
       symbols: [symbol],
       since: new Date(ctx.now().getTime() - NEWS_WEEKS * 7 * 86400_000).toISOString(),
       limit: 20,
     });
     const items = new Map(
-      (await pointerRows(ctx, "news_items")).map((i) => [i.id as string, i.title as string]),
+      (await readDataset<{ id: string; title: string }>(ctx, "news_items")).map((i) => [
+        i.id,
+        i.title,
+      ]),
     );
     const news = impacts
       .filter((i) => !i.sector_only)
@@ -146,7 +133,7 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     });
   });
 
-  // The Analyse button: the Job is dispatched at once, not at the next tick. A second press shows the same Job.
+  // The Analyse button: the Job is dispatched at once. A second press shows the same Job.
   app.post("/api/analyse/:symbol/run", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
     if (!SYMBOL.test(symbol)) return c.json({ error: "bad symbol" }, 400);
@@ -159,7 +146,6 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
         key,
         expected_seconds: await expectedSeconds(ctx, KIND),
       });
-    if (await isPaused(ctx, KIND)) return c.json({ error: `${KIND} is paused` }, 423);
     const bot = opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
     if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
     if (existing)
@@ -181,8 +167,15 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
         )
         .bind(istText(ctx.now()), key)
         .run();
-    } catch {
-      // left queued: the 5-minute tick dispatches it
+    } catch (e) {
+      // Nothing re-dispatches a queued Job: say it failed and keep why, so the next press starts again.
+      const error =
+        `could not start the analysis: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
+      await ctx.d1
+        .prepare("update job_runs set status = 'failed', error = ? where key = ?")
+        .bind(error, key)
+        .run();
+      return c.json({ state: "failed", key, error }, 502);
     }
     return c.json(
       { state: "queued", key, expected_seconds: await expectedSeconds(ctx, KIND) },

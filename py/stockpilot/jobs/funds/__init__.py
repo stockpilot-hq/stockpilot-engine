@@ -216,4 +216,8 @@ def run(ctx, fetch: Callable[[str], bytes | None] | None = None) -> str:
     with_calls(rows, called)
     ctx.publish(DATASET, rows, source="amfi+mfapi", as_of=str(day))
     ctx.publish("fund_calls", called, source="funds", as_of=str(day))
-    return f"published {len(rows)} funds and {len(called)} fund call rows"
+    # What was said tonight is kept, one row per fund per night: the Parts above are rebuilt every run.
+    said = [c for c in called if c.get("kind") == "call"]
+    if said:
+        ctx.record("fund_call_record", said)
+    return f"published {len(rows)} funds and {len(called)} fund call rows, kept {len(said)} calls"

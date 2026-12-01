@@ -1,4 +1,4 @@
-import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const stockHistory = sqliteTable(
   "stock_history",
@@ -15,11 +15,3 @@ export const stockHistory = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.symbol, t.exchange, t.date] })],
 );
-
-export const quoteCache = sqliteTable("quote_cache", {
-  symbol: text("symbol").primaryKey(),
-  price: real("price").notNull(),
-  prevClose: real("prev_close"),
-  at: text("at").notNull(),
-  atMs: integer("at_ms").notNull(),
-});

@@ -1,32 +1,42 @@
-// C-078-1: news collect writes items; cards read ranked items.
+// C-078-1: news collect publishes items as a Part; cards read them, newest first.
 import { describe, expect, it } from "vitest";
 import { makeApp } from "../api/src/testkit";
 
-const item = (id: string, source: string, weight: number) => ({
+const item = (id: string, source: string, weight: number, at: string) => ({
   id,
   link: `https://example.com/${id}`,
   title: `Title ${id}`,
   source,
-  published_at: "2026-11-28T09:00:00+05:30",
+  published_at: at,
   source_count: 1,
   weight,
 });
 
 describe("C-078-1 news items", () => {
-  it("publishes ranked items and a card lists them in that order with their impacts", async () => {
+  it("publishes the items as a Part and a card lists them, newest first, with their impacts", async () => {
     const t = await makeApp();
-    const rows = [item("f", "NSE", 3), item("w", "Reuters", 2), item("b", "Blog", 1)];
-    const stamp = {
+    const rows = [
+      item("b", "Blog", 1, "2026-11-28T07:00:00+05:30"),
+      item("f", "NSE", 3, "2026-11-28T09:00:00+05:30"),
+      item("w", "Reuters", 2, "2026-11-28T08:00:00+05:30"),
+    ];
+    const parts = await t.signed("POST", "/api/publish/parts", {
       dataset: "news_items",
-      source: "feeds",
-      fetched_at: "2026-11-28T09:00:00+05:30",
-      as_of: "2026-11-28",
       run_id: "n1",
-    };
-    expect((await t.signed("POST", "/api/publish/rows", { ...stamp, rows })).status).toBe(200);
+      parts: [{ part: "all", body: { rows } }],
+    });
+    expect(parts.status).toBe(200);
     expect(
-      (await t.signed("POST", "/api/publish/finish", { dataset: "news_items", run_id: "n1" }))
-        .status,
+      (
+        await t.signed("POST", "/api/publish/finish", {
+          dataset: "news_items",
+          run_id: "n1",
+          source: "feeds",
+          fetched_at: "2026-11-28T09:00:00+05:30",
+          as_of: "2026-11-28",
+          rows: rows.length,
+        })
+      ).status,
     ).toBe(200);
     const r = (await (await t.app.request("/api/news")).json()) as {
       items: { id: string; impacts: unknown[] }[];

@@ -34,6 +34,7 @@ import { type Flow, returnVsNifty, xirr } from "../../../money/src/xirr/xirr";
 import { type Ctx, istDay, rawBody } from "../app";
 import { loadRateOn, refreshRates } from "../fx/rates";
 import { loadRebuild } from "../lots/load";
+import { readAsOf, readDataset, readStocks } from "../publish/read";
 
 export default function routes(ctx: Ctx) {
   const app = new Hono();
@@ -232,7 +233,7 @@ export default function routes(ctx: Ctx) {
   });
 
   // Concentration and the Nifty −10% view over held INR stocks (rebuilt lots, so corporate actions and the shares
-  // only Kite shows count) at the newest close. Sector comes from the newest `facts` row; beta is not stored yet,
+  // only Kite shows count) at the newest close. Sector comes from the published `facts`; beta is not stored yet,
   // so every stock moves with the market (beta 1) and the response says so.
   app.get("/api/money/risk", ctx.guard.person, async (c) => {
     const { lots } = await inrStocks();
@@ -241,25 +242,33 @@ export default function routes(ctx: Ctx) {
       qty.set(l.symbol, (qty.get(l.symbol) ?? 0) + l.quantity - l.closedQuantity);
     const items: Exposure[] = [];
     const warnings: string[] = [];
-    const sectorOf = async (symbol: string): Promise<string | null> => {
-      try {
-        const row = (await ctx.d1
-          .prepare("select sector from facts where symbol = ? order by as_of desc limit 1")
-          .bind(symbol)
-          .first()) as { sector?: string | null } | null;
-        return row?.sector ? String(row.sector) : null;
-      } catch {
-        return null; // facts not stored yet
-      }
-    };
-    for (const [symbol, q] of [...qty].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
-      if (q <= 1e-9) continue;
+    const open = [...qty].filter(([, q]) => q > 1e-9).sort((x, y) => (x[0] < y[0] ? -1 : 1));
+    // Sectors come from the published facts, read once for every held symbol. A blank sector always says why.
+    const sectors = new Map<string, string>();
+    let factsPublished = true;
+    if (open.length) {
+      const [asOf, rows] = await Promise.all([
+        readAsOf(ctx, "facts"),
+        readStocks<{ symbol: string; sector?: string | null }>(
+          ctx,
+          "facts",
+          open.map(([s]) => s),
+        ),
+      ]);
+      factsPublished = asOf !== null;
+      for (const r of rows) if (r.sector && !sectors.has(r.symbol)) sectors.set(r.symbol, r.sector);
+      if (!factsPublished)
+        warnings.push("The facts have not been published yet, so no sector is known.");
+    }
+    for (const [symbol, q] of open) {
       const p = await latestClose(symbol);
       if (!p) {
         warnings.push(`No price for ${symbol}.`);
         continue;
       }
-      items.push({ symbol, sector: await sectorOf(symbol), value: q * p.close, beta: null });
+      const sector = sectors.get(symbol) ?? null;
+      if (!sector && factsPublished) warnings.push(`No sector in the facts for ${symbol}.`);
+      items.push({ symbol, sector, value: q * p.close, beta: null });
     }
     return c.json(
       RiskResponse.parse({
@@ -318,11 +327,18 @@ export default function routes(ctx: Ctx) {
   app.post("/api/money/fx-refresh", ctx.guard.ingest, async (c) => {
     const today = istDay(ctx.now());
     let since = today;
-    try {
-      const body = JSON.parse(rawBody(c)) as { since?: unknown };
+    const text = rawBody(c);
+    if (text.trim() !== "") {
+      // A body that is not JSON is the caller's mistake: say so, never fill from the wrong day in silence.
+      let body: { since?: unknown };
+      try {
+        body = JSON.parse(text) as { since?: unknown };
+      } catch {
+        return c.json({ error: "bad body" }, 400);
+      }
       if (typeof body.since === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.since))
         since = body.since;
-    } catch {}
+    }
     try {
       return c.json({ added: await refreshRates(ctx.d1, today, since) });
     } catch (err) {
@@ -357,10 +373,18 @@ export default function routes(ctx: Ctx) {
         costUsd: l.costPerUnit || null,
         estimated: l.estimated,
       }));
-      const p = (await ctx.d1
-        .prepare("select date, close from us_prices where symbol = ? order by date desc limit 1")
-        .bind(symbol)
-        .first()) as { date: string; close: number } | null;
+      // The newest stored US close; else the price on the owner's own statement, with the statement's day.
+      const p =
+        ((await ctx.d1
+          .prepare("select date, close from us_prices where symbol = ? order by date desc limit 1")
+          .bind(symbol)
+          .first()) as { date: string; close: number } | null) ??
+        ((await ctx.d1
+          .prepare(
+            "select as_of as date, price_usd as close from fidelity_holdings where symbol = ? and price_usd is not null order by as_of desc limit 1",
+          )
+          .bind(symbol)
+          .first()) as { date: string; close: number } | null);
       if (!p) warnings.push(`No price for ${symbol}.`);
       const view =
         p && fx
@@ -465,13 +489,21 @@ export default function routes(ctx: Ctx) {
           .bind(...args)
           .all()) as { results?: Record<string, unknown>[] }
       ).results ?? [];
-    const actions = (
-      await rows(
-        "select date, kind, symbol, old_shares, new_shares, new_symbol, reason from calendar where date >= ? and kind != 'holiday' and symbol is not null order by date, symbol",
-        today,
+    const [calendarAsOf, calendar] = await Promise.all([
+      readAsOf(ctx, "calendar"),
+      readDataset<Record<string, unknown>>(ctx, "calendar"),
+    ]);
+    if (calendarAsOf === null)
+      warnings.push("The market calendar has not been published yet, so no actions are shown.");
+    const actions = calendar
+      .filter(
+        (r) =>
+          String(r.date) >= today &&
+          r.kind !== "holiday" &&
+          r.symbol != null &&
+          held.has(String(r.symbol)),
       )
-    )
-      .filter((r) => held.has(String(r.symbol)))
+      .sort((a, b) => (`${a.date}|${a.symbol}` < `${b.date}|${b.symbol}` ? -1 : 1))
       .map((r) => ({
         date: String(r.date),
         kind: String(r.kind),

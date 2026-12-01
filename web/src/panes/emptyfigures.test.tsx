@@ -52,29 +52,31 @@ describe("Holdings", () => {
     quantity: 10,
     avg_price: 100,
   });
+  const overview = (over: Record<string, unknown>) => ({
+    holdings: [],
+    quotes: [],
+    calls: [],
+    calls_as_of: "2026-11-27",
+    outside: [],
+    money: null,
+    mix: null,
+    ...over,
+  });
   it("a stock with no call says why its chance is empty, and a holding with no price says so in value, gain and share", async () => {
     serve({
-      "/api/portfolio/holdings": { holdings: [h("ALFA"), h("FUND1", "mf")] },
-      "/api/stocks/info": {
-        stocks: [
+      "/api/portfolio/overview": overview({
+        holdings: [h("ALFA"), h("FUND1", "mf")],
+        quotes: [
           {
             symbol: "ALFA",
             name: "Alfa Works",
+            sector: null,
             price: 120,
             prev_close: 100,
             price_on: "2026-11-27",
           },
         ],
-      },
-      "/api/today": {
-        call_line: { kind: "nothing", en: "", bn: "", symbols: [] },
-        money_left_inr: null,
-        market: null,
-        line_stocks: [],
-        groups: { sell: [], weak: [], fine_keep: [], close_to_buy: [], unusual: [] },
-        as_of: null,
-        stale_held: [],
-      },
+      }),
     });
     view(<Holdings />);
     const table = await screen.findByTestId("holdings-table");
@@ -84,11 +86,12 @@ describe("Holdings", () => {
     // The chance cell is not a bare dash: it says we have no call on it yet.
     expect(bare(alfa[4] ?? null)).toBe("no view yet");
     const fund = [...(rows[1] as HTMLElement).querySelectorAll("td")];
-    for (const i of [1, 2, 3]) expect(bare(fund[i] ?? null)).toBe("no price yet");
+    for (const i of [1, 2, 3]) expect(bare(fund[i] ?? null)).toBe("fund price not shown here");
+    expect(bare(fund[4] ?? null)).toBe("calls cover stocks only");
     expect(table.textContent).not.toContain("—");
   });
   it("is worded in Bengali too", async () => {
-    serve({ "/api/portfolio/holdings": { holdings: [h("FUND1", "mf")] } });
+    serve({ "/api/portfolio/overview": overview({ holdings: [h("FUND1", "mf")] }) });
     view(<Holdings />, "bn");
     const table = await screen.findByTestId("holdings-table");
     expect(table.textContent).not.toMatch(/\b(pf|v3|stock)\.[a-z]/);
@@ -238,8 +241,11 @@ describe("stock pane", () => {
     const row = facts.closest("tr") as HTMLElement;
     expect([...row.querySelectorAll("td")].map(bare).slice(1)).toEqual([
       "not reported yet",
-      "not reported yet",
+      "fewer than 5 similar companies",
     ]);
+    // Rows the sector is not compared on say so, never a blank cell.
+    const pb = (await screen.findByText("Price to book")).closest("tr") as HTMLElement;
+    expect(bare(pb.querySelectorAll("td")[2] as HTMLElement)).toBe("not compared");
     const levels = await screen.findByText("It could rise to");
     expect(bare(levels.parentElement?.querySelector("dd") as HTMLElement)).toBe(
       "not available yet",

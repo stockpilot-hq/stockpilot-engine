@@ -4,6 +4,7 @@ import { SqliteD1 } from "../../../adapters/src/core";
 import { fakeGithub } from "../../../adapters/src/github";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp } from "../app";
+import { keyedParts, publishPartsTo } from "../previewseed/parts";
 import { KEY, makeApp } from "../testkit";
 import { analyseRoutes } from "./routes";
 
@@ -82,6 +83,26 @@ describe("analyse routes", () => {
     expect((await app.request("/api/analyse/ABC%21/run", { method: "POST" })).status).toBe(400);
   });
 
+  it("a press that cannot be dispatched says it failed, and the next press starts again", async () => {
+    let refuse = true;
+    const github = fakeGithub({ failDispatch: () => refuse });
+    const registry = await loadRegistry();
+    registry.areas = registry.areas.map((a) =>
+      a.name === "analyse" ? { ...a, routes: (ctx) => analyseRoutes(ctx, { github }) } : a,
+    );
+    const app = createApp({
+      d1: new SqliteD1(),
+      env: { INGEST_HMAC_KEY: KEY, HEALTH_SECRET: "h".repeat(24), SP_ENV: "dev" } as never,
+      registry,
+    });
+    const first = await app.request("/api/analyse/abc/run", { method: "POST" });
+    expect(first.status).toBe(502);
+    expect(((await first.json()) as { state: string }).state).toBe("failed");
+    refuse = false;
+    expect((await app.request("/api/analyse/abc/run", { method: "POST" })).status).toBe(202);
+    expect(github.dispatched).toHaveLength(1);
+  });
+
   it("stores a fund call, refuses one without Bengali, and has no holding column", async () => {
     const t = await makeApp();
     const fund = {
@@ -108,10 +129,19 @@ describe("analyse routes", () => {
       call: { call: string };
     };
     expect(got.call.call).toBe("watch");
-    const inputs = (await (await t.signed("GET", "/api/fundcall/inputs/f1")).json()) as {
-      fund: unknown;
-    };
-    expect(inputs.fund).toBeNull();
+    await publishPartsTo(
+      t.db,
+      "funds",
+      "funds-1",
+      keyedParts([{ id: "f1", name: "Alpha", navs_json: "[]" }], "2026-11-28", "navs_json"),
+      { asOf: "2026-11-28", rows: 1 },
+    );
+    const inputs = async (id: string) =>
+      (await (await t.signed("GET", `/api/fundcall/inputs/${id}`)).json()) as {
+        fund: Record<string, unknown> | null;
+      };
+    expect((await inputs("f1")).fund).toEqual({ id: "f1", name: "Alpha" }); // no NAV history
+    expect((await inputs("f2")).fund).toBeNull();
     const cols = (await t.db
       .prepare("select name from pragma_table_info('fund_analyse_calls')")
       .all()) as { results: { name: string }[] };

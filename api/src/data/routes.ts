@@ -3,6 +3,11 @@
 import { type Context, Hono } from "hono";
 import type { Ctx } from "../app";
 import { type Datasets, defaultDatasets, lookup, servePane } from "../publish/lib";
+import { readList } from "../publish/read";
+
+/** Datasets whose Parts are not their rows (a night's calls, the price history): the run record's summary says all a
+ * reader of /api/data needs, and reading their Parts here would cost a night's worth of them. */
+const NO_ROWS = new Set(["calls_runs", "history"]);
 
 export const DATA_BASE =
   "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/data";
@@ -27,36 +32,15 @@ export function dataRoutes(ctx: Ctx, opts: { datasets?: Datasets; fetch?: typeof
   const read = async (c: Context) => {
     const ds = lookup(all, c.req.param("dataset") ?? "");
     if (!ds) return c.json({ error: "no such dataset" }, 404);
-    const previous = c.req.query("run") === "previous";
-    return servePane(
-      ctx,
-      c,
-      ds,
-      async (p) => {
-        const runId = previous ? p?.previousRunId : p?.runId;
-        const rows =
-          runId && !p?.file
-            ? (
-                (await ctx.d1
-                  .prepare(
-                    "select body from dataset_rows where dataset = ? and run_id = ? order by seq",
-                  )
-                  .bind(ds.name, runId)
-                  .all()) as { results: { body: string }[] }
-              ).results.map((x) => JSON.parse(x.body) as unknown)
-            : [];
-        return {
-          dataset: ds.name,
-          run_id: runId ?? null,
-          as_of: p?.asOf ?? null,
-          published_at: p?.publishedAt ?? null,
-          rows,
-          file: p?.file ? `/data/${p.file}` : null,
-          summary: p?.summary ?? {},
-        };
-      },
-      previous ? "previous" : "",
-    );
+    return servePane(ctx, c, ds, async (p) => ({
+      dataset: ds.name,
+      run_id: p?.runId ?? null,
+      as_of: p?.asOf ?? null,
+      published_at: p?.publishedAt ?? null,
+      rows: p && !p.file && !NO_ROWS.has(ds.name) ? (await readList(ctx, ds.name)).rows : [],
+      file: p?.file ? `/data/${p.file}` : null,
+      summary: p?.summary ?? {},
+    }));
   };
   app.get("/api/data/:dataset", ctx.guard.person, read);
   // The same read for Jobs, which sign their calls instead of signing in (screen and market read the facts).

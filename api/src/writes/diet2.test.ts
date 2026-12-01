@@ -1,54 +1,24 @@
-// R23 write diet, second part: the door, the money settings, Kite sync and the preview seed write only what changed.
-import { datasets } from "@stockpilot/contract";
+// R23 write diet, second part: the money settings and Kite sync write only what changed.
 import { expect, it } from "vitest";
 import { SqliteD1 } from "../../../adapters/src/core";
-import { fakeRows } from "../../../tools/fake/generate";
 import { storeSync } from "../kite/sync";
-import { seedPreview } from "../previewseed/seed";
 import { makeApp } from "../testkit";
-import { countedD1 } from "./count";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");
 
-/** An app whose counter never flushes by itself, so the rows a call writes are read exactly. */
+/** An app, plus a way to read how many table rows a call changed (SQLite's own count, over the one connection). */
 async function counted() {
   const db = new SqliteD1();
-  const c = countedD1(db, { now: NOW, flushRows: 1e9, flushMs: 1e12 });
   const t = await makeApp({ now: NOW, db });
   await t.app.request("/api/ping");
+  const total = () => (db.raw.prepare("select total_changes() as n").get() as { n: number }).n;
   const spent = async (f: () => Promise<unknown>) => {
-    const before = await c.counter.used();
+    const before = total();
     await f();
-    return (await c.counter.used()) - before;
+    return total() - before;
   };
-  return { ...t, spent, d1: () => c };
+  return { ...t, spent };
 }
-
-it("the ingest door writes a row once: the same row again costs nothing, a changed one is replaced", async () => {
-  const t = await counted();
-  const hold = {
-    account: "main",
-    source: "kite",
-    snapshot_at: "2026-11-26T15:40:00+05:30",
-    kind: "stock",
-    symbol: "AAA",
-    isin: null,
-    quantity: 1,
-    avg_price: 2,
-  };
-  // `holdings` is a table of the v2 copy: replaced by key, no day budget
-  const post = (row: object) =>
-    t.signed("POST", "/api/ingest", { dataset: "holdings", run_id: "m-1", rows: [row] });
-  const first = await t.spent(() => post(hold));
-  expect(first).toBeGreaterThan(0);
-  expect(await t.spent(() => post(hold))).toBe(0);
-  const spent = await t.spent(() => post({ ...hold, quantity: 5 }));
-  expect(spent).toBeGreaterThan(0);
-  const rows = (await t.db.prepare("select quantity from holdings").all()) as {
-    results: { quantity: number }[];
-  };
-  expect(rows.results.map((r) => r.quantity)).toEqual([5]);
-});
 
 it("the money budget and mix write only the months and classes that changed", async () => {
   const t = await counted();
@@ -103,7 +73,7 @@ it("a Kite sync with the same holdings keeps the last snapshot and writes only t
     gtts: [],
   };
   let at = NOW().getTime();
-  const sync = () => storeSync({ d1: t.d1(), now: () => new Date(at) }, data);
+  const sync = () => storeSync({ d1: t.db, now: () => new Date(at) }, data);
   const first = await t.spent(sync);
   at += 3600_000;
   const second = await t.spent(sync);
@@ -122,49 +92,4 @@ it("a Kite sync with the same holdings keeps the last snapshot and writes only t
     n: number;
   };
   expect(after.n).toBe(2);
-});
-
-it("the preview seed copies a small set from production and is kept for the week", async () => {
-  const t = await counted();
-  const universe = datasets.universe;
-  const many = fakeRows(universe.row as never, 1000, 7);
-  const seeded = await seedPreview(t.db as never, {
-    datasets: { universe },
-    publicSource: async () => many,
-    now: NOW,
-  });
-  expect(seeded).toEqual([{ dataset: "universe", from: "production", rows: 300 }]);
-
-  const prev = await makeApp({
-    now: NOW,
-    env: { SP_ENV: "preview", PRODUCTION_URL: "https://x.invalid" } as never,
-  });
-  const first = (await (await prev.signed("POST", "/api/previewseed/reseed", {})).json()) as {
-    seeded: unknown[];
-    skipped?: string;
-  };
-  expect(first.seeded.length).toBeGreaterThan(0);
-  const again = (await (await prev.signed("POST", "/api/previewseed/reseed", {})).json()) as {
-    seeded: unknown[];
-    skipped?: string;
-  };
-  expect(again).toEqual({ seeded: [], skipped: "seeded this week" });
-  const forced = (await (
-    await prev.signed("POST", "/api/previewseed/reseed", { force: true })
-  ).json()) as { seeded: unknown[] };
-  expect(forced.seeded.length).toBeGreaterThan(0);
-});
-
-it("a day-budgeted ingest dataset writes an unchanged row once, too", async () => {
-  const t = await counted();
-  const row = { day: "2026-11-25", payload: "{}" };
-  const post = () =>
-    t.signed("POST", "/api/ingest", { dataset: "archived_days", run_id: "m-2", rows: [row] });
-  expect((await post()).status).toBe(200);
-  const again = await t.spent(post);
-  expect(again).toBeLessThanOrEqual(2); // the door's own day-budget row
-  const n = (await t.db.prepare("select count(*) as n from archived_days").first()) as {
-    n: number;
-  };
-  expect(n.n).toBe(1);
 });

@@ -9,11 +9,12 @@ type Row = { symbol: string; made_on: string; verdict: Verdict; chance: number |
 type Brief = { made_on: string; verdict: Verdict; chance: number | null };
 
 /** `shown` is the call the screen shows for a stock (calls/latest.ts, the night's parts). The stored rows give the call
- * before it: when the shown call is newer than the newest stored one, that one is "before"; else the stored pair is used. */
+ * before it: when the shown call is newer than the newest stored one, that one is "before"; else the stored pair is used.
+ * `shown` may still be on its way: the stored rows are read while it is, and the two meet after. */
 export async function changesOf(
   ctx: Ctx,
   symbols: string[],
-  shown?: Map<string, Brief>,
+  shown?: Map<string, Brief> | Promise<Map<string, Brief>>,
 ): Promise<Map<string, CallChange>> {
   const out = new Map<string, CallChange>();
   const list = [...new Set(symbols)];
@@ -28,13 +29,14 @@ export async function changesOf(
       .all()) as { results: Row[] };
     return r.results;
   });
+  const shownCalls = await shown;
   const cur = new Map<string, Row>();
   const prev = new Map<string, Row>();
   for (const r of rows) (r.rn === 1 ? cur : prev).set(r.symbol, r);
   for (const symbol of list) {
     let c: Brief | undefined = cur.get(symbol);
     let p: Brief | undefined = prev.get(symbol);
-    const s = shown?.get(symbol);
+    const s = shownCalls?.get(symbol);
     if (s && (!c || s.made_on > c.made_on)) {
       p = c;
       c = s;

@@ -1,4 +1,4 @@
-import { D1_DAILY_WRITES, PART_MAX_BYTES } from "@stockpilot/contract";
+import { PART_MAX_BYTES } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { makeApp } from "../testkit";
 import { readPart, readPartAt } from "./parts";
@@ -9,7 +9,6 @@ const post = (t: Awaited<ReturnType<typeof makeApp>>, body: unknown) =>
 const batch = (parts: { part: string; body: unknown }[], extra = {}) => ({
   dataset: "facts",
   run_id: "r1",
-  expected_rows: parts.length,
   parts,
   ...extra,
 });
@@ -45,11 +44,11 @@ it("a part with the same body writes nothing the second time", async () => {
   expect(await (await post(t, changed)).json()).toEqual({ status: "ok", written: 1, unchanged: 0 });
 });
 
-it("refuses a part over 200 KB, a non-shared-daily dataset, and an unsigned call", async () => {
+it("refuses a part over 200 KB, an owner data dataset, and an unsigned call", async () => {
   const t = await makeApp({ now: NOW });
   const big = batch([{ part: "all", body: "x".repeat(PART_MAX_BYTES + 1) }]);
   expect((await post(t, big)).status).toBe(400);
-  expect((await post(t, batch([{ part: "all", body: 1 }], { dataset: "news_items" }))).status).toBe(
+  expect((await post(t, batch([{ part: "all", body: 1 }], { dataset: "documents" }))).status).toBe(
     400,
   );
   expect(
@@ -60,24 +59,6 @@ it("refuses a part over 200 KB, a non-shared-daily dataset, and an unsigned call
       })
     ).status,
   ).toBe(401);
-});
-
-it("reports skipped: budget, not an error, when the batch would pass 60% of the day's writes", async () => {
-  const t = await makeApp({ now: NOW });
-  await t.app.request("/api/ping");
-  await t.db
-    .prepare("insert or replace into write_count (day, rows, updated_at) values (?, ?, ?)")
-    .bind("2026-11-29", D1_DAILY_WRITES * 0.6 - 1, "x")
-    .run();
-  const res = await post(
-    t,
-    batch([
-      { part: "a", body: 1 },
-      { part: "b", body: 2 },
-    ]),
-  );
-  expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ status: "skipped", reason: "budget" });
 });
 
 it("readPart follows the pointer and a second read costs no row", async () => {

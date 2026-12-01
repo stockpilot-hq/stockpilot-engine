@@ -87,10 +87,7 @@ for (const [id, r] of Object.entries(routes) as [
 }
 const manifest = {
   datasets: Object.fromEntries(
-    (Object.entries(datasets) as [string, { job: string; writeBudget: number }][]).map(([n, d]) => [
-      n,
-      { job: d.job, write_budget: d.writeBudget },
-    ]),
+    (Object.entries(datasets) as [string, { job: string }][]).map(([n, d]) => [n, { job: d.job }]),
   ),
   routes: Object.fromEntries(
     (Object.entries(routes) as [string, { method: string; path: string; auth: string }][]).map(

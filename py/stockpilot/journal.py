@@ -22,15 +22,6 @@ def problem(db, job: str, message: str, severity: str = "warning", key: str | No
                    [job, severity, message, key, issue_url])
 
 
-def prune_resolved(db, days: int = 30) -> int:
-    """Drop resolved problems older than `days` (unresolved ones always stay). Cheap and idempotent: the tick runs it."""
-    old = "resolution is not null and coalesce(last_seen, seen_at) < current_timestamp - to_days(?)"
-    n = db.execute(f"select count(*) from problems where {old}", [days]).fetchone()[0]
-    if n:
-        db.execute(f"delete from problems where {old}", [days])
-    return n
-
-
 def start(db, job: str) -> int:
     return db.execute("insert into runs (job, status) values (?, 'running') returning id", [job]).fetchone()[0]
 

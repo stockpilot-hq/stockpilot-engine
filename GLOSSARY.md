@@ -135,15 +135,34 @@ One execution of a scheduled job, archived with its brief, calls and dashboard.
 (v1) A job an owner asked for from a dashboard button, queued in KV. In v2 this is a **Job**.
 
 **Tick**:
-The Worker's 5-minute timer. It queues the Worker's own duties and dispatches queued button Jobs and retries; it no longer starts the nightly Jobs, which run from their own GitHub Actions schedules. It is not the one timed command any more. A button Job that did not finish is dispatched again by a later tick.
+(Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker has no cron trigger and runs no duty; a Job starts only by `workflow_dispatch`, by hand or from a button.
 
 **Door**:
-A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports and datasets), the bench door, the release-pause door. A request carries a signature made with a shared key; the pause door also needs a reason, a fresh timestamp and a nonce.
+A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports), the publish door (Parts and files only, then a finish), the ingest door (kept records) and the bench door. A request carries a signature made with a shared key.
 _Avoid_: webhook, API key
 
 **Part**:
-One stored piece of a shared daily dataset: a few JSON rows per dataset, keyed by dataset, run and part, each under 200 KB, so a screen reads one to three rows instead of thousands (ADR 0010).
+One stored piece of a published data set: a few JSON rows per dataset, keyed by dataset, run and part, each under 200 KB, so a screen reads one to three rows instead of thousands (ADR 0011).
 _Avoid_: chunk, shard
+
+**Run record**:
+The one small row per published dataset (the `pointers` table) that says which run is served: its run, the run before it, its date, its row count, its file and its summary (a night's calls written, the history window). A Job's finish moves it in one write; nothing else about a run is stored (ADR 0011).
+_Avoid_: pointer, run row, run bookkeeping
+
+**Owner data**:
+What a person entered or the owner's documents gave: watchlist, not-now list, marks and their seen state, holdings, trades, broker syncs, documents, corporate actions, outside-India holdings, feedback, budgets, layout, settings. Kept; changed only by a plain one-step migration (ADR 0011).
+_Avoid_: per-person data, user data
+
+**Record**:
+What was said on a day: calls, call scores, fund calls of each night, model analyses, postmortems, nightly notes, news judgements, archived days, long-term marks, past orders. Kept like owner data; never rebuilt (ADR 0011).
+_Avoid_: history (price history is a different kind)
+
+**Published data**:
+What a Job computes, published as Parts and rebuilt by rerunning the Job. Never migrated: a migration that changes its shape just drops the old table. News is published data and keeps 90 days inside its Part (ADR 0011).
+_Avoid_: shared daily data, near-live data, dataset rows
+
+**Controls**:
+Flags and Job health. They live in KV, so a database outage cannot hide them (ADR 0011).
 
 **Rerun**:
 A request to run a job again, from the Rerun button or the doctor. It leaves a file the next tick reads; the tick runs the whole job again.

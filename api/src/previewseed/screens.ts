@@ -6,6 +6,7 @@
 import { istDay, istText } from "../app";
 import { crc32 } from "../publish/read";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
+import { keyedParts, smallParts, stockParts } from "./parts";
 
 type D1 = {
   prepare(sql: string): { bind(...v: unknown[]): unknown };
@@ -234,10 +235,11 @@ const HELD: { symbol: string; source: "kite" | "other"; qty: number; avg: number
 ];
 const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
 
-/** Small datasets the seed also publishes as one part `all`. */
-const SMALL_PARTS = new Set(["market"]);
-/** Per-stock datasets the seed also publishes as `meta` plus slices (the layout the data Jobs write). */
+/** Small datasets the seed publishes as one part `all`. */
+const SMALL_PARTS = new Set(["market", "news_items"]);
+/** Per-stock datasets the seed publishes as `meta` plus slices (the layout the data Jobs write). */
 const STOCK_PARTS = new Set(["universe", "facts"]);
+// `funds` is published as a list part plus NAV slices (keyedParts), the layout the funds Job writes.
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The newest weekday on or before this IST day. */
@@ -292,7 +294,6 @@ export async function seedScreens(
   const last = lastTradingDay(today);
   const prevDay = lastTradingDay(new Date(Date.parse(last) - 86400000).toISOString().slice(0, 10));
   const days = tradingDays(last, 320);
-  const at = `${last}T15:30:00+05:30`;
   const stamp = istText(now);
   const q = (sql: string, ...v: unknown[]) => d1.prepare(sql).bind(...v);
   const out: unknown[] = [];
@@ -315,7 +316,6 @@ export async function seedScreens(
   for (const t of [
     "stock_history",
     "stock_series",
-    "quote_cache",
     "calls",
     "holdings",
     "trades",
@@ -323,64 +323,35 @@ export async function seedScreens(
     "not_now",
     "money_budgets",
     "news_judged",
-    "funds",
+    "fidelity_holdings",
+    "fidelity_lots",
   ])
     out.push(q(`delete from ${t}`));
   for (const ds of ["universe", "facts", "market", "news_items", "funds"]) {
-    out.push(q("delete from dataset_rows where dataset = ?", ds));
     out.push(q("delete from parts where dataset = ?", ds));
     out.push(q("delete from pointers where dataset = ?", ds));
   }
   out.push(q("delete from news_impact where id like 'demo-%'"));
   const point = (dataset: string, rows: unknown[], asOf: string) => {
     const run = `demo-${dataset}`;
-    // Small datasets are also published as the one part `all` (the layout the data Jobs write; brief D4, D10).
-    if (SMALL_PARTS.has(dataset))
+    // The layout the data Jobs write (brief D4): one part `all`, or `meta` plus slices.
+    const published = SMALL_PARTS.has(dataset)
+      ? smallParts(rows)
+      : STOCK_PARTS.has(dataset)
+        ? stockParts(rows as { symbol: string }[], asOf)
+        : dataset === "funds"
+          ? keyedParts(rows as { id: string }[], asOf, "navs_json")
+          : [];
+    for (const p of published)
       out.push(
         q(
           "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
           dataset,
           run,
-          "all",
-          JSON.stringify({ rows }),
+          p.part,
+          JSON.stringify(p.body),
         ),
       );
-    if (STOCK_PARTS.has(dataset)) {
-      const n = Math.max(1, Math.ceil(rows.length / 500));
-      const slices: unknown[][] = Array.from({ length: n }, () => []);
-      for (const r of rows) slices[crc32(String((r as { symbol: string }).symbol)) % n]?.push(r);
-      out.push(
-        q(
-          "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
-          dataset,
-          run,
-          "meta",
-          JSON.stringify({ n, rows: rows.length, as_of: asOf }),
-        ),
-      );
-      slices.forEach((rs, i) =>
-        out.push(
-          q(
-            "insert into parts (dataset, run_id, part, body) values (?,?,?,?)",
-            dataset,
-            run,
-            `s${String(i).padStart(4, "0")}`,
-            JSON.stringify({ rows: rs }),
-          ),
-        ),
-      );
-    }
-    rows.forEach((r, i) =>
-      out.push(
-        q(
-          "insert into dataset_rows (dataset, run_id, seq, body) values (?,?,?,?)",
-          dataset,
-          run,
-          i,
-          JSON.stringify(r),
-        ),
-      ),
-    );
     out.push(
       q(
         "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values (?,?,?,?,?,?,?,?)",
@@ -544,20 +515,6 @@ export async function seedScreens(
         );
     }
   });
-
-  // The first three stocks have a live price now: a quote a few minutes old.
-  for (const c of cos.slice(0, 3)) {
-    out.push(
-      q(
-        "insert into quote_cache (symbol, price, prev_close, at, at_ms) values (?,?,?,?,?)",
-        c.symbol,
-        r2(c.price * 1.004),
-        c.price,
-        stamp,
-        now.getTime(),
-      ),
-    );
-  }
 
   point(
     "facts",
@@ -792,15 +749,6 @@ export async function seedScreens(
 
   const funds = madeUpFunds(last);
   point("funds", funds, last);
-  for (const f of funds) {
-    const cols = Object.keys(f);
-    out.push(
-      q(
-        `insert into funds (${cols.join(",")}) values (${cols.map(() => "?").join(",")})`,
-        ...cols.map((c) => (f as Record<string, unknown>)[c] ?? null),
-      ),
-    );
-  }
   for (const h of HELD_FUNDS) {
     const f = funds[h.index] as (typeof funds)[number];
     out.push(
@@ -850,6 +798,50 @@ export async function seedScreens(
       last.slice(0, 7),
       50000,
       stamp,
+    ),
+  );
+
+  // One made-up holding outside India (an invented company, made-up figures) with two lots, so Holdings and Money show one.
+  out.push(
+    q(
+      "insert into fidelity_holdings (as_of, symbol, isin, quantity, cost_basis_inr, value_inr, price_usd) values (?,?,?,?,?,?,?)",
+      last,
+      "ZZUSX",
+      "ZZ0000000001",
+      10,
+      50000,
+      70000,
+      84,
+    ),
+    q(
+      "insert into fidelity_lots (as_of, symbol, isin, acquired_on, quantity, cost_basis_inr, cost_per_share_inr, value_inr, gain_inr, sale_available, grant_date, term) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+      last,
+      "ZZUSX",
+      "ZZ0000000001",
+      days[Math.max(0, days.length - 300)],
+      4,
+      20000,
+      5000,
+      28000,
+      8000,
+      null,
+      null,
+      "long",
+    ),
+    q(
+      "insert into fidelity_lots (as_of, symbol, isin, acquired_on, quantity, cost_basis_inr, cost_per_share_inr, value_inr, gain_inr, sale_available, grant_date, term) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+      last,
+      "ZZUSX",
+      "ZZ0000000001",
+      days[Math.max(0, days.length - 100)],
+      6,
+      30000,
+      5000,
+      42000,
+      12000,
+      null,
+      null,
+      "short",
     ),
   );
 

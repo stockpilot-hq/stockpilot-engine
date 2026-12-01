@@ -3,12 +3,12 @@ import { JobPressRequest } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText } from "../app";
-import { getJob, isPaused, jobKey } from "../jobs/runtime";
-import { dispatchJob, queueJob, type TickDeps } from "./tick";
+import { getJob, jobKey } from "../jobs/runtime";
+import { type DispatchDeps, dispatchJob, queueJob } from "./dispatch";
 
 export function scheduleRoutes(
   ctx: Ctx,
-  opts: { github?: GithubBot; workflowFor?: TickDeps["workflowFor"] } = {},
+  opts: { github?: GithubBot; workflowFor?: DispatchDeps["workflowFor"] } = {},
 ) {
   const app = new Hono();
   const github = () => opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
@@ -21,7 +21,6 @@ export function scheduleRoutes(
     const from = req.data.from ?? day;
     const to = req.data.to ?? from;
     if (from > to) return c.json({ error: "range ends before it starts" }, 400);
-    if (await isPaused(ctx, kind)) return c.json({ error: `${kind} is paused` }, 423);
     const bot = github();
     if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
 
@@ -52,11 +51,8 @@ export function scheduleRoutes(
         .bind(istText(ctx.now()), key)
         .run();
     } catch {
-      // Left queued with no dispatch time: the next 5-minute tick dispatches it.
-      return c.json(
-        { error: "GitHub refused the dispatch; it will be tried again within 5 minutes", key },
-        502,
-      );
+      // Left queued with no dispatch time: press again.
+      return c.json({ error: "GitHub refused the dispatch; press again", key }, 502);
     }
     return c.json({ key, status: "queued", range: { from, to } });
   });

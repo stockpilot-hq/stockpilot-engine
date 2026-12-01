@@ -43,8 +43,6 @@ const overview = {
   ],
   usage: [{ screen: "sync", button: "press", n: 3 }],
   keys: [{ name: "SOME_KEY", expires_on: "2027-01-10", days_left: 42 }],
-  next_runs: [{ kind: "history", at: "2026-11-29T18:30:00+05:30", due: false }],
-  backup: { backup: { at: "2026-11-29T02:10:00+05:30", ok: true }, drill: null },
 };
 
 async function mount(fetchMock: ReturnType<typeof vi.fn>) {
@@ -68,8 +66,7 @@ async function mount(fetchMock: ReturnType<typeof vi.fn>) {
 it("details list problems and usage", async () => {
   const fetchMock = vi.fn(async (url: string) => {
     if (url === "/api/admin") return Response.json(overview);
-    if (url === "/api/admin/state")
-      return Response.json({ release_paused: false, paused_kinds: [], flags: {}, layout: null });
+    if (url === "/api/admin/state") return Response.json({ flags: {}, layout: null });
     return Response.json({ ok: true });
   });
   await mount(fetchMock);
@@ -82,51 +79,18 @@ it("details list problems and usage", async () => {
 it("renders the sections and Try again posts the failed Job's key", async () => {
   const fetchMock = vi.fn(async (url: string) => {
     if (url === "/api/admin") return Response.json(overview);
-    if (url === "/api/admin/state")
-      return Response.json({ release_paused: false, paused_kinds: [], flags: {}, layout: null });
+    if (url === "/api/admin/state") return Response.json({ flags: {}, layout: null });
     return Response.json({ ok: true });
   });
   await mount(fetchMock);
   await screen.findByText("Kite login");
   expect(screen.getByTestId("admin-needs").textContent).toContain("Kite login");
   expect(screen.getByTestId("admin-keys").textContent).toContain("42 days left");
-  expect(screen.getByTestId("admin-backup").textContent).toContain("Last backup 29/11 02:10");
-  expect(screen.getByTestId("admin-next").textContent).toContain("29/11 18:30");
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Run now" })[0] as HTMLElement);
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/admin/retry",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ key: "history:all:2026-11-28" }),
-      }),
+      "/api/job/press",
+      expect.objectContaining({ method: "POST" }),
     ),
   );
-});
-
-it.skip("shows the last pause changes with who, when and why beside the switch", async () => {
-  const fetchMock = vi.fn(async (url: string) => {
-    if (url === "/api/admin") return Response.json(overview);
-    if (url === "/api/admin/state")
-      return Response.json({
-        release_paused: true,
-        paused_kinds: [],
-        flags: {},
-        layout: null,
-        pause_log: [
-          {
-            paused: true,
-            actor: "agent",
-            at: "2026-11-30T11:30:00+05:30",
-            reason: "smoke went red on the last deploy",
-          },
-        ],
-      });
-    return Response.json({ ok: true });
-  });
-  await mount(fetchMock);
-  const log = await screen.findByTestId("pause-log");
-  expect(log.textContent).toContain("agent");
-  expect(log.textContent).toContain("2026-11-30 11:30");
-  expect(log.textContent).toContain("smoke went red on the last deploy");
 });

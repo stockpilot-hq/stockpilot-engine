@@ -94,34 +94,17 @@ it("a story's stock without a day move says so", async () => {
           impacts: [
             {
               id: "n1:ALFA",
-              item_id: "n1",
               symbol: "ALFA",
-              exchange: "NSE",
-              relation: "self",
               direction: "good",
               size: "small",
               sector_only: false,
               why_en: "",
               why_bn: "",
-              weight: 1,
-              judged_at: "2026-11-27T10:00:00+05:30",
             },
           ],
         },
       ],
-    },
-    "/api/stocks/info": {
-      stocks: [
-        {
-          symbol: "ALFA",
-          name: "Alfa Works",
-          sector: null,
-          spark: [],
-          price: 100,
-          prev_close: null,
-          price_on: "2026-11-27",
-        },
-      ],
+      looks: { ALFA: { name: "Alfa Works", spark: [], price: 100, prev_close: null, chip: null } },
     },
     "/api/market/indices": { as_of: null, indices: [] },
   });

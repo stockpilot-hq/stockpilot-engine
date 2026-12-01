@@ -13,17 +13,20 @@ afterEach(() => {
 
 const impact = (item_id: string, over: Record<string, unknown> = {}) => ({
   id: `${item_id}:AAA`,
-  item_id,
   symbol: "AAA",
-  exchange: "NSE",
-  relation: "self",
   direction: "good",
   size: "large",
   sector_only: false,
   why_en: "Wins an order.",
   why_bn: "অর্ডার পেয়েছে।",
-  weight: 2,
-  judged_at: "2026-11-27T10:00:00+05:30",
+  ...over,
+});
+const look = (over: Record<string, unknown> = {}) => ({
+  name: "Aaa Works",
+  spark: [100, 102, 105],
+  price: 105,
+  prev_close: 102,
+  chip: "keep",
   ...over,
 });
 const item = (id: string, at: string, impacts: unknown[] = []) => ({
@@ -37,16 +40,19 @@ const item = (id: string, at: string, impacts: unknown[] = []) => ({
   impacts,
 });
 
+const asked = vi.fn<(url: string) => void>();
 function answer(news: () => Response) {
+  asked.mockClear();
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) =>
-      String(url).includes("/api/news")
+    vi.fn(async (url: string) => {
+      asked(String(url));
+      return String(url).includes("/api/news")
         ? news()
         : String(url).includes("/api/market/indices")
           ? Response.json({ as_of: null, indices: [] })
-          : Response.json({ flags: {} }),
-    ),
+          : Response.json({ flags: {} });
+    }),
   );
 }
 
@@ -94,20 +100,60 @@ describe("market news", () => {
           ]),
           item("b", "2026-11-27T08:10:00+05:30"),
         ],
+        looks: {
+          AAA: look(),
+          BBB: look({ name: null, spark: [], price: null, prev_close: null, chip: null }),
+        },
       }),
     );
     show();
     await waitFor(() => expect(screen.getAllByTestId("news-card")).toHaveLength(2));
     const cards = screen.getAllByTestId("news-card");
     expect(cards[0]?.textContent).toContain("Story a");
-    expect(cards[0]?.textContent).toContain("AAA");
+    expect(cards[0]?.textContent).toContain("Aaa Works");
     expect(cards[0]?.textContent).toContain("Wins an order.");
     expect(cards[0]?.textContent).toContain("Sector news");
-    expect(cards[1]?.textContent).not.toContain("AAA");
+    expect(cards[1]?.textContent).not.toContain("Aaa Works");
+  });
+
+  it("reads stories and the stocks they touch in one call, and shows each tile's name, call chip and move", async () => {
+    answer(() =>
+      Response.json({
+        items: [item("a", "2026-11-27T09:10:00+05:30", [impact("a")])],
+        looks: { AAA: look() },
+      }),
+    );
+    show();
+    await waitFor(() => expect(screen.getAllByTestId("news-tile")).toHaveLength(1));
+    const tile = screen.getByTestId("news-tile").textContent ?? "";
+    expect(tile).toContain("Aaa Works");
+    expect(tile).toContain("Hold");
+    expect(tile).toContain("+2.9%");
+    const urls = asked.mock.calls.map(([u]) => u);
+    expect(urls.some((u) => u.includes("/api/today"))).toBe(false);
+    expect(urls.some((u) => u.includes("/api/stocks/info"))).toBe(false);
+  });
+
+  it("a tile for a stock we hold no price for says why, not a blank", async () => {
+    answer(() =>
+      Response.json({
+        items: [item("a", "2026-11-27T09:10:00+05:30", [impact("a")])],
+        looks: { AAA: look({ price: null, prev_close: null, spark: [], chip: null }) },
+      }),
+    );
+    show();
+    await waitFor(() =>
+      expect(screen.getByTestId("news-tile").textContent).toContain("no move yet"),
+    );
   });
 
   it("shows the Bengali reason in Bengali", async () => {
-    answer(() => Response.json({ items: [item("a", "2026-11-27T09:10:00+05:30", [impact("a")])] }));
+    answer(() =>
+      Response.json({
+        items: [item("a", "2026-11-27T09:10:00+05:30", [impact("a")])],
+        looks: { AAA: look() },
+      }),
+    );
     show("bn");
     await waitFor(() =>
       expect(screen.getByTestId("news-card").textContent).toContain("অর্ডার পেয়েছে।"),
@@ -115,7 +161,7 @@ describe("market news", () => {
   });
 
   it("says so when there is no news, and when it cannot load", async () => {
-    answer(() => Response.json({ items: [] }));
+    answer(() => Response.json({ items: [], looks: {} }));
     show();
     await waitFor(() => expect(screen.getByTestId("news-empty")).toBeTruthy());
     cleanup();
@@ -125,7 +171,7 @@ describe("market news", () => {
   });
 
   it("the three later sections answer plainly, each under its own banner flag", async () => {
-    answer(() => Response.json({ items: [] }));
+    answer(() => Response.json({ items: [], looks: {} }));
     show();
     await waitFor(() => expect(screen.getByTestId("market-sector-empty")).toBeTruthy());
     expect(screen.getByTestId("market-funds-empty")).toBeTruthy();

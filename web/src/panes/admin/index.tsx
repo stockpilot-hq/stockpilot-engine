@@ -1,6 +1,6 @@
 // Admin: the console both owners open, and the same glance the morning email will show.
 // Glance: what needs you, what is running now, the asks being worked on (they follow their GitHub tickets),
-// and one card per job kind with Run now, Re-run and Pause. Details: the filterable lists behind it.
+// and one card per job kind with Run now and Re-run. Details: the filterable lists behind it.
 import "./admin.css";
 import {
   type AdminOverview,
@@ -11,12 +11,10 @@ import {
   type FeedbackAsk,
   FeedbackList,
   JobKind,
-  RELEASE_PAUSE_ON,
 } from "@stockpilot/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
-import { istClock, useHold } from "../../shell/hold";
 import { useWords } from "../../words";
 import { Toast } from "../_kit/Toast";
 import { Seg } from "../_kit/ui";
@@ -24,7 +22,6 @@ import { watch } from "../_kit/watch";
 import { Screens } from "./Screens";
 
 type Run = AdminOverview["runs"][number];
-type NextRun = AdminOverview["next_runs"][number];
 type Fresh = AdminOverview["freshness"][number];
 type Monitor = Record<string, number | string>;
 
@@ -400,8 +397,6 @@ function JobCard({
   kind,
   run,
   fresh,
-  next,
-  paused,
   now,
   i,
   again,
@@ -409,8 +404,6 @@ function JobCard({
   kind: string;
   run?: Run;
   fresh?: Fresh;
-  next?: NextRun;
-  paused: boolean;
   now: string;
   i: number;
   again: () => void;
@@ -419,14 +412,10 @@ function JobCard({
   const [days, setDays] = useState<number | null>(null);
   const ds = recomputable(kind);
   const act = useMutation({
-    mutationFn: (what: "run" | "retry" | "pause" | "rerun") =>
+    mutationFn: (what: "run" | "rerun") =>
       what === "run"
         ? call("/api/job/press", "POST", { kind, subject: "all" })
-        : what === "retry"
-          ? call("/api/admin/retry", "POST", { key: run?.key })
-          : what === "pause"
-            ? call("/api/admin/job-pause", "PUT", { kind, paused: !paused })
-            : call("/api/admin/recompute", "POST", { dataset: ds, days }),
+        : call("/api/admin/recompute", "POST", { dataset: ds, days }),
     onSuccess: (_d, what) => {
       watch.say(t(`console.did.${what}`));
       setDays(null);
@@ -434,9 +423,8 @@ function JobCard({
     },
     onError: (e) => watch.say(String((e as Error).message)),
   });
-  const state = paused
-    ? "paused"
-    : run?.status === "failed"
+  const state =
+    run?.status === "failed"
       ? "failed"
       : run?.status === "running" || run?.status === "queued"
         ? "running"
@@ -474,37 +462,17 @@ function JobCard({
           </dd>
         </div>
       </dl>
-      {next ? (
-        <p className="k-note ad-next num" data-testid="admin-next">
-          {next.due
-            ? t("console.nextDue")
-            : next.at
-              ? t("console.nextRun").replace("{t}", dayTime(next.at))
-              : t("console.nextPress")}
-        </p>
-      ) : null}
       {fresh?.schedule ? <p className="k-note ad-sched">{fresh.schedule}</p> : null}
       {run?.status === "failed" && run.error ? <p className="ad-err">{run.error}</p> : null}
       <div className="ad-acts">
-        {run?.status === "failed" ? (
-          <button
-            type="button"
-            className="sk-btn sk-tonal"
-            disabled={act.isPending}
-            onClick={() => act.mutate("retry")}
-          >
-            {t("admin.retry")}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="sk-btn sk-tonal"
-            disabled={act.isPending || paused || state === "running"}
-            onClick={() => act.mutate("run")}
-          >
-            {t("console.runNow")}
-          </button>
-        )}
+        <button
+          type="button"
+          className="sk-btn sk-tonal"
+          disabled={act.isPending || state === "running"}
+          onClick={() => act.mutate("run")}
+        >
+          {t("console.runNow")}
+        </button>
         {ds ? (
           <button
             type="button"
@@ -514,15 +482,6 @@ function JobCard({
             {t("console.rerun")}
           </button>
         ) : null}
-        <button
-          type="button"
-          className="sk-btn ad-pause"
-          aria-pressed={paused}
-          disabled={act.isPending}
-          onClick={() => act.mutate("pause")}
-        >
-          {paused ? t("console.resume") : t("console.pause")}
-        </button>
       </div>
       {days !== null ? (
         <div className="ad-rerun k-in">
@@ -548,35 +507,6 @@ function JobCard({
         </div>
       ) : null}
     </article>
-  );
-}
-
-/** When the last backup and restore proof ran: times and pass or fail only, never table data. */
-function Backup({ d }: { d: AdminOverview }) {
-  const t = useWords();
-  const b = d.backup;
-  const line = (r: { at: string; ok: boolean } | null | undefined, ok: string, bad: string) =>
-    r ? (
-      <li className={`ad-key${r.ok ? "" : " soon"}`}>
-        {t(r.ok ? ok : bad)
-          .replace("{t}", dayTime(r.at))
-          .replace("{a}", ago(r.at, d.at) ?? "")}
-      </li>
-    ) : null;
-  return (
-    <section className="ad-sec">
-      <h2 className="ad-h">{t("console.backupTitle")}</h2>
-      {b?.backup || b?.drill ? (
-        <ul className="ad-keys" data-testid="admin-backup">
-          {line(b.backup, "console.backupLast", "console.backupBad")}
-          {line(b.drill, "console.drillLast", "console.drillBad")}
-        </ul>
-      ) : (
-        <p className="k-note" data-testid="admin-backup-none">
-          {t("console.backupNone")}
-        </p>
-      )}
-    </section>
   );
 }
 
@@ -617,15 +547,7 @@ function Keys({ d }: { d: AdminOverview }) {
   );
 }
 
-function Jobs({
-  d,
-  state,
-  again,
-}: {
-  d: AdminOverview;
-  state: AdminState | undefined;
-  again: () => void;
-}) {
+function Jobs({ d, again }: { d: AdminOverview; again: () => void }) {
   const t = useWords();
   const kinds = JobKind.options.filter(
     (k) => !QUIET.has(k) || d.runs.some((r) => r.kind === k && r.status === "failed"),
@@ -636,9 +558,7 @@ function Jobs({
   };
   const sorted = [...kinds].sort((a, b) => order(a) - order(b));
   const seen = (k: string) =>
-    d.runs.some((r) => r.kind === k) ||
-    d.freshness.some((f) => f.job === k) ||
-    !!state?.paused_kinds.includes(k as JobKind);
+    d.runs.some((r) => r.kind === k) || d.freshness.some((f) => f.job === k);
   const cards = sorted.filter(seen);
   const quiet = sorted.filter((k) => !seen(k));
   return (
@@ -652,8 +572,6 @@ function Jobs({
             i={i}
             run={d.runs.find((r) => r.kind === k)}
             fresh={d.freshness.find((f) => f.job === k)}
-            next={d.next_runs.find((n) => n.kind === k)}
-            paused={!!state?.paused_kinds.includes(k)}
             now={d.at}
             again={again}
           />
@@ -698,21 +616,11 @@ function QuietJob({ kind, again }: { kind: string; again: () => void }) {
 
 /* ---------- Details ---------- */
 
-type DView = "runs" | "failed" | "problems" | "held" | "usage";
+type DView = "runs" | "failed" | "problems" | "usage";
 function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefined }) {
   const t = useWords();
   const [v, setV] = useState<DView>("runs");
   const [kind, setKind] = useState("all");
-  const [ds, setDs] = useState(d.freshness[0]?.dataset ?? "");
-  const held = useQuery({
-    queryKey: ["held", ds],
-    queryFn: () =>
-      call<{ held: { run_id: string; seq: number; reason: string; body: string }[] }>(
-        `/api/publish/held/${encodeURIComponent(ds)}`,
-      ),
-    enabled: v === "held" && !!ds,
-    retry: false,
-  });
   const runs = d.runs.filter(
     (r) => (v !== "failed" || r.status === "failed") && (kind === "all" || r.kind === kind),
   );
@@ -720,14 +628,13 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
     runs: d.runs.length,
     failed: d.runs.filter((r) => r.status === "failed").length,
     problems: d.problems.length,
-    held: held.data?.held.length ?? 0,
     usage: d.usage.length,
   };
   return (
     <section className="ad-details">
       <div className="k-bar">
         <div className="k-chips">
-          {(["runs", "failed", "problems", "held", "usage"] as const).map((x) => (
+          {(["runs", "failed", "problems", "usage"] as const).map((x) => (
             <button
               key={x}
               type="button"
@@ -736,7 +643,7 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
               onClick={() => setV(x)}
             >
               {t(`console.d.${x}`)}
-              {x !== "held" ? <span className="num">{counts[x]}</span> : null}
+              <span className="num">{counts[x]}</span>
             </button>
           ))}
         </div>
@@ -752,18 +659,6 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
               <option key={k} value={k}>
                 {t(`console.kind.${k}`)}
               </option>
-            ))}
-          </select>
-        ) : null}
-        {v === "held" ? (
-          <select
-            className="k-input"
-            value={ds}
-            onChange={(e) => setDs(e.target.value)}
-            aria-label={t("console.dataset")}
-          >
-            {d.freshness.map((f) => (
-              <option key={f.dataset}>{f.dataset}</option>
             ))}
           </select>
         ) : null}
@@ -809,27 +704,8 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
           {d.problems.length === 0 ? <li className="k-note">{t("admin.noproblems")}</li> : null}
         </ul>
       ) : null}
-      {v === "held" ? (
-        <ul className="ad-dlist">
-          {(held.data?.held ?? []).map((h) => (
-            <li key={`${h.run_id}-${h.seq}`} className="ad-drow">
-              <b>{h.reason}</b> <code className="k-note">{h.body.slice(0, 160)}</code>
-            </li>
-          ))}
-          {held.data && held.data.held.length === 0 ? (
-            <li className="k-note">{t("console.noHeld")}</li>
-          ) : null}
-          {held.isError ? <li className="k-note">{t("panes.failed")}</li> : null}
-        </ul>
-      ) : null}
       {v === "usage" ? (
         <div className="ad-usage" data-testid="admin-usage">
-          {d.writes ? (
-            <p className="k-note" data-testid="admin-writes">
-              {t("console.writesToday")}{" "}
-              {`${d.writes.used.toLocaleString("en-IN")} / ${d.writes.limit.toLocaleString("en-IN")}`}
-            </p>
-          ) : null}
           {monitor ? (
             <p className="k-note">
               {["d1_reads", "d1_writes", "worker_requests", "build_minutes"]
@@ -854,210 +730,6 @@ function Details({ d, monitor }: { d: AdminOverview; monitor: Monitor | undefine
 
 /* ---------- Screen ---------- */
 
-function PauseReleases({ state, again }: { state: AdminState | undefined; again: () => void }) {
-  const t = useWords();
-  const on = !!state?.release_paused;
-  const flip = useMutation({
-    mutationFn: () => call("/api/admin/release-pause", "PUT", { paused: !on }),
-    onSuccess: () => {
-      watch.say(on ? t("v3.pausedOff") : t("v3.pausedOn"));
-      again();
-    },
-    onError: (e) => watch.say(String((e as Error).message)),
-  });
-  const log = state?.pause_log ?? [];
-  return (
-    <div className="ad-pause">
-      <label className={`ad-release${on ? " on" : ""}`} title={t("console.releaseP")}>
-        <span>
-          <b>{on ? t("console.releasePaused") : t("console.releaseLive")}</b>
-          <span className="k-note">{t("console.releaseP")}</span>
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={t("v3.pauseRel")}
-          className="ac-sw"
-          disabled={!state || flip.isPending}
-          onClick={() => flip.mutate()}
-        >
-          <i />
-        </button>
-      </label>
-      {log.length ? (
-        <ul className="ad-dlist ad-pauselog" data-testid="pause-log" aria-label={t("v3.pauseLog")}>
-          {log.map((e) => (
-            <li key={`${e.at}-${e.actor}-${e.paused}`} className="ad-drow">
-              <b>{e.actor}</b> {e.paused ? t("v3.pauseWordOn") : t("v3.pauseWordOff")}{" "}
-              <span className="k-note">{e.at.slice(0, 16).replace("T", " ")}</span> {e.reason}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-/** Owner only: the front door's read-only hold. Always has an end time (minutes, capped at 4 hours by the front door). */
-function HoldSwitch() {
-  const t = useWords();
-  const qc = useQueryClient();
-  const hold = useHold();
-  const [minutes, setMinutes] = useState(15);
-  const me = useQuery({
-    queryKey: ["me"],
-    queryFn: () => call<{ person: string }>("/api/me"),
-    retry: false,
-  });
-  const set = useMutation({
-    mutationFn: (on: boolean) =>
-      call("/api/admin/hold", "POST", on ? { on, minutes, why: "Admin" } : { on }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["hold"] }),
-    onError: (e) => watch.say(String((e as Error).message)),
-  });
-  if (me.data?.person !== "owner") return null;
-  return (
-    <div className={`ad-release${hold.on ? " on" : ""}`} data-testid="hold-switch">
-      <span>
-        <b>
-          {hold.on && hold.until
-            ? t("admin.hold.state").replace("{t}", istClock(hold.until))
-            : t("admin.hold.on")}
-        </b>
-        <span className="k-note">{t("admin.hold.p")}</span>
-      </span>
-      {hold.on ? (
-        <button
-          type="button"
-          className="sk-btn"
-          disabled={set.isPending}
-          onClick={() => set.mutate(false)}
-        >
-          {t("admin.hold.off")}
-        </button>
-      ) : (
-        <>
-          <label>
-            <span className="k-note">{t("admin.hold.minutes")} </span>
-            <input
-              type="number"
-              min={1}
-              max={240}
-              value={minutes}
-              onChange={(e) => setMinutes(Number(e.target.value))}
-            />
-          </label>
-          <button
-            type="button"
-            className="sk-btn"
-            disabled={set.isPending}
-            onClick={() => set.mutate(true)}
-          >
-            {t("admin.hold.on")}
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
-type MoveDoc = {
-  state: "running" | "ok" | "failed" | "none";
-  target?: string;
-  dry_run?: boolean;
-  owner_steps?: string[];
-  steps?: { id: string; state: string; detail: string }[];
-};
-
-/** Owner only: move production to the other Cloudflare account, or rehearse it on the preview database. The steps
- * come from the front door, where the `move` workflow reports them (the database is replaced mid-move). */
-function MoveCard() {
-  const t = useWords();
-  const qc = useQueryClient();
-  const [target, setTarget] = useState("preview");
-  const [armed, setArmed] = useState(false);
-  const me = useQuery({
-    queryKey: ["me"],
-    queryFn: () => call<{ person: string }>("/api/me"),
-    retry: false,
-  });
-  const owner = me.data?.person === "owner";
-  const report = useQuery({
-    queryKey: ["move"],
-    queryFn: () => call<MoveDoc>("/api/move"),
-    enabled: owner,
-    retry: false,
-    refetchInterval: (q) => (q.state.data?.state === "running" ? 10_000 : 60_000),
-  });
-  const start = useMutation({
-    mutationFn: () => call("/api/admin/move", "POST", { target }),
-    onSuccess: () => {
-      setArmed(false);
-      qc.invalidateQueries({ queryKey: ["move"] });
-    },
-    onError: (e) => watch.say(String((e as Error).message)),
-  });
-  if (!owner) return null;
-  const doc = report.data;
-  const dry = target === "preview";
-  return (
-    <div className="ad-release" data-testid="move-card">
-      <span>
-        <b>{t("admin.move.title")}</b>
-        <span className="k-note">{t("admin.move.p")}</span>
-      </span>
-      <label>
-        <span className="k-note">{t("admin.move.target")} </span>
-        <select
-          value={target}
-          onChange={(e) => {
-            setTarget(e.target.value);
-            setArmed(false);
-          }}
-        >
-          {["preview", "account1", "account2"].map((k) => (
-            <option key={k} value={k}>
-              {t(`admin.move.${k}`)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        type="button"
-        className="sk-btn"
-        data-write
-        disabled={start.isPending || doc?.state === "running"}
-        onClick={() => (dry || armed ? start.mutate() : setArmed(true))}
-      >
-        {dry ? t("admin.move.dry") : armed ? t("admin.move.sure") : t("admin.move.start")}
-      </button>
-      <div className="k-note" data-testid="move-steps">
-        {doc && doc.state !== "none" ? (
-          <>
-            <b>{t(`admin.move.state.${doc.state}`)}</b>
-            <ol>
-              {(doc.steps ?? []).map((s) => (
-                <li key={s.id} data-state={s.state}>
-                  {t(`admin.move.step.${s.id}`)}: {s.state}
-                  {s.detail ? ` (${s.detail})` : ""}
-                </li>
-              ))}
-            </ol>
-            {doc.owner_steps?.length ? (
-              <p>
-                {t("admin.move.owner")} {doc.owner_steps.join("; ")}
-              </p>
-            ) : null}
-          </>
-        ) : (
-          t("admin.move.none")
-        )}
-      </div>
-    </div>
-  );
-}
-
 function AdminPane() {
   const t = useWords();
   const a = useAdmin();
@@ -1071,10 +743,7 @@ function AdminPane() {
           <h1>{t("admin.headline")}</h1>
           {d ? <p className="k-note">{t("console.updated").replace("{t}", hhmm(d.at))}</p> : null}
         </div>
-        {RELEASE_PAUSE_ON ? <PauseReleases state={a.state.data} again={a.again} /> : null}
       </header>
-      <HoldSwitch />
-      <MoveCard />
       <div className="ad-view">
         <Seg
           label={t("console.view")}
@@ -1106,8 +775,7 @@ function AdminPane() {
               tickets={a.tickets.data?.tickets ?? []}
             />
           ) : null}
-          <Jobs d={d} state={a.state.data} again={a.again} />
-          <Backup d={d} />
+          <Jobs d={d} again={a.again} />
           <Keys d={d} />
           <Screens flags={a.state.data?.flags} again={a.again} />
         </div>

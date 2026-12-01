@@ -55,7 +55,7 @@ def test_a_job_begins_publishes_and_ends():
     assert w.runs["calendar|all|2026-11-27"]["status"] == "done"
     assert w.runs["calendar|all|2026-11-27"]["run_id"] == run_id
     assert list(w.rows["calendar"]) == ["x"]
-    assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4]  # started, parts, published, result
+    assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4, 5]  # started, parts, published, result, rows written
     assert "usually about 12 seconds" in out.getvalue()
 
 
@@ -95,16 +95,6 @@ def test_a_second_identical_job_is_refused_and_a_rerun_leaves_the_same_rows():
     assert w.rows["calendar"] == first and len(first) == 2
 
 
-def test_fat_rows_go_in_several_requests():
-    from stockpilot.runtime.entry import MAX_BATCH_BYTES, batches
-
-    rows = [{"id": str(i), "blob": "x" * 50_000} for i in range(100)]
-    parts = batches(rows)
-    assert sum(len(p) for p in parts) == 100 and len(parts) > 5
-    assert all(len(__import__("json").dumps(p)) < MAX_BATCH_BYTES + 60_000 for p in parts)
-    assert batches([]) == [[]]
-
-
 def test_publish_writes_parts_before_the_finish_and_reports_rows():
     w = FakeRuntimeWorker()
     def handler(ctx):
@@ -119,43 +109,55 @@ def test_publish_writes_parts_before_the_finish_and_reports_rows():
     assert end["status"] == "done"
 
 
+def test_every_job_run_ends_with_a_line_naming_the_rows_it_wrote():
+    w = FakeRuntimeWorker()
+
+    def handler(ctx):
+        ctx.publish("calendar", [{"id": "b"}, {"id": "a"}], source="t")
+        return "ok"
+    out = io.StringIO()
+    run_job("calendar", handler, door=door(w), out=out)
+    last = [json.loads(x) for x in out.getvalue().splitlines()][-1]
+    assert last["text"].startswith("rows written: ") and int(last["text"].split(": ")[1]) >= 2
+
+
 def test_a_dataset_with_no_layout_writes_no_parts():
     w = FakeRuntimeWorker()
     run_job("history", lambda ctx: ctx.publish("history", [{"id": "1"}], source="t") and "ok", door=door(w), out=io.StringIO())
     assert w.part_calls == []
 
 
-def test_a_budget_refusal_is_reported_refused_not_a_failure():
+def test_a_publish_sends_parts_and_a_finish_and_no_row_route():
     w = FakeRuntimeWorker()
-    w.refuse_parts = True
-    reports = []
-    orig = w.transport
-
-    def spy(method, url, headers, body):
-        if url.endswith("/api/health/job"):
-            reports.append(json.loads(body))
-            return 200, {"status": "skipped"}
-        return orig(method, url, headers, body)
-    run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}], source="t") and "ok",
-            door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
-    assert reports == [{"job": "calendar", "outcome": "refused", "rows": 0, "detail": "skipped: budget"}]
+    run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}, {"id": "b"}], source="t", as_of="2026-11-27") and "ok",
+            door=door(w), out=io.StringIO())
+    routes = {path for _, path in w.calls if path.startswith("/api/publish/")}
+    assert routes == {"/api/publish/parts", "/api/publish/finish"}
+    assert w.finished["calendar"]["rows"] == 2 and w.finished["calendar"]["as_of"] == "2026-11-27"
 
 
-def test_a_budget_refusal_still_applies_to_a_rerun():
+def test_a_run_summary_dataset_keeps_its_row_in_the_run_record_and_writes_no_part():
     w = FakeRuntimeWorker()
-    w.refuse_parts = True
-    reports = []
-    orig = w.transport
+    run_job("record", lambda ctx: ctx.publish("record_runs", [{"id": "2026-11-27", "day": "2026-11-27", "scored": 40}], source="t") and "ok",
+            door=door(w), out=io.StringIO())
+    assert w.part_calls == []
+    assert w.finished["record_runs"]["summary"] == {"id": "2026-11-27", "day": "2026-11-27", "scored": 40}
 
-    def spy(method, url, headers, body):
-        if url.endswith("/api/health/job"):
-            reports.append(json.loads(body))
-            return 200, {"status": "skipped"}
-        return orig(method, url, headers, body)
-    run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}], source="t") and "ok",
-            door=Door("https://x.invalid", KEY, spy), rerun=True, out=io.StringIO())
-    assert reports == [{"job": "calendar", "outcome": "refused", "rows": 0, "detail": "skipped: budget"}]
-    assert w.parts == {}
+
+CALL = {"id": "f1", "kind": "call", "name": "Fund 1", "category": "Large Cap", "call": "buy", "rank": 2, "of": 40, "quartile": 1,
+        "chance": 0.6, "cases": 80, "periods": 5, "avg_excess": 1.5, "reasons": "", "caveat": "past is not a promise",
+        "as_of": "2026-11-27"}
+
+
+def test_a_kept_record_goes_through_the_ingest_door_not_the_publish_door():
+    w = FakeRuntimeWorker()
+    run_job("funds", lambda ctx: ctx.record("fund_call_record", [CALL]) and "ok",
+            door=door(w), out=io.StringIO())
+    assert [r["id"] for r in w.ingested["fund_call_record"]] == ["f1"]
+    assert not any(path.startswith("/api/publish/") for _, path in w.calls)
+
+
+
 
 
 def test_a_failed_job_reports_error_and_a_missing_route_changes_nothing():
@@ -192,14 +194,6 @@ def test_trading_only_exits_quietly_on_a_shut_day(monkeypatch, capsys):
     assert w.runs == {}
 
 
-def test_a_refused_batch_leaves_the_pointer_alone():
-    w = FakeRuntimeWorker()
-    w.refuse_parts = True
-    run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}], source="t") and "ok", door=door(w), out=io.StringIO())
-    paths = [c[1] for c in w.calls]
-    assert "/api/publish/finish" not in paths and "/api/publish/rows" not in paths
-
-
 def test_parts_go_in_requests_of_about_a_megabyte():
     from stockpilot.runtime import JobClient
     w = FakeRuntimeWorker()
@@ -207,15 +201,7 @@ def test_parts_go_in_requests_of_about_a_megabyte():
     out = JobClient(door(w)).publish_parts("facts", "r1", parts)
     assert out["written"] == 60 and len(w.part_calls) >= 2
     assert all(len(c["parts"]) <= 25 for c in w.part_calls)
-
-
-def test_the_largest_parts_are_sent_first_so_a_cap_on_KV_copies_keeps_them():
-    from stockpilot.runtime import JobClient
-    w = FakeRuntimeWorker()
-    parts = {f"s{i:04d}": {"rows": ["x" * (100 + i)]} for i in range(30)}
-    JobClient(door(w)).publish_parts("facts", "r1", parts, batch=10)
-    sent = [p["part"] for c in w.part_calls for p in c["parts"]]
-    assert sent == sorted(parts, reverse=True)
+    assert all("expected_rows" not in c for c in w.part_calls)
 
 
 def test_the_trading_gate_reports_skipped_and_runs_anyway_when_the_worker_cannot_answer(monkeypatch, capsys):
@@ -240,24 +226,6 @@ def test_the_trading_gate_reports_skipped_and_runs_anyway_when_the_worker_cannot
     monkeypatch.setattr(entry, "load_handler", lambda kind: (lambda ctx: "ran"))
     assert entry.main(["screen", "--trading-only"]) == 0
     assert "running anyway" in capsys.readouterr().out and "screen|all|" in "".join(w.runs)
-
-
-def test_a_failure_in_a_retry_chain_reports_nothing_so_one_issue_opens_after_the_last(monkeypatch):
-    monkeypatch.setenv("STOCKPILOT_RETRY", "1")
-    w = FakeRuntimeWorker()
-    reports = []
-    orig = w.transport
-
-    def spy(method, url, headers, body):
-        if url.endswith("/api/health/job"):
-            reports.append(json.loads(body))
-        return orig(method, url, headers, body)
-
-    def boom(ctx):
-        raise RuntimeError("boom")
-    with pytest.raises(RuntimeError):
-        run_job("calendar", boom, door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
-    assert reports == []
 
 
 def test_a_job_report_keeps_a_detail_naming_many_misses_whole():

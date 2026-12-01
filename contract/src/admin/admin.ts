@@ -45,30 +45,12 @@ export const AdminNeed = z.object({
 });
 export const AdminUsage = z.object({ screen: z.string(), button: z.string(), n: z.number() });
 
-export const AdminWrites = z.object({
-  day: z.string(),
-  used: z.number(),
-  limit: z.number(),
-  guard_at: z.number(),
-  state: z.enum(["ok", "guarding", "full"]),
-});
-
 /** One key's expiry: the name and the date only, never the value. */
 export const AdminKey = z.object({
   name: z.string(),
   expires_on: z.string().nullable(),
   days_left: z.number().nullable(),
 });
-/** When a Job kind starts next on its own; `at` is null for a kind that only runs on a press. */
-export const AdminNextRun = z.object({
-  kind: z.string(),
-  at: IstTime.nullable(),
-  due: z.boolean(),
-});
-
-/** The last nightly backup and weekly restore proof: when, and whether it passed. Null before the first. */
-export const AdminBackup = z.object({ at: IstTime, ok: z.boolean() });
-
 export const AdminOverview = z.object({
   at: IstTime,
   needs_you: z.array(AdminNeed),
@@ -76,14 +58,9 @@ export const AdminOverview = z.object({
   runs: z.array(AdminRun),
   problems: z.array(AdminProblem),
   usage: z.array(AdminUsage),
-  writes: AdminWrites.optional(),
   keys: z.array(AdminKey).default([]),
-  next_runs: z.array(AdminNextRun).default([]),
-  backup: z.object({ backup: AdminBackup.nullable(), drill: AdminBackup.nullable() }).optional(),
 });
 export type AdminOverview = z.infer<typeof AdminOverview>;
-
-export const AdminRetry = z.object({ key: z.string().min(1).max(200) });
 
 /** An ask's GitHub ticket as the Admin board shows it: title, open or closed, its pull request and the checks on it. */
 export const AdminTicket = z.object({

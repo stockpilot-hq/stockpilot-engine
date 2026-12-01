@@ -46,16 +46,10 @@ it("C-105-1 one Job, today minus N-1 days to today", async () => {
     to: "2026-11-26",
   });
 });
-it("C-105-1 refuses an unknown or non-recomputable dataset, a bad N, and a paused kind", async () => {
+it("C-105-1 refuses an unknown or non-recomputable dataset and a bad N", async () => {
   const t = await scheduleApp({ datasets: [], now: () => new Date("2026-11-26T10:00:00+05:30") });
   expect((await post(t, { dataset: "nope", days: 3 })).status).toBe(404);
   expect((await post(t, { dataset: "ping", days: 3 })).status).toBe(400);
   expect((await post(t, { dataset: "calendar", days: 0 })).status).toBe(400);
-  await t.app.request("/api/admin/job-pause", {
-    method: "PUT",
-    body: JSON.stringify({ kind: "calendar", paused: true }),
-    headers: { "content-type": "application/json" },
-  });
-  expect((await post(t, { dataset: "calendar", days: 3 })).status).toBe(423);
   expect(t.github.dispatched).toHaveLength(0);
 });

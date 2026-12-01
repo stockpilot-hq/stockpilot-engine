@@ -193,7 +193,6 @@ export function TodayScreen() {
         route={screenRoutes.today}
         asOf="panes.asof.calls"
         updatedAt={(d) => (d.as_of ? `${d.as_of}T15:30:00+05:30` : null)}
-        hideWhenPaused
         windowHours={72}
       >
         {(d) => <Body d={d} />}

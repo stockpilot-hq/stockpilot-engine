@@ -1,17 +1,12 @@
 import { z } from "zod";
 import { JobBeginRequest, JobBeginResponse, JobEndRequest, JobEndResponse } from "../jobs/jobs";
+import { OutsideIndiaLoad, OutsideIndiaLoadResponse } from "../lots/lots";
 import { IngestRequest, IngestResponse, MarketStatus } from "./door";
 import { FlagMap, FlagWrite, FlagWriteResponse } from "./flags";
 import { HealthResponse } from "./health";
 import { Heartbeat, HeartbeatAck } from "./heartbeat";
 import { PingLatest, PingRow } from "./ping";
-import {
-  ChecksRunResponse,
-  StatusResponse,
-  WhatsNewList,
-  WhatsNewPost,
-  WhatsNewStored,
-} from "./status";
+import { ChecksRunResponse, WhatsNewList, WhatsNewPost, WhatsNewStored } from "./status";
 
 export type Route = {
   method: "GET" | "POST";
@@ -76,19 +71,19 @@ export const routes = {
     request: Heartbeat,
     response: HeartbeatAck,
   }),
+  outside_india_load: route({
+    method: "POST",
+    path: "/api/holdings/outside-india",
+    auth: "ingest",
+    request: OutsideIndiaLoad,
+    response: OutsideIndiaLoadResponse,
+  }),
   health: route({
     method: "GET",
     path: "/api/health",
     auth: "secret",
     request: none,
     response: HealthResponse,
-  }),
-  status: route({
-    method: "GET",
-    path: "/api/status",
-    auth: "public",
-    request: none,
-    response: StatusResponse,
   }),
   flags_read: route({
     method: "GET",

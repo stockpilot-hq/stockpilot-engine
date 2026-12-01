@@ -5,6 +5,24 @@ export const VERDICTS = ["Sell", "Weak", "Hold", "Watch", "Buy", "Trim", "No vie
 export const Verdict = z.enum(VERDICTS);
 export type Verdict = z.infer<typeof Verdict>;
 
+/** The word of the call chip a verdict shows (`stock.verdict.<word>`); null for "No view yet", which has no chip. */
+export function callChip(verdict: Verdict): "sell" | "weak" | "keep" | "buy" | null {
+  switch (verdict) {
+    case "Sell":
+      return "sell";
+    case "Weak":
+    case "Trim":
+      return "weak";
+    case "Hold":
+      return "keep";
+    case "Watch":
+    case "Buy":
+      return "buy";
+    default:
+      return null;
+  }
+}
+
 /** A call's chance of beating the Nifty must sit inside this band: 5% and 95% are never stated as sure. */
 export const CHANCE_MIN = 0.05;
 export const CHANCE_MAX = 0.95;

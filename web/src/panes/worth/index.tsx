@@ -83,7 +83,6 @@ function Worth() {
       route={screenRoutes.lists}
       asOf="panes.asof.list"
       updatedAt={(d) => d.lists.find((l) => l.list === "top10")?.updated_at ?? null}
-      hideWhenPaused={(d) => !d.lists.some((l) => l.rows.length) && !d.counts}
       windowHours={72}
     >
       {(d) => <Body d={d} />}

@@ -26,6 +26,13 @@ export class SqliteStatement {
     return { changes, last_row_id: lastRowId, rows_written: changes, rows_read: 0, duration: 0 };
   }
   runSync() {
+    // A select in a batch answers its rows, as D1's batch does.
+    if (/^\s*(select|with)\b/i.test(this.sql))
+      return {
+        results: this.db.prepare(this.sql).all(...this.params) as Record<string, unknown>[],
+        success: true as const,
+        meta: this.meta(),
+      };
     const r = this.db.prepare(this.sql).run(...this.params);
     return {
       results: [],

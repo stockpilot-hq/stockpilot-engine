@@ -11,7 +11,7 @@ Status: done
 - Post-mortems: Job `py/stockpilot/jobs/postmortem/`, prompt, workflow `postmortem.yml`, Worker `api/src/notes/` (due calls scored against the Nifty 50, one row per missed call, Record read), contract `contract/src/notes/notes.ts`; check C-089-1.
 - Nightly note: summary route `api/src/summary/` (raw rows behind `NOTE_TASK_KEY`), note write-back and read in `api/src/notes/`; check C-133-1.
 - Words `web/src/words/analyse.*` and `notes.*` (English and Bengali), no panes.
-- C-037-2 (Analyse promise measured daily) already exists in `api/src/promises/`.
+- C-037-2 (Analyse promise measured daily) existed in `api/src/promises/` (deleted in v3.2, #296).
 
 ## Next
 - [ ] After merge: watch the first bench run (Haiku comparison, C-130-1, C-131-1) and the daily Analyse promise (C-037-2) in production.

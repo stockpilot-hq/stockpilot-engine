@@ -26,12 +26,15 @@ it("seeds about 200 stocks, each with a year of history", async () => {
       "select count(*) as n from (select symbol from stock_history group by symbol having count(*) < 250)",
     ),
   ).toBe(0);
-  expect(
-    await count(
-      t,
-      "select count(distinct json_extract(body, '$.name')) as n from dataset_rows where dataset='universe'",
-    ),
-  ).toBe(r.stocks);
+  const universe = (await t.db
+    .prepare(
+      "select body from parts where dataset = 'universe' and part <> 'meta' and run_id = (select run_id from pointers where dataset = 'universe')",
+    )
+    .all()) as { results: { body: string }[] };
+  const names = universe.results.flatMap((p) =>
+    (JSON.parse(p.body) as { rows: { name: string }[] }).rows.map((x) => x.name),
+  );
+  expect(new Set(names).size).toBe(r.stocks);
 });
 
 it("seeds a portfolio, watchlist, calls, news and valid funds", async () => {
@@ -40,15 +43,17 @@ it("seeds a portfolio, watchlist, calls, news and valid funds", async () => {
   expect(await count(t, "select count(*) as n from watchlist")).toBeGreaterThan(20);
   expect(await count(t, "select count(*) as n from calls")).toBeGreaterThan(100);
   expect(await count(t, "select count(*) as n from news_impact")).toBeGreaterThan(20);
-  const rows = (await t.db
-    .prepare("select body from dataset_rows where dataset='funds'")
-    .all()) as {
-    results: { body: string }[];
+  const list = (await (await t.app.request("/api/funds?limit=100")).json()) as {
+    total: number;
+    funds: { id: string }[];
   };
-  expect(rows.results.length).toBeGreaterThanOrEqual(30);
-  for (const x of rows.results) FundRow.parse(JSON.parse(x.body));
-  const list = (await (await t.app.request("/api/funds?limit=100")).json()) as { total: number };
-  expect(list.total).toBe(rows.results.length);
+  expect(list.total).toBeGreaterThanOrEqual(30);
+  const one = (await (await t.app.request(`/api/funds/${list.funds[0]?.id}`)).json()) as {
+    fund: Record<string, unknown> & { navs: unknown[] };
+  };
+  const { navs, ...fund } = one.fund;
+  expect(navs.length).toBeGreaterThan(50);
+  FundRow.parse({ ...fund, navs_json: JSON.stringify(navs) });
 });
 
 it("is the same every run, and seeding twice leaves the same rows", async () => {
@@ -58,7 +63,9 @@ it("is the same every run, and seeding twice leaves the same rows", async () => 
   const dump = async (t: typeof a.t) =>
     JSON.stringify([
       await t.db.prepare("select * from stock_history order by symbol, date").all(),
-      await t.db.prepare("select body from dataset_rows order by dataset, seq").all(),
+      await t.db
+        .prepare("select dataset, part, body from parts order by dataset, run_id, part")
+        .all(),
     ]);
   expect(await dump(a.t)).toBe(await dump(b.t));
   const d = (await (await a.t.app.request("/api/today")).json()) as TodayResponse;

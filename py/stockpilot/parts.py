@@ -1,6 +1,6 @@
-"""Shared daily data as parts (brief D4, ADR 0010): the layout a Job publishes and the Worker reads.
+"""Published data as parts (brief D4, ADR 0011): the layout a Job publishes and the Worker reads.
 
-Same run id as the dataset's `dataset_rows`, so the pointer move that publishes the rows publishes the parts too.
+Every part of a run carries the run's id; the finish that ends the run moves the dataset's run record to it, which publishes the parts.
 - `meta`: {n, rows, as_of, parts}. `n` is the slice count for a per-stock dataset (1 otherwise); `parts` lists the part names.
 - per-stock datasets (`stock`): `s0000`..`sNNNN`, slice = crc32(symbol) % n, body {rows}, sorted by symbol. Every slice is written.
 - `universe` also writes the search index: `idx0000`.. hold {symbol, name, exchange, segment, aliases, status} of every stock in symbol order.
@@ -14,8 +14,14 @@ import zlib
 PART_BYTES = 50_000  # the owner's size for a part (the door's limit is 200 KB)
 LAYOUT: dict[str, str] = {
     "calendar": "all", "funds": "all", "fund_calls": "all", "fund_holdings": "all", "market": "all", "lists": "all",
-    "facts": "stock", "universe": "stock", "screen": "stock", "calls_runs": "stock", "history": "stock",
+    "news_items": "all", "facts": "stock", "universe": "stock", "screen": "stock", "calls_runs": "stock", "history": "stock",
 }
+# Small datasets whose rows carry one heavy field that is read for one row at a time: the list parts (`all`, `all1`..)
+# leave it out, and detail slices `d0000`.. hold {id, field}, slice = crc32(id) % n (`meta.n`). A fund's NAV history,
+# a fund's holdings.
+DETAIL = {"funds": "navs_json", "fund_holdings": "holdings_json"}
+# A dataset that must stay one part `all` (a route reads that part and no other) gets a bigger part: news keeps 90 days.
+PART_BYTES_OF = {"news_items": 190_000}
 SEARCH_KEYS = ("symbol", "name", "exchange", "segment", "aliases", "status")
 # Datasets whose parts are not their dataset rows (`calls_runs` rows are a one-line run summary; its parts are the whole
 # night's calls): the Job passes the part rows itself, and `publish` builds none from the rows.
@@ -30,19 +36,38 @@ def slice_of(symbol: str, n: int) -> int:
     return zlib.crc32(symbol.encode()) % n
 
 
-def _chunks(rows: list[dict]) -> list[list[dict]]:
+def _chunks(rows: list[dict], limit: int = PART_BYTES) -> list[list[dict]]:
     out: list[list[dict]] = [[]]
     size = 0
     for r in rows:
         n = _size(r) + 1
-        if n > PART_BYTES:
-            raise ValueError(f"a row is over {PART_BYTES} bytes and cannot be part of any part")
-        if out[-1] and size + n > PART_BYTES:
+        if n > limit:
+            raise ValueError(f"a row is over {limit} bytes and cannot be part of any part")
+        if out[-1] and size + n > limit:
             out.append([])
             size = 0
         out[-1].append(r)
         size += n
     return out
+
+
+def _detail(parts: dict[str, dict], rows: list[dict], field: str) -> int:
+    """Add the detail slices of `field` to `parts`; returns their count."""
+    heavy = [{"id": r["id"], field: r.get(field)} for r in sorted(rows, key=lambda r: str(r["id"]))]
+    for r in heavy:
+        if _size({"rows": [r]}) > PART_BYTES:
+            raise ValueError(f"the {field} of {r['id']} alone is over {PART_BYTES} bytes")
+    n = max(1, -(-sum(_size(r) + 1 for r in heavy) * 12 // (PART_BYTES * 10)))
+    while True:
+        slices: list[list[dict]] = [[] for _ in range(n)]
+        for r in heavy:
+            slices[slice_of(str(r["id"]), n)].append(r)
+        if all(_size({"rows": s}) <= PART_BYTES for s in slices):
+            break
+        n = n * 5 // 4 + 1
+    for k, s in enumerate(slices):
+        parts[f"d{k:04d}"] = {"rows": s}
+    return n
 
 
 def build_parts(dataset: str, rows: list[dict], as_of: str, extra: dict | None = None) -> dict[str, dict] | None:
@@ -53,9 +78,11 @@ def build_parts(dataset: str, rows: list[dict], as_of: str, extra: dict | None =
         return None
     parts: dict[str, dict] = {}
     if kind == "all":
-        for i, chunk in enumerate(_chunks(sorted(rows, key=lambda r: str(r.get("id", ""))))):
+        field = DETAIL.get(dataset)
+        listed = [{k: v for k, v in r.items() if k != field} for r in rows] if field else rows
+        for i, chunk in enumerate(_chunks(sorted(listed, key=lambda r: str(r.get("id", ""))), PART_BYTES_OF.get(dataset, PART_BYTES))):
             parts["all" if i == 0 else f"all{i}"] = {"rows": chunk}
-        n = 1
+        n = _detail(parts, rows, field) if field else 1
     else:
         for r in rows:
             if "symbol" not in r:

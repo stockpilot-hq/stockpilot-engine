@@ -1,34 +1,6 @@
 import { z } from "zod";
 import { IsoDate, IstTime } from "../core/time";
 
-/** The most rows a dataset may publish as rows. Over it, a run publishes one file (decisions §2). */
-export const ROWS_LIMIT = 1000;
-/** Share of D1's daily writes (free plan: 100,000) the publishing door may use. The rest is kept for
- * people's own writes: stars, Not now, feedback, Sync. */
-export const D1_DAILY_WRITES = 100_000;
-export const DOOR_WRITE_SHARE = 0.8;
-/** Past this many rows written in an IST day, non-urgent writes (Job re-runs, rehearsals, refills) are refused. */
-export const NON_URGENT_WRITE_LIMIT = 80_000;
-
-/** Provenance every batch carries: where the rows came from, when they were fetched, what date they describe. */
-const Provenance = {
-  dataset: z.string().min(1),
-  run_id: z.string().min(1),
-  source: z.string().min(1),
-  fetched_at: IstTime,
-  as_of: z.union([IsoDate, IstTime]),
-};
-
-/** A batch of rows for one run of one dataset. */
-export const PublishRowsRequest = z.object({
-  ...Provenance,
-  rows: z.array(z.record(z.string(), z.unknown())).max(5000),
-});
-export const PublishRowsResponse = z.object({
-  accepted: z.number().int().min(0),
-  held_back: z.number().int().min(0),
-});
-
 /** The one file a big dataset publishes per run: its name carries the first 12 hex digits of its sha256. */
 export const PublishedFile = z.object({
   name: z.string().regex(/^[a-z][a-z0-9_]*\.[0-9a-f]{12}\.json$/),
@@ -36,16 +8,21 @@ export const PublishedFile = z.object({
   rows: z.number().int().min(0),
 });
 
+/** The end of a run (ADR 0011): its Parts (or its file) are already stored under the run id; this moves the dataset's run
+ * record to it when the run's checks pass. The door takes Parts and files only; no row is published. */
 export const PublishFinishRequest = z.object({
   dataset: z.string().min(1),
   run_id: z.string().min(1),
-  /** File datasets only; `source`, `fetched_at` and `as_of` are then required here, as no rows came first. */
-  source: z.string().min(1).optional(),
-  fetched_at: IstTime.optional(),
-  as_of: z.union([IsoDate, IstTime]).optional(),
+  /** Where the data came from, when it was fetched and what date it describes: kept in the run record's summary. */
+  source: z.string().min(1),
+  fetched_at: IstTime,
+  as_of: z.union([IsoDate, IstTime]),
+  /** Rows the run holds (the Job counts them), for a dataset published as Parts. A file dataset says it in `file.rows`. */
+  rows: z.number().int().min(0).optional(),
   file: PublishedFile.optional(),
-  /** File datasets: rows the Job held back, so the threshold still applies. */
+  /** Rows the Job held back, so the threshold still applies. */
   held_back: z.number().int().min(0).optional(),
+  /** The run's own summary (a night's calls written, the history window): kept in the run record, read by `/api/data`. */
   summary: z.record(z.string(), z.unknown()).optional(),
 });
 export const PublishFinishResponse = z.object({

@@ -1,14 +1,13 @@
-// The Job runtime's routes: Jobs begin and end here (signed), people press, pause and look.
+// The Job runtime's routes: Jobs begin and end here (signed), people press and look.
 import {
   IsoDate,
   JobBeginRequest,
   JobEndRequest,
-  JobPauseRequest,
   ModelAnswerRequest,
   ModelClaimRequest,
 } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { type Ctx, istDay, istText, rawBody } from "../app";
+import { type Ctx, istDay, rawBody } from "../app";
 import {
   claimModel,
   MODEL_DAILY_CAP,
@@ -67,21 +66,6 @@ export function jobRoutes(ctx: Ctx, opts: { caps?: Record<string, number> } = {}
     });
     if (!r.ok) return c.json({ error: "no running Job with that id" }, 404);
     return c.json({ ok: true, retry_at: r.retryAt ?? null });
-  });
-
-  // Admin's switch: pause or resume one kind.
-  app.post("/api/job/pause", ctx.guard.person, async (c) => {
-    const req = JobPauseRequest.safeParse(await c.req.json().catch(() => undefined));
-    if (!req.success) return c.json({ error: "bad body" }, 400);
-    await ctx.d1
-      .prepare(
-        req.data.paused
-          ? "insert or replace into job_pauses (kind, paused_at) values (?, ?)"
-          : "delete from job_pauses where kind = ? and ? is not null",
-      )
-      .bind(req.data.kind, istText(ctx.now()))
-      .run();
-    return c.json({ kind: req.data.kind, paused: req.data.paused });
   });
 
   app.get("/api/job/run", ctx.guard.person, async (c) => {

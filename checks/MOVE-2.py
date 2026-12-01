@@ -11,10 +11,8 @@ def test_only_the_allowed_workflows_are_in_github_workflows():
     allowed = {
         "ci.yml",
         "promote.yml",
-        "deploy-account2.yml",
         "calendar.yml",
         "_job.yml",
-        "archive.yml",
         "funds.yml",
         "fundholdings.yml",
         "fundhouseprobe.yml",
@@ -33,12 +31,8 @@ def test_only_the_allowed_workflows_are_in_github_workflows():
         "lists.yml",
         "record.yml",
         "market.yml",
-        "verify.yml",
-        "frontdoor.yml",
-        "move.yml",
-        "backup.yml",
         "mechanical.yml",
-        "retry.yml",
+        "fullstack.yml",
     }
     found = {p.name for p in (ROOT / ".github/workflows").glob("*.yml")}
     assert {"ci.yml", "promote.yml"} <= found <= allowed

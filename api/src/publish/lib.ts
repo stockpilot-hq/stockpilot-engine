@@ -4,9 +4,6 @@
 import { type Dataset, datasets as registry } from "@stockpilot/contract";
 import type { Context } from "hono";
 import type { Ctx } from "../app";
-import { isDbLimit } from "../db/limit";
-import { noteKv } from "../db/paused";
-import { kvHead } from "./partkv";
 
 export type Datasets = Record<string, Dataset>;
 export const defaultDatasets = registry as unknown as Datasets;
@@ -53,37 +50,20 @@ type PointerRow = {
   summary: string;
 };
 
+/** The pointer this isolate holds for the dataset if it is still fresh (null: no run yet), else undefined. No trip. */
+export function peekPointer(ctx: Ctx, dataset: string): Pointer | null | undefined {
+  const hit = memoryOf(ctx).pointers.get(dataset);
+  return hit && ctx.now().getTime() - hit.at < POINTER_TTL_MS ? hit.p : undefined;
+}
+
 export async function currentPointer(ctx: Ctx, dataset: string): Promise<Pointer | null> {
   const mem = memoryOf(ctx);
   const hit = mem.pointers.get(dataset);
   if (hit && ctx.now().getTime() - hit.at < POINTER_TTL_MS) return hit.p;
-  let row: PointerRow | null;
-  try {
-    row = (await ctx.d1
-      .prepare("select * from pointers where dataset = ?")
-      .bind(dataset)
-      .first()) as PointerRow | null;
-  } catch (e) {
-    if (!isDbLimit(e)) throw e;
-    // The database refuses: the dataset's KV copy says which run was last good and when (not cached here).
-    const h = await kvHead(ctx, dataset);
-    if (!h) {
-      if (!ctx.trace) throw e;
-      ctx.trace.paused = true;
-      return null;
-    }
-    noteKv(ctx, h.at);
-    return {
-      dataset,
-      runId: h.run_id,
-      previousRunId: null,
-      asOf: h.at.slice(0, 10),
-      publishedAt: h.at,
-      rows: 0,
-      file: null,
-      summary: {},
-    };
-  }
+  const row = (await ctx.d1
+    .prepare("select * from pointers where dataset = ?")
+    .bind(dataset)
+    .first()) as PointerRow | null;
   const p: Pointer | null = row
     ? {
         dataset: row.dataset,
@@ -107,9 +87,7 @@ export function forget(ctx: Ctx, dataset: string) {
   for (const k of mem.panes.keys()) if (k.startsWith(`${dataset}/`)) mem.panes.delete(k);
 }
 
-/** `stamp` is set for a run that carried the served rows forward unchanged: the run id stays, so the stamp tells the browser the answer moved. */
-export const etagOf = (dataset: string, runId: string, stamp?: string) =>
-  `"${dataset}-${runId}${stamp ? `-${stamp}` : ""}"`;
+export const etagOf = (dataset: string, runId: string) => `"${dataset}-${runId}"`;
 
 const edge = ():
   | { match(k: string): Promise<Response | undefined>; put(k: string, r: Response): Promise<void> }
@@ -130,14 +108,13 @@ export async function servePane(
   const p = await currentPointer(ctx, dataset.name);
   const headers = { "cache-control": "private, no-cache", "content-type": "application/json" };
   if (p) {
-    const carried = typeof p.summary.carried === "string" ? p.publishedAt : undefined;
-    const tag = etagOf(dataset.name, p.runId, carried);
+    const tag = etagOf(dataset.name, p.runId);
     if (c.req.header("if-none-match") === tag)
       return new Response(null, {
         status: 304,
         headers: { etag: tag, "cache-control": headers["cache-control"] },
       });
-    const key = `${dataset.name}/${p.runId}${carried ? `@${carried}` : ""}/${variant}`;
+    const key = `${dataset.name}/${p.runId}/${variant}`;
     const mem = memoryOf(ctx);
     const e = dataset.visibility === "private" ? undefined : edge();
     const kept = mem.panes.get(key) ?? (await e?.match(`https://pane.invalid/${key}`));

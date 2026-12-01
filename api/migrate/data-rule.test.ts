@@ -1,0 +1,63 @@
+// The data rule (ADR 0011): owner data and records are kept. No migration drops, renames or empties one of their tables.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { OWNER_TABLES, RECORD_TABLES } from "@stockpilot/contract";
+import { describe, expect, it } from "vitest";
+import { SqliteD1 } from "../../adapters/src/core";
+import { migrationFiles, repoRoot } from "./discover";
+import { applyPending, splitStatements } from "./run";
+
+const KEPT: readonly string[] = [...OWNER_TABLES, ...RECORD_TABLES];
+
+/** The kept table a statement drops, renames or empties, if any. */
+function harmsKeptTable(statement: string): string | undefined {
+  const s = statement
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/["`[\]]/g, "");
+  return KEPT.find((t) => {
+    const name = `(?:main\\.)?${t}\\b`;
+    return [
+      new RegExp(`\\bdrop table (?:if exists )?${name}`),
+      new RegExp(`\\bdelete from ${name}`),
+      new RegExp(`\\btruncate (?:table )?${name}`),
+      new RegExp(`\\balter table ${name} rename to\\b`),
+      new RegExp(`\\balter table \\w+ rename to ${name}`),
+    ].some((re) => re.test(s));
+  });
+}
+
+describe("data rule: owner and record tables survive every migration", () => {
+  it("the check sees a drop, a delete, a truncate and a rename", () => {
+    for (const sql of [
+      "drop table watchlist",
+      "DROP TABLE IF EXISTS calls",
+      "delete from trades where 1",
+      "alter table holdings rename to holdings_old",
+      "alter table smallcase_orders_tmp rename to smallcase_orders",
+    ])
+      expect(harmsKeptTable(sql), sql).toBeDefined();
+    expect(harmsKeptTable("drop table parts")).toBeUndefined();
+    expect(harmsKeptTable("alter table calls add column x text")).toBeUndefined();
+  });
+  it("no migration harms one", () => {
+    const harmed = migrationFiles().flatMap((m) =>
+      splitStatements(m.sql)
+        .map((q) => ({ file: m.name, table: harmsKeptTable(q) }))
+        .filter((x) => x.table),
+    );
+    expect(harmed).toEqual([]);
+  });
+  it("the ADR names every owner and record table", () => {
+    const adr = readFileSync(join(repoRoot, "docs/adr/0011-five-kinds-of-data.md"), "utf8");
+    expect(KEPT.filter((t) => !adr.includes(`\`${t}\``))).toEqual([]);
+  });
+  it("every listed table exists once all migrations have run", async () => {
+    const db = new SqliteD1();
+    await applyPending(db, migrationFiles());
+    const rows = (await db.prepare("select name from sqlite_master where type = 'table'").all())
+      .results as { name: string }[];
+    const have = new Set(rows.map((r) => r.name));
+    expect(KEPT.filter((t) => !have.has(t))).toEqual([]);
+  });
+});

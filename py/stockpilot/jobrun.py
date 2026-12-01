@@ -2,7 +2,7 @@
 
 `JobRunner.enqueue` checks the kind and payload against the contract's `job_kinds`; `run` moves the job queued -> running
 -> done or failed, and hands the handler a `ctx` whose `progress()` appends numbered lines. A sink stores the rows
-(`MemorySink` in tests, `SqliteSink` for D1's tables) and refuses a bad row at write time: a gap in `seq`, a time that is
+(`MemorySink`) and refuses a bad row at write time: a gap in `seq`, a time that is
 not IST, an unknown state, a job that goes backwards. Secrets are scrubbed from every line. The model is whatever the
 caller passes; tests pass a fake, and a job that needs one with none given fails in plain words and spends nothing."""
 import json
@@ -144,31 +144,6 @@ class MemorySink:
         return [j["id"] for j in sorted(self.jobs.values(), key=lambda j: (j["created_at"], j["id"])) if j["status"] == "queued"]
 
 
-class SqliteSink(MemorySink):
-    """The same rows in D1's tables (SQLite). The in-memory dicts are the cache the checks read; the database is written too."""
-
-    def __init__(self, db):
-        super().__init__()
-        self.db = db
-
-    def _store_job(self, job_id, row):
-        super()._store_job(job_id, row)
-        cols = list(_JOB_SHAPE)
-        values = [json.dumps(row[c]) if c == "payload" else row[c] for c in cols]
-        self.db.execute(f"insert or replace into jobs ({','.join(cols)}) values ({','.join('?' * len(cols))})", values)
-        self.db.commit()
-
-    def create_job(self, row):
-        super().create_job(row)          # a new job is stored by _store_job via update path below
-        self._store_job(row["id"], self.jobs[row["id"]])
-
-    def _store_line(self, row):
-        super()._store_line(row)
-        cols = list(_LINE_SHAPE)
-        self.db.execute(f"insert into job_lines ({','.join(cols)}) values ({','.join('?' * len(cols))})", [row[c] for c in cols])
-        self.db.commit()
-
-
 class Context:
     """What a handler sees: its payload, a way to say what it is doing, and the model it was given."""
 
@@ -241,13 +216,3 @@ class JobRunner:
         return self.run(queued[0]) if queued else None
 
 
-def legacy(fn, machine, now, say: str):
-    """Put a v1 tick job (`fn(machine, now, force) -> dict`) behind the entry point without rewriting it."""
-    def handler(ctx):
-        ctx.progress(f"{say} started")
-        out = fn(machine, now(), False) or {}
-        if out.get("status") == "failed":
-            raise JobFailed(f"{say} did not finish. The owner has been told.")
-        rows = out.get("rows")
-        return f"Done, {rows} rows" if rows is not None else "Done"
-    return handler

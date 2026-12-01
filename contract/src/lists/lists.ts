@@ -98,8 +98,8 @@ export const WatchItem = StockInfo.extend({
   id: z.string(),
   kind: z.enum(["stock", "fund"]),
   added_at: IstTime,
-  /** Our view of a stock (its latest call); null for a fund or a stock with no call. */
-  call: CallView.nullable(),
+  /** Our view of a stock (its latest call), only what the row draws; null for a fund or a stock with no call. */
+  call: CallView.pick({ exchange: true, verdict: true, chance: true, change: true }).nullable(),
   /** The close on the day it was added (or the last one before); null when we hold no history that far back. */
   added_close: z.number().nullable().optional(),
 });
@@ -109,4 +109,5 @@ export const WatchlistResponse = z.object({
   /** Stocks whose 30-day snooze ended within the last week and that are not hidden again (R29). */
   back_from_snooze: z.array(z.string()).optional(),
 });
+export type WatchItem = z.infer<typeof WatchItem>;
 export type WatchlistResponse = z.infer<typeof WatchlistResponse>;

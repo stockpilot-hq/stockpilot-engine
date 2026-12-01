@@ -28,11 +28,6 @@ export const benchReports = sqliteTable("bench_reports", {
   body: text("body").notNull(),
 });
 
-export const benchState = sqliteTable("bench_state", {
-  key: text("key").primaryKey(),
-  value: text("value").notNull(),
-});
-
 export const fundAnalyseCalls = sqliteTable(
   "fund_analyse_calls",
   {

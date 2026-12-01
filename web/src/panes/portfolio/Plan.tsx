@@ -1,9 +1,8 @@
-// The plan card (owner only, behind the portfolio "plan" switch): this month's budget and money left, and what we own
-// by asset class against the target mix. All from GET /api/portfolio/plan. The father gets a 403 there and sees nothing.
-import { isBannered, PlanResponse, screenRoutes } from "@stockpilot/contract";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+// The plan card (owner only, behind the portfolio "plan" switch): what we own by asset class against the target mix.
+// It draws the `mix` of the Holdings screen's one read (GET /api/portfolio/overview); the father's answer has none.
+import { isBannered, type PlanMix, screenRoutes } from "@stockpilot/contract";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { money } from "../../format";
 import { useFlags } from "../../panekit/Banner";
 import { useWords } from "../../words";
 
@@ -11,27 +10,27 @@ const CLASSES = ["stocks", "equity_funds", "debt_funds", "gold", "foreign", "oth
 const fill = (s: string, v: Record<string, string | number>) =>
   s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
 
-function Mix({ plan }: { plan: PlanResponse }) {
+function Mix({ mix }: { mix: PlanMix }) {
   const t = useWords();
   const qc = useQueryClient();
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState<Record<string, number>>({});
-  const rows = plan.mix.rows;
+  const rows = mix.rows;
   const sum = CLASSES.reduce((a, k) => a + (draft[k] ?? 0), 0);
   const save = useMutation({
     mutationFn: async () => {
-      const mix: Record<string, number> = {};
-      for (const k of CLASSES) if ((draft[k] ?? 0) > 0) mix[k] = (draft[k] ?? 0) / 100;
+      const shares: Record<string, number> = {};
+      for (const k of CLASSES) if ((draft[k] ?? 0) > 0) shares[k] = (draft[k] ?? 0) / 100;
       const r = await fetch("/api/portfolio/mix", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mix }),
+        body: JSON.stringify({ mix: shares }),
       });
       if (!r.ok) throw new Error(String(r.status));
     },
     onSuccess: () => {
       setEdit(false);
-      return qc.invalidateQueries({ queryKey: ["pane", screenRoutes.plan.path] });
+      return qc.invalidateQueries({ queryKey: ["pane", screenRoutes.overview.path] });
     },
   });
   return (
@@ -106,64 +105,24 @@ function Mix({ plan }: { plan: PlanResponse }) {
           ))}
         </div>
       )}
-      {!plan.mix.target_set ? <p className="k-note">{t("pf.mixNoTarget")}</p> : null}
-      {plan.mix.unpriced > 0 ? (
-        <p className="k-note">{fill(t("pf.unpriced"), { n: plan.mix.unpriced })}</p>
+      {!mix.target_set ? <p className="k-note">{t("pf.mixNoTarget")}</p> : null}
+      {mix.unpriced > 0 ? (
+        <p className="k-note">{fill(t("pf.unpriced"), { n: mix.unpriced })}</p>
       ) : null}
     </>
   );
 }
 
-export function Plan() {
+export function Plan({ mix }: { mix: PlanMix | null }) {
   const t = useWords();
   const flags = useFlags();
-  const off = isBannered(flags, "portfolio", "plan");
-  const q = useQuery({
-    queryKey: ["pane", screenRoutes.plan.path],
-    queryFn: async () => {
-      const r = await fetch(screenRoutes.plan.path);
-      if (!r.ok) throw new Error(String(r.status));
-      return PlanResponse.parse(await r.json());
-    },
-    enabled: !off,
-    retry: false,
-    staleTime: 15_000,
-  });
-  if (off || !q.data) return null;
-  const p = q.data;
+  if (isBannered(flags, "portfolio", "plan") || !mix) return null;
   return (
     <section className="card pf-month" data-testid="pf-plan">
       <header className="pf-ch">
         <h2>{t("pf.planTitle")}</h2>
       </header>
-      <div className="pf-money">
-        <div>
-          <span className="k-eyebrow">{t("v2.tLeft")}</span>
-          {p.left === null || p.budget === null ? (
-            <span className="k-note">{t("pf.noBudget")}</span>
-          ) : (
-            <>
-              <b className="pf-big num">{money(Math.round(p.left), 0)}</b>
-              <span className="k-bar-h gain" aria-hidden="true">
-                <i style={{ width: `${Math.min(100, (p.left / (p.budget || 1)) * 100)}%` }} />
-              </span>
-              <span className="k-note">
-                {fill(t("v3.spentOf"), { a: money(p.spent, 0), b: money(p.budget, 0) })}
-              </span>
-            </>
-          )}
-        </div>
-        <div>
-          <span className="k-eyebrow">{t("v2.setBudget")}</span>
-          {p.budget === null ? (
-            <span className="k-note">{t("pf.noBudget")}</span>
-          ) : (
-            <b className="pf-big num">{money(p.budget, 0)}</b>
-          )}
-          <span className="k-note">{t("pf.budgetP")}</span>
-        </div>
-      </div>
-      <Mix plan={p} />
+      <Mix mix={mix} />
     </section>
   );
 }

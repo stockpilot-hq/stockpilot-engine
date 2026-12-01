@@ -1,5 +1,4 @@
-# The universe Job (decisions §2 Schedules): started by the Worker's 5-minute tick through workflow_dispatch
-# (the `universe` dataset runs every morning at 07:30 IST). Public lists only, so no model token and no private repo.
+# The universe Job: started by hand with workflow_dispatch (no schedule until launch, #297). Public lists only, so no model token and no private repo.
 # Reads the NSE and BSE stock lists and publishes the `universe` dataset through the Worker.
 # The steps live in _job.yml, which every Job shares.
 name: universe
@@ -30,7 +29,6 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
-  actions: write  # _job.yml's retry job starts retry.yml; a called workflow cannot ask for more than its caller grants
 jobs:
   universe:
     uses: ./.github/workflows/_job.yml

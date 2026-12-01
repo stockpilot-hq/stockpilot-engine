@@ -1,5 +1,6 @@
 import type { FundRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
+import { keyedParts, publishPartsTo } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
 const fund = (n: number, over: Partial<FundRow> = {}): FundRow => ({
@@ -36,11 +37,28 @@ const stamp = {
   as_of: "2026-11-28",
 };
 
-async function publish(rows: unknown[]) {
+/** The funds as the Job publishes them: a list part and NAV slices (a few funds to a slice, so one fund is one slice). */
+async function withFunds(rows: FundRow[]) {
   const t = await makeApp();
-  const posted = await t.signed("POST", "/api/publish/rows", { ...stamp, run_id: "f1", rows });
+  await t.app.request("/api/ping"); // applies the migrations
+  await publishPartsTo(t.db, "funds", "funds-1", keyedParts(rows, "2026-11-28", "navs_json", 50), {
+    asOf: "2026-11-28",
+    rows: rows.length,
+  });
+  return t;
+}
+
+/** A run through the door as the Job sends it: its Parts, then the finish that checks them. */
+async function publish(rows: FundRow[], run_id = "f1") {
+  const t = await makeApp();
+  const parts = keyedParts(rows, "2026-11-28", "navs_json", 50);
+  const posted = await t.signed("POST", "/api/publish/parts", { dataset: "funds", run_id, parts });
   expect(posted.status).toBe(200);
-  const fin = await t.signed("POST", "/api/publish/finish", { dataset: "funds", run_id: "f1" });
+  const fin = await t.signed("POST", "/api/publish/finish", {
+    ...stamp,
+    run_id,
+    rows: rows.length,
+  });
   return { t, fin };
 }
 
@@ -53,8 +71,7 @@ describe("funds routes", () => {
   });
 
   it("lists without NAVs, searches by words and category, and gives one fund whole", async () => {
-    const { t, fin } = await publish(Array.from({ length: 120 }, (_, i) => fund(i + 1)));
-    expect(fin.status).toBe(200);
+    const t = await withFunds(Array.from({ length: 120 }, (_, i) => fund(i + 1)));
     const list = (await (await t.app.request("/api/funds?q=alpha%20flexi")).json()) as {
       total: number;
       funds: Record<string, unknown>[];
@@ -77,13 +94,14 @@ describe("funds routes", () => {
   it("fails a run of fewer than 100 funds, and holds back a fund with one NAV", async () => {
     const { fin } = await publish(Array.from({ length: 5 }, (_, i) => fund(i + 1)));
     expect(fin.status).toBe(422);
-    const t = await makeApp();
-    const r = await t.signed("POST", "/api/publish/rows", {
-      ...stamp,
-      run_id: "f2",
-      rows: [fund(1, { navs_json: '[["2026-11-20",12.5]]' })],
-    });
-    expect(((await r.json()) as { held_back: number }).held_back).toBe(1);
+    const rows = Array.from({ length: 120 }, (_, i) => fund(i + 1));
+    rows[0] = fund(1, { navs_json: '[["2026-11-20",12.5]]' }); // one NAV: the row check holds it back
+    const { t, fin: ok } = await publish(rows, "f2");
+    expect(ok.status).toBe(200);
+    const seen = (await (await t.app.request("/api/data/funds")).json()) as {
+      summary: Record<string, unknown>;
+    };
+    expect(seen.summary).toMatchObject({ rows: 120, held_back: 1 });
   });
 
   it("carries the call, the forecast range and the ISINs on the fund row, and the old rows without them still read", async () => {
@@ -98,12 +116,33 @@ describe("funds routes", () => {
       fc_high: 16,
       isins_json: '["INF000A01XYZ"]',
     });
-    const { t } = await publish(rows);
+    const t = await withFunds(rows);
     const list = (await (await t.app.request("/api/funds?limit=1000")).json()) as {
       funds: { id: string; call?: string; fc_high?: number; isins_json?: string }[];
     };
     const a = list.funds.find((f) => f.id === "fund-1");
     expect(a).toMatchObject({ call: "buy", fc_high: 16, isins_json: '["INF000A01XYZ"]' });
     expect(list.funds.find((f) => f.id === "fund-2")?.call ?? null).toBeNull();
+  });
+
+  it("reads Parts only: the list reads no NAV slice, and one fund reads one slice of NAVs", async () => {
+    const t = await withFunds(Array.from({ length: 120 }, (_, i) => fund(i + 1)));
+    const seen: { sql: string; args: unknown[] }[] = [];
+    const prepare = t.db.prepare.bind(t.db);
+    t.db.prepare = ((sql: string) => {
+      const st = prepare(sql);
+      const bind = st.bind.bind(st);
+      st.bind = ((...args: unknown[]) => {
+        seen.push({ sql, args });
+        return bind(...args);
+      }) as typeof st.bind;
+      return st;
+    }) as typeof t.db.prepare;
+    const list = (await (await t.app.request("/api/funds")).json()) as { as_of: string };
+    expect(list.as_of).toBe("2026-11-28");
+    const navReads = () => seen.filter((s) => s.args.some((a) => /^d\d{4}$/.test(String(a))));
+    expect(navReads()).toHaveLength(0);
+    expect((await t.app.request("/api/funds/fund-7")).status).toBe(200);
+    expect(navReads()).toHaveLength(1);
   });
 });

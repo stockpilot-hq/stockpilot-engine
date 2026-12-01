@@ -5,12 +5,13 @@ nothing, so the file froze). Public data only, no database reads.
 2. Add the days since the newest stored day from the exchanges' own daily files (the same top-up the history files always
    used; v3's `history` Job posts to the database and never touched this release).
 3. Fit, test walk-forward and write `<day>.json`, `report-<day>.json`, `report-<day>.md` (`stockpilot.mechanical.run`).
-4. Refuse a thin or stale file. A refusal fails the Job, so Admin shows it and the 5-minute tick tries again with backoff.
+4. Refuse a thin or stale file. A refusal fails the Job, so Admin shows it.
 5. Attach the files to the release `mechanical-latest`, keep the topped-up price files on `history-prices`, and publish one
    summary row (the `mechanical` dataset) so Admin shows when the last file was made.
 
-The workflow `mechanical.yml` runs this with a token that may write releases; the tick starts it like every other Job."""
+The workflow `mechanical.yml` runs this with a token that may write releases; it is started like every other Job."""
 import json
+import os
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -111,7 +112,10 @@ def run(ctx: JobContext, fetch: Callable[[str], bytes | None] | None = None, run
         ctx.progress.line("price files topped up: " + json.dumps(added, default=str), "ok")
         doc, _ = make(prices, out)
         check_file(doc, today)
-        upload(out, prices, doc, today, run_gh)
+        if os.environ.get("STOCKPILOT_NO_RELEASE_UPLOAD"):  # the full-stack run reads the releases and never rewrites them
+            ctx.progress.line("release upload skipped (STOCKPILOT_NO_RELEASE_UPLOAD)")
+        else:
+            upload(out, prices, doc, today, run_gh)
     ctx.publish(DATASET, [{"id": doc["as_of"], "day": doc["as_of"], "stocks": doc["universe_count"],
                            "coverage": doc["observed_coverage"]}], source="exchange files", as_of=doc["as_of"])
     return f"forecast file {doc['as_of']}: {doc['universe_count']} stocks"

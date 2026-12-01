@@ -7,8 +7,8 @@ import { type KiteClient, kiteFromEnv } from "../../../adapters/src/kite";
 import { type Ctx, istDay, istText } from "../app";
 import { loadCalendar } from "../calendar/routes";
 import { syncDot } from "../calendar/syncdot";
-import { getJob, isPaused, jobKey } from "../jobs/runtime";
-import { queueJob } from "../schedule/tick";
+import { getJob, jobKey } from "../jobs/runtime";
+import { queueJob } from "../schedule/dispatch";
 import { lastSync, storeSync } from "./sync";
 
 export const PRIVATE_REPO = "stockpilot-hq/stockpilot";
@@ -65,7 +65,6 @@ export function kiteRoutes(ctx: Ctx, opts: { kite?: KiteClient; github?: GithubB
   app.post("/api/refresh", ctx.guard.person, async (c) => {
     // Written now, started by nothing until cutover: the Worker dispatches only once this is switched on.
     if (envOf().DOCUMENTS_LIVE !== "1") return c.json({ error: "Refresh starts at cutover." }, 503);
-    if (await isPaused(ctx, "documents")) return c.json({ error: "documents is paused" }, 423);
     const bot = github();
     if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
     const day = istDay(ctx.now());

@@ -47,8 +47,6 @@ export const JobPressRequest = z.object({
   rerun: z.boolean().optional(),
 });
 
-export const JobPauseRequest = z.object({ kind: JobKind, paused: z.boolean() });
-
 /** The model gate: a Job asks before spending a model call, and stores the answer after. */
 export const ModelClaimRequest = z.object({
   kind: JobKind,

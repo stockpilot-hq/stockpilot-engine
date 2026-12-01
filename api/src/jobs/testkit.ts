@@ -28,12 +28,6 @@ export async function jobsApp(
       headers: { "content-type": "application/json", "x-signature": await sign(KEY, raw) },
     });
   };
-  const json = (path: string, body: unknown) =>
-    app.request(path, {
-      method: "POST",
-      body: JSON.stringify(body),
-      headers: { "content-type": "application/json" },
-    });
   return {
     app,
     db,
@@ -41,7 +35,6 @@ export async function jobsApp(
     begin: (body: Record<string, unknown>) => signed("POST", "/api/job/begin", body),
     end: (run_id: string, status: "done" | "failed", error?: string) =>
       signed("POST", "/api/job/end", { run_id, status, error: error ?? null, result: null }),
-    pause: (kind: string, paused: boolean) => json("/api/job/pause", { kind, paused }),
     run: async (key: string) =>
       (await (await app.request(`/api/job/run?key=${encodeURIComponent(key)}`)).json()) as {
         retry_at: string | null;

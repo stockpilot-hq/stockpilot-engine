@@ -1,5 +1,4 @@
-# The calendar Job (decisions §2 Schedules): started only by the Worker's 5-minute tick through
-# workflow_dispatch, never by a schedule of its own. Public data only, so no model token and no private repo.
+# The calendar Job: started by hand with workflow_dispatch (no schedule until launch, #297). Public data only, so no model token and no private repo.
 # Fetches holidays and corporate actions from NSE and publishes the `calendar` dataset through the Worker.
 # The steps live in _job.yml, which every Job shares.
 name: calendar
@@ -30,7 +29,6 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
-  actions: write  # _job.yml's retry job starts retry.yml; a called workflow cannot ask for more than its caller grants
 jobs:
   calendar:
     uses: ./.github/workflows/_job.yml

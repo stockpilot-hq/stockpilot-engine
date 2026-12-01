@@ -54,16 +54,18 @@ scale. CI does the same in `api/src/budget.test.ts`.
 
 ## Parts: how to add one, how to read one
 
-Shared daily data (stock list, facts, history, calls, lists, ranks) is published as parts: a few JSON rows keyed
-`(dataset, run, part)` in the `parts` table, each body under 200 KB (brief D4, ADR 0010).
+Published data (stock list, facts, history, calls, lists, ranks) is published as parts: a few JSON rows keyed
+`(dataset, run, part)` in the `parts` table, each body under 200 KB (brief D4, ADR 0011).
 
-- **Name its kind first.** Add the dataset to `datasetKinds` in `contract/src/core/kinds.ts`. Only `shared_daily`
+- **Name its kind first.** Add the dataset to `datasetKinds` in `contract/src/core/kinds.ts`. Only `published_data`
   datasets take parts; a test fails if a registered dataset has no kind.
-- **Write.** A Job posts a signed `POST /api/publish/parts` with `{ dataset, run_id, expected_rows, parts: [{ part, body }] }`
-  (at most 100 parts a batch). `expected_rows` is how many rows the batch will write; the door answers
-  `{ status: "skipped", reason: "budget" }` (HTTP 200, not an error) when that would take the day past 60% of the write
-  limit, and 400 for a part over 200 KB. A part already stored with the same body writes nothing. Parts of one run share
-  the run id the dataset's pointer moves to when the run is published, so a screen sees the new parts only then.
+- **Write.** A Job posts a signed `POST /api/publish/parts` with `{ dataset, run_id, parts: [{ part, body }] }` (at most
+  100 parts a batch; 400 for a part over 200 KB), then ends the run with `POST /api/publish/finish` (`source`,
+  `fetched_at`, `as_of`, `rows`, an optional `summary`). A part already stored with the same body writes nothing. Finish
+  checks the run (its row and run checks, read back from its Parts) and moves the dataset's run record (`pointers`) to
+  it in one write, so a screen sees the new Parts only then; the Parts of runs older than the previous one are dropped
+  in the same batch. A file dataset (`screen`, `stocklist`) sends its file to `/api/publish/file` and finishes with
+  `file`. There is no row route: the door takes Parts and files only.
 - **Read.** In a route, `readPart(ctx, "facts", "s0042")` (`api/src/publish/parts.ts`) returns the parsed part of the
   dataset's current run, or `null`. It is one row read, and none when this isolate already holds it (kept by run, so a new
   run is never served stale). `readPartAt(ctx, dataset, run, part)` names the run.
@@ -71,9 +73,12 @@ Shared daily data (stock list, facts, history, calls, lists, ranks) is published
 
 ### What the Jobs publish (S1)
 
-Every Job's `ctx.publish(dataset, rows, ...)` also writes the dataset as parts under the Job's run id, before the
-`finish` that moves the pointer (`py/stockpilot/parts.py`; the layout is `LAYOUT` there). A Job ends by posting its outcome (`ok`, `refused` when the door answered "skipped: budget", or `error`) and rows used
-to `/api/health/job`, which writes the Job's health to the controls store (`readHealth(c, kind)`).
+Every Job's `ctx.publish(dataset, rows, ...)` writes the dataset as parts under the Job's run id, before the `finish` that
+moves the run record (`py/stockpilot/parts.py`; the layout is `LAYOUT` there). A dataset whose one row is the run's own
+summary (`calls_runs`, `record_runs`, `history`, `mechanical`, `dividends`, `usprices`) keeps it in the run record's
+summary. What was said on a day (the fund calls of a night) goes to its kept table with `ctx.record`. A Job ends by posting
+its outcome (`ok` or `error`) and rows used to `/api/health/job`, which writes the Job's health to the controls store
+(`readHealth(c, kind)`).
 
 - `meta`: `{n, rows, as_of, parts}`. `parts` names every part of the run.
 - Parts are about 50 KB at most (owner's size, measured below). Per-stock datasets (`facts`, `universe`, `screen`,
@@ -88,8 +93,8 @@ to `/api/health/job`, which writes the Job's health to the controls store (`read
 
 ## Controls (KV)
 
-The release pause, the flags and each Job's health live in the `CONTROLS` KV namespace (`api/src/controls/`):
-`getFlags`, `setFlag`, `isReleasePaused`, `setReleasePause`, `writeHealth`, `readHealth`. Every flag write also goes to the
+The flags and each Job's health live in the `CONTROLS` KV namespace (`api/src/controls/`):
+`getFlags`, `setFlag`, `writeHealth`, `readHealth`. Every flag write also goes to the
 D1 `flags` table, a copy kept for one release; a read falls back to it when KV holds nothing or fails. The local app and the
 tests run with no KV bound, so the copy answers there. `wrangler*.toml` bind `CONTROLS` without an id: wrangler creates the
 namespace on the first deploy.
@@ -102,3 +107,17 @@ namespace on the first deploy.
   budget, so the slice that fixes it takes it off the list.
 - `api/src/readnowrite.test.ts`: every GET route the app registers is called, and none may write a row (brief D5). Routes that
   still write are named in `WRITES_TODAY` the same way.
+
+## The full stack in GitHub Actions (v3.2 #298)
+
+`.github/workflows/fullstack.yml` starts on a push to the integration branch and by hand. On one runner it starts this local app
+(`SEED=large`, made-up owner data) on its own database, runs every Job against it with real public sources
+(`python -m stockpilot.fullstack jobs`; order in `plan()`), runs the row-budget and round-trip tests, and shoots the five screens
+at 1440 and 400 px with open times (`pnpm shots:local --five`, `SHOTS_URL` points it at the running app). No Cloudflare call is made.
+
+- **Results are text.** The job summary and a comment on the open PR give per-Job rows written, test counts and timings. The shots
+  go to the `fullstack-shots` branch (`git fetch origin fullstack-shots`). No artifact download, no dispatch needed.
+- **Model Jobs** answer from fixed text (`STOCKPILOT_FAKE_MODEL`, `stockpilot/model/fake.py`) off `main`; the real model on a sample
+  of about 10 stocks runs only on `main` (the `models` environment allows nothing else).
+- `mechanical` never rewrites the public releases here (`STOCKPILOT_NO_RELEASE_UPLOAD`); `bench` is not run.
+- Every Job's run ends with a `rows written: N` progress line; the summary reads it.

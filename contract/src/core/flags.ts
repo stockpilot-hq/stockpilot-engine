@@ -1,13 +1,5 @@
 import { z } from "zod";
 
-/** Flag keys with a meaning the platform itself reads. Any other key is a pane's own flag. */
-export const PAUSE_RELEASES = "pause_releases";
-/**
- * The release pause is switched off (owner, 30 Nov): nothing sets it, reads it or waits on it, and a stored value is
- * ignored. It comes back with the Admin screen's spec; its code and skipped tests are kept for that.
- */
-export const RELEASE_PAUSE_ON: boolean = false;
-
 export const FlagMap = z.object({ flags: z.record(z.string(), z.boolean()) });
 export type FlagMap = z.infer<typeof FlagMap>;
 export const FlagWrite = z.object({

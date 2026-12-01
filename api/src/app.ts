@@ -6,11 +6,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import * as core from "../drizzle/core";
 import { applyPending, type Migration } from "../migrate/run";
-import { DB_LIMIT_HEADER, isDbLimit, PAUSED_TEXT } from "./db/limit";
-import type { Trace } from "./db/paused";
 import { screenServe } from "./screens/serve";
-import { countedD1, type WriteCounter } from "./writes/count";
-import { nonUrgent } from "./writes/guard";
 
 export type Env = {
   INGEST_HMAC_KEY?: string;
@@ -51,10 +47,6 @@ export type Ctx = {
   now: () => Date;
   /** The app's own door, for checks that call routes as a client would. */
   call: (path: string, init?: RequestInit) => Promise<Response>;
-  /** Set on a per-request copy by a screen route that survives a refusing database (db/paused.ts). */
-  trace?: Trace;
-  /** Rows written today, counted by the one D1 wrapper (api/src/writes). */
-  writes: WriteCounter;
   guard: { ingest: MiddlewareHandler; secret: MiddlewareHandler; person: MiddlewareHandler };
   /** Sign-in installs the real person guard here. Guards already handed to areas pick it up at once. */
   setPersonGuard: (guard: MiddlewareHandler) => void;
@@ -119,10 +111,7 @@ export function createApp(deps: {
   const now = deps.now ?? (() => new Date());
   const version = deps.version ?? deps.env.APP_VERSION ?? "dev";
   const app = new Hono();
-  // Every write below goes through this wrapper, which counts the rows the database reports written.
-  const counted = countedD1(deps.d1, { now });
-  deps.d1 = counted;
-  const db = drizzle(counted, { schema: core });
+  const db = drizzle(deps.d1, { schema: core });
 
   const ingest: MiddlewareHandler = async (c, next) => {
     const raw = await c.req.raw.clone().text();
@@ -150,21 +139,25 @@ export function createApp(deps: {
     registry: deps.registry,
     now,
     call: async (path, init) => app.request(path, init),
-    writes: counted.counter,
     guard: { ingest, secret, person },
     setPersonGuard: (guard) => {
       personImpl = guard;
     },
   };
 
-  // Before the first request on a new version: apply pending expand-only migrations, note the deploy.
+  // Before the first request on a new version: apply pending migrations.
   let ready: Promise<void> | undefined;
   const boot = async () => {
     await applyPending(deps.d1, deps.registry.migrations);
-    await deps.d1
+    const deploy = await deps.d1
       .prepare("insert or ignore into deploys (version, first_seen_at) values (?, ?)")
       .bind(version, istText(now()))
       .run();
+    // A preview is reseeded with the invented CI seed once per deploy (v3.2, #297): no nightly duty does it.
+    if ((deps.env as { SP_ENV?: string }).SP_ENV === "preview" && deploy.meta.changes > 0) {
+      const { seedScreens } = await import("./previewseed/screens");
+      await seedScreens(deps.d1, { now });
+    }
   };
   // Every answer says which contract it speaks, so a page left open on an older one can show "updating".
   app.use("*", async (c, next) => {
@@ -180,37 +173,16 @@ export function createApp(deps: {
     } catch (err) {
       ready = undefined;
       console.error(`boot failed: ${causeText(err)}`);
-      if (c.req.method !== "GET" && c.req.method !== "HEAD") throw err;
-      // Only the database's limit lets reads go on without the boot work. Anything else (a step that may not run) is a
-      // real update in progress.
-      if (!isDbLimit(err)) return c.json({ error: "updating" }, 503);
+      return c.json({ error: "updating" }, 503);
     }
     await next();
   });
 
-  // Past the guard line, non-urgent writes (Job re-runs, rehearsals, refills) are refused; sign-in, Sync and the morning Jobs go on.
-  app.use("*", async (c, next) => {
-    if (await nonUrgent(c.req.raw)) {
-      if (await counted.counter.guarding())
-        return c.json(
-          { error: "write guard: today's database writes are nearly spent, try tomorrow" },
-          503,
-        );
-    }
-    await next();
-  });
-
-  // Screen answers carry a version tag (304 on a match) and survive a database refusal from memory (brief D12, D14).
+  // Screen answers carry a version tag (304 on a match; brief D12).
   app.use("*", screenServe(deps.d1, now));
   for (const area of deps.registry.areas) if (area.routes) app.route("/", area.routes(ctx));
   app.notFound((c) => c.json({ error: "not found" }, 404));
-  // The database's free daily limit: answer 503 with the header the front door's automatic hold looks for.
   app.onError((err, c) => {
-    if (isDbLimit(err))
-      return c.json({ error: "db_limit", message: PAUSED_TEXT }, 503, {
-        [DB_LIMIT_HEADER]: "1",
-        "Retry-After": "3600",
-      });
     console.error(`request failed: ${causeText(err)}`);
     return c.text("Internal Server Error", 500);
   });

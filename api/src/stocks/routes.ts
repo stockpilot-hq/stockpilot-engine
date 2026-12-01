@@ -1,18 +1,11 @@
 // Stock routes: search, one stock, its history, and load-on-demand for a symbol we hold nothing for.
 
-import {
-  HistoryPost,
-  type LoadJob,
-  StockListFile,
-  type UniverseRow,
-  universeRowCheck,
-} from "@stockpilot/contract";
+import { HistoryPost, type LoadJob, StockListFile } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
-import { getJob, isPaused, jobKey } from "../jobs/runtime";
-import { readEveryStock } from "../publish/read";
-import { dispatchJob, queueJob } from "../schedule/tick";
+import { getJob, jobKey } from "../jobs/runtime";
+import { dispatchJob, queueJob } from "../schedule/dispatch";
 import { buildChart } from "./chart";
 import { stockInfo } from "./info";
 import {
@@ -41,10 +34,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
 
   app.get("/api/stocks/search", ctx.guard.person, async (c) => {
-    // The universe parts first (D4); the old read of every universe row only while no parts are published (D10).
-    const parts = await readEveryStock<UniverseRow>(ctx, "universe");
-    const rows = parts?.filter((u) => !universeRowCheck(u)) ?? (await loadUniverse(ctx.d1));
-    const hits = searchUniverse(rows, c.req.query("q") ?? "");
+    const hits = searchUniverse(await loadUniverse(ctx), c.req.query("q") ?? "");
     return c.json({
       hits: hits.map((u) => ({
         symbol: u.symbol,
@@ -93,7 +83,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
 
   // For the universe Job: it keeps stocks that dropped off the lists, marked delisted.
   app.get("/api/stocks/universe", ctx.guard.ingest, async (c) =>
-    c.json({ rows: await loadUniverse(ctx.d1) }),
+    c.json({ rows: await loadUniverse(ctx) }),
   );
 
   app.post("/api/stocks/history", ctx.guard.ingest, async (c) => {
@@ -169,11 +159,14 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
 
   app.get("/api/stocks/:symbol", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
-    const entry = await findStock(ctx.d1, symbol);
+    const entry = await findStock(ctx, symbol);
     const exchange = entry?.exchange ?? "NSE";
     // A read writes nothing (brief D5, D6): opening a stock no longer records a quote watch.
-    // The stored series blob plus the days since (one row and a few), else the stock's own rows as before.
-    const series = await readSeries(ctx.d1, symbol, exchange);
+    // The series and the load state are read side by side, one trip after the stock.
+    const [series, load] = await Promise.all([
+      readSeries(ctx.d1, symbol, exchange),
+      loadState(ctx, symbol),
+    ]);
     const stats = {
       days: series.length,
       first: series.at(0)?.date ?? null,
@@ -196,13 +189,13 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       last,
       history: { days: stats.days, first: stats.first, last: stats.last },
       quote: null, // no price fetching in the app (brief D6)
-      load: await loadState(ctx, symbol),
+      load,
     });
   });
 
   app.get("/api/stocks/:symbol/history", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
-    const entry = await findStock(ctx.d1, symbol);
+    const entry = await findStock(ctx, symbol);
     const from = c.req.query("from");
     return c.json({
       symbol,
@@ -213,7 +206,7 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   // The chart file: all-time adjusted prices and the 2- and 10-month averages, built from the stored days.
   app.get("/api/stocks/:symbol/chart", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
-    const entry = await findStock(ctx.d1, symbol);
+    const entry = await findStock(ctx, symbol);
     return c.json(buildChart(symbol, await readSeries(ctx.d1, symbol, entry?.exchange ?? "NSE")));
   });
 
@@ -223,7 +216,6 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
     if (!SYMBOL.test(symbol)) return c.json({ error: "not a stock symbol" }, 400);
     const existing = await loadState(ctx, symbol);
     if (existing && existing.state !== "failed") return c.json(existing);
-    if (await isPaused(ctx, LOAD_KIND)) return c.json({ error: `${LOAD_KIND} is paused` }, 423);
     const bot = opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
     if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
     const day = istDay(ctx.now());
@@ -247,8 +239,18 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
         )
         .bind(istText(ctx.now()), key)
         .run();
-    } catch {
-      // left queued: the 5-minute tick dispatches it
+    } catch (e) {
+      // No tick re-dispatches (the Worker's 5-minute tick is gone): say it failed, and keep why, so the page shows it
+      // and the next press starts again.
+      const error = `could not start the load: ${e instanceof Error ? e.message : String(e)}`.slice(
+        0,
+        300,
+      );
+      await ctx.d1
+        .prepare("update job_runs set status = 'failed', error = ? where key = ?")
+        .bind(error, key)
+        .run();
+      return c.json({ state: "failed", key, error } satisfies LoadJob, 502);
     }
     return c.json({ state: "queued", key, error: null } satisfies LoadJob, 202);
   });

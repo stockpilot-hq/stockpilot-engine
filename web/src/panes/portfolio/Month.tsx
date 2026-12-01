@@ -1,60 +1,58 @@
-// This month: money left against the budget (real: settings and trades), and what we own by sector (real: holdings with
-// their prices). The budget changes in place. No target mix or sample figure: with no budget the card says so.
-import type { SettingsResponse, TradesResponse } from "@stockpilot/contract";
+// This month: money left against the budget (from the Holdings screen's one read: the budget and what was bought this
+// month), and what we own by sector (holdings with their prices). The budget changes in place. No target mix or sample
+// figure: with no budget the card says so, and for anyone but the owners it says the budget is theirs alone.
+import type { OverviewResponse } from "@stockpilot/contract";
+import { screenRoutes } from "@stockpilot/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { money } from "../../format";
 import { useWords } from "../../words";
-import { budgetFor, istMonth, spentIn } from "../_kit/plan";
 import { watch } from "../_kit/watch";
 import { SyncDot } from "../sync/SyncDot";
 import { shortTime, syncQuery } from "../sync/useSynced";
 
 const fill = (s: string, v: Record<string, string | number>) =>
   s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
-const get = async <T,>(path: string): Promise<T> => {
-  const r = await fetch(path);
-  if (!r.ok) throw new Error(String(r.status));
-  return (await r.json()) as T;
-};
 
-export function Month({ sectors, total }: { sectors: Map<string, number>; total: number }) {
+export function Month({
+  budgetOf,
+  sectors,
+  total,
+}: {
+  /** This month's money, or null when the reader is not an owner. */
+  budgetOf: OverviewResponse["money"];
+  sectors: Map<string, number>;
+  total: number;
+}) {
   const t = useWords();
   const qc = useQueryClient();
   const sync = useQuery({ ...syncQuery, retry: false });
-  const settings = useQuery({
-    queryKey: ["portfolio", "settings"],
-    queryFn: () => get<SettingsResponse>("/api/portfolio/settings"),
-    retry: false,
-  });
-  const trades = useQuery({
-    queryKey: ["portfolio", "trades"],
-    queryFn: () => get<TradesResponse>("/api/portfolio/trades"),
-    retry: false,
-  });
-  const month = istMonth();
-  const real = budgetFor(settings.data?.budget, month);
+  const month = budgetOf?.month ?? "";
+  const real = budgetOf?.budget ?? null;
   const [draft, setDraft] = useState<number | null>(null);
   const [edit, setEdit] = useState(false);
   const budget = draft ?? real;
-  const left =
-    trades.data && real !== null ? Math.max(0, real - spentIn(trades.data.trades, month)) : null;
+  const left = budgetOf && real !== null ? Math.max(0, real - budgetOf.spent) : null;
   const save = useMutation({
     mutationFn: async (v: number) => {
-      const b = settings.data?.budget;
+      if (!budgetOf) return;
       const r = await fetch("/api/portfolio/budget", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          default: b?.default ?? v,
-          months: { ...(b?.months ?? {}), [month]: v },
+          default: budgetOf.default ?? v,
+          months: { ...budgetOf.months, [month]: v },
         }),
       });
       if (!r.ok) throw new Error(String(r.status));
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["portfolio"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["pane", screenRoutes.overview.path] }),
   });
   const mix = [...sectors.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  // A blank budget always says why: not the reader's to see, or not set yet.
+  const noBudget = (
+    <span className="k-note">{t(budgetOf ? "pf.noBudget" : "pf.budgetOwners")}</span>
+  );
   return (
     <section className="card pf-month" data-testid="pf-month">
       <header className="pf-ch">
@@ -71,7 +69,7 @@ export function Month({ sectors, total }: { sectors: Map<string, number>; total:
         <div>
           <span className="k-eyebrow">{t("v2.tLeft")}</span>
           {left === null || budget === null ? (
-            <span className="k-note">{t("pf.noBudget")}</span>
+            noBudget
           ) : (
             <>
               <b className="pf-big num">{money(Math.round(left), 0)}</b>
@@ -105,7 +103,7 @@ export function Month({ sectors, total }: { sectors: Map<string, number>; total:
                 className="sk-btn sk-tonal"
                 onClick={() => {
                   setEdit(false);
-                  if (settings.data && budget !== null) save.mutate(budget);
+                  if (budgetOf && budget !== null) save.mutate(budget);
                   watch.say(t("v2.budgetSet"));
                 }}
               >
@@ -114,17 +112,16 @@ export function Month({ sectors, total }: { sectors: Map<string, number>; total:
             </div>
           ) : (
             <p className="pf-line">
-              {budget === null ? (
-                <span className="k-note">{t("pf.noBudget")}</span>
-              ) : (
-                <b className="pf-big num">{money(budget, 0)}</b>
-              )}
-              <button type="button" className="k-link" onClick={() => setEdit(true)}>
-                {t("v2.change")}
-              </button>
+              {budget === null ? noBudget : <b className="pf-big num">{money(budget, 0)}</b>}
+              {budgetOf ? (
+                <button type="button" className="k-link" onClick={() => setEdit(true)}>
+                  {t("v2.change")}
+                </button>
+              ) : null}
             </p>
           )}
           <span className="k-note">{t("pf.budgetP")}</span>
+          {save.isError ? <span className="k-note">{t("pf.budgetFail")}</span> : null}
         </div>
       </div>
       <div className="pf-mixh">

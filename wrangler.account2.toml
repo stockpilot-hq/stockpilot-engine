@@ -1,18 +1,21 @@
-# Production on the second Cloudflare account (its own free daily database allowance). Same Worker as
-# wrangler.toml; only the database differs. Deployed by `.github/workflows/deploy-account2.yml`; the
-# account comes from CLOUDFLARE_ACCOUNT_ID in the `account2` environment. The front door picks the account
-# with its APP_ORIGIN variable (docs/cutover-v3.md).
+# Production (Cloudflare account 2; its own free daily database allowance). Deployed by `promote.yml` from green `main`;
+# the account comes from CLOUDFLARE_ACCOUNT_ID in the `account2` environment.
 name = "stockpilot-app"
 main = "api/src/worker.ts"
 compatibility_date = "2026-11-01"
 preview_urls = true
 keep_vars = true  # a deploy must not wipe SITE_URL and CF_ACCOUNT_ID set in the dashboard
 
+# Smart Placement: run the Worker near the database, which a screen reads several times.
+[placement]
+mode = "smart"
+
 [assets]
 directory = "web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/*"]
+# Static files skip the Worker; it serves the API, sign-in and the published data files only.
+run_worker_first = ["/api/*", "/login", "/login/*", "/logout", "/data/*"]
 
 [[d1_databases]]
 binding = "DB"
@@ -20,7 +23,7 @@ database_name = "stockpilot-v3"
 database_id = "2d63146e-423b-4d71-9c8f-5f7d3b5dcf8e"
 migrations_dir = "api/.generated/migrations"
 
-# Controls (release pause, flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
+# Controls (flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
 [[kv_namespaces]]
 binding = "CONTROLS"
 
@@ -28,20 +31,3 @@ binding = "CONTROLS"
 CF_WORKER_NAME = "stockpilot-app"
 # Public OAuth client id for "Continue with Google" (no client secret exists; the ID token comes back by form post).
 GOOGLE_CLIENT_ID = "310506800177-dh3o0m5dtgbfiv7659hdqvhra0hfid35.apps.googleusercontent.com"
-# The preview Worker's address: the scheduler asks it to reseed its database each night (docs/adr/0009).
-PREVIEW_URL = "https://stockpilot-preview.stockpilotgn.workers.dev"
-
-# Duties: cron every 5 minutes queues one message per due duty; the consumer runs one per invocation.
-# Worker secrets (set in the dashboard, never here): GITHUB_APP_ID, GITHUB_INSTALLATION_ID, GITHUB_APP_KEY,
-# CF_DEPLOY_TOKEN. Dashboard-set plain variables (kept out of git): SITE_URL, CF_ACCOUNT_ID.
-# See docs/worker-config.md.
-[triggers]
-crons = ["*/5 * * * *"]
-
-[[queues.producers]]
-binding = "DUTIES"
-queue = "stockpilot-duties"
-
-[[queues.consumers]]
-queue = "stockpilot-duties"
-max_batch_size = 1

@@ -4,30 +4,13 @@
 import { diffRows, hasNews, type MarksAnswer, SeenBody } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
-import { type Datasets, defaultDatasets, lookup } from "../publish/lib";
-
-type Body = { body: string };
-
-async function rowsOf(ctx: Ctx, dataset: string, runId: string) {
-  const r = (await ctx.d1
-    .prepare("select body from dataset_rows where dataset = ? and run_id = ? order by seq")
-    .bind(dataset, runId)
-    .all()) as { results: Body[] };
-  return r.results.map((x) => JSON.parse(x.body) as Record<string, unknown>);
-}
+import { type Datasets, defaultDatasets } from "../publish/lib";
+import { readRuns } from "../publish/read";
 
 export async function computeMarks(
   ctx: Ctx,
   all: Datasets = defaultDatasets,
 ): Promise<MarksAnswer> {
-  const ptrs = (await ctx.d1.prepare("select * from pointers").all()) as {
-    results: {
-      dataset: string;
-      run_id: string;
-      previous_run_id: string | null;
-      file: string | null;
-    }[];
-  };
   const seen = new Set(
     (
       (await ctx.d1.prepare("select dataset, row_key, run_id from mark_seen").all()) as {
@@ -37,25 +20,27 @@ export async function computeMarks(
   );
   const items: MarksAnswer["items"] = [];
   const news: MarksAnswer["news"] = [];
-  for (const p of ptrs.results) {
-    // Only `rows` datasets are compared here; a file dataset's change marks come with its own pane.
-    if (!lookup(all, p.dataset) || p.file) continue;
-    const current = await rowsOf(ctx, p.dataset, p.run_id);
-    const previous = p.previous_run_id ? await rowsOf(ctx, p.dataset, p.previous_run_id) : null;
+  // A dataset with no run reads as null and is skipped.
+  const names = Object.keys(all).sort();
+  const published = await Promise.all(names.map((dataset) => readRuns(ctx, dataset)));
+  for (const [i, runs] of published.entries()) {
+    const dataset = names[i] as string;
+    if (!runs) continue;
+    const { runId, current, previous } = runs;
     const changed = diffRows(previous, current);
     const changedKeys = new Set(changed.map((c) => c.key));
     for (const c of changed)
       items.push({
-        dataset: p.dataset,
+        dataset,
         key: c.key,
-        runId: p.run_id,
+        runId,
         fields: c.fields,
         isNew: c.isNew,
-        seen: seen.has(`${p.dataset}\u0000${c.key}\u0000${p.run_id}`),
+        seen: seen.has(`${dataset}\u0000${c.key}\u0000${runId}`),
       });
     for (const r of current) {
       const key = (r.symbol ?? r.id) as string | undefined;
-      if (key && hasNews(r) && !changedKeys.has(key)) news.push({ dataset: p.dataset, key });
+      if (key && hasNews(r) && !changedKeys.has(key)) news.push({ dataset, key });
     }
   }
   return { items, unseen: items.filter((i) => !i.seen).length, news };

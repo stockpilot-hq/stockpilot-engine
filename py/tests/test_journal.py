@@ -109,11 +109,3 @@ def test_cleanup_is_idempotent_and_never_touches_distinct_problems(tmp_path):
     assert _rows(store.open(path)) == before
 
 
-def test_prune_resolved_drops_old_resolved_rows_only(db):
-    db.execute("insert into problems (job, severity, message, key, resolution, count, seen_at, last_seen) values "
-               "('a', 'warning', 'old done', 'k1', 'cleared', 1, current_timestamp - interval 40 day, current_timestamp - interval 40 day), "
-               "('a', 'warning', 'new done', 'k2', 'cleared', 1, current_timestamp - interval 3 day, current_timestamp - interval 3 day), "
-               "('a', 'warning', 'old open', 'k3', null, 1, current_timestamp - interval 90 day, current_timestamp - interval 90 day)")
-    assert journal.prune_resolved(db) == 1
-    assert {r[0] for r in db.execute("select key from problems").fetchall()} == {"k2", "k3"}
-    assert journal.prune_resolved(db) == 0          # safe to run on every tick

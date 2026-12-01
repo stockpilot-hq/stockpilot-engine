@@ -8,7 +8,8 @@ preview_urls = true
 directory = "web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/*"]
+# Static files skip the Worker; it serves the API, sign-in and the published data files only.
+run_worker_first = ["/api/*", "/login", "/login/*", "/logout", "/data/*"]
 
 [[d1_databases]]
 binding = "DB"
@@ -16,7 +17,7 @@ database_name = "stockpilot-v3-preview"
 database_id = "b35298af-8666-425c-b0e0-3054f487a017"
 migrations_dir = "api/.generated/migrations"
 
-# Controls (release pause, flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
+# Controls (flags, health; brief D9). No id: wrangler creates the namespace on the first deploy and keeps it.
 [[kv_namespaces]]
 binding = "CONTROLS"
 
