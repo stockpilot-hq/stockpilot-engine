@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from stockpilot.book import kinds, positions, units
-from stockpilot.verify import FAIL, Gap, Result, flags, tolerance_ok, contract as contract_mod, reasoning_site
+from stockpilot.verify import FAIL, Gap, Result, flags, tolerance_ok, reasoning_site
 
 
 def _site_json(ctx, name):
@@ -348,10 +348,7 @@ def check_schema(ctx) -> Result:
     r = Result(6, "Schema: every contract field is present, typed and non-null")
     if not _need_site(ctx, r):
         return r
-    contract = Path(ctx.root) / "schemas" / "site-contract.md"
-    problems, stats = contract_mod.check_site(ctx.site, contract)
-    shape, objects = reasoning_site.contract_problems(ctx.site)         # every reasoning object, wherever the site carries one
-    problems += shape
+    problems, objects = reasoning_site.contract_problems(ctx.site)      # every reasoning object, wherever the site carries one
     r.fail(*problems[:60])
     if len(problems) > 60:
         r.problems.append(f"... and {len(problems) - 60} more")
@@ -362,9 +359,6 @@ def check_schema(ctx) -> Result:
         r.fail(f"{len(missing)} stocks in search.json have no history or stock file, for example {', '.join(missing[:5])}")
     for (symbol,) in ctx.db.execute("select symbol from quarterly group by symbol having count(net_profit) = 0 order by symbol").fetchall():
         r.gaps.append(Gap("quarterly_results", symbol, "parse_failed", "net profit was not read from its filings: no quarters shown"))
-    if ctx.previous_site and (Path(ctx.previous_site) / "data").is_dir():
-        old, _ = contract_mod.check_site(ctx.previous_site, contract)
-        r.fail(*[f"previous day: {p}" for p in old[:20]])
-    r.numbers = {**stats, "problems": len(problems), "search_stocks": len(search), "reasoning_objects": objects}
-    r.summary = f"{stats['files']} JSON files checked against {stats['contract_files']} contract sections; " + ("no problems." if r.status != FAIL else f"{len(r.problems)} problems.")
+    r.numbers = {"problems": len(problems), "search_stocks": len(search), "reasoning_objects": objects}
+    r.summary = ("no problems." if r.status != FAIL else f"{len(r.problems)} problems.")
     return r

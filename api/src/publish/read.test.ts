@@ -1,6 +1,6 @@
 // The read module (spec 293, ticket 300): the routes that read shared data read Parts, and nothing else. Each test
 // publishes only Parts, opens a route over HTTP and checks what it answers; the last one runs every one of them on the
-// schema without the old store (#306), so a route that still read it would fail. The no-old-store gate checks the source.
+// schema without the old store (#306), so a route that still read it would fail.
 import type { IndicesResponse, ListsResponse } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
 import { keyedParts, type PartBody, smallParts, stockParts } from "../previewseed/parts";
