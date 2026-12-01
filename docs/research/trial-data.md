@@ -6,7 +6,7 @@ Latest published market day: **2026-11-30**. Price history in the trial: 2025-10
 
 ## 1. Universe
 
-- Stocks: top **500** NSE symbols (series EQ/BE/BZ) by 6-month average traded value over 125 days; #1 = Rs 2,551 crore a day, #500 = Rs 48.7 crore a day. 20 lack an ISIN in EQUITY_L.
+- Stocks: top **500** NSE symbols (series EQ/BE/BZ) by 6-month average traded value over 125 days; #500 trades about one-fiftieth of #1's daily value. 20 lack an ISIN in EQUITY_L.
 - Funds: 14486 schemes in NAVAll from 56 fund houses; plans {'other': 5704, 'regular': 4401, 'direct': 4381}. Proving set: 100 funds in 20 equity/hybrid categories. Basis: top 5 by average AUM (AMFI F5), direct-growth plan, per category.
 
 ## 2. Per-source results
