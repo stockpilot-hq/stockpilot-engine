@@ -1,0 +1,75 @@
+"""The Job declaration (ADR 0018): a Job states only what it reads, how rows are made, and what it outputs.
+Everything else (fetching, caching, resuming, fan-out, publishing, reporting) is the platform's."""
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import date
+
+
+@dataclass(frozen=True)
+class Policy:
+    """How politely and how stubbornly one source is called."""
+
+    min_interval: float = 0.0  # seconds between requests to the source (NSE JSON: 1.1)
+    retries: int = 3  # tries per request on one runner
+    backoff: float = 0.5  # first wait; doubles each retry
+    breaker: int = 5  # consecutive failures that open the circuit for this runner
+    headers: Mapping[str, str] = field(default_factory=dict)
+    reject: Callable[[object], str | None] | None = None  # a Response -> reason, for a 200 that is an error page
+
+
+@dataclass(frozen=True)
+class Item:
+    """One file to fetch, and the day it belongs to (its raw release year and its watermark)."""
+
+    url: str
+    day: str  # YYYY-MM-DD
+
+
+@dataclass(frozen=True)
+class Window:
+    start: str
+    end: str
+
+    def days(self) -> list[str]:
+        a, b = date.fromisoformat(self.start), date.fromisoformat(self.end)
+        return [(a.fromordinal(n)).isoformat() for n in range(a.toordinal(), b.toordinal() + 1)]
+
+
+@dataclass(frozen=True)
+class Source:
+    """`urls` is a list of urls, or a function of the Window yielding urls or Items."""
+
+    name: str
+    urls: Iterable[str] | Callable[[Window], Iterable[str | Item]]
+    policy: Policy = Policy()
+
+    def items(self, window: Window) -> list[Item]:
+        got = self.urls(window) if callable(self.urls) else self.urls
+        return [i if isinstance(i, Item) else Item(i, window.end) for i in got]
+
+
+@dataclass(frozen=True)
+class Output:
+    """The model table: its name, key columns, column types, and invariants (rows, raw -> problem text or None)."""
+
+    table: str
+    key: tuple[str, ...]
+    columns: Mapping[str, str]  # name -> "string" | "int64" | "float64" | "date"
+    invariants: tuple[Callable[[list[dict], Mapping[str, list]], str | None], ...] = ()
+
+
+@dataclass(frozen=True)
+class Job:
+    name: str
+    sources: Mapping[str, Source]
+    transform: Callable[[Mapping[str, list]], list[dict]]  # {source: [Raw]} -> rows
+    output: Output
+    after: tuple[str, ...] = ()  # Jobs that must run first
+
+    @classmethod
+    def from_module(cls, name: str, module) -> Job:
+        """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER)."""
+        sources = {s.name: s for s in module.SOURCES}
+        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())))

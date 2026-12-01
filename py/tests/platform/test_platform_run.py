@@ -1,0 +1,190 @@
+"""The Job platform through its one seam: run(jobs, ...) against a fake source and a local release store."""
+import json
+
+import pytest
+from fakes_platform import FakeSource, feed_job, ok
+
+from stockpilot.platform import run
+from stockpilot.platform.client import Response
+from stockpilot.platform.job import Policy
+from stockpilot.platform.releases import DirReleases
+
+DAY = "2026-11-20"
+GOOD = {"https://feed.test/a": [ok(b"x,1")], "https://feed.test/b": [ok(b"y,2")]}
+
+
+@pytest.fixture
+def store(tmp_path):
+    return DirReleases(tmp_path / "releases")
+
+
+def go(jobs, store, src, **kw):
+    kw.setdefault("sleep", lambda s: None)
+    kw.setdefault("env", {})
+    kw.setdefault("end", DAY)
+    kw.setdefault("start", DAY)
+    return run(jobs, releases=store, transport=src, **kw)
+
+
+def test_good_run_publishes_a_model_table_and_reports_rows_time_coverage(store):
+    [rep] = go([feed_job()], store, FakeSource(GOOD))
+    assert rep.ok and rep.rows_written == 2 and rep.rows_read == 2
+    assert rep.coverage == 1.0 and rep.gaps == [] and rep.seconds >= 0
+    assert "feed_t.parquet" in store.assets("model")
+
+
+def test_retry_with_backoff_then_success(store):
+    sleeps = []
+    src = FakeSource({"https://feed.test/a": [Response(503, b""), Response(503, b""), ok(b"x,1")], "https://feed.test/b": [ok(b"y,2")]})
+    [rep] = go([feed_job()], store, src, sleep=sleeps.append)
+    assert rep.ok and rep.coverage == 1.0
+    assert sleeps == sorted(sleeps) and len(sleeps) == 2 and sleeps[1] > sleeps[0]  # growing backoff
+
+
+def test_a_200_error_page_is_a_refusal_not_data(store):
+    src = FakeSource({"https://feed.test/a": [ok(b"<html>error"), ok(b"x,1")], "https://feed.test/b": [ok(b"y,2")]})
+    [rep] = go([feed_job()], store, src)
+    assert rep.ok and rep.rows_written == 2
+
+
+def test_a_missing_file_is_a_gap_with_a_reason(store):
+    [rep] = go([feed_job()], store, FakeSource({"https://feed.test/a": [ok(b"x,1")]}))
+    assert rep.ok and rep.coverage == 0.5
+    assert [(g.what, "404" in g.reason) for g in rep.gaps] == [("https://feed.test/b", True)]
+
+
+def test_refused_request_is_retried_on_another_runner(store):
+    src = FakeSource(GOOD, refuse_runners=frozenset({"leg0"}))
+    [rep] = go([feed_job()], store, src, legs=2)
+    assert rep.ok and rep.coverage == 1.0 and rep.gaps == []
+    assert {r for r, u in src.calls if u.endswith("/a")} >= {"leg0", "leg1"}  # leg0 refused, leg1 served it
+
+
+def test_refused_everywhere_is_a_named_gap(store):
+    src = FakeSource(GOOD, refuse_runners=frozenset({"leg0", "leg1"}))
+    [rep] = go([feed_job()], store, src, legs=2)
+    assert rep.coverage < 1.0 and rep.gaps and "403" in rep.gaps[0].reason
+
+
+def test_circuit_breaker_stops_hammering_a_dead_source(store):
+    urls = [f"https://feed.test/{i}" for i in range(20)]
+    src = FakeSource({}, refuse_runners=frozenset({"leg0"}))
+    pol = Policy(retries=1, backoff=0, breaker=3, min_interval=0.0)
+    go([feed_job(urls=urls, policy=pol)], store, src, workers=1)
+    assert len([c for c in src.calls if c[0] == "leg0"]) <= 3 * 2
+
+
+def test_second_run_fetches_nothing_and_writes_nothing(store):
+    src = FakeSource(GOOD)
+    go([feed_job()], store, src)
+    digest = store.assets("model")["feed_t.parquet"].sha256
+    puts = store.puts
+    n = len(src.calls)
+    [rep] = go([feed_job()], store, src)
+    assert len(src.calls) == n  # raw files are the run cache
+    assert store.puts == puts and store.assets("model")["feed_t.parquet"].sha256 == digest
+    assert rep.rows_written == 0 and rep.ok
+
+
+def test_conditional_request_reuses_raw_on_304(store):
+    src = FakeSource({"https://feed.test/a": [ok(b"x,1", etag='"v1"')], "https://feed.test/b": [ok(b"y,2")]})
+    go([feed_job()], store, src)
+    src.script["https://feed.test/a"] = [Response(304, b"")]
+    [rep] = go([feed_job()], store, src, refetch=True)
+    assert rep.ok and rep.rows_read == 2
+    assert any(h.get("If-None-Match") == '"v1"' for h in src.headers)
+
+
+def test_fan_out_runs_requests_in_parallel(store):
+    urls = [f"https://feed.test/{i}" for i in range(8)]
+    src = FakeSource({u: [ok(b"k%d,1" % i)] for i, u in enumerate(urls)}, delay=0.05)
+    pol = Policy(retries=1, backoff=0, breaker=50, min_interval=0.0)
+    [rep] = go([feed_job(urls=urls, policy=pol)], store, src, workers=4)
+    assert rep.rows_written == 8 and src.peak > 1
+
+
+def test_min_interval_spaces_requests(store):
+    sleeps = []
+    pol = Policy(retries=1, backoff=0, breaker=50, min_interval=1.1)
+    go([feed_job(policy=pol)], store, FakeSource(GOOD), workers=1, sleep=sleeps.append)
+    assert any(s > 0 for s in sleeps)
+
+
+def test_one_failing_job_leaves_the_unrelated_one_green_and_blocks_its_dependent(store):
+    jobs = [feed_job("bad", boom=True), feed_job("good"), feed_job("child", after=("bad",))]
+    reps = {r.name: r for r in go(jobs, store, FakeSource(GOOD))}
+    assert reps["good"].ok and reps["good"].rows_written == 2
+    assert not reps["bad"].ok and "transform blew up" in reps["bad"].error
+    assert not reps["child"].ok and "bad" in reps["child"].error
+    assert "bad_t.parquet" not in store.assets("model")
+
+
+def test_dependency_order(store):
+    order = []
+    a, b = feed_job("a", after=("b",)), feed_job("b")
+    t = b.transform
+    b2 = type(b)(b.name, b.sources, lambda raw: (order.append("b"), t(raw))[1], b.output)
+    a_t = a.transform
+    a2 = type(a)(a.name, a.sources, lambda raw: (order.append("a"), a_t(raw))[1], a.output, a.after)
+    go([a2, b2], store, FakeSource(GOOD))
+    assert order == ["b", "a"]
+
+
+def test_invariant_violation_fails_the_job_and_publishes_nothing(store):
+    job = feed_job()
+    job = type(job)(job.name, job.sources, lambda raw: [{"key": "x", "value": 1}, {"key": "x", "value": 2}], job.output)
+    [rep] = go([job], store, FakeSource(GOOD))
+    assert not rep.ok and "duplicate" in rep.error and "feed_t.parquet" not in store.assets("model")
+
+
+def test_raw_files_are_kept_compressed_one_release_per_source_per_year(store):
+    go([feed_job()], store, FakeSource(GOOD))
+    names = store.assets("raw-feed-2026")
+    assert len(names) == 2 and all(n.endswith(".gz") for n in names)
+
+
+def test_raw_release_holds_at_most_365_files(store):
+    for i in range(365):
+        store.put("raw-feed-2026", f"f{i}.gz", b"x")
+    [rep] = go([feed_job()], store, FakeSource(GOOD))
+    assert not rep.ok and "365" in rep.error
+
+
+def test_replay_answers_from_recordings_and_fails_without_one(store, tmp_path):
+    from stockpilot.platform.client import record_into
+
+    rec = tmp_path / "rec"
+    record_into(rec, FakeSource(GOOD))(type("R", (), {"url": "https://feed.test/a", "headers": {}, "runner": "r"})())
+    store2 = DirReleases(tmp_path / "rel2")
+    [rep] = run([feed_job(urls=["https://feed.test/a"])], releases=store2, env={"STOCKPILOT_REPLAY": str(rec)}, start=DAY, end=DAY, sleep=lambda s: None)
+    assert rep.ok and rep.rows_written == 1
+    assert (rec / "feed.test").is_dir()
+    [rep] = run([feed_job(urls=["https://feed.test/zzz"])], releases=DirReleases(tmp_path / "rel3"), env={"STOCKPILOT_REPLAY": str(rec)}, start=DAY, end=DAY, sleep=lambda s: None)
+    assert not rep.ok and "no recording" in rep.error
+
+
+def test_summary_rows_go_through_the_door_as_counts_only(store):
+    class Door:
+        def __init__(self):
+            self.sent = []
+
+        def job_begin(self, kind, run_id, subject="all"):
+            self.sent.append(("begin", kind))
+
+        def job_end(self, run_id, ok, result=None, error=None):
+            self.sent.append(("end", ok, result, error))
+
+    door = Door()
+    go([feed_job("good"), feed_job("bad", boom=True)], store, FakeSource(GOOD), door=door)
+    ends = [s for s in door.sent if s[0] == "end"]
+    assert len(ends) == 2
+    summary = json.loads(next(s for s in ends if s[1])[2])
+    assert set(summary) == {"kind", "ok", "rows", "seconds", "coverage", "gaps"} and summary["rows"] == 2
+
+
+def test_matrix_legs_fetch_their_share_then_merge_reroutes_what_was_refused(store):
+    src = FakeSource(GOOD, refuse_runners=frozenset({"leg0"}))
+    legs = [go([feed_job()], store, src, leg=(i, 2)) for i in (0, 1)]
+    assert all(r[0].ok for r in legs) and "feed_t.parquet" not in store.assets("model")  # legs publish nothing
+    [rep] = go([feed_job()], store, src, runner="merge")
+    assert rep.ok and rep.rows_written == 2 and rep.gaps == [] and ("merge", "https://feed.test/a") in src.calls

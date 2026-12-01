@@ -35,7 +35,7 @@ PRODUCTION_READ = re.compile(
 MANUAL = {
     "calendar.yml", "dividends.yml", "facts.yml", "forecast.yml", "fundholdings.yml", "funds.yml", "history.yml", "lists.yml",
     "market.yml", "mechanical.yml", "news.yml", "record.yml", "screen.yml", "universe.yml", "usprices.yml",
-    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml",
+    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml", "run.yml",
 }
 
 
