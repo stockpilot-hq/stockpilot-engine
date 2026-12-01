@@ -6,11 +6,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from stockpilot.platform import run  # noqa: E402
-from stockpilot.platform.__main__ import load  # noqa: E402
-from stockpilot.platform.client import record_into, urllib_transport  # noqa: E402
-from stockpilot.platform.releases import DirReleases  # noqa: E402
-from stockpilot.platform.report import render  # noqa: E402
+from stockpilot.platform import run
+from stockpilot.platform.__main__ import load
+from stockpilot.platform.client import record_into, urllib_transport
+from stockpilot.platform.releases import DirReleases
+from stockpilot.platform.report import render
 
 
 def main(job: str, start: str, end: str, out: str) -> int:

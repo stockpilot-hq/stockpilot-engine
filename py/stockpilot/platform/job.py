@@ -16,7 +16,7 @@ class Policy:
     backoff: float = 0.5  # first wait; doubles each retry
     breaker: int = 5  # consecutive failures that open the circuit for this runner
     headers: Mapping[str, str] = field(default_factory=dict)
-    reject: Callable[["object"], str | None] | None = None  # a Response -> reason, for a 200 that is an error page
+    reject: Callable[[object], str | None] | None = None  # a Response -> reason, for a 200 that is an error page
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,7 @@ class Job:
     after: tuple[str, ...] = ()  # Jobs that must run first
 
     @classmethod
-    def from_module(cls, name: str, module) -> "Job":
+    def from_module(cls, name: str, module) -> Job:
         """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER)."""
         sources = {s.name: s for s in module.SOURCES}
         return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())))

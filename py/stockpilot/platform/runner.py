@@ -1,6 +1,7 @@
 """The dependency-ordered runner: fetch (fan-out, reroute) -> raw layer -> transform -> invariants -> content-hash publish -> report."""
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import threading
@@ -9,16 +10,24 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 
+from stockpilot.io.clock import ist_now
+
 from .cache import HttpCache
-from .client import Client, Missing, Refused, ReplayMiss, Transport, replay_transport, urllib_transport
+from .client import (
+    Client,
+    Missing,
+    Refused,
+    ReplayMiss,
+    Transport,
+    replay_transport,
+    urllib_transport,
+)
 from .fanout import fan_out, leg_items
 from .job import Item, Job, Window
 from .publish import MODEL_TAG, check_rows, publish_table
 from .releases import RAW_LIMIT, RawLimit, compress, raw_name, raw_tag
 from .report import Gap, JobReport, post_summaries
 from .watermark import Watermarks
-
-import gzip
 
 STATE = "_state.json"
 
@@ -128,7 +137,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
     try:
         if deps_failed:
             raise RuntimeError(f"blocked by failed Job {', '.join(deps_failed)}")
-        end = ctx["end"] or date.today().isoformat()
+        end = ctx["end"] or ist_now().date().isoformat()
         start = ctx["start"] or min((wm.next_day(s) or end for s in job.sources), default=end)
         window = Window(min(start, end), end)
         f = _Fetch(job, ctx["store"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
