@@ -65,6 +65,7 @@
       "/api/calls",
       "/api/calls/compare",
       "/api/data/:dataset",
+      "/api/documents/:id",
       "/api/errors",
       "/api/fund-calls",
       "/api/fund-holdings",
