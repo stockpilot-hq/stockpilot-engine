@@ -1,4 +1,4 @@
-// Guards for the chapter 10 money review (docs/areas/MONEY-review.md): each test pins one fixed wrong number.
+// Guards for the chapter 10 money review: each test pins one fixed wrong number.
 import { describe, expect, it } from "vitest";
 import { rsuView } from "../../../money/src/rsu/rsu";
 import { harvest, rulesFor } from "../../../money/src/tax/tax";
