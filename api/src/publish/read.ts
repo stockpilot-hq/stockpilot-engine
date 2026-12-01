@@ -109,6 +109,12 @@ async function slices<B>(ctx: Ctx, dataset: string, run: string, names: string[]
   return got.filter((b): b is B => b !== null);
 }
 
+/** Ask for the layout of several per-stock datasets together, so the later `readStocks` of each starts at its slices:
+ * a screen that reads stocks of three datasets makes one trip for all three layouts instead of one each in turn. */
+export async function readLayouts(ctx: Ctx, datasets: string[]): Promise<void> {
+  await Promise.all(datasets.map((d) => layout(ctx, d)));
+}
+
 /** The rows of a per-stock dataset that belong to these symbols (a stock on both exchanges has two rows). */
 export async function readStocks<T extends { symbol?: unknown }>(
   ctx: Ctx,

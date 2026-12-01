@@ -9,14 +9,14 @@ import {
   type PartsResponse,
 } from "@stockpilot/contract";
 import type { Ctx } from "../app";
-import { currentPointer, peekPointer } from "./lib";
+import { currentPointer, POINTER_TTL_MS, peekPointer } from "./lib";
 
-type Memory = { parts: Map<string, unknown> };
+type Memory = { parts: Map<string, unknown>; current: Map<string, { run: string; at: number }> };
 const memories = new WeakMap<object, Memory>();
 const memoryOf = (ctx: Ctx): Memory => {
   let m = memories.get(ctx.d1);
   if (!m) {
-    m = { parts: new Map() };
+    m = { parts: new Map(), current: new Map() };
     memories.set(ctx.d1, m);
   }
   return m;
@@ -91,6 +91,13 @@ export async function readCurrent<T = unknown>(
   dataset: string,
   part: string,
 ): Promise<{ run: string; body: T } | null> {
+  const mem = memoryOf(ctx);
+  // A part read this way a moment ago names its run: the repeat costs no trip (the 30 s the pointer is kept for).
+  const seen = mem.current.get(`${dataset}/${part}`);
+  if (seen && ctx.now().getTime() - seen.at < POINTER_TTL_MS) {
+    const held = mem.parts.get(keyOf(dataset, seen.run, part));
+    if (held !== undefined) return { run: seen.run, body: held as T };
+  }
   if (peekPointer(ctx, dataset) === undefined) {
     const r = (await ctx.d1
       .prepare(
@@ -98,11 +105,13 @@ export async function readCurrent<T = unknown>(
       )
       .bind(dataset, part, dataset)
       .first()) as { run_id: string; body: string } | null;
-    if (r)
+    if (r) {
+      mem.current.set(`${dataset}/${part}`, { run: r.run_id, at: ctx.now().getTime() });
       return {
         run: r.run_id,
         body: remember(ctx, keyOf(dataset, r.run_id, part), JSON.parse(r.body) as T),
       };
+    }
   }
   // The pointer is held, or the one statement found nothing (no run yet, or the run lacks this part): the pointer says which.
   const p = await currentPointer(ctx, dataset);

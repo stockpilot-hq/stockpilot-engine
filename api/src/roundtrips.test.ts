@@ -10,7 +10,6 @@ export const MAX_SEQUENTIAL_TRIPS = 3;
 /** Screens known to make more sequential trips than that today, with the reason. The test fails if a listed screen is
  * within the limit (take it off) and if an unlisted one goes over. */
 const OVER_TODAY: Record<string, string> = {
-  today: "held, watched, calls, budget, news and market are read one after another: #307",
   watchlist: "one history lookup per watched stock, one after another: #309",
   stock:
     "the stock, its series, its load state, its calls and its news are read one after another: #311",
