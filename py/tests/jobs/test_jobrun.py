@@ -131,7 +131,7 @@ def test_kinds_and_payload_keys_come_from_the_contract():
 
 def test_a_kind_with_no_handler_fails_plainly():
     r, sink = runner()
-    job_id = r.run(r.enqueue("backup", {}, asked_by="system"))
+    job_id = r.run(r.enqueue("weekly_review", {}, asked_by="system"))
     assert sink.jobs[job_id]["status"] == "failed" and "not set up" in sink.jobs[job_id]["error"]
 
 

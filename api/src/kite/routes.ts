@@ -63,8 +63,8 @@ export function kiteRoutes(ctx: Ctx, opts: { kite?: KiteClient; github?: GithubB
 
   // Refresh: one documents run per day key; a press while one is queued or running changes nothing.
   app.post("/api/refresh", ctx.guard.person, async (c) => {
-    // Written now, started by nothing until cutover: the Worker dispatches only once this is switched on.
-    if (envOf().DOCUMENTS_LIVE !== "1") return c.json({ error: "Refresh starts at cutover." }, 503);
+    // Written now, started by nothing until launch: the Worker dispatches only once this is switched on.
+    if (envOf().DOCUMENTS_LIVE !== "1") return c.json({ error: "Refresh starts at launch." }, 503);
     const bot = github();
     if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
     const day = istDay(ctx.now());

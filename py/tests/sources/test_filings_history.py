@@ -5,7 +5,7 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from stockpilot import backup, store
+from stockpilot import store
 from stockpilot.sources import filings
 
 X = Path(__file__).parents[1] / "fixtures" / "dossier" / "xbrl"
@@ -308,10 +308,6 @@ def test_file_fetcher_shares_the_session_spacing_and_stops_at_the_cap():
     assert time.time() - t >= 0.9                                   # waited out the 1.1 s spacing
     assert fj("/p") == []
     assert filings.fetchers(S(b"x" * 101))[1]("https://nsearchives/big.xml", 100) is None
-
-
-def test_quarterly_table_is_backed_up():
-    assert "quarterly" in backup.MARKET_TABLES
 
 
 def test_symbols_to_load_puts_holdings_then_watchlist_first(tmp_path):
