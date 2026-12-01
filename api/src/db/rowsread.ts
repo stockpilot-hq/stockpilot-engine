@@ -112,7 +112,7 @@ export class MeasuredD1 extends SqliteD1 {
           : undefined;
     let total = 0;
     for (const p of plan) {
-      const d = String(p.detail);
+      const d = String(p.detail).replace(/ LEFT-JOIN$/, ""); // the plan marks the inner side of a left join
       const scan = /^SCAN (\S+)/.exec(d);
       if (scan) {
         total += this.tableRows(real(scan[1] as string));

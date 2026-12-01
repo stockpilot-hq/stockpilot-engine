@@ -60,30 +60,77 @@ export const SettingsResponse = z.object({
 });
 export type SettingsResponse = z.infer<typeof SettingsResponse>;
 
-/** `GET /api/portfolio/plan` (owner only): this month's money and the mix against the target, worked out from the
- * stored trades, holdings, prices and the owner's two settings. Shares are fractions of the priced total. */
-export const PlanResponse = z.object({
-  month: Month,
-  /** The month's own budget, else the default; null until one is set. */
-  budget: z.number().nullable(),
-  /** Rupees put into stocks and funds this month (RSU vests are not bought). */
-  spent: z.number(),
-  /** Budget less spent, never below zero; null with no budget. */
-  left: z.number().nullable(),
-  mix: z.object({
-    target_set: z.boolean(),
-    total: z.number(),
-    rows: z.array(
-      z.object({
-        class: z.string(),
-        label: z.string(),
-        value: z.number(),
-        share: z.number(),
-        target: z.number().nullable(),
-      }),
-    ),
-    /** Holdings with no price yet, left out of the shares. */
-    unpriced: z.number().int(),
-  }),
+/** What we own against the target mix, worked out from the stored holdings, prices and the owner's target. Shares are
+ * fractions of the priced total. */
+export const PlanMix = z.object({
+  target_set: z.boolean(),
+  total: z.number(),
+  rows: z.array(
+    z.object({
+      class: z.string(),
+      label: z.string(),
+      value: z.number(),
+      share: z.number(),
+      target: z.number().nullable(),
+    }),
+  ),
+  /** Holdings with no price yet, left out of the shares. */
+  unpriced: z.number().int(),
 });
-export type PlanResponse = z.infer<typeof PlanResponse>;
+export type PlanMix = z.infer<typeof PlanMix>;
+
+/** One held stock's name, sector and last close, as the Holdings table draws it (no sparkline: Holdings draws none). */
+export const HoldingQuote = z.object({
+  symbol: z.string().min(1),
+  name: z.string().nullable(),
+  sector: z.string().nullable(),
+  price: z.number().nullable(),
+  prev_close: z.number().nullable(),
+  price_on: z.string().nullable(),
+});
+export type HoldingQuote = z.infer<typeof HoldingQuote>;
+
+/** Today's call on a held stock, as the chip the table shows. A stock with no call is absent from `calls`. */
+export const HoldingCall = z.object({
+  symbol: z.string().min(1),
+  chip: z.enum(["sell", "weak", "keep", "buy", "watch"]),
+  chance: z.number().nullable(),
+});
+export type HoldingCall = z.infer<typeof HoldingCall>;
+
+/** A holding outside India, from the owner's statement (rupee figures as the statement gives them; a figure it
+ * does not give is null). */
+export const OutsideHolding = z.object({
+  as_of: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  symbol: z.string().min(1),
+  quantity: z.number().nullable(),
+  cost_basis_inr: z.number().nullable(),
+  value_inr: z.number().nullable(),
+  price_usd: z.number().nullable(),
+});
+export type OutsideHolding = z.infer<typeof OutsideHolding>;
+
+/** `GET /api/portfolio/overview`: everything the Holdings screen draws, in one read (the rows, the names and prices,
+ * today's calls, the holdings outside India, this month's money and the mix). `money` and `mix` are the owner's alone. */
+export const OverviewResponse = z.object({
+  holdings: z.array(RawHolding),
+  quotes: z.array(HoldingQuote),
+  calls: z.array(HoldingCall),
+  /** The day of the calls that were read; null while none have been published, so a missing call can say why. */
+  calls_as_of: z.string().nullable(),
+  outside: z.array(OutsideHolding),
+  money: z
+    .object({
+      month: Month,
+      /** This month's budget: its own figure, else the default; null until one is set. */
+      budget: z.number().nullable(),
+      /** The default and each month's own figure, as saved (the edit writes them back). */
+      default: z.number().nullable(),
+      months: z.record(Month, z.number()),
+      spent: z.number(),
+    })
+    .nullable(),
+  /** What we own against the target (the owner's alone, like `money`): null for others. */
+  mix: PlanMix.nullable(),
+});
+export type OverviewResponse = z.infer<typeof OverviewResponse>;

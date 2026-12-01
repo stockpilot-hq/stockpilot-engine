@@ -9,7 +9,7 @@ import {
   type PartsResponse,
 } from "@stockpilot/contract";
 import type { Ctx } from "../app";
-import { currentPointer, peekPointer } from "./lib";
+import { currentPointer, type PointerRow, peekPointer, rememberPointer } from "./lib";
 
 type Memory = { parts: Map<string, unknown> };
 const memories = new WeakMap<object, Memory>();
@@ -94,11 +94,13 @@ export async function readCurrent<T = unknown>(
   if (peekPointer(ctx, dataset) === undefined) {
     const r = (await ctx.d1
       .prepare(
-        "select run_id, body from parts where dataset = ? and part = ? and run_id = (select run_id from pointers where dataset = ?)",
+        "select pointers.*, parts.body from pointers left join parts on parts.dataset = pointers.dataset and parts.run_id = pointers.run_id and parts.part = ? where pointers.dataset = ?",
       )
-      .bind(dataset, part, dataset)
-      .first()) as { run_id: string; body: string } | null;
-    if (r)
+      .bind(part, dataset)
+      .first()) as (PointerRow & { body: string | null }) | null;
+    // The pointer came with the part: keep it, so a second read of this dataset costs no trip.
+    if (r) rememberPointer(ctx, r);
+    if (r?.body != null)
       return {
         run: r.run_id,
         body: remember(ctx, keyOf(dataset, r.run_id, part), JSON.parse(r.body) as T),

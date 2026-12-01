@@ -1,3 +1,4 @@
+import type { OverviewResponse } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
 import { makeApp } from "../testkit";
 
@@ -65,20 +66,11 @@ describe("portfolio routes", () => {
       insert into trades (trade_key,account,source,source_ref,kind,symbol,isin,side,trade_date,quantity,price,currency,status)
         values ('t1','main','tradebook','r','stock','AAA',null,'buy','${month}-01',4,100,'INR','confirmed');
     `);
-    const p = (await (await app.request("/api/portfolio/plan")).json()) as {
-      budget: number;
-      spent: number;
-      left: number;
-      mix: {
-        total: number;
-        unpriced: number;
-        rows: { class: string; share: number; target: number }[];
-      };
-    };
-    expect([p.budget, p.spent, p.left]).toEqual([1000, 400, 600]);
-    expect(p.mix.total).toBe(300);
-    expect(p.mix.unpriced).toBe(1);
-    expect(p.mix.rows.map((r) => [r.class, r.share, r.target])).toEqual([
+    const p = (await (await app.request("/api/portfolio/overview")).json()) as OverviewResponse;
+    expect([p.money?.budget, p.money?.spent]).toEqual([1000, 400]);
+    expect(p.mix?.total).toBe(300);
+    expect(p.mix?.unpriced).toBe(1);
+    expect(p.mix?.rows.map((r) => [r.class, r.share, r.target])).toEqual([
       ["stocks", 1, 0.5],
       ["gold", 0, 0.5],
     ]);

@@ -327,11 +327,18 @@ export default function routes(ctx: Ctx) {
   app.post("/api/money/fx-refresh", ctx.guard.ingest, async (c) => {
     const today = istDay(ctx.now());
     let since = today;
-    try {
-      const body = JSON.parse(rawBody(c)) as { since?: unknown };
+    const text = rawBody(c);
+    if (text.trim() !== "") {
+      // A body that is not JSON is the caller's mistake: say so, never fill from the wrong day in silence.
+      let body: { since?: unknown };
+      try {
+        body = JSON.parse(text) as { since?: unknown };
+      } catch {
+        return c.json({ error: "bad body" }, 400);
+      }
       if (typeof body.since === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.since))
         since = body.since;
-    } catch {}
+    }
     try {
       return c.json({ added: await refreshRates(ctx.d1, today, since) });
     } catch (err) {
@@ -366,10 +373,18 @@ export default function routes(ctx: Ctx) {
         costUsd: l.costPerUnit || null,
         estimated: l.estimated,
       }));
-      const p = (await ctx.d1
-        .prepare("select date, close from us_prices where symbol = ? order by date desc limit 1")
-        .bind(symbol)
-        .first()) as { date: string; close: number } | null;
+      // The newest stored US close; else the price on the owner's own statement, with the statement's day.
+      const p =
+        ((await ctx.d1
+          .prepare("select date, close from us_prices where symbol = ? order by date desc limit 1")
+          .bind(symbol)
+          .first()) as { date: string; close: number } | null) ??
+        ((await ctx.d1
+          .prepare(
+            "select as_of as date, price_usd as close from fidelity_holdings where symbol = ? and price_usd is not null order by as_of desc limit 1",
+          )
+          .bind(symbol)
+          .first()) as { date: string; close: number } | null);
       if (!p) warnings.push(`No price for ${symbol}.`);
       const view =
         p && fx

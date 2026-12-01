@@ -28,14 +28,14 @@ export async function readList<T = Record<string, unknown>>(
   ctx: Ctx,
   dataset: string,
 ): Promise<{ as_of: string | null; rows: T[] }> {
-  const meta = await readCurrent<{ n?: number; as_of?: string; parts?: string[] }>(
-    ctx,
-    dataset,
-    "meta",
-  );
+  // `meta` and `all` are asked together: a dataset that is one part `all` is then read in one trip, not two.
+  const [meta, whole] = await Promise.all([
+    readCurrent<{ n?: number; as_of?: string; parts?: string[] }>(ctx, dataset, "meta"),
+    readCurrent<Rows<T>>(ctx, dataset, "all"),
+  ]);
   if (!meta) {
     // A dataset written as one part `all` and no `meta`. The pointer is asked only when a run exists.
-    const rows = await readDataset<T>(ctx, dataset);
+    const rows = whole && Array.isArray(whole.body.rows) ? whole.body.rows : [];
     return {
       as_of: rows.length ? ((await currentPointer(ctx, dataset))?.asOf ?? null) : null,
       rows,
@@ -99,6 +99,13 @@ export async function readDetail(
 async function layout(ctx: Ctx, dataset: string): Promise<{ run: string; n: number } | null> {
   const meta = await readCurrent<{ n: number }>(ctx, dataset, "meta");
   return meta && meta.body.n > 0 ? { run: meta.run, n: meta.body.n } : null;
+}
+
+/** Reads the layout (run and slice count) of these per-stock datasets side by side, so a later read of their slices
+ * costs no trip for it. A route that must first read its own rows to know which stocks it needs calls this beside that
+ * read, and the slices follow one trip later instead of two. */
+export async function readLayouts(ctx: Ctx, datasets: string[]): Promise<void> {
+  await Promise.all(datasets.map((d) => layout(ctx, d)));
 }
 
 /** The slices read side by side; a slice the run does not hold counts as empty. */
