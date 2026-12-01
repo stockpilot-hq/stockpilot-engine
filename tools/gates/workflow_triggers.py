@@ -1,6 +1,7 @@
 """Workflow-triggers gate: every workflow except ci.yml and promote.yml starts only by workflow_dispatch (v3.2, #297: Jobs start by hand only until launch, so
 no workflow carries a `schedule`). The one exception to "dispatch only" is fullstack.yml (v3.2 #298): a push to a named
-integration branch plus workflow_dispatch, with explicit `permissions` and no Cloudflare secret or address. No other push, pull_request or other event may start one.
+integration branch plus workflow_dispatch, with explicit `permissions` and no Cloudflare secret or address. The other is rebuild.yml
+(v3.2 #312): a push to `main` limited to the paths `ops/rebuild/**`, plus workflow_dispatch, with explicit `permissions`. No other push, pull_request or other event may start one.
 
 A workflow that ever runs on a `schedule` (or a reusable workflow it calls) never reads production: no `curl`/`wget`, no call to
 the smoke, status or check tools, and no `/api/status` or `/api/checks` route (the Cloudflare read budget).
@@ -19,6 +20,7 @@ import yaml
 
 EXEMPT = {"ci.yml", "promote.yml"}
 FULLSTACK = {"fullstack.yml"}  # v3.2 #298: a push to the named integration branch, or by hand; no Cloudflare, explicit permissions
+REBUILD = {"rebuild.yml"}  # v3.2 #312: runs every Job once in production; started by merging a change under ops/rebuild/, or by hand
 REUSABLE = {"_job.yml"}  # called by the dispatch-only workflows; starts nothing by itself
 MAIN_GUARD = "refs/heads/main"
 CLOUDFLARE = re.compile(r"secrets\.(CF_|D1_|INGEST_HMAC_KEY|SP_)|vars\.APP_URL|workers\.dev|CLOUDFLARE|wrangler")
@@ -65,7 +67,7 @@ def _permission_problems(name, doc, docs):
 
 
 def _schedule_problems(name, doc):
-    if name in MANUAL or name in EXEMPT or name in REUSABLE or name in FULLSTACK:
+    if name in MANUAL or name in EXEMPT or name in REUSABLE or name in FULLSTACK or name in REBUILD:
         return [f"{name}: a manual workflow has a schedule; Jobs start by hand only (#297), delete its `schedule`"] if _crons(doc) and name in MANUAL else []
     return [f"{name}: not classified; add it to MANUAL in tools/gates/workflow_triggers.py"]
 
@@ -91,6 +93,18 @@ def _fullstack_problems(name, doc, text):
     hit = CLOUDFLARE.search(text)
     if hit:
         out.append(f"{name}: uses Cloudflare or the production app ({hit.group(0)!r}); the full-stack run makes no Cloudflare call")
+    return out
+
+
+def _rebuild_problems(name, doc):
+    out = []
+    on = doc.get("on", doc.get(True)) or {}
+    push = on.get("push") if isinstance(on, dict) else None
+    push = push if isinstance(push, dict) else {}
+    if push.get("branches") != ["main"] or push.get("paths") != ["ops/rebuild/**"]:
+        out.append(f"{name}: `push` must be limited to `branches: [main]` and `paths: [ops/rebuild/**]`")
+    if not isinstance(doc.get("permissions"), dict):
+        out.append(f"{name}: declare top-level `permissions:` (the default workflow token is read-only)")
     return out
 
 
@@ -136,6 +150,10 @@ def check(files):
             ok = got == {"push", "workflow_dispatch"}
             allowed = "push (named branches) and workflow_dispatch"
             problems.extend(_fullstack_problems(name, doc, text))
+        elif name in REBUILD:
+            ok = got == {"push", "workflow_dispatch"}
+            allowed = "push (main, ops/rebuild/** only) and workflow_dispatch"
+            problems.extend(_rebuild_problems(name, doc))
         else:
             ok = got == {"workflow_dispatch"}
             allowed = "workflow_dispatch"
