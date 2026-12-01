@@ -6,13 +6,12 @@ KEY = "k" * 40
 
 
 class FakeRuntimeWorker:
-    def __init__(self, cap: int = 2):
+    def __init__(self):
         self.runs: dict[str, dict] = {}        # key -> row
         self.rows: dict[str, dict] = {}        # dataset -> {id: row} of the last published run, read back from its parts
         self.finished: dict[str, dict] = {}    # dataset -> the last finish body (source, as_of, rows, summary)
         self.ingested: dict[str, list] = {}    # dataset -> rows a Job kept through the ingest door
         self.cache: dict[str, str] = {}
-        self.cap, self.used = cap, 0
         self.calls: list[tuple[str, str]] = []
         self.refuse_begin: tuple[int, str] | None = None
         self.fail_finish: str | None = None
@@ -64,10 +63,7 @@ class FakeRuntimeWorker:
         if route == "/api/model/claim":
             if (k := (data["kind"], data["model"], data["brief_hash"])) and str(k) in self.cache:
                 return 200, {"cached": True, "answer": self.cache[str(k)]}
-            if self.used >= self.cap:
-                return 429, {"error": "daily cap reached", "message": "Next update tomorrow"}
-            self.used += 1
-            return 200, {"cached": False, "left": self.cap - self.used}
+            return 200, {"cached": False}
         if route == "/api/model/answer":
             self.cache[str((data["kind"], data["model"], data["brief_hash"]))] = data["answer"]
             return 200, {"ok": True}

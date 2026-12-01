@@ -17,7 +17,7 @@ from .weights import rank_items
 
 KIND = "news"
 ITEMS = "news_items"
-# Quota: the model gate allows 200 `news_tag` calls a day (api/src/jobs/models.ts). A run judges at most 30 items, so 3
+# Quota: a run judges at most 30 items, so 3
 # calls of 10; Haiku, the smallest model (py/stockpilot/model/kinds.py), judges headline-level impact well enough.
 MAX_JUDGED_PER_RUN = 30
 MODEL_KIND = "news_tag"
@@ -49,7 +49,7 @@ def item_row(i: dict) -> dict:
 
 
 class GatedModel:
-    """`ask(prompt) -> text` through the Worker's gate (daily cap, answer cache); counts the calls the CLI really made."""
+    """`ask(prompt) -> text` through the Worker's gate (answer cache); counts the calls the CLI really made."""
 
     def __init__(self, ctx: JobContext):
         self.ctx, self.calls = ctx, 0
@@ -104,7 +104,6 @@ def run(ctx: JobContext, *, fetch=None, model=None, article=None, universe=None,
             ctx.client._ok("/api/news/impact", {"rows": out, "judged_ids": answered})
         judged = len(answered)
     calls = getattr(model, "calls", 0)
-    # The Worker's model_usage table counts every claim per day (`/api/model/status`); this line is the per-run share.
     ctx.progress.line(f"model calls this run: {calls}")
     return f"{len(items)} news items ranked, {judged} judged, {calls} model calls"
 
