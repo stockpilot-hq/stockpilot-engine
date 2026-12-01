@@ -149,8 +149,8 @@ describe("date added and move since", () => {
     expect(addedLine({ ...withClose(100), price: null } as never).move).toBeNull();
   });
 
-  const run = (flags: Record<string, boolean>) => {
-    const answer = { items: [withClose(100)], not_now: [] };
+  const run = (flags: Record<string, boolean>, close: number | null = 100) => {
+    const answer = { items: [withClose(close)], not_now: [] };
     vi.stubGlobal(
       "fetch",
       vi.fn(async (u: string) => Response.json(u.startsWith("/api/flags") ? { flags } : answer)),
@@ -180,5 +180,12 @@ describe("date added and move since", () => {
     const line = await screen.findByTestId("wl-added");
     expect(line.textContent).toContain("Added 1 Nov");
     expect(line.textContent).toContain("+23.4% since added");
+  });
+  it("says why there is no move when we hold no close from the day it was added", async () => {
+    run({ "banner.watchlist.added": false }, null);
+    const line = await screen.findByTestId("wl-added");
+    expect(line.textContent).toContain("Added 1 Nov");
+    expect(line.textContent).toContain("No price from that day");
+    expect(line.textContent).not.toContain("since added");
   });
 });

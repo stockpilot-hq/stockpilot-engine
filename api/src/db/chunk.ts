@@ -11,14 +11,15 @@ export function chunks<T>(list: T[], size = CHUNK): T[][] {
   return out;
 }
 
-/** Run `query` for each part of `list`; `marks` is "?,?,?" sized to that part. Rows of all parts, in part order. */
+/** Run `query` for each part of `list`, the parts side by side (one round trip deep however long the list); `marks` is
+ * "?,?,?" sized to that part. Rows of all parts, in part order. */
 export async function inChunks<V, R>(
   list: V[],
   query: (part: V[], marks: string) => Promise<R[]>,
   size = CHUNK,
 ): Promise<R[]> {
-  const out: R[] = [];
-  for (const part of chunks(list, size))
-    out.push(...(await query(part, part.map(() => "?").join(","))));
-  return out;
+  const got = await Promise.all(
+    chunks(list, size).map((part) => query(part, part.map(() => "?").join(","))),
+  );
+  return got.flat();
 }
