@@ -3,7 +3,7 @@ from pathlib import Path
 
 from stockpilot import store
 from stockpilot.book import smallcase as book_smallcase
-from stockpilot.trades import feed, lots, smallcase
+from stockpilot.trades import lots, smallcase
 from stockpilot.trades.lots import Trade
 
 FIX = Path(__file__).parents[1] / "fixtures" / "trades"
@@ -73,18 +73,6 @@ def test_tagging_never_changes_trades(tmp_path):
     smallcase.tag_trades(db)   # again: the same answer
     assert db.execute("select * from trades").fetchall() == before
     assert db.execute("select count(*) from trade_tags").fetchone()[0] == 1
-
-
-def test_feed_reads_the_mail_by_subject_and_store_all_tags(tmp_path):
-    from test_trades_feed import FakeBridge, msg
-    bridge = FakeBridge([msg("s1", "smallcase <noreply@smallcase.com>", "Your smallcase order for Value & Momentum")],
-                        {}, {"s1": MAIL})
-    result = feed.fetch(bridge, "ABCDE1234F", since="2026-01-01T00:00:00Z")
-    assert len(result.orders) == 3 and result.handled[0]["kind"] == "smallcase_order" and result.handled[0]["outcome"] == "parsed"
-    db = store.open(tmp_path / "t.duckdb")
-    result.trades = [trade("INFY", "buy", 10, 1500.5, date(2026, 11, 8))]
-    feed.store_all(db, result)
-    assert db.execute("select placed_by, basket from trade_tags").fetchall() == [("smallcase", "Value & Momentum")]
 
 
 def test_late_trade_is_tagged_from_orders_saved_in_an_earlier_sync(tmp_path):

@@ -78,6 +78,14 @@ class _Fetch:
         return Raw(source, item.url, item.day, gzip.decompress(data)) if data is not None else None
 
     def one(self, source: str, item: Item, runner: str) -> _Outcome:
+        if self.job.sources[source].private:  # owner data: straight from the door, never kept
+            try:
+                res = self.client(source, runner).get(item.url)
+            except Missing as e:
+                return _Outcome(item, gap=str(e))
+            except Refused as e:
+                return _Outcome(item, gap=f"refused on {runner}: {e}", refused=True)
+            return _Outcome(item, Raw(source, item.url, item.day, res.body))
         if not self.refetch:
             kept = self._stored(source, item)
             if kept:
@@ -176,8 +184,11 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             return _finish(rep, t0)
         rows = job.transform(raw)
         rep.rows_read = len(rows)
+        rep.info = getattr(rows, "info", None)
         check_rows(rows, job.output, raw)
-        if rows:
+        if rows and job.output.door:
+            rep.rows_written = job.output.door(rows)
+        elif rows:
             pub = publish_table(ctx["store"], job.output, rows)
             rep.rows_written = len(rows) if pub.written else 0
     except ReplayMiss as e:

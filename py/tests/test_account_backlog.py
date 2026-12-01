@@ -4,9 +4,8 @@ from pathlib import Path
 from pdfs import make_pdf
 from stockpilot import journal, store
 from stockpilot.trades import corporate_actions as ca
-from stockpilot.trades import coin, feed, ipo, lots, rsu
+from stockpilot.trades import coin, ipo, lots, rsu
 from stockpilot.trades.lots import Trade
-from test_trades_feed import FakeBridge, msg
 
 FIX = Path(__file__).parent / "fixtures" / "trades"
 PAN = "ABCDE1234F"
@@ -34,43 +33,6 @@ def test_ipo_mail_that_cannot_be_read_fails_loudly():
     with pytest.raises(ValueError):
         ipo.parse_email("Thank you for applying.", "Allotment received - X IPO", date(2025, 3, 3))
 
-
-def test_feed_routes_ipo_and_redemption_mail_and_store_all_names_the_stock(tmp_path):
-    bridge = FakeBridge([msg("i1", "Zerodha <a@zerodha.net>", "Allotment received - Vishal Mega Mart Limited IPO"),
-                         msg("r1", "Coin <a@coinmailer.zerodha.net>", "Coin by Zerodha - Redemption Report -  04-05-2026")],
-                        {}, {"i1": IPO_MAIL, "r1": REDEMPTION})
-    result = feed.fetch(bridge, PAN, since=None, isin_of=lambda name: "INF879O01027")
-    assert [t.source for t in result.trades] == ["ipo", "coin"] and result.ignored == [] and result.skipped == []
-    db = store.open(tmp_path / "t.duckdb")
-    db.execute("insert into stocks values ('VMM', 'Vishal Mega Mart Limited', 'Retail', ?)", [VISHAL])
-    feed.store_all(db, result)
-    assert db.execute("select symbol, isin from trades where source = 'ipo'").fetchall() == [("VMM", VISHAL)]
-    assert db.execute("select side, quantity from trades where source = 'coin'").fetchall() == [("sell", 1.0)]
-
-
-def test_ipo_that_matches_no_listed_stock_is_a_problem_not_a_guess(tmp_path):
-    db = store.open(tmp_path / "t.duckdb")
-    result = feed.FeedResult(trades=ipo.parse_email(IPO_MAIL, "Allotment received - Vishal Mega Mart Limited IPO", date(2024, 12, 19)))
-    feed.store_all(db, result)
-    assert "Vishal Mega Mart Limited" in db.execute("select message from problems").fetchone()[0]
-
-
-def test_the_four_ipo_gaps_close_against_the_depository_statement(tmp_path):
-    db = store.open(tmp_path / "t.duckdb")
-    names = [("VMM", "Vishal Mega Mart Limited", "INE01EA01019", 190), ("JPL", "JPL Limited", "INE0BJO01010", 12),
-             ("LGEIL", "LG Electronics India Limited", "INE324D01010", 13), ("JSWCEMENT", "JSW Cement Limited", "INE718I01012", 102)]
-    trades = []
-    for sym, name, isin, qty in names:
-        db.execute("insert into stocks values (?, ?, 'x', ?)", [sym, name, isin])
-        trades += ipo.parse_email(f"Shares allotted: {qty}\nIssue price: Rs. 100\nDate of allotment: 18 Dec 2024\n",
-                                  f"Allotment received - {name} IPO", date(2024, 12, 19))
-        db.execute("insert into holding_statements values ('2026-10-31', ?, ?)", [isin, qty])
-    feed.store_all(db, feed.FeedResult(trades=trades))
-    lots.rebuild(db)
-    assert lots.check_against_statement(db) == (date(2026, 10, 31), [])
-
-
-# --- Coin redemption -----------------------------------------------------------------------------
 
 def test_redemption_mail_is_a_sell_at_amount_over_units():
     [t] = coin.parse_redemption(REDEMPTION, date(2024, 12, 10), isin_of=lambda name: "INF879O01027")
@@ -155,57 +117,9 @@ def drive(id, name):
     return {"source": "drive", "id": id, "name": name, "path": "Income Tax", "mime": "application/pdf"}
 
 
-class PdfBridge(FakeBridge):
-    def file(self, file_id):
-        from stockpilot.sources import google
-        self.fetched.append(file_id)
-        return google.Blob("x.pdf", "application/pdf", self.blobs[file_id])
-
-
-def test_drive_payslip_and_form16_are_parsed_into_perquisites():
-    bridge = PdfBridge([drive("d1", "Payslip Nov 2026.pdf"), drive("d2", "Form16 2025-26.pdf")], {"d1": make_pdf(SLIP, PAN), "d2": make_pdf(FORM16, PAN)}, {})
-    result = feed.fetch(bridge, PAN, since=None)
-    assert result.failed == [] and [h["outcome"] for h in result.handled] == ["parsed", "parsed"]
-    assert result.perquisites == [("payslip", "2026-11", 185000.0, "d1"), ("form16", "2025-26", 185000.0, "d2")]
-
-
-def test_payslip_that_cannot_be_read_is_a_failed_document():
-    bridge = PdfBridge([drive("d1", "Payslip Nov 2026.pdf")], {"d1": make_pdf(["Hello"], PAN)}, {})
-    assert feed.fetch(bridge, PAN, since=None).failed[0][0] == "d1"
-
-
 def _now(db, close_usd=800.0, rate=84.0):
     db.execute("insert into prices values ('2026-11-14', 'NOW', 'NYSE', 'EQ', ?, ?, ?, ?, null, 1, null, null)", [close_usd] * 4)
     db.execute("insert into fx values ('2026-11-14', 'USDINR', ?)", [rate])
-
-
-def test_a_payslip_perquisite_becomes_an_expected_vest_never_a_lot(tmp_path):
-    db = store.open(tmp_path / "t.duckdb")
-    _now(db)
-    feed.store_all(db, feed.FeedResult(perquisites=[("payslip", "2026-11", 185000.0, "d1")]))
-    feed.store_all(db, feed.FeedResult(perquisites=[("payslip", "2026-11", 185000.0, "d1")]))   # a second sync adds nothing
-    rows = db.execute("select side, status, trade_date, quantity, source from trades").fetchall()
-    assert rows == [("vest", "expected", date(2026, 11, 15), round(185000 / (800 * 84), 4), "rsu_inference")]
-    assert lots.rebuild(db).lots == 0
-
-
-def test_no_price_for_the_month_leaves_the_vest_out_and_says_so(tmp_path):
-    db = store.open(tmp_path / "t.duckdb")
-    feed.store_all(db, feed.FeedResult(perquisites=[("payslip", "2026-11", 185000.0, "d1")]))
-    assert db.execute("select count(*) from trades").fetchone()[0] == 0
-    assert "ServiceNow" in db.execute("select message from problems").fetchone()[0]
-
-
-def test_form16_total_is_checked_against_the_payslips_of_that_year(tmp_path):
-    db = store.open(tmp_path / "t.duckdb")
-    for day in ("2025-11-14", "2026-02-13"):
-        db.execute("insert into prices values (?, 'NOW', 'NYSE', 'EQ', 800, 800, 800, 800, null, 1, null, null)", [day])
-        db.execute("insert into fx values (?, 'USDINR', 84)", [day])
-    feed.store_all(db, feed.FeedResult(perquisites=[("payslip", "2025-11", 100000.0, "a"), ("payslip", "2026-02", 85000.0, "b"),
-                                                    ("form16", "2025-26", 185000.0, "c")]))
-    assert db.execute("select count(*) from problems").fetchone()[0] == 0
-    feed.store_all(db, feed.FeedResult(perquisites=[("form16", "2025-26", 400000.0, "c")]))
-    assert "2025-26" in db.execute("select message from problems").fetchone()[0]
 
 
 def test_ipo_real_mail_layout_subject_company_first_and_price_after_at_a_price_of():

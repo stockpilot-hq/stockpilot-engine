@@ -1,0 +1,12 @@
+{
+  "sections": [
+    {
+      "id": "upload-section",
+      "what": "Portfolio: the Add a statement section renders and has no sideways scroll or missing words",
+      "path": "/portfolio",
+      "selector": "[data-testid=pf-upload]",
+      "widths": [1440, 400],
+      "locales": ["en-IN", "bn-IN"]
+    }
+  ]
+}

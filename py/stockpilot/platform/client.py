@@ -1,6 +1,7 @@
 """Rate-limited source clients: retry, backoff, a circuit breaker; and the transports (live, replay, record)."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import threading
 import time
@@ -52,6 +53,23 @@ def urllib_transport(req: Request) -> Response:
         return Response(e.code, e.read() or b"", {k.lower(): v for k, v in e.headers.items()})
     except OSError as e:  # timeout, reset: treated as a refusal that retries
         return Response(599, str(e).encode())
+
+
+def door_transport(door) -> Transport:
+    """The door source: `door://upload/<id>` is a file the owner uploaded, held as pieces behind the signed door. The answer is
+    the whole file, pieces joined in order; an upload with no pieces is a 404. Nothing is cached, so nothing private is kept."""
+
+    def answer(req: Request) -> Response:
+        upload_id = req.url.rsplit("/", 1)[-1]
+        first = door.upload_chunk(upload_id, 0)
+        if not first["total"] or first["data"] is None:
+            return Response(404, b"")
+        pieces = [first["data"]] + [door.upload_chunk(upload_id, i)["data"] for i in range(1, first["total"])]
+        if any(p is None for p in pieces):
+            return Response(404, b"")
+        return Response(200, b"".join(base64.b64decode(p) for p in pieces))
+
+    return answer
 
 
 def _path(root: Path, url: str) -> Path:

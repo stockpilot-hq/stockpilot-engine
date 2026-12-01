@@ -4,6 +4,8 @@
 import { OutsideIndiaLoad } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
+import { changed } from "../ingest/routes";
+import { replaceUnlessSame } from "../writes/unchanged";
 
 export function lotsRoutes(ctx: Ctx) {
   const app = new Hono();
@@ -18,37 +20,53 @@ export function lotsRoutes(ctx: Ctx) {
     const req = OutsideIndiaLoad.safeParse(body);
     if (!req.success) return c.json({ error: "bad body" }, 400);
     const { holdings, lots } = req.data;
-    const statements = [
-      ...holdings.map((h) =>
-        ctx.d1
-          .prepare(
-            "insert or replace into fidelity_holdings (as_of, symbol, isin, quantity, cost_basis_inr, value_inr, price_usd) values (?,?,?,?,?,?,?)",
-          )
-          .bind(h.as_of, h.symbol, h.isin, h.quantity, h.cost_basis_inr, h.value_inr, h.price_usd),
-      ),
-      ...lots.map((l) =>
-        ctx.d1
-          .prepare(
-            "insert or replace into fidelity_lots (as_of, symbol, isin, acquired_on, quantity, cost_basis_inr, cost_per_share_inr, value_inr, gain_inr, sale_available, grant_date, term) values (?,?,?,?,?,?,?,?,?,?,?,?)",
-          )
-          .bind(
-            l.as_of,
-            l.symbol,
-            l.isin,
-            l.acquired_on,
-            l.quantity,
-            l.cost_basis_inr,
-            l.cost_per_share_inr,
-            l.value_inr,
-            l.gain_inr,
-            l.sale_available,
-            l.grant_date,
-            l.term,
-          ),
-      ),
+    const HOLD = [
+      "as_of",
+      "symbol",
+      "isin",
+      "quantity",
+      "cost_basis_inr",
+      "value_inr",
+      "price_usd",
     ];
-    if (statements.length > 0) await ctx.d1.batch(statements);
-    return c.json({ ok: true, holdings: holdings.length, lots: lots.length });
+    const LOT = [
+      "as_of",
+      "symbol",
+      "isin",
+      "acquired_on",
+      "quantity",
+      "cost_basis_inr",
+      "cost_per_share_inr",
+      "value_inr",
+      "gain_inr",
+      "sale_available",
+      "grant_date",
+      "term",
+    ] as const;
+    // A row already stored with the same values writes nothing (and says so in `lots_written`).
+    const put = (table: string, cols: readonly string[], row: Record<string, unknown>) => {
+      const u = replaceUnlessSame(
+        table,
+        [...cols],
+        cols.map((k) => row[k]),
+      );
+      return ctx.d1.prepare(u.sql).bind(...u.binds);
+    };
+    const statements = [
+      ...holdings.map((h) => put("fidelity_holdings", HOLD, h)),
+      ...lots.map((l) => put("fidelity_lots", LOT, l)),
+    ];
+    let lotsWritten = 0;
+    if (statements.length > 0) {
+      const done = await ctx.d1.batch(statements);
+      lotsWritten = changed(done.slice(holdings.length));
+    }
+    return c.json({
+      ok: true,
+      holdings: holdings.length,
+      lots: lots.length,
+      lots_written: lotsWritten,
+    });
   });
 
   return app;

@@ -21,7 +21,7 @@ class InvariantError(Exception):
 
 def check_rows(rows: list[dict], output: Output, raw) -> None:
     seen: set = set()
-    for r in rows:
+    for r in rows if output.key else ():
         k = tuple(r[c] for c in output.key)
         if k in seen:
             raise InvariantError(f"duplicate key {k} in {output.table}")

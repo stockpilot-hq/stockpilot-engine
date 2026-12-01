@@ -52,6 +52,11 @@ export function SyncPane() {
       </button>
       {refresh.isSuccess && <output>{t("sync.refresh.started")}</output>}
       {refresh.isError && <p role="alert">{t("sync.refresh.failed")}</p>}
+      <p>
+        <a href="/portfolio#upload-statement" data-testid="sync-add-statement">
+          {t("documents.link")}
+        </a>
+      </p>
     </section>
   );
 }

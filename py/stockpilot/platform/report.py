@@ -22,6 +22,7 @@ class JobReport:
     seconds: float = 0.0
     coverage: float = 1.0
     gaps: list[Gap] = field(default_factory=list)
+    info: object = None  # what the transform says about its rows (a Job's own; never posted)
 
     def summary(self) -> dict:
         return {"kind": self.name, "ok": self.ok, "rows": self.rows_written, "seconds": round(self.seconds, 2), "coverage": round(self.coverage, 4), "gaps": len(self.gaps)}

@@ -44,6 +44,7 @@ class Source:
     name: str
     urls: Iterable[str] | Callable[[Window], Iterable[str | Item]]
     policy: Policy = Policy()
+    private: bool = False  # owner data: fetched, used and dropped; never kept in the raw layer (a public release)
 
     def items(self, window: Window) -> list[Item]:
         got = self.urls(window) if callable(self.urls) else self.urls
@@ -58,6 +59,9 @@ class Output:
     key: tuple[str, ...]
     columns: Mapping[str, str]  # name -> "string" | "int64" | "float64" | "date"
     invariants: tuple[Callable[[list[dict], Mapping[str, list]], str | None], ...] = ()
+    # Owner data goes back through the signed door instead of a release: `door(rows)` sends them and returns how many
+    # changed the database (a row already there with the same values counts none). An empty `key` skips the duplicate check.
+    door: Callable[[list[dict]], int] | None = None
 
 
 @dataclass(frozen=True)

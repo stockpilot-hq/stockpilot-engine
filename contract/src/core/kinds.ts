@@ -44,6 +44,8 @@ export const OWNER_TABLES = [
   "action_terms",
   "fidelity_holdings",
   "fidelity_lots",
+  "uploads",
+  "upload_status",
   "feedback",
   "money_budgets",
   "money_mix",

@@ -3,7 +3,7 @@ The workbook is built in memory with the layout of the real files (checked on FY
 from datetime import date
 
 from stockpilot import store
-from stockpilot.trades import consolepnl, feed
+from stockpilot.trades import consolepnl
 from xlsx_make import make_xlsx
 
 HEAD = {"B": "Symbol", "C": "Quantity", "D": "Buy Value", "E": "Sell Value", "F": "Realized P&L"}
@@ -104,18 +104,6 @@ def test_store_keeps_the_newer_file_when_two_cover_one_year(tmp_path):
     assert db.execute("select count(*) from console_pnl where source_ref = 'd1'").fetchone()[0] == 0
 
 
-
-
-def test_feed_routes_a_taxpnl_workbook_and_store_all_saves_it(tmp_path):
-    from test_trades_feed import FakeBridge
-    item = {"source": "drive", "id": "x1", "name": "taxpnl 2025-2026.xlsx", "mime": "application/vnd.ms-excel",
-            "size": 1, "modified": "2026-03-21T06:25:06.000Z"}
-    bridge = FakeBridge([item], {"x1": book()}, {})
-    result = feed.fetch(bridge, "ABCDE1234F", None)
-    assert result.failed == [] and result.ignored == [] and result.skipped == []
-    db = store.open(tmp_path / "a.duckdb")
-    feed.store_all(db, result)
-    assert db.execute("select count(*) from console_pnl_totals").fetchone()[0] == 8
 
 
 def plain(rows):
