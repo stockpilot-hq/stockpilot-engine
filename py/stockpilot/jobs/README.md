@@ -7,7 +7,7 @@ workflow is not classified, or when a Job's reusable workflow asks for more perm
 
 ## Schedules
 
-None until launch (#297): every Job starts by `workflow_dispatch`, by hand or from a button. The Worker has no timer.
+feeds.yml, daily, saves the FII/DII flows (#327). Every other Job starts by `workflow_dispatch`, by hand or from a button. The Worker has no timer.
 
 ## Rows against the daily budget
 

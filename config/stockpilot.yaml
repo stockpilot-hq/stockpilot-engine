@@ -15,15 +15,10 @@ worker:
 public_data:
   repo: gunjannandy/stockpilot-engine
 
-vault:
-  remote: origin
-  paths: [private, .env]   # not the DB: rebuilt from public data, and too big to gzip in RAM
-
 store:
   path: data/stockpilot.duckdb
 
 secrets:
-  VAULT_PASSWORD: the owner's vault password
   CLAUDE_CODE_OAUTH_TOKEN: from `claude setup-token`, lasts about a year
   GOOGLE_BRIDGE_URL: the Apps Script web app URL
   GOOGLE_BRIDGE_KEY: the key pasted into google/bridge.gs

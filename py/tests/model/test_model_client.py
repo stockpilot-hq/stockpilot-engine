@@ -7,7 +7,7 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]
 from fake_runtime_worker import KEY, FakeRuntimeWorker  # noqa: E402
 
 from stockpilot.io import Door  # noqa: E402
-from stockpilot.model import NoModelToken, OverDailyCap, ask, model_for  # noqa: E402
+from stockpilot.model import NoModelToken, ask, model_for  # noqa: E402
 from stockpilot.model.client import claude_command, run_claude  # noqa: E402
 from stockpilot.runtime import JobClient  # noqa: E402
 
@@ -21,7 +21,7 @@ def test_haiku_by_default():
 
 
 def test_an_ask_runs_the_model_once_and_a_repeat_comes_from_the_cache():
-    w = FakeRuntimeWorker(cap=1)
+    w = FakeRuntimeWorker()
     runs = []
 
     def runner(brief, model):
@@ -33,15 +33,6 @@ def test_an_ask_runs_the_model_once_and_a_repeat_comes_from_the_cache():
     assert (first.text, first.cached) == ("Hold.", False)
     assert (again.text, again.cached) == ("Hold.", True)
     assert runs == [("brief one", "haiku")]
-
-
-def test_past_the_daily_cap_the_ask_is_refused_without_running_the_model():
-    w = FakeRuntimeWorker(cap=1)
-    runs = []
-    ask("analyse", "a", client=client(w), runner=lambda b, m: runs.append(b) or "x")
-    with pytest.raises(OverDailyCap, match="Next update tomorrow"):
-        ask("analyse", "b", client=client(w), runner=lambda b, m: runs.append(b) or "y")
-    assert runs == ["a"]
 
 
 def test_the_cli_runs_with_no_tools_and_the_setup_token():

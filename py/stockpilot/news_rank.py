@@ -1,11 +1,10 @@
-"""PRIVATE (ticket T18): spread tagged news to the owners' holdings and watchlist, rank it, tier it, cap Sonnet.
+"""PRIVATE (ticket T18): spread tagged news to the owners' holdings and watchlist, rank it, tier it, limit Sonnet to two at once.
 
 Runs only as the `vm_private` job `news_rank`. Nothing here may be imported by public code or the public copy."""
 from datetime import datetime
 
 CLOSENESS = {"holding": 4.0, "watchlist": 3.0, "sector": 2.0}
 SONNET_AT_ONCE = 2
-SONNET_PER_DAY = 6
 HIGH_IMPACT = 4
 MEDIUM_IMPACT = 3
 MARKS = {"high": "yellow_dot", "medium": "yellow_dot", "low": "newspaper"}
@@ -77,21 +76,20 @@ def rank(items: list, holdings: set, watchlist: set, sector_map: dict, now: date
 
 
 class SonnetGovernor:
-    """At most 2 Sonnet refreshes at once and 6 a day; the rest take the cheap route. A stock is not refreshed twice in a day."""
+    """At most 2 Sonnet refreshes at once; the rest take the cheap route. A stock is not refreshed twice in a day."""
 
     def __init__(self, day):
-        self.day, self.used_today, self.running, self._done = day, 0, set(), set()
+        self.day, self.running, self._done = day, set(), set()
 
     def start(self, symbol: str, now: datetime) -> str:
         if now.date() != self.day:
-            self.day, self.used_today, self._done = now.date(), 0, set()
+            self.day, self._done = now.date(), set()
         if symbol in self._done or symbol in self.running:
             return "skip"
-        if len(self.running) >= SONNET_AT_ONCE or self.used_today >= SONNET_PER_DAY:
+        if len(self.running) >= SONNET_AT_ONCE:
             return "cheap"
         self.running.add(symbol)
         self._done.add(symbol)
-        self.used_today += 1
         return "sonnet"
 
     def finish(self, symbol: str) -> None:
@@ -99,7 +97,7 @@ class SonnetGovernor:
 
 
 def refresh_plan(ranked: list, gov: SonnetGovernor, now: datetime) -> list[dict]:
-    """What to do for each ranked item and stock: Sonnet (within the caps), the cheap route, or nothing."""
+    """What to do for each ranked item and stock: Sonnet (within the limit), the cheap route, or nothing."""
     plan = []
     for r in ranked:
         for sym in r["symbols"]:

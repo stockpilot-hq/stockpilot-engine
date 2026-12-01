@@ -767,11 +767,6 @@
       "payload": [],
       "desc": "Separate model reviews scored calls; proposals wait for Approve."
     },
-    "backup": {
-      "runs_on": "vm_private",
-      "payload": [],
-      "desc": "Encrypted copy of the database into the private repo."
-    },
     "watchlist_add": {
       "runs_on": "vm_private",
       "payload": [
