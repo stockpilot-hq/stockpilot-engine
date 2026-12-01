@@ -1,0 +1,52 @@
+[
+ {
+  "screen": "today",
+  "width": 1440,
+  "ms": 1028
+ },
+ {
+  "screen": "holdings",
+  "width": 1440,
+  "ms": 722
+ },
+ {
+  "screen": "watchlist",
+  "width": 1440,
+  "ms": 712
+ },
+ {
+  "screen": "market",
+  "width": 1440,
+  "ms": 593
+ },
+ {
+  "screen": "stock",
+  "width": 1440,
+  "ms": 602
+ },
+ {
+  "screen": "today",
+  "width": 400,
+  "ms": 905
+ },
+ {
+  "screen": "holdings",
+  "width": 400,
+  "ms": 698
+ },
+ {
+  "screen": "watchlist",
+  "width": 400,
+  "ms": 674
+ },
+ {
+  "screen": "market",
+  "width": 400,
+  "ms": 591
+ },
+ {
+  "screen": "stock",
+  "width": 400,
+  "ms": 580
+ }
+]
