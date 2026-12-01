@@ -64,12 +64,25 @@ export async function callHistory(ctx: Ctx, symbols: string[], limit = 200): Pro
 
 /** The current call (all its horizons) of each stock, by symbol. Reads only each stock's newest stored day. */
 export async function latestCalls(ctx: Ctx, symbols: string[]): Promise<Map<string, CallView[]>> {
+  return latestCallsFrom(ctx, symbols, await readCallParts(ctx, symbols));
+}
+
+/** The first wave of `latestCalls`: the night's parts of these stocks. A screen that reads several things at once starts
+ * this with them, then hands the rows to `latestCallsFrom`. */
+export const readCallParts = (ctx: Ctx, symbols: string[]): Promise<Raw[]> =>
+  symbols.length ? readStocks<Raw>(ctx, "calls_runs", [...new Set(symbols)]) : Promise.resolve([]);
+
+/** The second wave: the stored table for the stocks the parts do not cover, laid under the parts. */
+export async function latestCallsFrom(
+  ctx: Ctx,
+  symbols: string[],
+  parts: Raw[],
+): Promise<Map<string, CallView[]>> {
   const list = [...new Set(symbols)];
   const out = new Map<string, CallView[]>();
   if (!list.length) return out;
-  // The parts first: they hold every stock's call and cost a slice read. The table (a join over every stored day) is read
+  // The parts hold every stock's call and cost a slice read. The table (a join over every stored day) is read
   // only for stocks the parts do not cover, which is every stock until the first night's parts are published (D10).
-  const parts = await readStocks<Raw>(ctx, "calls_runs", list);
   const covered = new Set(parts.map((r) => r.symbol));
   const rest = list.filter((s) => !covered.has(s));
   const stored = await inChunks(rest, async (part, marks) => {

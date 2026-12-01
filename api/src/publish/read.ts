@@ -216,3 +216,11 @@ export async function readCloses(ctx: Ctx, symbols: string[]): Promise<HistoryRo
     for (const r of part.rows) if (want.has(r.symbol)) out.push({ ...r, dates: part.dates });
   return out;
 }
+
+/** Read the layout (`meta`) of per-stock datasets side by side, so a later `readStocks`, `readCloses` or `readEveryStock`
+ * of them goes straight to its slices. A route starts this together with its first owner reads: the layouts then cost
+ * no round trip of their own depth. */
+export async function warmStocks(ctx: Ctx, datasets: string[]): Promise<void> {
+  // The pointer and the layout are asked together, so both are in memory for the reads that follow.
+  await Promise.all(datasets.map((d) => Promise.all([currentPointer(ctx, d), layout(ctx, d)])));
+}

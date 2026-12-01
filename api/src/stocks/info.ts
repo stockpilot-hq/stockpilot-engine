@@ -4,7 +4,7 @@
 // guessed: a stock we know nothing about is all nulls.
 import type { StockInfo } from "@stockpilot/contract";
 import type { Ctx } from "../app";
-import { readCloses, readStocks } from "../publish/read";
+import { type HistoryRow, readCloses, readStocks } from "../publish/read";
 import { latestCloses } from "./stocks";
 
 export const NO_INFO: StockInfo = {
@@ -19,19 +19,37 @@ export const NO_INFO: StockInfo = {
 const nseFirst = <T extends { exchange?: string }>(rows: T[]): T[] =>
   [...rows].sort((a, b) => (a.exchange === "NSE" ? -1 : 0) - (b.exchange === "NSE" ? -1 : 0));
 
-export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string, StockInfo>> {
-  const out = new Map<string, StockInfo>();
-  const want = [...new Set(symbols.map((s) => s.toUpperCase()))];
-  if (!want.length) return out;
+type Fact = { symbol: string; name?: string; exchange?: string; sector?: string | null };
+export type InfoParts = { fac: Fact[]; hist: HistoryRow[] };
+
+const wanted = (symbols: string[]) => [...new Set(symbols.map((s) => s.toUpperCase()))];
+
+/** The first wave of `stockInfo`: the slices of the facts and the history of these stocks, side by side. A screen that
+ * reads several things at once starts this with them, then hands the rows to `stockInfoFrom`. */
+export async function readInfoParts(ctx: Ctx, symbols: string[]): Promise<InfoParts> {
+  const want = wanted(symbols);
+  if (!want.length) return { fac: [], hist: [] };
   // Facts and history, each its own pointer and slices: read side by side.
   const [fac, hist] = await Promise.all([
-    readStocks<{ symbol: string; name?: string; exchange?: string; sector?: string | null }>(
-      ctx,
-      "facts",
-      want,
-    ),
+    readStocks<Fact>(ctx, "facts", want),
     readCloses(ctx, want),
   ]);
+  return { fac, hist };
+}
+
+export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string, StockInfo>> {
+  return stockInfoFrom(ctx, symbols, await readInfoParts(ctx, symbols));
+}
+
+/** The second wave: what the Parts do not cover, and the lines built. */
+export async function stockInfoFrom(
+  ctx: Ctx,
+  symbols: string[],
+  { fac, hist }: InfoParts,
+): Promise<Map<string, StockInfo>> {
+  const out = new Map<string, StockInfo>();
+  const want = wanted(symbols);
+  if (!want.length) return out;
   // The facts hold the name the universe gave, and the sector; NSE first when a stock is on both exchanges.
   const names = new Map<string, string>();
   const sectors = new Map<string, string>();

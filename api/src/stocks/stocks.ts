@@ -36,22 +36,27 @@ export type LatestClose = {
 
 /** The newest stored close of each symbol, NSE winning a tie on the day. Reads two primary-key rows per symbol. */
 export async function latestCloses(d1: D1Like, symbols: string[]): Promise<LatestClose[]> {
-  const out: LatestClose[] = [];
   const sql =
     "select symbol, exchange, date, close, prev_close from stock_history where symbol = ? and exchange = ? order by date desc limit 1";
-  for (let i = 0; i < symbols.length; i += 40) {
-    const part = symbols.slice(i, i + 40);
-    const res = (await d1.batch(
-      part.flatMap((s) => [d1.prepare(sql).bind(s, "NSE"), d1.prepare(sql).bind(s, "BSE")]),
-    )) as { results: LatestClose[] }[];
-    part.forEach((_, k) => {
-      const nse = res[2 * k]?.results[0];
-      const bse = res[2 * k + 1]?.results[0];
-      const best = nse && (!bse || nse.date >= bse.date) ? nse : bse;
-      if (best) out.push(best);
-    });
-  }
-  return out;
+  // One batch per 40 symbols, the batches side by side.
+  const parts: string[][] = [];
+  for (let i = 0; i < symbols.length; i += 40) parts.push(symbols.slice(i, i + 40));
+  const got = await Promise.all(
+    parts.map(async (part) => {
+      const res = (await d1.batch(
+        part.flatMap((s) => [d1.prepare(sql).bind(s, "NSE"), d1.prepare(sql).bind(s, "BSE")]),
+      )) as { results: LatestClose[] }[];
+      const rows: LatestClose[] = [];
+      part.forEach((_, k) => {
+        const nse = res[2 * k]?.results[0];
+        const bse = res[2 * k + 1]?.results[0];
+        const best = nse && (!bse || nse.date >= bse.date) ? nse : bse;
+        if (best) rows.push(best);
+      });
+      return rows;
+    }),
+  );
+  return got.flat();
 }
 
 /**

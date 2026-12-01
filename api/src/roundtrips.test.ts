@@ -9,9 +9,7 @@ export const MAX_SEQUENTIAL_TRIPS = 3;
 
 /** Screens known to make more sequential trips than that today, with the reason. The test fails if a listed screen is
  * within the limit (take it off) and if an unlisted one goes over. */
-const OVER_TODAY: Record<string, string> = {
-  watchlist: "one history lookup per watched stock, one after another: #309",
-};
+const OVER_TODAY: Record<string, string> = {};
 
 describe.each(Object.entries(SCREENS))("%s open", (screen, routes) => {
   it(`makes at most ${MAX_SEQUENTIAL_TRIPS} sequential round trips`, async () => {

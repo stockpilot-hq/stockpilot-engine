@@ -111,13 +111,14 @@ function Body({ data }: { data: WatchlistResponse }) {
           return (
             <p className="k-note wl-added" data-testid="wl-added">
               {t("watchlist.added").replace("{day}", shortDay(a.day))}
-              {a.move === null ? null : (
-                <>
-                  {" · "}
-                  <b className={a.move >= 0 ? "up" : "dn"}>
-                    {t("watchlist.since").replace("{move}", pct(a.move))}
-                  </b>
-                </>
+              {" · "}
+              {a.move === null ? (
+                // A blank move says why: we hold no close from that day.
+                <span>{t("watchlist.sinceNone")}</span>
+              ) : (
+                <b className={a.move >= 0 ? "up" : "dn"}>
+                  {t("watchlist.since").replace("{move}", pct(a.move))}
+                </b>
               )}
             </p>
           );

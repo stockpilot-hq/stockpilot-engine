@@ -3,7 +3,7 @@ import type { CallView, WatchlistResponse } from "@stockpilot/contract";
 import type { StockView, Verdict } from "../_kit/types";
 
 /** The call's verdict in the list page's five groups. Trim sits with Weak (both read "Trim" on screen). */
-export function verdictOf(call: CallView | null): Verdict {
+export function verdictOf(call: Pick<CallView, "verdict"> | null): Verdict {
   switch (call?.verdict) {
     case "Sell":
       return "sell";
