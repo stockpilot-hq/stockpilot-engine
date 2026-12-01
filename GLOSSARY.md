@@ -173,6 +173,52 @@ The encrypted copy of all private data, kept in the repo and opened with one pas
 **Self-heal**:
 The chain that turns a failure into a retry, an issue, an automated fix and an Approve button.
 
+## Data and ranking (v3.3)
+
+**Point-in-time**:
+Stored with the date each fact became knowable, so any past day can be rebuilt as it was known (ADR 0012).
+_Avoid_: as-of data, snapshot
+
+**Raw layer**:
+Source files kept exactly as fetched, compressed (ADR 0013).
+_Avoid_: bronze, landing
+
+**Model table**:
+A parquet table derived from the raw layer, keyed by ISIN, that scores and forecasts read (ADR 0013).
+_Avoid_: silver, feature store
+
+**Screen payload**:
+What a screen reads: a small prepared file or Part built from model tables (ADR 0013).
+_Avoid_: gold, view
+
+**Master list**:
+The table, built by one Job, that maps every alias of a stock or fund to its ISIN (ADR 0014).
+_Avoid_: symbol map, universe file
+
+**Family**:
+One of nine groups of related methods (for example momentum or quality). Families vote equally in the rank (ADR 0016).
+_Avoid_: factor group, bucket
+
+**Shadow rank**:
+A rank from methods that lack evidence grade. Run and scored, never counted in the real rank (ADR 0016).
+_Avoid_: experimental rank
+
+**Red flag**:
+A rare, code-computed warning (at most 10% of the universe) that only caps a stock's rank (ADR 0016).
+_Avoid_: alert, warning
+
+**Event**:
+A sudden move or disclosure, shown as news of the day and never counted as a flag (ADR 0016).
+_Avoid_: spike, alert
+
+**Neighbour**:
+A stock close to another in sector and size, used to compare it fairly.
+_Avoid_: peer, comp
+
+**Scorecard**:
+The dated results of every call and prediction against what happened; the only basis for changing weights or letting the LLM move rank (ADR 0015, 0016).
+_Avoid_: backtest, leaderboard
+
 ## Funds
 
 **Fund call**:
