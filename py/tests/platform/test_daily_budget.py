@@ -66,7 +66,7 @@ def platform_jobs():
 
 def test_every_platform_job_has_a_line():
     names = platform_jobs()
-    assert {"prices_nse", "indices", "flows", "movers"} <= set(names)
+    assert {"prices_nse", "indices", "flows", "movers", "announcements"} <= set(names)
     missing = [n for n in names if not BUDGET["jobs"].get(n, {}).get("platform")]
     assert not missing, f"platform Jobs with no line in config/daily-budget.json: {missing}"
 
@@ -77,6 +77,8 @@ FILES = {
     f"{A}/products/content/sec_bhavdata_full_20112026.csv": FIX / "prices_nse" / "sec_bhavdata_full_20112026.csv",
     f"{A4}/content/indices/ind_close_all_20112026.csv": FIX / "ind_close_all_20112026.csv",
     "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/raw-flows/flows-2026-11-20.json.zst": FIX / "flows" / "flows-2026-11-20.json.zst",
+    "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date=20-11-2026&to_date=20-11-2026": FIX / "announcements" / "nse_20112026.json",
+    "https://www.bseindia.com/data/xml/announcements.xml": FIX / "announcements" / "bse_announcements.xml",
 }
 
 
@@ -94,7 +96,7 @@ def recorded(tmp_path):
 
 
 def test_a_recorded_run_reports_no_more_d1_rows_than_its_line(tmp_path, recorded):
-    mods = {n: importlib.import_module(f"stockpilot.jobs.{n}") for n in ("prices_nse", "indices", "flows", "movers")}
+    mods = {n: importlib.import_module(f"stockpilot.jobs.{n}") for n in ("prices_nse", "indices", "flows", "movers", "announcements")}
     reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=DirReleases(tmp_path / "rel"), env=recorded,
                   start="2026-11-20", end="2026-11-20", sleep=lambda s: None, payload_sink=_Sink())
     for rep in reports:

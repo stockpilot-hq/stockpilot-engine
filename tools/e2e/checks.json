@@ -5,8 +5,14 @@
       "what": "Portfolio: the Add a statement section renders and has no sideways scroll or missing words",
       "path": "/portfolio",
       "selector": "[data-testid=pf-upload]",
-      "widths": [1440, 400],
-      "locales": ["en-IN", "bn-IN"]
+      "widths": [
+        1440,
+        400
+      ],
+      "locales": [
+        "en-IN",
+        "bn-IN"
+      ]
     }
   ],
   "_why": "One entry per section: { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms }. `section` is the pane's data-pane id on the screen's route /<screen>. Every data ticket adds its sections.",
@@ -22,8 +28,16 @@
         "1\\.32%",
         "\\d+\\s.*\\d+\\s.*\\d+"
       ],
-      "expect_bn": ["Nifty 50", "25,800\\.60", "\u09b8\u09ae\u09be\u09aa\u09a8\u09c0"],
-      "forbid": ["Later", "sample", "under maintenance"],
+      "expect_bn": [
+        "Nifty 50",
+        "25,800\\.60",
+        "সমাপনী"
+      ],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance"
+      ],
       "as_of": true,
       "max_open_ms": 1000
     },
@@ -36,15 +50,19 @@
         "23,596",
         "13,288",
         "\\+10,308",
-        "\u22124,860",
+        "−4,860",
         "Saved since 20 Nov 2026"
       ],
       "expect_bn": [
-        "\u09ac\u09bf\u09a6\u09c7\u09b6\u09bf \u09ac\u09bf\u09a8\u09bf\u09af\u09bc\u09cb\u0997\u0995\u09be\u09b0\u09c0",
+        "বিদেশি বিনিয়োগকারী",
         "10,308",
-        "\u09b8\u09b0\u09cd\u09ac\u09b6\u09c7\u09b7 \u09a6\u09bf\u09a8"
+        "সর্বশেষ দিন"
       ],
-      "forbid": ["Later", "sample", "under maintenance"],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance"
+      ],
       "as_of": true,
       "max_open_ms": 1000
     },
@@ -57,15 +75,50 @@
         "\\+4\\.43%",
         "Top losers",
         "TEST068",
-        "\u22124\\.27%",
+        "−4\\.27%",
         "Rs 1 crore"
       ],
       "expect_bn": [
-        "\u09b8\u09ac\u099a\u09c7\u09af\u09bc\u09c7 \u09ac\u09c7\u09b6\u09bf \u09ac\u09c7\u09a1\u09bc\u09c7\u099b\u09c7",
+        "সবচেয়ে বেশি বেড়েছে",
         "TEST025",
         "\\+4\\.43%"
       ],
-      "forbid": ["Later", "sample", "under maintenance"],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance"
+      ],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "today",
+      "section": "events",
+      "expect": [
+        "Events",
+        "Fixture Beta Industries Limited: Bagging/Receiving of orders/contracts",
+        "Orders",
+        "order worth Rs\\. 120 crore",
+        "20 Nov, 4:02 pm",
+        "STATE BANK OF INDIA: Announcement under Regulation 30",
+        "Dividend",
+        "NSE",
+        "BSE"
+      ],
+      "expect_bn": [
+        "Fixture Beta Industries Limited",
+        "অর্ডার",
+        "লভ্যাংশ",
+        "পর্যন্ত"
+      ],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "Credit rating",
+        "Trading Window",
+        "Allotment of Securities"
+      ],
       "as_of": true,
       "max_open_ms": 1000
     }

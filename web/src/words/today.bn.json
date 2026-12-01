@@ -51,5 +51,19 @@
   "secNearP": "যেগুলো আপনার নেই, কিন্তু chance buy line-এর কাছে। সবগুলো 'নজরে রাখার মতো' পাতায়।",
   "secOdd": "আজ অস্বাভাবিক",
   "secOddP": "Watchlist-এর এই stock-গুলোতে আজ অন্যরকম কিছু হয়েছে। এটা forecast নয়।",
-  "youHoldT": "আপনার আছে"
+  "youHoldT": "আপনার আছে",
+  "ev.title": "ঘটনা: কোম্পানিগুলো যা জানিয়েছে",
+  "ev.asOf": "{day} পর্যন্ত জমা পড়া নথি।",
+  "ev.none": "এখনও কোনো কোম্পানির নথি আসেনি।",
+  "ev.missing": "এই সময়ে {sources} থেকে কিছু আসেনি, তাই তালিকা অসম্পূর্ণ হতে পারে।",
+  "ev.and": "ও",
+  "ev.open": "নথিটি খুলুন",
+  "ev.more": "আরও {n}টি দেখুন",
+  "ev.kind.results": "ফলাফল",
+  "ev.kind.board_meeting": "বোর্ড সভা",
+  "ev.kind.orders": "অর্ডার",
+  "ev.kind.management": "পরিচালনায় বদল",
+  "ev.kind.analyst_meet": "বিশ্লেষকদের সভা",
+  "ev.kind.dividend": "লভ্যাংশ",
+  "ev.kind.buy_back": "শেয়ার পুনঃক্রয়"
 }

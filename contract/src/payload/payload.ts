@@ -5,7 +5,7 @@ import { z } from "zod";
 import { IsoDate } from "../core/time";
 
 /** The payload keys. A later ticket adds its screen's key here and a section schema below. */
-export const PAYLOAD_KEYS = ["market"] as const;
+export const PAYLOAD_KEYS = ["market", "events"] as const;
 export const PayloadKey = z.enum(PAYLOAD_KEYS);
 export type PayloadKey = z.infer<typeof PayloadKey>;
 
@@ -98,3 +98,52 @@ export const MarketPayload = PayloadEnvelope.extend({
   body: MarketPayloadBody,
 });
 export type MarketPayload = z.infer<typeof MarketPayload>;
+
+/** The kinds of filing that become an event (the Job's `ALLOWED_SUBJECTS` names the subjects behind each). */
+export const EVENT_KINDS = [
+  "results",
+  "board_meeting",
+  "orders",
+  "management",
+  "analyst_meet",
+  "dividend",
+  "buy_back",
+] as const;
+export const EventKind = z.enum(EVENT_KINDS);
+export type EventKind = z.infer<typeof EventKind>;
+
+/** One filing in the Events section: what a company told the exchange that matters. */
+export const EventRow = z.object({
+  id: z.string().min(1),
+  isin: z.string().min(1),
+  source: z.enum(["nse", "bse"]),
+  kind: EventKind,
+  headline: z.string().min(1),
+  summary: z.string(),
+  /** The filing itself (a PDF on the exchange's site). */
+  url: z.string(),
+  /** When the exchange published it, with the Indian offset. */
+  disclosed_at: z.string(),
+});
+export type EventRow = z.infer<typeof EventRow>;
+
+/** `events.events`: the last three filing days, newest first, at most 300 rows; the sources that gave nothing in that window are named. */
+export const EventsSection = z.object({
+  as_of: IsoDate.nullable(),
+  since: IsoDate.nullable(),
+  missing_sources: z.array(z.enum(["nse", "bse"])),
+  events: z.array(EventRow).max(300),
+});
+export type EventsSection = z.infer<typeof EventsSection>;
+
+export const EventsPayloadBody = z.object({
+  version: z.literal(1),
+  sections: z.object({ events: EventsSection.optional() }),
+});
+
+/** What `GET /api/payload/events` answers: the envelope with the Events section typed. Today's Events section reads it. */
+export const EventsPayload = PayloadEnvelope.extend({
+  key: z.literal("events"),
+  body: EventsPayloadBody,
+});
+export type EventsPayload = z.infer<typeof EventsPayload>;
