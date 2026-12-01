@@ -1,9 +1,8 @@
 """Dispatcher plan (decisions §9): deterministic, no model judgement, no network in `plan()`.
 
-    dispatch.py --account <name> --state <file> --accounts-file <accounts.yaml> --private-trace <trace.csv>
+    dispatch.py --account <name> --state <file> --accounts-file <accounts.yaml>
                                                           gather from GitHub, then print the plan as JSON
     dispatch.py --account <name> --inputs <file.json>     print the plan from already gathered inputs
-    dispatch.py --sync-trace --engine-trace f --private-trace f   open the trace sync PR
 
 `plan(inputs)` is a pure function of the inputs (see tests/orch_helpers.world for the shape). The dispatcher
 session then acts on the plan, in this order: claims (comment, then label), re-read comments and drop any claim
@@ -30,7 +29,6 @@ STUCK_LIMIT = 3
 PROTOTYPE_CAP = 3
 PRIVATE_SOURCE = "stockpilot-hq/stockpilot"
 PRIVATE_RUN_PROMPT = "docs/spec/v3/private-run.md"
-ENGINE_TRACE = "checks/trace.csv"
 
 
 # ---- paths -------------------------------------------------------------------------------------------------------
@@ -109,7 +107,7 @@ def plan(inp):
     by_number = {t["number"]: t for t in tickets}
     out = {k: [] for k in ("claims", "withdraw", "release", "start", "resume", "nudge", "replace", "needs_planner",
                            "archive", "close", "private_runs", "new_tickets", "warnings")}
-    out.update({"account": me, "sync_trace": None, "pace": mine})
+    out.update({"account": me, "pace": mine})
     skipped = []
 
     live = [s for s in inp["sessions"] if s["account"] == me and s["kind"] == "builder" and s["status"] != "archived"]
@@ -302,11 +300,6 @@ def plan(inp):
                                         "prompt_file": PRIVATE_RUN_PROMPT, "model": "sonnet",
                                         "permission_mode": "auto", "account": me})
 
-    # trace sync
-    tr = inp.get("trace")
-    if tr and _norm(tr["engine"]) != _norm(tr["private"]) and not tr.get("open_pr"):
-        out["sync_trace"] = {"branch": "lane/trace-sync", "reason": "engine copy differs"}
-
     # close finished tickets: merged, nothing left to tick, no VM step
     out["close"] = [{"ticket": t["key"], "number": t["number"],
                      "action": f"close issue #{t['number']} in stockpilot-hq/stockpilot with the comment 'Merged. Closing.'"}
@@ -334,24 +327,6 @@ def _merged(t):
     return (t.get("pr") or {}).get("state") == "merged"
 
 
-def _norm(text):
-    return text.replace("\r\n", "\n").strip()
-
-
-# ---- trace sync --------------------------------------------------------------------------------------------------
-
-def sync_trace(engine_csv, private_csv, runner):
-    """Open an engine PR that replaces checks/trace.csv with the private copy. `runner(verb, **kw)` does the REST calls."""
-    if _norm(engine_csv) == _norm(private_csv):
-        return None
-    runner("branch", name="lane/trace-sync", base="main")
-    runner("put_file", branch="lane/trace-sync", path=ENGINE_TRACE, content=private_csv,
-           message="Sync checks/trace.csv from the private trace")
-    return runner("open_pr", head="lane/trace-sync", base="main", title="Sync checks/trace.csv",
-                  body="Refs stockpilot-hq/stockpilot#138\n\nThe engine's generated copy of the trace differs from the "
-                       "private one; this replaces it.\n\nLeft over:\n- none\n")
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--account")
@@ -359,22 +334,11 @@ def main(argv=None):
     ap.add_argument("--state", help="JSON file the dispatcher wrote (sessions, quota, cloudflare, private_runs, now); "
                                     "gathers the GitHub side itself")
     ap.add_argument("--accounts-file", help="the private ops/accounts.yaml")
-    ap.add_argument("--private-trace", dest="private_trace")
-    ap.add_argument("--sync-trace", action="store_true")
-    ap.add_argument("--engine-trace", default=ENGINE_TRACE)
     a = ap.parse_args(argv)
-    if a.sync_trace:
-        import ghrunner
-        res = sync_trace(Path(a.engine_trace).read_text(), Path(a.private_trace).read_text(), ghrunner.runner)
-        print(json.dumps(res))
-        return 0
     if a.state:
         import yaml
         cfg = yaml.safe_load(Path(a.accounts_file).read_text())
-        engine = Path(ENGINE_TRACE)
-        inp = gather.collect(a.account, json.load(open(a.state)), cfg["accounts"], cfg["mode"],
-                             engine_trace=engine.read_text() if engine.exists() else "",
-                             private_trace=Path(a.private_trace).read_text() if a.private_trace else "")
+        inp = gather.collect(a.account, json.load(open(a.state)), cfg["accounts"], cfg["mode"])
     elif a.account and a.inputs:
         inp = json.load(sys.stdin if a.inputs == "-" else open(a.inputs))
     else:

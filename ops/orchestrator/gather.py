@@ -144,7 +144,7 @@ ENGINE = "stockpilot-hq/stockpilot-engine"
 PRIVATE = "stockpilot-hq/stockpilot"
 
 
-def collect(account, state, accounts, mode, api=gh_api, engine_trace="", private_trace=""):
+def collect(account, state, accounts, mode, api=gh_api):
     """Build dispatch inputs.
 
     state: what only the dispatcher session can read, written by it as JSON:
@@ -181,5 +181,4 @@ def collect(account, state, accounts, mode, api=gh_api, engine_trace="", private
     return {"now": state["now"], "account": account, "mode": mode, "accounts": accounts, "tickets": tickets,
             "sessions": state["sessions"], "quota": state["quota"], "cloudflare": state["cloudflare"],
             "private_runs": state.get("private_runs", []), "left_over": left_over, "session": state.get("session"),
-            "known_left_over": sorted({m for i in issues for m in re.findall(r"left-over:(\w+)", i.get("body") or "")}),
-            "trace": {"engine": engine_trace, "private": private_trace, "open_pr": False}}
+            "known_left_over": sorted({m for i in issues for m in re.findall(r"left-over:(\w+)", i.get("body") or "")})}

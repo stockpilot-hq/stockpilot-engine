@@ -43,7 +43,7 @@ def world(tickets, sessions=None, account="secondary", quota=None, **kw):
          "tickets": tickets, "sessions": sessions or [],
          "quota": quota or {"primary": OK5, "secondary": OK5},
          "cloudflare": {"build_minutes": 0.1, "d1_writes": 0.1, "requests": 0.1, "actions_concurrency": 0.0},
-         "private_runs": [], "trace": {"engine": "a\n", "private": "a\n", "open_pr": False},
+         "private_runs": [],
          "left_over": [], "known_left_over": []}
     w.update(kw)
     return w
