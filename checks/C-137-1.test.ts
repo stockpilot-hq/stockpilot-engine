@@ -16,7 +16,7 @@ describe("C-137-1 previews", () => {
     expect(shouldBuild("preview/today")).toBe(true);
   });
   it("starts no GitHub workflow for lane or preview branches", () => {
-    for (const f of ["ci.yml", "promote.yml"]) {
+    for (const f of ["ci.yml", "deploy.yml"]) {
       const t = read(`.github/workflows/${f}`);
       expect(t, f).not.toMatch(/lane\/|preview\//);
     }

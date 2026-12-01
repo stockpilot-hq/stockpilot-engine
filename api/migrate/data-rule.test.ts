@@ -61,3 +61,13 @@ describe("data rule: owner and record tables survive every migration", () => {
     expect(KEPT.filter((t) => !have.has(t))).toEqual([]);
   });
 });
+
+describe("dead tables", () => {
+  it("preview_seed (no route or Job reads it) is gone once all migrations have run", async () => {
+    const db = new SqliteD1();
+    await applyPending(db, migrationFiles());
+    const rows = (await db.prepare("select name from sqlite_master where type = 'table'").all())
+      .results as { name: string }[];
+    expect(rows.map((r) => r.name)).not.toContain("preview_seed");
+  });
+});

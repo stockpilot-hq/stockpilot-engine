@@ -1,5 +1,5 @@
 # Account 1 (preview only): one Worker serves the web build as static assets and the API on one origin.
-# Production is `wrangler.account2.toml`, deployed by `promote.yml`.
+# Production is `wrangler.account2.toml`, deployed by `deploy.yml`.
 name = "stockpilot-app"
 main = "api/src/worker.ts"
 compatibility_date = "2026-11-01"
