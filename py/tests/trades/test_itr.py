@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from stockpilot import backup, store
+from stockpilot import store
 from stockpilot.trades import consolepnl, itr
 
 FIX = Path(__file__).parents[1] / "fixtures" / "trades"
@@ -77,8 +77,6 @@ def test_documents_of_one_year_are_stored_once_each_and_merged_on_load(tmp_path)
     assert itr.load(db, "2025-26") is None          # only the other person's statement is on file for that year
 
 
-def test_the_new_tables_are_in_state_backup():
-    assert {"itr_documents", "fidelity_events"} <= set(backup.STATE_TABLES)
 
 
 # --- the stage 7 check: the filed return against Console and our lots ------------------------------------------

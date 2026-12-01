@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from stockpilot import backup, fundcall, store
+from stockpilot import fundcall, store
 
 from stockpilot.sources import fundcosts
 
@@ -341,9 +341,6 @@ def test_a_switch_to_the_same_funds_direct_plan_is_not_scored(db):
 
 
 
-def test_the_new_tables_are_in_a_backup_list():
-    assert "fund_calls" in backup.STATE_TABLES and backup.SEQUENCES["fund_calls"] == "fund_call_id"
-    assert "fund_base_rates" in backup.MARKET_TABLES
 
 
 def test_nothing_in_the_module_can_place_an_order():

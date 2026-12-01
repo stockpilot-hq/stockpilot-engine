@@ -1,7 +1,6 @@
 // Screenshots of the five screens (Today, Watchlist, Stock, Portfolio = Holdings, Market & News) at 1440 px dark and
 // light and 400 px light, on the real-size invented seed (about 75 held, 40 watched; api/src/previewseed, SEED=large).
-// Names match docs/prototypes/ui/baseline so each can be put next to its baseline:
-//   pnpm --filter @stockpilot/web build && NODE_PATH=$(npm root -g) node tools/e2e/shots.mjs docs/prototypes/ui/after-r10
+//   pnpm --filter @stockpilot/web build && NODE_PATH=$(npm root -g) node tools/e2e/shots.mjs <folder>
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -9,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const out = process.argv[2] ?? "docs/prototypes/ui/after-r10";
+const out = process.argv[2] ?? "shots";
 const port = 8799;
 const child = spawn("npx", ["tsx", "api/src/previewseed/local.ts"], {
   cwd: root,

@@ -22,7 +22,6 @@ BRANCH = "vm-jobs"
 IST = timezone(timedelta(hours=5, minutes=30))
 WINDOW = ((9, 0), (17, 0))                       # 09:00 to 17:00 IST, both ends included
 PROJECT = "stockpilotgn"
-SNAPSHOT_TAG, SNAPSHOT_KEY = "market-snapshot", "SNAPSHOT_AGE_RECIPIENT"
 TAIL = 200
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 HIDDEN = "[hidden]"
@@ -94,7 +93,7 @@ def _day(value) -> str:
 
 
 SCHEMAS = {          # job -> {arg: validator}; every arg is optional
-    "build-site": {}, "verify": {}, "deploy": {}, "snapshot-publish": {}, "decide-refresh": {"date": _day},
+    "build-site": {}, "verify": {}, "deploy": {}, "decide-refresh": {"date": _day},
 }
 
 
@@ -202,11 +201,6 @@ def job_deploy(ctx, args):
         raise Failed(pushed[0], "deployed, but main could not be fast-forwarded")
 
 
-def job_snapshot_publish(ctx, args):
-    ctx.must(ctx.sp("backup", "market", "--tag", SNAPSHOT_TAG, "--recipient-env", SNAPSHOT_KEY), "sp backup market")
-    ctx.outputs["tag"] = SNAPSHOT_TAG
-
-
 def job_decide_refresh(ctx, args):
     """The supported decide path (lane N): `sp daily`, forced. It gathers, makes the day's calls with the Claude runner (setup
     token only), then ships. One run."""
@@ -216,7 +210,7 @@ def job_decide_refresh(ctx, args):
 
 
 JOBS = {"build-site": job_build_site, "verify": job_verify, "deploy": job_deploy,
-        "snapshot-publish": job_snapshot_publish, "decide-refresh": job_decide_refresh}
+        "decide-refresh": job_decide_refresh}
 assert set(JOBS) == set(SCHEMAS)
 
 

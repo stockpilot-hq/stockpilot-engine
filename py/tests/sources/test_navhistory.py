@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from stockpilot import backup, fundcall, readiness, store
+from stockpilot import fundcall, readiness, store
 
 from stockpilot.analysis import fundreview
 from stockpilot.sources import navhistory as nh
@@ -250,7 +250,6 @@ def test_no_new_table_and_no_order_code():
     import inspect
     src = inspect.getsource(nh)
     assert "place_order" not in src and "kite" not in src.lower()
-    assert "fetch_log" in backup.MARKET_TABLES and "navs" in backup.MARKET_TABLES
 
 
 def test_memory_and_time_on_a_big_fixture(db, capsys):

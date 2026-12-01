@@ -93,9 +93,9 @@ function Actions({ symbol, name }: { symbol: string; name: string }) {
         className="sk-btn sk-tonal"
         aria-pressed={on}
         data-testid="stock-watch"
-        onClick={() => watch.toggleStar(symbol, t("v2.added"), t("v2.removed"), name)}
+        onClick={() => watch.toggleStar(symbol, t("_kit.added"), t("_kit.removed"), name)}
       >
-        {on ? `★ ${t("v2.inWl")}` : `＋ ${t("v2.addWl")}`}
+        {on ? `★ ${t("stock.inWl")}` : `＋ ${t("stock.addWl")}`}
       </button>
       <button
         type="button"
@@ -105,10 +105,10 @@ function Actions({ symbol, name }: { symbol: string; name: string }) {
         onClick={() =>
           hidden
             ? watch.set("snooze", symbol, false)
-            : watch.set("snooze", symbol, true, t("v2.snoozed"))
+            : watch.set("snooze", symbol, true, t("stock.snoozed"))
         }
       >
-        {hidden ? t("v2.backSnooze") : t("v2.snooze")}
+        {hidden ? t("_kit.backSnooze") : t("stock.snooze")}
       </button>
       <button
         type="button"
@@ -118,10 +118,10 @@ function Actions({ symbol, name }: { symbol: string; name: string }) {
         onClick={() =>
           never
             ? watch.set("never", symbol, false)
-            : watch.set("never", symbol, true, t("v2.dismissed"))
+            : watch.set("never", symbol, true, t("stock.dismissed"))
         }
       >
-        {never ? t("v2.backSnooze") : t("v2.dismiss")}
+        {never ? t("_kit.backSnooze") : t("stock.dismiss")}
       </button>
     </div>
   );
@@ -355,9 +355,9 @@ function ChangedSec({ symbol }: { symbol: string }) {
 function Levels({ c }: { c: CallView }) {
   const t = useWords();
   const rows: [string, number | null][] = [
-    [t("v2.riseTo"), c.could_rise_to],
-    [t("v2.wouldBuy"), c.would_buy_at],
-    [t("v2.fallTo"), c.sell_at_once_at],
+    [t("stock.riseTo"), c.could_rise_to],
+    [t("stock.wouldBuy"), c.would_buy_at],
+    [t("stock.fallTo"), c.sell_at_once_at],
   ];
   return (
     <dl className="k-kv k-callkv">
@@ -391,11 +391,11 @@ function CallBody({ calls }: { calls: CallView[] }) {
     <div className="k-call">
       <p>
         <span className={`chip v-${v}`}>{t(`stock.verdict.${v}`)}</span>{" "}
-        <b className="num">{chance}%</b> <span>{t("v2.chanceCap")}</span>
+        <b className="num">{chance}%</b> <span>{t("stock.chanceCap")}</span>
         {c.limited ? (
-          <span className="k-pill worse" title={t("v2.rzLimitedTip")}>
+          <span className="k-pill worse" title={t("stock.rzLimitedTip")}>
             {" "}
-            {t("v2.rzLimited")}
+            {t("stock.rzLimited")}
           </span>
         ) : null}
       </p>
@@ -427,7 +427,7 @@ function CallSec({ symbol }: { symbol: string }) {
     <Pane
       bare
       id="stock-call"
-      title={t("v2.ourView")}
+      title={t("stock.ourView")}
       route={screenRoutes.stockCalls}
       params={{ symbol }}
       updatedAt={(d: { calls: CallView[] }) => {
@@ -449,7 +449,7 @@ function FactsBody({ f }: { f: Facts }) {
     v === null ? t("stock.na.fig") : f2(v);
   const rows: { k: string; v: string; sector?: string }[] = [
     {
-      k: t("v2.fPe"),
+      k: t("stock.fPe"),
       v: n(f.pe, (x) => x.toFixed(1)),
       sector: f.pe_sector === null ? t("stock.na.peers") : f.pe_sector.toFixed(1),
     },
@@ -458,11 +458,11 @@ function FactsBody({ f }: { f: Facts }) {
     { k: t("stock.d.cap"), v: n(f.market_cap_cr, (x) => `₹${x.toLocaleString("en-IN")} Cr`) },
     { k: t("stock.d.sales"), v: n(f.sales_growth_yoy_pct, (x) => pct(x)) },
     { k: t("stock.d.profit"), v: n(f.profit_growth_yoy_pct, (x) => pct(x)) },
-    { k: t("v2.fRoe"), v: n(f.roe_pct, (x) => `${x.toFixed(1)}%`) },
+    { k: t("stock.fRoe"), v: n(f.roe_pct, (x) => `${x.toFixed(1)}%`) },
     { k: t("stock.d.roce"), v: n(f.roce_pct, (x) => `${x.toFixed(1)}%`) },
-    { k: t("v2.fDe"), v: n(f.debt_to_equity, (x) => x.toFixed(2)) },
-    { k: t("v2.ownHold"), v: n(f.promoter_pct, (x) => `${x.toFixed(1)}%`) },
-    { k: t("v2.ownPledge"), v: n(f.pledge_pct, (x) => `${x.toFixed(1)}%`) },
+    { k: t("stock.fDe"), v: n(f.debt_to_equity, (x) => x.toFixed(2)) },
+    { k: t("stock.ownHold"), v: n(f.promoter_pct, (x) => `${x.toFixed(1)}%`) },
+    { k: t("stock.ownPledge"), v: n(f.pledge_pct, (x) => `${x.toFixed(1)}%`) },
   ];
   return (
     <>
@@ -518,7 +518,7 @@ function FactsSec({ symbol }: { symbol: string }) {
     <Pane<FactsResponse>
       bare
       id="stock-facts"
-      title={t("v2.facts")}
+      title={t("stock.facts")}
       route={screenRoutes.stockFacts}
       params={{ symbol }}
       updatedAt={(d) => d.as_of}
@@ -544,7 +544,7 @@ function NewsSec({ symbol }: { symbol: string }) {
     <Pane<StockNewsResponse>
       bare
       id="stock-news"
-      title={t("v2.newsL")}
+      title={t("stock.newsL")}
       route={screenRoutes.stockNews}
       params={{ symbol }}
       updatedAt={(d) => d.news[0]?.impact.judged_at ?? null}
@@ -678,7 +678,7 @@ function HoldingSec({ symbol }: { symbol: string }) {
     <Pane<HoldingsResponse>
       bare
       id="stock-holding"
-      title={t("v2.yourHold")}
+      title={t("stock.yourHold")}
       route={screenRoutes.holdings}
       updatedAt={(d) =>
         d.holdings.reduce<string | null>(
@@ -790,7 +790,7 @@ export function StockDetail({ symbol }: { symbol: string }) {
         </Sec>
       </Bannered>
       <Bannered screen="stock" section="call">
-        <Sec icon="call" title={t("v2.ourView")}>
+        <Sec icon="call" title={t("stock.ourView")}>
           <CallSec symbol={sym} />
         </Sec>
       </Bannered>
@@ -800,17 +800,17 @@ export function StockDetail({ symbol }: { symbol: string }) {
         </Sec>
       </Bannered>
       <Bannered screen="stock" section="holding">
-        <Sec icon="hold" title={t("v2.yourHold")}>
+        <Sec icon="hold" title={t("stock.yourHold")}>
           <HoldingSec symbol={sym} />
         </Sec>
       </Bannered>
       <Bannered screen="stock" section="facts">
-        <Sec icon="facts" title={t("v2.facts")} sub={t("v2.compare")}>
+        <Sec icon="facts" title={t("stock.facts")} sub={t("stock.compare")}>
           <FactsSec symbol={sym} />
         </Sec>
       </Bannered>
       <Bannered screen="stock" section="news">
-        <Sec icon="news" title={t("v2.newsL")}>
+        <Sec icon="news" title={t("stock.newsL")}>
           <NewsSec symbol={sym} />
         </Sec>
       </Bannered>

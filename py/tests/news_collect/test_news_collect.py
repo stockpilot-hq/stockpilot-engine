@@ -123,7 +123,7 @@ def test_no_private_names_reach_queries_or_logs():
     sig = inspect.signature(nc.collect)
     assert not any(w in p for p in sig.parameters for w in ("hold", "watch", "portfolio"))
     src = inspect.getsource(nc)
-    assert not re.search(r"^\s*(from|import)\s+stockpilot\.(store|watchlist|vault|sources\.kite|book|trades)", src, re.M)
+    assert not re.search(r"^\s*(from|import)\s+stockpilot\.(store|watchlist|sources\.kite|book|trades)", src, re.M)
 
 
 def test_collect_logs_only_counts(capsys):

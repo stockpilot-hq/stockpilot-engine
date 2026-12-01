@@ -1,6 +1,6 @@
 """The `reasoning` object: why we think what we think about one stock, in plain words, for every stock the site shows.
 
-Contract: `docs/build-lanes-v11.md` (F1) and `schemas/site-contract.md`. One pure builder (`build`), no database and no
+Contract: `docs/build-lanes-v11.md` (F1). One pure builder (`build`), no database and no
 network, so the site, the stock files and the tests all get the same answer. Code items come from the screen's four scores
 (each a percentile inside the stock's own sector) and carry the numbers behind them; analyst items come from the model's
 `moved_by` and its new `for`/`against` lists, and survive only when every number in them is in the brief

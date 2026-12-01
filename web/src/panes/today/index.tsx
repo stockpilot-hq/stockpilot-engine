@@ -21,11 +21,23 @@ import { verdictKey } from "../stock/StockDetail";
 import "./today.css";
 
 const GROUPS = [
-  { id: "sell", key: "v2.secSell", sentence: "v2.secSellP", cls: "r-sell", chip: "sell" },
-  { id: "weak", key: "v2.secWeak", sentence: "v2.secWeakP", cls: "r-weak", chip: "weak" },
-  { id: "fine_keep", key: "v2.secKeep", sentence: "v2.secKeepP", cls: "r-keep", chip: "keep" },
-  { id: "close_to_buy", key: "v2.secNear", sentence: "v2.secNearP", cls: "r-buy", chip: "buy" },
-  { id: "unusual", key: "v2.secOdd", sentence: "v2.secOddP", cls: "r-watch", chip: "watch" },
+  { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell", chip: "sell" },
+  { id: "weak", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak", chip: "weak" },
+  {
+    id: "fine_keep",
+    key: "today.secKeep",
+    sentence: "today.secKeepP",
+    cls: "r-keep",
+    chip: "keep",
+  },
+  {
+    id: "close_to_buy",
+    key: "today.secNear",
+    sentence: "today.secNearP",
+    cls: "r-buy",
+    chip: "buy",
+  },
+  { id: "unusual", key: "today.secOdd", sentence: "today.secOddP", cls: "r-watch", chip: "watch" },
 ] as const satisfies readonly {
   id: keyof TodayResponse["groups"];
   key: string;
@@ -140,7 +152,7 @@ function Body({ d }: { d: TodayResponse }) {
   const reasons = (s: StockView) => {
     const x = stockOf.get(s.id);
     const out: string[] = [];
-    if (x?.held) out.push(t("v2.youHoldT"));
+    if (x?.held) out.push(t("today.youHoldT"));
     if (groupOfSymbol.get(s.id) === "unusual") {
       const m = dayMove(s.price, s.prev);
       if (m !== null) out.push(`${pct(m)} ${t("stock.today")}`);
@@ -165,7 +177,7 @@ function Body({ d }: { d: TodayResponse }) {
         top={<InNews news={d.news} onPick={() => undefined} />}
         rows={rows}
         chips={[
-          { id: "all", label: t("v2.all"), test: () => true },
+          { id: "all", label: t("_kit.all"), test: () => true },
           ...GROUPS.map((g) => ({
             id: g.id,
             label: t(g.key),

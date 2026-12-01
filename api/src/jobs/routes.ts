@@ -8,13 +8,7 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istDay, rawBody } from "../app";
-import {
-  claimModel,
-  MODEL_DAILY_CAP,
-  modelStatus,
-  NEXT_UPDATE_TOMORROW,
-  storeAnswer,
-} from "./models";
+import { claimModel, storeAnswer } from "./models";
 import { beginJob, endJob, expectedSeconds, getJob, jobKey } from "./runtime";
 
 const parse = (raw: string): unknown => {
@@ -25,8 +19,7 @@ const parse = (raw: string): unknown => {
   }
 };
 
-export function jobRoutes(ctx: Ctx, opts: { caps?: Record<string, number> } = {}) {
-  const caps = opts.caps ?? MODEL_DAILY_CAP;
+export function jobRoutes(ctx: Ctx) {
   const app = new Hono();
 
   app.post("/api/job/begin", ctx.guard.ingest, async (c) => {
@@ -87,15 +80,13 @@ export function jobRoutes(ctx: Ctx, opts: { caps?: Record<string, number> } = {}
   app.post("/api/model/claim", ctx.guard.ingest, async (c) => {
     const req = ModelClaimRequest.safeParse(parse(rawBody(c)));
     if (!req.success) return c.json({ error: "bad body" }, 400);
-    const r = await claimModel(ctx, caps, {
+    const r = await claimModel(ctx, {
       kind: req.data.kind,
       model: req.data.model,
       brief: req.data.brief_hash,
     });
     if (r.cached) return c.json({ cached: true, answer: r.answer });
-    if (!r.allowed)
-      return c.json({ error: "daily cap reached", message: NEXT_UPDATE_TOMORROW }, 429);
-    return c.json({ cached: false, left: r.left });
+    return c.json({ cached: false });
   });
 
   app.post("/api/model/answer", ctx.guard.ingest, async (c) => {
@@ -109,10 +100,6 @@ export function jobRoutes(ctx: Ctx, opts: { caps?: Record<string, number> } = {}
     });
     return c.json({ ok: true });
   });
-
-  app.get("/api/model/status", ctx.guard.person, async (c) =>
-    c.json(await modelStatus(ctx, caps, c.req.query("kind") ?? "")),
-  );
 
   return app;
 }

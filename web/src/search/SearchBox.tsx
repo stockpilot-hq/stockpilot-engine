@@ -66,9 +66,11 @@ export const SearchBox = forwardRef<HTMLInputElement, { entries?: Entry[] }>(fun
                 type="button"
                 className="search-star"
                 aria-pressed={w.star.has(e.symbol)}
-                aria-label={`${t("v2.watchStar")}: ${e.name}`}
-                title={t("v2.watchStar")}
-                onClick={() => watch.toggleStar(e.symbol, t("v2.added"), t("v2.removed"), e.name)}
+                aria-label={`${t("_kit.watchStar")}: ${e.name}`}
+                title={t("_kit.watchStar")}
+                onClick={() =>
+                  watch.toggleStar(e.symbol, t("_kit.added"), t("_kit.removed"), e.name)
+                }
               >
                 {w.star.has(e.symbol) ? "★" : "☆"}
               </button>
