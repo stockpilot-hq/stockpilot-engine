@@ -34,8 +34,8 @@ PRODUCTION_READ = re.compile(
 # (v3.2, #297); analyse, bench, fundcall and postmortem need a model (v3.2, #251); the rest are tools.
 MANUAL = {
     "calendar.yml", "dividends.yml", "facts.yml", "forecast.yml", "fundholdings.yml", "funds.yml", "history.yml", "lists.yml",
-    "market.yml", "mechanical.yml", "news.yml", "record.yml", "screen.yml", "universe.yml", "usprices.yml",
-    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml", "run.yml", "deploy.yml",
+    "market.yml", "mechanical.yml", "news.yml", "record.yml", "screen.yml", "usprices.yml",
+    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml", "deploy.yml", "run.yml",
 }
 
 

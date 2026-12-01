@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 from .job import Output
 
 MODEL_TAG = "model"
-_TYPES = {"string": pa.string(), "int64": pa.int64(), "float64": pa.float64(), "date": pa.date32()}
+_TYPES = {"string": pa.string(), "int64": pa.int64(), "float64": pa.float64(), "date": pa.date32(), "string_list": pa.list_(pa.string())}
 
 
 class InvariantError(Exception):
@@ -40,7 +40,7 @@ def merge_existing(store, output: Output, rows: list[dict]) -> list[dict]:
     """The published table is cumulative: this run's rows replace rows with the same key, all others stay."""
     raw = store.get(MODEL_TAG, f"{output.table}.parquet")
     new = [_norm(r, output) for r in rows]
-    if raw is None:
+    if raw is None or not output.cumulative:
         return new
     have = {tuple(r[c] for c in output.key): r for r in pq.read_table(io.BytesIO(raw)).to_pylist()}
     have.update({tuple(r[c] for c in output.key): r for r in new})
@@ -77,3 +77,24 @@ def publish_table(store, output: Output, rows: list[dict]) -> Published:
         return Published(False, sha, len(rows))
     store.put(MODEL_TAG, name, data)
     return Published(True, sha, len(rows))
+
+
+def read_table(store, table: str) -> list[dict]:
+    """A published model table's rows; [] when it has not been published yet."""
+    raw = store.get(MODEL_TAG, f"{table}.parquet")
+    return pq.read_table(io.BytesIO(raw)).to_pylist() if raw else []
+
+
+PAYLOAD_TAG = "payloads"
+
+
+def publish_payloads(store, files: dict[str, bytes]) -> int:
+    """Payload files (screen payload Parts), each written only when its bytes differ from the release asset's. Returns files written."""
+    have = store.assets(PAYLOAD_TAG)
+    written = 0
+    for name, data in sorted(files.items()):
+        if name in have and have[name].sha256 == hashlib.sha256(data).hexdigest():
+            continue
+        store.put(PAYLOAD_TAG, name, data)
+        written += 1
+    return written

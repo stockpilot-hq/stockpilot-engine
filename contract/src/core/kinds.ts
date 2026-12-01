@@ -88,7 +88,6 @@ export const datasetKinds = {
   history: "published_data",
   mechanical: "published_data",
   universe: "published_data",
-  stocklist: "published_data",
   feedback: "owner_data",
 } as const satisfies Record<string, DataKind>;
 
