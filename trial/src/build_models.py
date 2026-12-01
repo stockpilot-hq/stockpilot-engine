@@ -335,7 +335,7 @@ fm.to_parquet(f"{out}/tables/fund_master.parquet", index=False)
 eqh = fm[fm["category_raw"].fillna("").str.contains(r"Equity Scheme|Hybrid Scheme", case=False)]
 S["funds"] = dict(schemes=len(fm), amcs=int(fm.amc.nunique()), plans=fm.plan.value_counts().to_dict(), equity_hybrid_schemes=len(eqh), equity_hybrid_categories=int(eqh.category.nunique()))
 aum = None
-for pth in find("F5/aum_fy*.json"):
+for pth in find("F5/aum_fy*.json.gz"):
     try:
         cand = json.loads(rd(pth))
         if (isinstance(cand, dict) and any(isinstance(v, list) and len(v) > 50 for v in cand.values())) or (isinstance(cand, list) and len(cand) > 50): aum = cand; S["aum_file"] = os.path.basename(pth); break
