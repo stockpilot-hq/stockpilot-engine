@@ -37,6 +37,7 @@ MANUAL = {
     "calendar.yml", "dividends.yml", "facts.yml", "forecast.yml", "fundholdings.yml", "funds.yml", "history.yml", "lists.yml",
     "market.yml", "mechanical.yml", "news.yml", "record.yml", "screen.yml", "usprices.yml",
     "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml", "run.yml", "deploy.yml", "documents.yml",
+    "fixtures.yml",
 }
 
 
