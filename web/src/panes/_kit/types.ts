@@ -23,4 +23,8 @@ export type StockView = {
   change?: CallChange | null;
   /** True for a stock whose snooze ended in the last week. */
   back?: boolean;
+  /** The stock's place in the momentum ranking (1 is the best); null or absent when it is not ranked. */
+  rank?: number | null;
+  /** True for a row with no call behind it (Ideas): the row shows its rank and day move, not a verdict chip and a meter. */
+  noCall?: boolean;
 };

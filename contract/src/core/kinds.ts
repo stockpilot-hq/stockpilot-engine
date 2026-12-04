@@ -86,6 +86,7 @@ export const datasetKinds = {
   market: "published_data",
   payload_market: "published_data",
   payload_events: "published_data",
+  payload_ideas: "published_data",
   payload_stock: "published_data",
   dividends: "published_data",
   usprices: "published_data",

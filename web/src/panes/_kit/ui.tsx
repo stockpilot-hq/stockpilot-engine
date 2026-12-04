@@ -135,6 +135,12 @@ export function Tile({
   );
 }
 
+/** The day's move under a price, green or red; nothing when we hold no earlier close. */
+export function DayMove({ price, prev }: { price: number | null; prev: number | null }) {
+  const day = dayMove(price, prev);
+  return day === null ? null : <span className={day >= 0 ? "up" : "dn"}>{pct(day)}</span>;
+}
+
 export function StockRow({
   st,
   active,
@@ -158,7 +164,13 @@ export function StockRow({
         aria-current={active ? "true" : undefined}
         onClick={onClick}
       >
-        <VChip v={st.verdict} />
+        {st.noCall ? (
+          <span className={`chip v-${st.verdict}`} data-testid="rank-chip">
+            #{st.rank ?? "–"}
+          </span>
+        ) : (
+          <VChip v={st.verdict} />
+        )}
         <span className="lm">
           <b className="trunc">
             {shown ? (
@@ -187,7 +199,7 @@ export function StockRow({
         <span className="lspc">{st.spark.length > 1 ? <Spark closes={st.spark} /> : null}</span>
         <span className="lr num">
           {st.price === null ? <span className="k-note">{t("v3.noPrice")}</span> : money(st.price)}
-          <Meter v={st.strength} />
+          {st.noCall ? <DayMove price={st.price} prev={st.prev} /> : <Meter v={st.strength} />}
         </span>
       </button>
       {star}

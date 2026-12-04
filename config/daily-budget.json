@@ -7,18 +7,20 @@
   "opens_per_day": {
     "today": 100,
     "watchlist": 50,
+    "ideas": 25,
     "stock": 80,
     "market": 30,
-    "portfolio": 20,
-    "funds": 10,
-    "tax_itr": 10
+    "portfolio": 5,
+    "funds": 5,
+    "tax_itr": 5
   },
   "screens": {
-    "today": ["auth", "today", "stock_payload", "record", "feedback", "marks"],
-    "watchlist": ["auth", "watchlist", "marks"],
-    "stock": ["auth", "stock_page", "stock_payload", "marks"],
+    "today": ["auth", "today", "stock_payload", "record", "feedback", "marks", "trades"],
+    "watchlist": ["auth", "watchlist", "marks", "trades"],
+    "ideas": ["auth", "payload", "marks", "trades"],
+    "stock": ["auth", "stock_page", "stock_payload", "marks", "trades"],
     "market": ["auth", "payload"],
-    "portfolio": ["auth", "portfolio"],
+    "portfolio": ["auth", "portfolio", "trades"],
     "funds": ["auth", "funds_list", "fund_page"],
     "tax_itr": ["auth", "tax_itr"]
   },
@@ -60,10 +62,16 @@
       ],
       "_why": "a stock open reads its head, chart, call and news Parts: a pointer and a Part each (#380 adds news, and the call Part of #377 was not probed)"
     },
+    "trades": {
+      "_why": "#381: the stock pane's chart draws our buys and sells as dots, so every stock open reads the trades",
+      "ceiling": 500,
+      "paths": ["/api/portfolio/trades"],
+      "probe": ["/api/portfolio/trades"]
+    },
     "portfolio": {
       "ceiling": 6000,
-      "paths": ["/api/portfolio/overview", "/api/portfolio/holdings", "/api/portfolio/trades"],
-      "probe": ["/api/portfolio/overview", "/api/portfolio/holdings", "/api/portfolio/trades"]
+      "paths": ["/api/portfolio/overview", "/api/portfolio/holdings"],
+      "probe": ["/api/portfolio/overview", "/api/portfolio/holdings"]
     },
     "tax_itr": {
       "ceiling": 6000,
@@ -184,10 +192,16 @@
       "rows_written": 0,
       "_why": "its Parts (a call per stock, about 2,600) and the run record are counted in the 'stock payloads' line below, which holds a head, a chart and a call per stock (about 7,800)"
     },
-    "stock payloads": {
+    "rank": {
+      "platform": true,
       "rows_read": 0,
-      "rows_written": 9500,
-      "_why": "a head, a chart and a call per stock (about 7,800), plus a news Part for each stock a recent story names (#380, about 400 and at most 600)"
+      "rows_written": 0,
+      "_why": "the `ideas` payload (2 rows: its Part and the run record) is counted in 'screen payloads' and its rank Part per ranked stock (at most about 2,000, the stocks above the liquidity floor) in 'stock payloads'"
+    },
+    "stock payloads": {
+      "_why": "a head, a chart, a call and (for ranked stocks) a rank per stock, a row each: about 7,800 for 2,600 stocks and 2,000 more for the ranks, plus a news Part for each stock a recent story names (#380, about 400 and at most 600)",
+      "rows_read": 0,
+      "rows_written": 10600
     },
     "fund payloads": {
       "rows_read": 0,

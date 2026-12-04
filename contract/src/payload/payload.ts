@@ -6,7 +6,7 @@ import { IsoDate } from "../core/time";
 import { ChartResponse } from "../stocks/stocks";
 
 /** The payload keys. A later ticket adds its screen's key here and a section schema below. */
-export const PAYLOAD_KEYS = ["market", "events"] as const;
+export const PAYLOAD_KEYS = ["market", "events", "ideas"] as const;
 export const PayloadKey = z.enum(PAYLOAD_KEYS);
 export type PayloadKey = z.infer<typeof PayloadKey>;
 
@@ -191,8 +191,48 @@ export const EventsPayload = PayloadEnvelope.extend({
 });
 export type EventsPayload = z.infer<typeof EventsPayload>;
 
+/** The reason a stock is on the Ideas list: one plain sentence in both languages. */
+export const IdeaWhy = z.object({
+  key: z.string().min(1),
+  en: z.string().min(1),
+  bn: z.string().min(1),
+});
+export type IdeaWhy = z.infer<typeof IdeaWhy>;
+
+/** `ideas.ranking`: every stock the momentum ranking ranked, best first, as columns (a stock's rank is its place in them) with
+ * `sector` an index into `sectors` (-1: none known), and the sentence for each of the first stocks (`top`). Figures are percent;
+ * `m6` and `m12` are the rise from six and twelve months ago to a month ago, `gap` the distance below the 1-year high. */
+export const IdeasRanking = z.object({
+  as_of: IsoDate.nullable(),
+  universe: z.number().int().min(0),
+  ranked: z.number().int().min(0),
+  sectors: z.array(z.string()),
+  table: z.object({
+    symbol: z.array(z.string()),
+    name: z.array(z.string()),
+    sector: z.array(z.number().int()),
+    close: z.array(z.number()),
+    day: z.array(z.number().nullable()),
+    m6: z.array(z.number().nullable()),
+    m12: z.array(z.number().nullable()),
+    gap: z.array(z.number().nullable()),
+  }),
+  top: z.array(z.object({ symbol: z.string().min(1), why: IdeaWhy })),
+});
+export type IdeasRanking = z.infer<typeof IdeasRanking>;
+
+/** What `GET /api/payload/ideas` answers: the envelope with the Ideas ranking typed. */
+export const IdeasPayload = PayloadEnvelope.extend({
+  key: z.literal("ideas"),
+  body: z.object({
+    version: z.literal(1),
+    sections: z.object({ ranking: IdeasRanking.optional() }),
+  }),
+});
+export type IdeasPayload = z.infer<typeof IdeasPayload>;
+
 /** The sections of a stock's payload: a Part each in the dataset `payload_stock`, one run a price day. */
-export const STOCK_SECTIONS = ["head", "chart", "call", "news"] as const;
+export const STOCK_SECTIONS = ["head", "chart", "call", "rank", "news"] as const;
 export const StockSection = z.enum(STOCK_SECTIONS);
 export type StockSection = z.infer<typeof StockSection>;
 
@@ -253,6 +293,17 @@ export const StockNews = z.object({
 });
 export type StockNews = z.infer<typeof StockNews>;
 
+/** `stock.rank`: the stock's place in the momentum ranking (the rank Job): 1 is the best of `of` ranked stocks; `score` is the
+ * Family's vote from 0 to 1. A stock that is not ranked has no rank Part. */
+export const StockRank = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  rank: z.number().int().min(1),
+  of: z.number().int().min(1),
+  score: z.number().min(0).max(1),
+});
+export type StockRank = z.infer<typeof StockRank>;
+
 const stockEnvelope = <S extends StockSection, B extends z.ZodType>(section: S, body: B) =>
   z.object({
     key: z.literal("stock"),
@@ -271,6 +322,8 @@ export const StockCallPayload = stockEnvelope("call", StockCall);
 export type StockCallPayload = z.infer<typeof StockCallPayload>;
 export const StockNewsPayload = stockEnvelope("news", StockNews);
 export type StockNewsPayload = z.infer<typeof StockNewsPayload>;
+export const StockRankPayload = stockEnvelope("rank", StockRank);
+export type StockRankPayload = z.infer<typeof StockRankPayload>;
 /** A Part of the dataset `payload_stock`, whatever its section. */
 export const StockPartEnvelope = z.object({
   key: z.literal("stock"),

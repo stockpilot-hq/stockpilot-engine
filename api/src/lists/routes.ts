@@ -10,6 +10,7 @@ import {
   PUBLIC_LISTS,
   StarRequest,
   type StockHeadPayload,
+  type StockRankPayload,
   stockPart,
   type WatchItem,
   type WatchlistResponse,
@@ -74,15 +75,21 @@ async function addedCloses(
   return out;
 }
 
-/** The heads of these stocks in the newest price day's payload (name, last two closes, delivery share), by symbol. One trip.
- * A stock with no head is absent. */
-async function headsOf(ctx: Ctx, symbols: string[]) {
-  const got = await readCurrentMany<StockHeadPayload>(
-    ctx,
-    "payload_stock",
-    symbols.map((s) => stockPart(s.toUpperCase(), "head")),
-  );
-  return new Map([...got.values()].map((h) => [h.symbol.toUpperCase(), h.body]));
+/** The heads (name, last two closes, delivery share) and momentum ranks of these stocks in the newest price day's payload, by
+ * symbol. One trip for both. A stock with no head, or one the ranking left out, is absent from its map. */
+async function headsAndRanksOf(ctx: Ctx, symbols: string[]) {
+  const upper = symbols.map((s) => s.toUpperCase());
+  const got = await readCurrentMany<StockHeadPayload | StockRankPayload>(ctx, "payload_stock", [
+    ...upper.map((s) => stockPart(s, "head")),
+    ...upper.map((s) => stockPart(s, "rank")),
+  ]);
+  const heads = new Map<string, StockHeadPayload["body"]>();
+  const ranks = new Map<string, number>();
+  for (const p of got.values()) {
+    if (p.section === "head") heads.set(p.symbol.toUpperCase(), p.body);
+    else ranks.set(p.symbol.toUpperCase(), p.body.rank);
+  }
+  return { heads, ranks };
 }
 
 export default function routes(ctx: Ctx) {
@@ -191,15 +198,21 @@ export default function routes(ctx: Ctx) {
     ]);
     // Wave two: the stored rows for the few stocks the Parts do not cover (none when the Parts hold them all), the
     // stored calls for the change marks and the added closes, together. Three trips deep whatever the list's length.
-    const [calls, info, closes, heads] = await Promise.all([
+    const [calls, info, closes, { heads, ranks }] = await Promise.all([
       callsOf(stocks, callParts),
       stockInfoFrom(ctx, stocks, infoParts),
       addedCloses(ctx, stockItems),
-      headsOf(ctx, stocks),
+      headsAndRanksOf(ctx, stocks),
     ]);
+    // Best momentum rank first; a stock with no rank (a fund, or a stock the ranking left out) after them, newest added first
+    // (the sort is stable).
+    const rankOf = (i: { id: string; kind: string }) =>
+      i.kind === "stock" ? (ranks.get(i.id.toUpperCase()) ?? null) : null;
+    const place = (i: { id: string; kind: string }) => rankOf(i) ?? Number.MAX_SAFE_INTEGER;
+    const ordered = [...items].sort((a, b) => place(a) - place(b));
     const out = {
       back_from_snooze: back,
-      items: items.map((i) => {
+      items: ordered.map((i) => {
         const v = i.kind === "stock" ? (info.get(i.id.toUpperCase()) ?? NO_INFO) : NO_INFO;
         const h = i.kind === "stock" ? heads.get(i.id.toUpperCase()) : undefined;
         // The newest daily file's head gives the price, the close before it, its day and the delivery share; a stock with
@@ -209,6 +222,7 @@ export default function routes(ctx: Ctx) {
           ...v,
           ...(h ? { price: h.close, prev_close: h.prev_close, price_on: h.as_of } : {}),
           delivery_pct: h?.delivery_pct ?? null,
+          rank: rankOf(i),
           name: i.name ?? h?.name ?? v.name,
           call: slimCall(calls.get(i.id)),
           added_close: closes.get(i.id) ?? null,

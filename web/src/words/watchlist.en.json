@@ -10,5 +10,6 @@
   "remWl": "Remove from watchlist",
   "watchlist": "Watchlist",
   "today": "Today",
-  "delivery": "Delivery {n}%"
+  "delivery": "Delivery {n}%",
+  "rank": "Momentum rank {n}"
 }

@@ -31,6 +31,7 @@ export function ListPage({
   className,
   keepOrder,
   plain,
+  tableView,
 }: {
   eyebrow: string;
   title: string;
@@ -55,6 +56,9 @@ export function ListPage({
   keepOrder?: boolean;
   /** No filter chips, no List / Table switch, no screener (Ideas). */
   plain?: boolean;
+  /** The screen's own Table view (Ideas' screener): given a way to open a stock in the docked pane, draws the table. A page with
+   * one keeps the List / Table switch even when `plain`, and the table may hold stocks that are not in `rows`. */
+  tableView?: (open: (s: StockView) => void) => ReactNode;
 }) {
   const t = useWords();
   useStarsLoaded();
@@ -78,7 +82,10 @@ export function ListPage({
       groupOrder.indexOf(groupOf(a).id) - groupOrder.indexOf(groupOf(b).id) ||
       (keepOrder ? 0 : b.strength - a.strength),
   );
-  const cur = ordered.find((s) => s.id === sel) ?? ordered[0];
+  // A stock opened from the screen's own table need not be one of the rows.
+  const [opened, setOpened] = useState<StockView | null>(null);
+  const cur =
+    ordered.find((s) => s.id === sel) ?? (opened?.id === sel ? opened : undefined) ?? ordered[0];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -119,10 +126,10 @@ export function ListPage({
         {actions}
       </header>
       {top}
-      {plain ? null : (
+      {plain && !tableView ? null : (
         <div className="k-bar">
           <div className="k-chips">
-            {chips.map((c) => (
+            {(plain ? [] : chips).map((c) => (
               <button
                 key={c.id}
                 type="button"
@@ -150,6 +157,12 @@ export function ListPage({
       )}
       {vis.length === 0 ? (
         <p className="k-note k-tile card">{empty}</p>
+      ) : view === "table" && tableView ? (
+        tableView((s) => {
+          setOpened(s);
+          setView("list");
+          pick(s.id);
+        })
       ) : view === "table" && !plain ? (
         <>
           <Screener sf={sf} setSf={setSf} total={vis.length} />

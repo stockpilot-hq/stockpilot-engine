@@ -12,6 +12,15 @@
   "_why": "One entry per section: { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms }. `section` is the pane's data-pane id on the screen's route /<screen>. Every data ticket adds its sections.",
   "checks": [
     {
+      "screen": "ideas",
+      "section": "tab",
+      "_why": "#375: Ideas (was Worth following) opens at /ideas; the list itself is checked below (#379)",
+      "selector": "[data-pane=ideas], [data-testid=banner-ideas]",
+      "expect": ["\\S"],
+      "forbid": ["Worth following", "sample"],
+      "max_open_ms": 1000
+    },
+    {
       "screen": "market",
       "section": "indices",
       "expect": [
@@ -165,15 +174,6 @@
       "max_open_ms": 1000
     },
     {
-      "screen": "ideas",
-      "section": "tab",
-      "_why": "#375: Ideas (was Worth following) opens at /ideas; its list comes with the momentum ranking (#379)",
-      "selector": "[data-pane=ideas], [data-testid=banner-ideas]",
-      "expect": ["\\S"],
-      "forbid": ["Worth following", "sample"],
-      "max_open_ms": 1000
-    },
-    {
       "screen": "watchlist",
       "section": "stock-head",
       "_why": "#375: the top row (the stock starred last) is pre-selected and its header is the real last close and day move",
@@ -220,6 +220,244 @@
     },
     {
       "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 1M range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^1M$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"1M\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"1M\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 3M range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^3M$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"3M\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"3M\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 6M range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^6M$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"6M\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"6M\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 1Y range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^1Y$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"1Y\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"1Y\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 5Y range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^5Y$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"5Y\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"5Y\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the All range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^(All|সব)$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [
+          ".sk-sg[aria-pressed=true]:text-is(\"All\"), .sk-sg[aria-pressed=true]:text-is(\"সব\")"
+        ],
+        "400px": [
+          ".sk-sg[aria-pressed=true]:text-is(\"All\"), .sk-sg[aria-pressed=true]:text-is(\"সব\")"
+        ]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: with the recorded INFY prices and invented trades, every layer the data allows is on (volume, averages, our buys and sells) and the chart holds one dot for each of the 3 invented INFY trades. The forecast range and the levels need a call, which the recordings are too short to give (see the stock-call check), so they are not drawn",
+      "pick": "INFY",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg band levels trades$"
+        },
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-markers",
+          "expect": "^3$"
+        }
+      ],
+      "expect": ["1M", "Volume", "Averages", "Your buys and sells"],
+      "expect_bn": ["1M", "লেনদেন", "গড়", "আপনার কেনা-বেচা"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the Layers menu switches the vol layer off and leaves the others",
+      "pick": "INFY",
+      "click": ["^(Layers|স্তর)$", "^(Volume|লেনদেন)$"],
+      "selector": "[data-pane=\"stock-chart\"]",
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^avg band levels trades$"
+        },
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-markers",
+          "expect": "^3$"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the Layers menu switches the avg layer off and leaves the others",
+      "pick": "INFY",
+      "click": ["^(Layers|স্তর)$", "^(Averages|গড়)"],
+      "selector": "[data-pane=\"stock-chart\"]",
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol band levels trades$"
+        },
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-markers",
+          "expect": "^3$"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the Layers menu switches the trades layer off and leaves the others",
+      "pick": "INFY",
+      "click": ["^(Layers|স্তর)$", "^(Your buys and sells|আপনার কেনা-বেচা)$"],
+      "selector": "[data-pane=\"stock-chart\"]",
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg band levels$"
+        },
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-markers",
+          "expect": "^0$"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
       "section": "stock-call",
       "_why": "#377: the call section of the pre-selected stock. The recordings hold 30 stocks over 394 days, too thin for v2's walk-forward fit (300 training rows, a year of closes before the first start day), so the call says so and claims no chance, range or levels. It gains them when the 20-year history is loaded.",
       "widths": [1440],
@@ -250,7 +488,7 @@
     {
       "screen": "watchlist",
       "section": "watchlist",
-      "_why": "#385: each starred stock's row carries the real last close, day move, delivery share and the price day from the 3 Dec NSE files; the 'close to a buy' line is absent while no stock has a call",
+      "_why": "#385: each starred stock's row carries the real last close, day move, delivery share and the price day from the 3 Dec NSE files; the 'close to a buy' line is absent while no stock has a call; #379: the list is in momentum-rank order (the stars were added TCS, Infosys, Reliance, so rank order differs from the order added)",
       "expect": [
         "Reliance Industries Limited",
         "₹1,336",
@@ -263,7 +501,11 @@
         "Infosys Limited",
         "₹1,152",
         "Delivery 51\\.2%",
-        "3 Dec"
+        "3 Dec",
+        "Momentum rank 18",
+        "Momentum rank 23",
+        "Momentum rank 29",
+        "Reliance Industries Limited.*Tata Consultancy Services Limited.*Infosys Limited"
       ],
       "expect_bn": [
         "Reliance Industries Limited",
@@ -271,7 +513,8 @@
         "আজ [−-]1\\.0%",
         "ডেলিভারি 60\\.0%",
         "ডেলিভারি 45\\.5%",
-        "3 ডিসে"
+        "3 ডিসে",
+        "মোমেন্টাম র‍্যাঙ্ক 18"
       ],
       "forbid": ["Later", "sample", "under maintenance", "no price yet", "close to a buy"],
       "as_of": false,
@@ -337,6 +580,60 @@
       "widths": [1440],
       "expect": ["Reliance Industries Limited"],
       "forbid": ["In the news", "Later", "sample", "under maintenance"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "ideas",
+      "section": "ideas",
+      "_why": "#379: the momentum list on the 3 Dec close: all 30 recorded stocks are ranked (the 5:1 split the exchange left uncorrected is adjusted), best first, each with one plain sentence",
+      "expect": [
+        "Stocks with the strongest momentum",
+        "30 of 30 stocks ranked",
+        "Strongest momentum first",
+        "#1",
+        "The Indian Hotels Company Limited",
+        "Up 16% in the year to a month ago, and 2% below its 1-year high\\.",
+        "Hindustan Aeronautics Limited.*#3|#2.*Hindustan Aeronautics",
+        "Up 15% in the year to a month ago, and at its 1-year high\\.",
+        "Prices as of 3 Dec 2026",
+        "Table"
+      ],
+      "expect_bn": [
+        "যেসব শেয়ারের দাম সবচেয়ে জোরে বাড়ছে",
+        "30টির মধ্যে 30টি",
+        "#1",
+        "The Indian Hotels Company Limited",
+        "এক মাস আগে পর্যন্ত এক বছরে 16%",
+        "দামের তারিখ 3 ডিসে 2026"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "Closest to a buy", "Worth following"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "ideas",
+      "section": "ideas",
+      "click": "^(Table|ছক)$",
+      "_why": "#379: the screener table lists every ranked stock (the list shows only the top 20), with the six- and twelve-month rise and the gap to the year high",
+      "expect": [
+        "Rank",
+        "Below 1-year high",
+        "6 months",
+        "12 months",
+        "The Indian Hotels Company Limited",
+        "Tata Consultancy Services Limited",
+        "Infosys Limited",
+        "Kotak Mahindra Bank Limited",
+        "[−-]2[12]\\.\\d%"
+      ],
+      "expect_bn": [
+        "র‍্যাঙ্ক",
+        "বছরের সর্বোচ্চ থেকে নিচে",
+        "The Indian Hotels Company Limited",
+        "Tata Consultancy Services Limited"
+      ],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
       "max_open_ms": 1000
     }
   ]
