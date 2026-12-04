@@ -1,0 +1,61 @@
+# The fixture recorder (spec #372): by hand only. Records real public source answers (NSE, BSE, AMFI, news feeds) in the
+# replay layout under py/tests/fixtures/real/ and commits them back to the branch it was started on. Ten runners share the
+# dated files (each paced at about one NSE call a second); one job merges their parts. No secret beyond the workflow token,
+# no Cloudflare, no production read.
+name: fixtures
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: fixtures-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - run: uv sync --frozen --project py
+      - name: The recorder's own tests (its URLs are the Jobs' URLs)
+        run: uv run --frozen --project py pytest -c py/pyproject.toml -q -p no:cacheprovider py/tests/tools
+  record:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Record shard ${{ matrix.shard }}
+        run: python3 py/stockpilot/tools/record_fixtures.py record py/tests/fixtures/real/PLAN.json "$RUNNER_TEMP/part" --shard ${{ matrix.shard }} --shards 10
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: part-${{ matrix.shard }}
+          path: ${{ runner.temp }}/part
+          retention-days: 3
+  merge:
+    needs: record
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: part-*
+          path: ${{ runner.temp }}/parts
+      - name: Merge the parts and fit the size budget
+        run: python3 py/stockpilot/tools/record_fixtures.py merge py/tests/fixtures/real/PLAN.json "$RUNNER_TEMP/parts"
+      - name: Commit the recordings to ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A py/tests/fixtures/real
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          git commit -q -m "fixtures: real recorded source answers (spec #372)" -m "Recorded by the fixtures workflow, run ${{ github.run_id }}."
+          for i in 1 2 3; do git pull -q --rebase origin "${{ github.ref_name }}" && git push -q origin "HEAD:${{ github.ref_name }}" && exit 0; sleep 5; done
+          exit 1

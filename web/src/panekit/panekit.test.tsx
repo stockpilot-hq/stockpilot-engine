@@ -2,7 +2,7 @@ import { CONTRACT_HEADER, CONTRACT_VERSION } from "@stockpilot/contract";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { discoverWords } from "../areas";
 import { CACHE_KEY, makeClient, persistClient } from "../cache/persist";
 import { WordsProvider } from "../words";
@@ -170,6 +170,11 @@ describe("data-as-of line", () => {
     </Pane>
   );
   it("words the dataset's own time as a day and a clock", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-28T10:00:00+05:30"));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     mount(asOfPane(async () => json({ as_of: "2026-11-27T15:30:00+05:30", rows: ["a"] })));
     expect((await screen.findByTestId("asof")).textContent).toBe("Prices as of Fri 3:30 pm");
   });
