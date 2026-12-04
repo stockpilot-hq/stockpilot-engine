@@ -29,8 +29,8 @@ describe("banner flags", () => {
     expect(
       isBannered({ ...open, [bannerKey("portfolio", "tax")]: false }, "portfolio", "tax"),
     ).toBe(false);
-    for (const parked of ["call", "changed", "holding", "facts", "news", "similar"])
+    for (const parked of ["changed", "holding", "facts", "news", "similar"])
       expect(isBannered({}, "stock", parked)).toBe(true);
-    for (const live of ["head", "chart"]) expect(isBannered({}, "stock", live)).toBe(false);
+    for (const live of ["head", "chart", "call"]) expect(isBannered({}, "stock", live)).toBe(false);
   });
 });

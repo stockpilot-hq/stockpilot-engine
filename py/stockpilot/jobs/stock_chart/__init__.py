@@ -22,7 +22,7 @@ OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 DAILY_DAYS = 500  # trading days kept as daily candles; older days are weekly
 MA_DAYS = {"ma2": 42, "ma10": 210}  # the 2- and 10-month averages, in trading days
 STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload
-COLUMNS = ["date", "isin", "symbol", "series", "open", "high", "low", "close", "prev_close", "volume", "delivery_pct"]
+COLUMNS = ["date", "isin", "symbol", "series", "open", "high", "low", "close", "prev_close", "volume", "turnover", "delivery_pct"]
 
 
 def transform(raw):
@@ -54,20 +54,26 @@ def _mean(close: list[float], window: int) -> list[float | None]:
     return out
 
 
-def _one_per_day(rows: list[dict]) -> list[dict]:
+def one_per_day(rows: list[dict]) -> list[dict]:
     """Oldest first, one row a day: the main series wins over trade-for-trade when a stock has both on a day."""
     rank = {s: i for i, s in enumerate(STOCK_SERIES)}
     ordered = sorted((r for r in rows if r["close"] and r["close"] > 0 and r["series"] in rank), key=lambda r: (str(r["date"]), rank[r["series"]]))
     return [next(g) for _, g in groupby(ordered, key=lambda r: str(r["date"]))]
 
 
+def adjustment(days: list[dict]) -> list[float]:
+    """Per day, the factor that takes the raw price to the split- and bonus-adjusted one anchored on the latest real close.
+    `days` is `one_per_day`'s answer (oldest first)."""
+    step = [1.0] + [(d["close"] / d["prev_close"]) if d["prev_close"] and d["prev_close"] > 0 else d["close"] / p["close"] for p, d in zip(days, days[1:])]
+    cum = np.cumprod(step)
+    return [float(cum[i] / cum[-1] * days[-1]["close"] / d["close"]) for i, d in enumerate(days)]
+
+
 def chart_of(rows: list[dict], daily_days: int = DAILY_DAYS) -> dict:
     """The chart columns of one stock's `prices_raw` rows. The exchange's own prev_close is corrected on an ex-date, so
     close / prev_close is the true daily step; the adjusted price is anchored on the latest real close."""
-    days = _one_per_day(rows)
-    step = [1.0] + [(d["close"] / d["prev_close"]) if d["prev_close"] and d["prev_close"] > 0 else d["close"] / p["close"] for p, d in zip(days, days[1:])]
-    cum = np.cumprod(step)
-    factor = [float(cum[i] / cum[-1] * days[-1]["close"] / d["close"]) for i, d in enumerate(days)]
+    days = one_per_day(rows)
+    factor = adjustment(days)
 
     def adj(key: str) -> list[float | None]:
         return [None if d[key] is None else _r(d[key] * f) for d, f in zip(days, factor)]
@@ -97,7 +103,7 @@ def _weekly_before_the_last(full: dict, daily_days: int) -> dict:
     return out
 
 
-def _stocks(model):
+def stocks_by_symbol(model):
     """{symbol: its rows}, for stocks still trading at the newest priced day."""
     t = model.table("prices_raw", COLUMNS)
     t = t.filter(pc.is_in(t["series"], value_set=pa.array(STOCK_SERIES)))
@@ -115,7 +121,7 @@ def _stocks(model):
 
 def _chart(model) -> dict[str, dict]:
     out = {}
-    for symbol, rows in _stocks(model):
+    for symbol, rows in stocks_by_symbol(model):
         chart = chart_of(rows)
         out[symbol] = {"as_of": chart["d"][-1], "symbol": symbol, **chart}
     return out
@@ -124,7 +130,7 @@ def _chart(model) -> dict[str, dict]:
 def head_of(rows: list[dict], names: dict[str, str], symbol: str) -> dict:
     """One stock's head from its `prices_raw` rows: the newest day's close, the close before it and the share of the day's
     volume taken for delivery (None when the exchange's file gave none: never a zero)."""
-    days = _one_per_day(rows)
+    days = one_per_day(rows)
     last = days[-1]
     prev = last["prev_close"] or (days[-2]["close"] if len(days) > 1 else None)
     return {"as_of": str(last["date"]), "symbol": symbol, "name": names.get(last["isin"]) or symbol, "isin": last["isin"], "exchange": "NSE",
@@ -133,7 +139,7 @@ def head_of(rows: list[dict], names: dict[str, str], symbol: str) -> dict:
 
 def _head(model) -> dict[str, dict]:
     names = {r["isin"]: r["name"] for r in model.rows("master", ["isin", "name"])}
-    return {symbol: head_of(rows, names, symbol) for symbol, rows in _stocks(model)}
+    return {symbol: head_of(rows, names, symbol) for symbol, rows in stocks_by_symbol(model)}
 
 
 STOCK_SECTIONS = (StockSection("head", _head), StockSection("chart", _chart))

@@ -18,10 +18,7 @@ afterEach(() => {
 
 /** The owner has switched the parked sections on (Admin, Screens): their own tests draw them. */
 const OPEN = Object.fromEntries(
-  ["call", "changed", "holding", "facts", "news", "similar"].map((k) => [
-    `banner.stock.${k}`,
-    false,
-  ]),
+  ["changed", "holding", "facts", "news", "similar"].map((k) => [`banner.stock.${k}`, false]),
 );
 
 const call = (o: Record<string, unknown>) => ({
@@ -46,6 +43,36 @@ const call = (o: Record<string, unknown>) => ({
   model_version: "m1",
   confidence: { en: "Our last 24 calls like this: 15 beat the Nifty.", bn: "বাংলা" },
   ...o,
+});
+
+/** The `call` Part of a stock's payload (the stock_call Job). */
+const callPart = (body: Record<string, unknown>) => ({
+  key: "stock",
+  symbol: "DEMO",
+  section: "call",
+  as_of: "2026-11-27",
+  hash: "c".repeat(64),
+  body: {
+    as_of: "2026-11-27",
+    symbol: "DEMO",
+    verdict: "Buy",
+    chance: 0.63,
+    horizon_days: 63,
+    months: 3,
+    low: 1200,
+    likely: 1330,
+    high: 1500,
+    could_rise_to: 1500,
+    sell_at_once_at: 1200,
+    base_rate: 0.55,
+    base_cases: 800,
+    limited: false,
+    sentences: [
+      { key: "why_buy", en: "Our model gives it a 63 in 100 chance.", bn: "আমাদের মডেল ৬৩।" },
+      { key: "sell_if", en: "Sell at once if it falls to ₹1,200.", bn: "₹1,200-এ নামলে বিক্রি করুন।" },
+    ],
+    ...body,
+  },
 });
 
 /** Requests no route answered (they get a 404). A test that expects no error on screen asserts this is empty:
@@ -121,6 +148,7 @@ describe("stock pane", () => {
       "/api/portfolio/trades": { trades: [] },
       "/api/watchlist": { items: [], not_now: [] },
       "/api/flags": { flags: OPEN },
+      "/api/payload/stock/DEMO/call": callPart({}),
       "/api/calls/DEMO": { symbol: "DEMO", calls: [call({})] },
       "/api/facts/DEMO": { as_of: "2026-11-20", facts: null },
       "/api/news/stock/DEMO": {
@@ -156,8 +184,9 @@ describe("stock pane", () => {
     await screen.findByText("Demo Ltd");
     await screen.findByTestId("chart");
     expect((await screen.findByTestId("stock-call-why")).textContent).toContain(
-      "Earnings are steady.",
+      "Our model gives it a 63 in 100 chance.",
     );
+    expect(screen.getByTestId("stock-call").textContent).toContain("63%");
     expect(await screen.findByText("Demo wins order")).toBeTruthy();
     await screen.findByText("A new order.", { exact: false });
     // Facts have none yet: an empty state, not an error.
@@ -208,7 +237,11 @@ describe("stock pane", () => {
         vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/api/portfolio/holdings")),
       ).toBe(true),
     );
-    expect(unanswered).toEqual(["/api/payload/stock/NEW/head", "/api/payload/stock/NEW/chart"]); // the two 404s that mean "nothing yet"
+    expect(unanswered.sort()).toEqual([
+      "/api/payload/stock/NEW/call",
+      "/api/payload/stock/NEW/chart",
+      "/api/payload/stock/NEW/head",
+    ]); // the 404s that mean "nothing yet"
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -266,11 +299,106 @@ describe("stock pane", () => {
     expect(await screen.findByText("Demo Ltd")).toBeTruthy();
     expect(screen.getByText(/\+2\.0%/)).toBeTruthy(); // 100 against yesterday's 98
     await screen.findByTestId("chart");
-    for (const parked of ["call", "changed", "holding", "facts", "news", "similar"])
+    for (const parked of ["changed", "holding", "facts", "news", "similar"])
       expect(screen.queryByTestId(`banner-stock-${parked}`)).toBeNull();
     expect(screen.queryByTestId("stock-news-empty")).toBeNull();
     const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
     expect(asked.some((u) => u.includes("/api/news/") || u.includes("/api/facts/"))).toBe(false);
+  });
+});
+
+describe("the call section", () => {
+  const routes = {
+    "/api/flags": { flags: {} },
+    "/api/portfolio/trades": { trades: [] },
+    "/api/watchlist": { items: [], not_now: [] },
+    "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
+  };
+
+  it("shows the verdict, chance, range, reasons and levels of the stock's call part", async () => {
+    serve({ ...routes, "/api/payload/stock/DEMO/call": callPart({}) });
+    show();
+    const body = (await screen.findByTestId("stock-call")).textContent ?? "";
+    expect(body).toContain("Buy");
+    expect(body).toContain("63%");
+    expect(body).toContain(
+      "Based on 800 past cases: 55 in 100 beat the Nifty over 63 trading days.",
+    );
+    expect(screen.getByTestId("stock-call-range").textContent).toBe(
+      "Our range for 3 months: ₹1,200 to ₹1,500.",
+    );
+    expect(body).toContain("It could rise to₹1,500");
+    expect(body).toContain("Sell at once if it falls to₹1,200");
+    expect(screen.getByTestId("stock-call-why").textContent).toContain(
+      "Sell at once if it falls to ₹1,200.",
+    );
+    expect(body).toContain("Call made on");
+    expect(body).not.toContain("Limited evidence");
+  });
+
+  it("says limited evidence when few cases stand behind the chance", async () => {
+    serve({
+      ...routes,
+      "/api/payload/stock/DEMO/call": callPart({ limited: true, base_cases: 12 }),
+    });
+    show();
+    expect((await screen.findByTestId("stock-call")).textContent).toContain("Limited evidence");
+  });
+
+  it("a stock the history is too thin for gives its reason and no chance, range or levels", async () => {
+    serve({
+      ...routes,
+      "/api/payload/stock/DEMO/call": callPart({
+        verdict: "No view yet",
+        chance: null,
+        low: null,
+        likely: null,
+        high: null,
+        could_rise_to: null,
+        sell_at_once_at: null,
+        base_rate: null,
+        base_cases: 0,
+        sentences: [
+          {
+            key: "why_none",
+            en: "We do not have enough price history to give a view yet.",
+            bn: "ইতিহাস নেই।",
+          },
+        ],
+      }),
+    });
+    show();
+    const body = (await screen.findByTestId("stock-call")).textContent ?? "";
+    expect(body).toContain("We do not have enough price history to give a view yet.");
+    expect(body).not.toMatch(/%|chance it beats|It could rise|range for/);
+    expect(screen.queryByTestId("stock-call-range")).toBeNull();
+  });
+
+  it("the header chip is the call's verdict", async () => {
+    serve({
+      ...routes,
+      "/api/payload/stock/DEMO/head": {
+        key: "stock",
+        symbol: "DEMO",
+        section: "head",
+        as_of: "2026-11-27",
+        hash: "a".repeat(64),
+        body: {
+          as_of: "2026-11-27",
+          symbol: "DEMO",
+          name: "Demo Ltd",
+          isin: "INE000000000",
+          exchange: "NSE",
+          close: 100,
+          prev_close: 98,
+          delivery_pct: 41.2,
+        },
+      },
+      "/api/payload/stock/DEMO/call": callPart({ verdict: "Sell", chance: 0.2 }),
+    });
+    show();
+    await screen.findByTestId("stock-call");
+    await waitFor(() => expect(document.querySelector(".sk-hl .chip.v-sell")).toBeTruthy());
   });
 });
 

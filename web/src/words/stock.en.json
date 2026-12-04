@@ -220,6 +220,7 @@
   "d.noCall": "We have no call on this stock yet. It will appear after our next run.",
   "d.base": "Based on {n} past cases: {p} in 100 beat the Nifty over {d} trading days.",
   "d.madeOn": "Call made on {day}.",
+  "d.range": "Our range for {m} months: {low} to {high}.",
   "d.pb": "Price to book",
   "d.dy": "Dividend yield",
   "d.cap": "Market value",

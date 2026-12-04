@@ -8,6 +8,7 @@ import { NewsResponse, StockNewsResponse } from "../news/news";
 import {
   EventsPayload,
   MarketPayload,
+  StockCallPayload,
   StockChartPayload,
   StockHeadPayload,
 } from "../payload/payload";
@@ -41,10 +42,11 @@ export const screenRoutes = {
   watchlist: { path: "/api/watchlist", response: WatchlistResponse },
   stock: { path: "/api/stocks/:symbol", response: StockResponse },
   stockInfo: { path: "/api/stocks/info", response: StockInfoResponse },
-  /** One section of one stock's payload (ADR 0019): the stock pane's header and its price chart. The web client turns a 404 (no
+  /** One section of one stock's payload (ADR 0019): the stock pane's header, price chart and call. The web client turns a 404 (no
    * payload for the stock) into `null`, so a stock we hold no prices for shows an empty section, not a failed one. */
   stockHead: { path: "/api/payload/stock/:symbol/head", response: StockHeadPayload.nullable() },
   stockChart: { path: "/api/payload/stock/:symbol/chart", response: StockChartPayload.nullable() },
+  stockCall: { path: "/api/payload/stock/:symbol/call", response: StockCallPayload.nullable() },
   stockCalls: { path: "/api/calls/:symbol", response: CallHistoryResponse },
   stockFacts: { path: "/api/facts/:symbol", response: FactsResponse },
   stockNews: { path: "/api/news/stock/:symbol", response: StockNewsResponse },

@@ -2,6 +2,15 @@
   "_why": "The Jobs the recorded whole-app run executes, in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are the real ones in py/tests/fixtures/real, replayed over their whole window (see its MANIFEST.json). `watchlist` is the stocks the run stars in the app before it opens any page, oldest first: the last one is the Watchlist's top row.",
   "from": "2025-05-02",
   "to": "2026-12-03",
-  "jobs": ["prices_nse", "master", "indices", "announcements", "flows", "movers", "stock_chart"],
+  "jobs": [
+    "prices_nse",
+    "master",
+    "indices",
+    "announcements",
+    "flows",
+    "movers",
+    "stock_chart",
+    "stock_call"
+  ],
   "watchlist": ["INFY", "TCS", "RELIANCE"]
 }

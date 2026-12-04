@@ -185,6 +185,35 @@
     },
     {
       "screen": "watchlist",
+      "section": "stock-call",
+      "_why": "#377: the call section of the pre-selected stock. The recordings hold 30 stocks over 394 days, too thin for v2's walk-forward fit (300 training rows, a year of closes before the first start day), so the call says so and claims no chance, range or levels. It gains them when the 20-year history is loaded.",
+      "widths": [1440],
+      "expect": ["We do not have enough price history to give a view yet\\.", "Call made on 3 Dec"],
+      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "কল করা হয়েছে 3 ডিসে"],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "chance it beats",
+        "It could rise",
+        "range for"
+      ],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-call",
+      "_why": "#377: picking another row changes the call beside the chart",
+      "pick": "TCS",
+      "expect": ["We do not have enough price history to give a view yet\\.", "Call made on 3 Dec"],
+      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "কল করা হয়েছে 3 ডিসে"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
       "section": "watchlist",
       "_why": "#385: each starred stock's row carries the real last close, day move, delivery share and the price day from the 3 Dec NSE files; the 'close to a buy' line is absent while no stock has a call",
       "expect": [

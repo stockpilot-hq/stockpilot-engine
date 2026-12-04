@@ -171,6 +171,12 @@
       "rows_written": 0,
       "_why": "its Parts (a head and a chart per stock) and the run record are counted in the 'stock payloads' line below"
     },
+    "stock_call": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "its Parts (a call per stock, about 2,600) and the run record are counted in the 'stock payloads' line below, which holds a head, a chart and a call per stock (about 7,800)"
+    },
     "stock payloads": {
       "rows_read": 0,
       "rows_written": 9000

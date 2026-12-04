@@ -1,0 +1,79 @@
+"""stock_call: the `call` section of every stock's payload (ADR 0019), a Part each: the v2 mechanical forecast method (`method`) and
+call text (`calls`) rebuilt on the Job platform, for price history only (no funds, no tax line). Built from the model tables
+`prices_raw` and `index_levels`; no source and no table of its own. A Job on the platform (ADR 0018).
+
+The chance is for three months against the Nifty. When the history is too thin to fit and test the method (the recorded year of
+30 stocks is), every stock's call says "No view yet" and claims nothing else; a fitted forecast whose universe is thin or whose
+range missed its coverage is refused, which fails the Job so Admin shows it."""
+import numpy as np
+import pyarrow.compute as pc
+
+from stockpilot.jobs.stock_chart import adjustment, one_per_day, stocks_by_symbol
+from stockpilot.platform.job import Output, StockSection
+
+from . import calls, method
+
+AFTER = ("prices_nse", "indices")
+SOURCES: list = []
+OUTPUT = Output(table="stock_call", key=(), columns={"date": "date"})
+BENCHMARK = "Nifty 50"
+
+
+def transform(raw):
+    return []
+
+
+def panel_of(model) -> method.Panel:
+    """Every stock still trading at the newest priced day as one adjusted-close matrix (days x stocks), with the Nifty 50 beside it."""
+    per_symbol = {}
+    for symbol, rows in stocks_by_symbol(model):
+        days = one_per_day(rows)
+        per_symbol[symbol] = (days, adjustment(days))
+    dates = sorted({str(d["date"]) for days, _ in per_symbol.values() for d in days})
+    where = {d: i for i, d in enumerate(dates)}
+    close = np.full((len(dates), len(per_symbol)), np.nan)
+    value = np.full_like(close, np.nan)
+    for j, (days, factor) in enumerate(per_symbol.values()):
+        at = [where[str(d["date"])] for d in days]
+        close[at, j] = [d["close"] * f for d, f in zip(days, factor)]
+        value[at, j] = [d["turnover"] for d in days]
+    return method.Panel(dates, list(per_symbol), close, value, _nifty(model, dates))
+
+
+def _nifty(model, dates: list[str]) -> np.ndarray:
+    """The Nifty 50 close on each trading day, filled forward over a day with no index file; NaN before its first day."""
+    t = model.table("index_levels", ["date", "index", "close"])
+    t = t.filter(pc.equal(t["index"], BENCHMARK))
+    level = {str(d): c for d, c in zip(t["date"].to_pylist(), t["close"].to_pylist())}
+    out, last = np.full(len(dates), np.nan), np.nan
+    for i, d in enumerate(dates):
+        last = level.get(d, last)
+        out[i] = last
+    return out
+
+
+def _call(model) -> dict[str, dict]:
+    panel = panel_of(model)
+    if not panel.symbols:
+        return {}
+    as_of = panel.dates[-1]
+    f = method.forecast(panel)
+    if f is None:  # too little history to fit and test: no stock has a view
+        return {s: calls.no_view(s, as_of) for s in panel.symbols}
+    problem = method.refusal(f)
+    if problem:
+        raise RuntimeError(problem)
+    out = {}
+    for symbol in panel.symbols:
+        body = calls.no_view(symbol, as_of)
+        if symbol in f.stocks:
+            chance, band = f.stocks[symbol]
+            body = calls.call_body(symbol, as_of, chance, band, f.cases, f.base_rate)
+        held = calls.check(body)
+        if held:
+            raise RuntimeError(f"{symbol}: call held back: {held}")
+        out[symbol] = body
+    return out
+
+
+STOCK_SECTIONS = (StockSection("call", _call),)
