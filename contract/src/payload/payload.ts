@@ -150,7 +150,7 @@ export const EventsPayload = PayloadEnvelope.extend({
 export type EventsPayload = z.infer<typeof EventsPayload>;
 
 /** The sections of a stock's payload: a Part each in the dataset `payload_stock`, one run a price day. */
-export const STOCK_SECTIONS = ["head", "chart"] as const;
+export const STOCK_SECTIONS = ["head", "chart", "call"] as const;
 export const StockSection = z.enum(STOCK_SECTIONS);
 export type StockSection = z.infer<typeof StockSection>;
 
@@ -175,6 +175,31 @@ export type StockHead = z.infer<typeof StockHead>;
 export const StockChart = ChartResponse.extend({ as_of: IsoDate });
 export type StockChart = z.infer<typeof StockChart>;
 
+/** `stock.call`: the mechanical forecast of one stock (the stock_call Job): the verdict with its chance and price range for the
+ * horizon, the two levels (the range's edges), the walk-forward cases behind the base rate, and the reasons in both languages.
+ * A stock the history is too thin for says "No view yet" with no chance and no range. */
+export const CALL_VERDICTS = ["Buy", "Watch", "Hold", "Weak", "Sell", "No view yet"] as const;
+export const StockCall = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  verdict: z.enum(CALL_VERDICTS),
+  chance: z.number().min(0).max(1).nullable(),
+  horizon_days: z.number().int().positive(),
+  months: z.number().int().positive(),
+  low: z.number().nullable(),
+  likely: z.number().nullable(),
+  high: z.number().nullable(),
+  could_rise_to: z.number().nullable(),
+  sell_at_once_at: z.number().nullable(),
+  base_rate: z.number().min(0).max(1).nullable(),
+  base_cases: z.number().int().min(0),
+  limited: z.boolean(),
+  sentences: z.array(
+    z.object({ key: z.string().min(1), en: z.string().min(1), bn: z.string().min(1) }),
+  ),
+});
+export type StockCall = z.infer<typeof StockCall>;
+
 const stockEnvelope = <S extends StockSection, B extends z.ZodType>(section: S, body: B) =>
   z.object({
     key: z.literal("stock"),
@@ -189,6 +214,8 @@ export const StockHeadPayload = stockEnvelope("head", StockHead);
 export type StockHeadPayload = z.infer<typeof StockHeadPayload>;
 export const StockChartPayload = stockEnvelope("chart", StockChart);
 export type StockChartPayload = z.infer<typeof StockChartPayload>;
+export const StockCallPayload = stockEnvelope("call", StockCall);
+export type StockCallPayload = z.infer<typeof StockCallPayload>;
 /** A Part of the dataset `payload_stock`, whatever its section. */
 export const StockPartEnvelope = z.object({
   key: z.literal("stock"),
