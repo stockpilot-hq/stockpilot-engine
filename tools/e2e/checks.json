@@ -246,6 +246,36 @@
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "watchlist",
+      "_why": "#385: each starred stock's row carries the real last close, day move, delivery share and the price day from the 3 Dec NSE files; the 'close to a buy' line is absent while no stock has a call",
+      "expect": [
+        "Reliance Industries Limited",
+        "₹1,336",
+        "Today [−-]1\\.0%",
+        "Delivery 60\\.0%",
+        "Tata Consultancy Services Limited",
+        "₹2,500",
+        "Today [−-]0\\.9%",
+        "Delivery 45\\.5%",
+        "Infosys Limited",
+        "₹1,152",
+        "Delivery 51\\.2%",
+        "3 Dec"
+      ],
+      "expect_bn": [
+        "Reliance Industries Limited",
+        "₹1,336",
+        "আজ [−-]1\\.0%",
+        "ডেলিভারি 60\\.0%",
+        "ডেলিভারি 45\\.5%",
+        "3 ডিসে"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "no price yet", "close to a buy"],
+      "as_of": false,
+      "max_open_ms": 1000
     }
   ]
 }

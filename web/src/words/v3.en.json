@@ -39,6 +39,8 @@
   "colPe": "P/E",
   "colPrice": "Price",
   "colSector": "Sector",
+  "colDelivery": "Delivery",
+  "noDelivery": "no figure",
   "colStock": "Stock",
   "colToday": "Today",
   "colTrend": "Trend",

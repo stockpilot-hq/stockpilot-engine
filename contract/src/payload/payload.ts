@@ -174,7 +174,8 @@ export type StockSection = z.infer<typeof StockSection>;
 export const stockPart = (symbol: string, section: StockSection) =>
   `${symbol.toLowerCase().replaceAll("&", "-and-")}.${section}`;
 
-/** `stock.head`: who the stock is and its last two closes. */
+/** `stock.head`: who the stock is, its last two closes and the share of the day's volume taken for delivery (percent; null
+ *  when the exchange's file gave none). */
 export const StockHead = z.object({
   as_of: IsoDate,
   symbol: z.string().min(1),
@@ -183,6 +184,7 @@ export const StockHead = z.object({
   exchange: z.string().min(1),
   close: z.number(),
   prev_close: z.number().nullable(),
+  delivery_pct: z.number().nullable(),
 });
 export type StockHead = z.infer<typeof StockHead>;
 

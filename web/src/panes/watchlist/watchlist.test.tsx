@@ -54,6 +54,7 @@ const item = (id: string, kind: "stock" | "fund", c: never | null = null) => ({
   sector: null,
   spark: [],
   call: c,
+  delivery_pct: null,
 });
 
 describe("rows", () => {
@@ -187,5 +188,43 @@ describe("date added and move since", () => {
     expect(line.textContent).toContain("Added 1 Nov");
     expect(line.textContent).toContain("No price from that day");
     expect(line.textContent).not.toContain("since added");
+  });
+});
+
+describe("price columns", () => {
+  const priced = (over: Record<string, unknown>) => ({
+    ...item("AAA", "stock", call("Buy", 0.62)),
+    delivery_pct: 54.5,
+    ...over,
+  });
+  it("maps the delivery share into the row, empty when we hold none", () => {
+    const rows = stockRows({
+      items: [priced({}), priced({ id: "BBB", delivery_pct: null }), item("CCC", "stock")] as never,
+      not_now: [],
+    });
+    expect(rows.map((r) => r.delivery)).toEqual([54.5, null, null]);
+  });
+  it("shows the day move, the delivery share and the price day on each row", async () => {
+    mount({ items: [priced({})], not_now: [] });
+    const quote = await screen.findByTestId("wl-quote");
+    expect(quote.textContent).toBe("Today +2.8% · Delivery 54.5% · 27 Nov");
+  });
+  it("shows only what we hold: no delivery share, no part of the line about it", async () => {
+    mount({ items: [priced({ delivery_pct: null })], not_now: [] });
+    const quote = await screen.findByTestId("wl-quote");
+    expect(quote.textContent).toBe("Today +2.8% · 27 Nov");
+  });
+  it("shows no quote line for a stock with no price", async () => {
+    mount({ items: [priced({ price: null, prev_close: null, price_on: null })], not_now: [] });
+    expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("wl-quote")).toBeNull();
+  });
+});
+
+describe("the headline sentence", () => {
+  it("is left out while no watched stock has a call: no 'best chance 0%'", async () => {
+    mount({ items: [item("AAA", "stock")], not_now: [] });
+    expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain("close to a buy");
   });
 });

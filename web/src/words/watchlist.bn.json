@@ -8,5 +8,7 @@
   "sinceNone": "সেদিনের দাম নেই",
   "setHidden": "এখনকার মতো লুকানো",
   "remWl": "Watchlist থেকে সরান",
-  "watchlist": "Watchlist"
+  "watchlist": "Watchlist",
+  "today": "আজ",
+  "delivery": "ডেলিভারি {n}%"
 }

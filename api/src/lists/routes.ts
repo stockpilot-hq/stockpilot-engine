@@ -9,6 +9,8 @@ import {
   NotNowRequest,
   PUBLIC_LISTS,
   StarRequest,
+  type StockHeadPayload,
+  stockPart,
   type WatchItem,
   type WatchlistResponse,
 } from "@stockpilot/contract";
@@ -17,6 +19,7 @@ import { type Ctx, istText } from "../app";
 import { changesOf } from "../calls/change";
 import { currentCall, latestCallsFrom, readCallParts } from "../calls/latest";
 import { currentPointer } from "../publish/lib";
+import { readCurrentMany } from "../publish/parts";
 import { readDataset, warmStocks } from "../publish/read";
 import { NO_INFO, readInfoParts, stockInfo, stockInfoFrom } from "../stocks/info";
 
@@ -69,6 +72,17 @@ async function addedCloses(
     if (v !== undefined) out.set(i.id, v.close);
   }
   return out;
+}
+
+/** The heads of these stocks in the newest price day's payload (name, last two closes, delivery share), by symbol. One trip.
+ * A stock with no head is absent. */
+async function headsOf(ctx: Ctx, symbols: string[]) {
+  const got = await readCurrentMany<StockHeadPayload>(
+    ctx,
+    "payload_stock",
+    symbols.map((s) => stockPart(s.toUpperCase(), "head")),
+  );
+  return new Map([...got.values()].map((h) => [h.symbol.toUpperCase(), h.body]));
 }
 
 export default function routes(ctx: Ctx) {
@@ -177,20 +191,25 @@ export default function routes(ctx: Ctx) {
     ]);
     // Wave two: the stored rows for the few stocks the Parts do not cover (none when the Parts hold them all), the
     // stored calls for the change marks and the added closes, together. Three trips deep whatever the list's length.
-    const [calls, info, closes] = await Promise.all([
+    const [calls, info, closes, heads] = await Promise.all([
       callsOf(stocks, callParts),
       stockInfoFrom(ctx, stocks, infoParts),
       addedCloses(ctx, stockItems),
+      headsOf(ctx, stocks),
     ]);
     const out = {
       back_from_snooze: back,
       items: items.map((i) => {
         const v = i.kind === "stock" ? (info.get(i.id.toUpperCase()) ?? NO_INFO) : NO_INFO;
-        // The name we saved when it was starred wins; else the universe's.
+        const h = i.kind === "stock" ? heads.get(i.id.toUpperCase()) : undefined;
+        // The newest daily file's head gives the price, the close before it, its day and the delivery share; a stock with
+        // none keeps the older history reads. The name we saved when it was starred wins; else the head's, the universe's.
         return {
           ...i,
           ...v,
-          name: i.name ?? v.name,
+          ...(h ? { price: h.close, prev_close: h.prev_close, price_on: h.as_of } : {}),
+          delivery_pct: h?.delivery_pct ?? null,
+          name: i.name ?? h?.name ?? v.name,
           call: slimCall(calls.get(i.id)),
           added_close: closes.get(i.id) ?? null,
         };

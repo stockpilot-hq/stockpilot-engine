@@ -122,6 +122,7 @@ describe("stock pane", () => {
           exchange: "NSE",
           close: 100,
           prev_close: 98,
+          delivery_pct: 41.2,
         },
       },
       "/api/payload/stock/DEMO/chart": {
@@ -267,6 +268,7 @@ describe("stock pane", () => {
           exchange: "NSE",
           close: 100,
           prev_close: 98,
+          delivery_pct: 41.2,
         },
       },
       "/api/payload/stock/DEMO/chart": {
@@ -389,6 +391,7 @@ describe("the call section", () => {
           exchange: "NSE",
           close: 100,
           prev_close: 98,
+          delivery_pct: 41.2,
         },
       },
       "/api/payload/stock/DEMO/call": callPart({ verdict: "Sell", chance: 0.2 }),
