@@ -190,7 +190,14 @@
       "widths": [1440],
       "expect": ["We do not have enough price history to give a view yet\\.", "Call made on 3 Dec"],
       "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "কল করা হয়েছে 3 ডিসে"],
-      "forbid": ["Later", "sample", "under maintenance", "chance it beats", "It could rise", "range for"],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "chance it beats",
+        "It could rise",
+        "range for"
+      ],
       "as_of": false,
       "max_open_ms": 1000
     },
