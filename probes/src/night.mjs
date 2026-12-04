@@ -23,7 +23,14 @@ export function nightStatements({ stocks, newsItems, forecasts }) {
   for (let i = 0; i < newsItems; i++) {
     out.push({
       sql: "INSERT OR REPLACE INTO news_item (id, link, title, source, published_at, tags) VALUES (?, ?, ?, ?, ?, ?)",
-      args: [`n${i}`, `https://news.example/${i}`, `Synthetic headline ${i}`, "example", NOW + i, JSON.stringify({ stocks: [`SYN${i % stocks}`], impact: "low" })],
+      args: [
+        `n${i}`,
+        `https://news.example/${i}`,
+        `Synthetic headline ${i}`,
+        "example",
+        NOW + i,
+        JSON.stringify({ stocks: [`SYN${i % stocks}`], impact: "low" }),
+      ],
     });
   }
   for (let i = 0; i < forecasts; i++) {

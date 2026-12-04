@@ -1,0 +1,91 @@
+{
+  "sections": [
+    {
+      "id": "upload-section",
+      "what": "Portfolio: the Add a statement section renders and has no sideways scroll or missing words",
+      "path": "/portfolio",
+      "selector": "[data-testid=pf-upload]",
+      "widths": [1440, 400],
+      "locales": ["en-IN", "bn-IN"]
+    }
+  ],
+  "_why": "One entry per section: { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms }. `section` is the pane's data-pane id on the screen's route /<screen>. Every data ticket adds its sections.",
+  "checks": [
+    {
+      "screen": "market",
+      "section": "indices",
+      "expect": [
+        "Nifty 50",
+        "25,800\\.60",
+        "21\\.02",
+        "3\\.17",
+        "1\\.32%",
+        "\\d+\\s.*\\d+\\s.*\\d+"
+      ],
+      "expect_bn": ["Nifty 50", "25,800\\.60", "সমাপনী"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "market",
+      "section": "flows",
+      "expect": [
+        "Foreign investors",
+        "Indian funds",
+        "23,596",
+        "13,288",
+        "\\+10,308",
+        "−4,860",
+        "Saved since 20 Nov 2026"
+      ],
+      "expect_bn": ["বিদেশি বিনিয়োগকারী", "10,308", "সর্বশেষ দিন"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "market",
+      "section": "movers",
+      "expect": [
+        "Top gainers",
+        "TEST025",
+        "\\+4\\.43%",
+        "Top losers",
+        "TEST068",
+        "−4\\.27%",
+        "Rs 1 crore"
+      ],
+      "expect_bn": ["সবচেয়ে বেশি বেড়েছে", "TEST025", "\\+4\\.43%"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "today",
+      "section": "events",
+      "expect": [
+        "Events",
+        "Fixture Beta Industries Limited: Bagging/Receiving of orders/contracts",
+        "Orders",
+        "order worth Rs\\. 120 crore",
+        "20 Nov, 4:02 pm",
+        "STATE BANK OF INDIA: Announcement under Regulation 30",
+        "Dividend",
+        "NSE",
+        "BSE"
+      ],
+      "expect_bn": ["Fixture Beta Industries Limited", "অর্ডার", "লভ্যাংশ", "পর্যন্ত"],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "Credit rating",
+        "Trading Window",
+        "Allotment of Securities"
+      ],
+      "as_of": true,
+      "max_open_ms": 1000
+    }
+  ]
+}

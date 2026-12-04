@@ -2,7 +2,7 @@
 sends that one stock, with its three blocks, to the analyst in its own runner call and keeps the answer on the ask
 (`answer` json, `status` done). The answer is a second look, not a call: it is not stored in `calls`, never sized or scored,
 and the stock's page shows it as the analyst's note until the next nightly run writes a newer one.
-Capped at five stocks a run (the Worker's own daily cap). A failed call leaves the ask pending for the next run; one older
+A failed call leaves the ask pending for the next run; one older
 than three days is expired."""
 import json
 from datetime import date
@@ -12,7 +12,6 @@ from stockpilot.analysis import screen
 from stockpilot.calls import bn, brief as brief_mod, runner
 from stockpilot.calls.decide import Rules
 
-PER_RUN = 5
 EXPIRES_AFTER_DAYS = 3
 ANSWER_KEYS = ("probability", "summary", "summary_bn", "risks", "moved_by", "would_buy_if", "broken_reason")
 
@@ -47,7 +46,7 @@ def run_pending(db, day: date, analyse, runners: list[str], rules: Rules = Rules
     pv = sum(p.value for p in held.values())
     gaps = readiness.check(db, day)["gaps"]
     market = dossier.market(db, day, ctx, [], list(held))
-    for symbol, ids in list(todo.items())[:PER_RUN]:
+    for symbol, ids in todo.items():
         try:
             b = _brief(db, symbol, day, ctx, rules, pv, gaps, market, ctx.regime, held)
             got = analyse(b, "analyst", runners)

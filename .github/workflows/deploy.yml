@@ -1,0 +1,39 @@
+# Deploys to production (Cloudflare account 2) by hand only: apply the pending migrations, then a plain `wrangler deploy`.
+# The Worker also applies pending migrations on its first request (api/migrate/run.ts), the same steps on the same
+# bookkeeping table, so running them first is a convenience, not a second path.
+name: deploy
+on:
+  workflow_dispatch:
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: account2
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm gen
+        env:
+          WRANGLER_CONFIG: wrangler.account2.toml
+      - run: pnpm run build
+        env:
+          WORKERS_CI_BRANCH: production
+          WRANGLER_CONFIG: wrangler.account2.toml
+      - name: Apply migrations
+        run: pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.account2.toml
+      - name: Deploy
+        run: pnpm exec wrangler deploy --config wrangler.account2.toml

@@ -12,11 +12,29 @@ export type Pane = {
 export type Words = Record<string, string>;
 export type Lang = "en" | "bn";
 
-/** Every `web/src/panes/<area>/index.tsx` default-exports a Pane. */
-export function discoverPanes(modules: Record<string, { default: Pane }>): Pane[] {
-  return Object.entries(modules)
+/** What the shell needs about a pane before its code is loaded. */
+export type PaneMeta = Omit<Pane, "Component">;
+
+/** Every `web/src/panes/<area>/meta.ts` exports `meta`; the pane's code (`index.tsx`, default export a Pane) loads on first
+ * visit, as its own chunk. `lazy` wraps the loader (React.lazy in the app). */
+export function lazyPanes(
+  metas: Record<string, { meta: PaneMeta }>,
+  loaders: Record<string, () => Promise<{ default: Pane }>>,
+  lazy: (load: () => Promise<{ default: FunctionComponent }>) => FunctionComponent,
+): Pane[] {
+  return Object.entries(metas)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, m]) => m.default);
+    .flatMap(([file, m]) => {
+      const load = loaders[file.replace(/meta\.ts$/, "index.tsx")];
+      return load
+        ? [
+            {
+              ...m.meta,
+              Component: lazy(() => load().then((p) => ({ default: p.default.Component }))),
+            },
+          ]
+        : [];
+    });
 }
 
 /** Every `web/src/words/<area>.<lang>.json` is a flat key->text map; keys are namespaced by area. */

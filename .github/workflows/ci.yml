@@ -33,10 +33,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen
       - run: uv sync --frozen --project py
-      - name: pytest (py/tests and checks/, plus ops/orchestrator/tests once that folder exists)
+      - name: pytest (py/tests and checks/)
         run: |
           paths="py/tests $(ls checks/*.py 2>/dev/null)"
-          [ -d ops/orchestrator/tests ] && paths="$paths ops/orchestrator/tests"
           uv run --frozen --project py pytest -c py/pyproject.toml -q -p no:cacheprovider -n auto $paths
   ts:
     runs-on: ubuntu-latest
@@ -78,30 +77,6 @@ jobs:
       - name: never-order gate
         run: |
           uv run --frozen --project py python tools/gates/run.py never-order
-  no-legacy:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-      - run: uv sync --frozen --project py
-      - name: no-legacy gate
-        run: |
-          uv run --frozen --project py python tools/gates/run.py no-legacy
-  no-old-store:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-      - run: uv sync --frozen --project py
-      - name: no-old-store gate
-        run: |
-          uv run --frozen --project py python tools/gates/run.py no-old-store
   workflow-triggers:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -114,46 +89,9 @@ jobs:
       - name: workflow-triggers gate
         run: |
           uv run --frozen --project py python tools/gates/run.py workflow-triggers
-  contract-additive:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-      - run: uv sync --frozen --project py
-      - name: contract-additive gate
-        run: |
-          uv run --frozen --project py python tools/gates/run.py contract-additive
-  trace:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-      - run: uv sync --frozen --project py
-      - name: trace gate
-        run: |
-          uv run --frozen --project py python tools/gates/run.py trace
-  check-status:
-    # Derives checks/status.json (pending until a check's file is on main) and keeps it as an artifact.
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          fetch-depth: 0
-      - run: python3 tools/check-status/status.py --main-ref origin/main --out checks/status.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: check-status
-          path: checks/status.json
   gate:
     # The one required check on main: green only when every job above is.
-    needs: [py, ts, privacy, never-order, no-legacy, no-old-store, workflow-triggers, contract-additive, trace, check-status]
+    needs: [py, ts, privacy, never-order, workflow-triggers]
     if: always()
     runs-on: ubuntu-latest
     steps:

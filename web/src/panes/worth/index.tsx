@@ -10,6 +10,7 @@ import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
 import type { StockView, Verdict } from "../_kit/types";
 import { verdictOf } from "../watchlist/rows";
+import { meta } from "./meta";
 
 type Item = ListsResponse["lists"][number]["rows"][number];
 const GROUPS = ["buy", "watch"] as const satisfies readonly Verdict[];
@@ -47,7 +48,7 @@ function Body({ d }: { d: ListsResponse }) {
       live
       plain
       keepOrder
-      eyebrow={t("v2.follow")}
+      eyebrow={t("worth.follow")}
       title={t("worth.title")}
       sub={
         d.counts
@@ -79,7 +80,7 @@ function Worth() {
     <Pane<ListsResponse>
       bare="titled"
       id="worth"
-      title={t("v2.follow")}
+      title={t("worth.follow")}
       route={screenRoutes.lists}
       asOf="panes.asof.list"
       updatedAt={(d) => d.lists.find((l) => l.list === "top10")?.updated_at ?? null}
@@ -89,10 +90,5 @@ function Worth() {
     </Pane>
   );
 }
-const pane: PaneDef = {
-  id: "worth",
-  path: "/worth",
-  titleKey: "shell.nav.worth",
-  Component: Worth,
-};
+const pane: PaneDef = { ...meta, Component: Worth };
 export default pane;

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Pane } from "../../areas";
 import { createClient } from "../../generated/client";
 import { useWords } from "../../words";
+import { meta } from "./meta";
 
 const client = createClient();
 
@@ -31,5 +32,5 @@ export function PingPane() {
   );
 }
 
-const pane: Pane = { id: "ping", path: "/ping", titleKey: "ping.title", Component: PingPane };
+const pane: Pane = { ...meta, Component: PingPane };
 export default pane;

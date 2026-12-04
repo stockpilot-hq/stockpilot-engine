@@ -2,21 +2,11 @@
 import {
   type CloseRow,
   type HistoryPost,
-  searchStocks,
   type UniverseRow,
   universeRowCheck,
 } from "@stockpilot/contract";
 import type { Ctx, D1Like } from "../app";
-import { readEveryStock, readStocks } from "../publish/read";
-
-/** Every stock of the universe Parts whose row passes its check. Empty before the first run. */
-export async function loadUniverse(ctx: Ctx): Promise<UniverseRow[]> {
-  return (await readEveryStock<UniverseRow>(ctx, "universe")).filter((u) => !universeRowCheck(u));
-}
-
-/** Search by symbol or name (the one ranking, in the contract, shared with the browser's search). */
-export const searchUniverse = (rows: UniverseRow[], q: string, limit = 20): UniverseRow[] =>
-  searchStocks(rows, q, limit);
+import { readStocks } from "../publish/read";
 
 /** One stock by symbol, from its slice of the universe Parts; the NSE row when it trades on both exchanges. */
 export async function findStock(ctx: Ctx, symbol: string): Promise<UniverseRow | null> {

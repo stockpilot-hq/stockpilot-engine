@@ -145,8 +145,6 @@ MIGRATIONS = [
         quantity bigint, price double);
     create table results_calendar (symbol varchar, date date, purpose varchar, detail varchar,
         primary key (symbol, date, purpose));
-    create table flows (date date, category varchar, buy_cr double, sell_cr double, net_cr double,
-        primary key (date, category));
     create table filings_index (isin varchar, symbol varchar, period_from date, period_to date,
         consolidated boolean, audited boolean, filed_at timestamp, xbrl_url varchar,
         primary key (symbol, period_from, period_to, consolidated, audited, filed_at));

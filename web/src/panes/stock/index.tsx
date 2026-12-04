@@ -7,6 +7,7 @@ import { useWords } from "../../words";
 import type { StockView } from "../_kit/types";
 import { StockDetail } from "./StockDetail";
 import "./stock.css";
+import { meta } from "./meta";
 
 const symbolFromUrl = () => new URLSearchParams(window.location.search).get("s")?.trim() ?? "";
 
@@ -45,5 +46,5 @@ export function StockPane() {
   );
 }
 
-const pane: Pane = { id: "stock", path: "/stock", titleKey: "stock.title", Component: StockPane };
+const pane: Pane = { ...meta, Component: StockPane };
 export default pane;

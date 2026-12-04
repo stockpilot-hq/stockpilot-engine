@@ -129,29 +129,22 @@ def test_high_impact_off_the_lists_is_not_high():
 
 
 # --- the caps ---------------------------------------------------------------------------------------------
-def test_burst_of_high_impact_keeps_sonnet_at_2_at_once_and_6_a_day():
+def test_burst_of_high_impact_keeps_sonnet_at_2_at_once():
     gov = news_rank.SonnetGovernor(day=NOW.date())
     picked = [gov.start(f"S{i}", NOW) for i in range(10)]
     assert picked == ["sonnet"] * 2 + ["cheap"] * 8        # 2 at once; the rest take the cheap route
     assert len(gov.running) == 2
     gov.finish("S0"); gov.finish("S1")
     more = [gov.start(f"T{i}", NOW) for i in range(10)]
-    assert more.count("sonnet") == 2 and gov.used_today == 4   # two slots freed, two more taken
-    gov.finish("T0"); gov.finish("T1")
-    last = [gov.start(f"U{i}", NOW) for i in range(5)]
-    assert last.count("sonnet") == 2 and gov.used_today == 6   # the day's 6 are spent
-    gov.finish("U0"); gov.finish("U1")
-    assert gov.start("late", NOW) == "cheap" and gov.used_today == 6
+    assert more.count("sonnet") == 2                       # two slots freed, two more taken; no daily limit
 
 
-def test_daily_cap_resets_next_day_and_same_stock_is_not_refreshed_twice():
+def test_the_same_stock_is_not_judged_twice_in_a_day():
     gov = news_rank.SonnetGovernor(day=NOW.date())
-    for i in range(6):
-        gov.start(f"S{i}", NOW); gov.finish(f"S{i}")
-    assert gov.start("S9", NOW) == "cheap"
-    assert gov.start("S9", NOW + timedelta(days=1)) == "sonnet"
-    gov2 = news_rank.SonnetGovernor(day=NOW.date())
-    assert gov2.start("X", NOW) == "sonnet" and gov2.start("X", NOW) == "skip"
+    assert gov.start("X", NOW) == "sonnet" and gov.start("X", NOW) == "skip"
+    gov.finish("X")
+    assert gov.start("X", NOW) == "skip"
+    assert gov.start("X", NOW + timedelta(days=1)) == "sonnet"
 
 
 def test_refresh_plan_burst_with_fake_model():

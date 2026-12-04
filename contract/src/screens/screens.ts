@@ -5,6 +5,7 @@ import { FactsResponse } from "../facts/facts";
 import { FundResponse, FundsResponse } from "../funds/funds";
 import { ListsResponse, WatchlistResponse } from "../lists/lists";
 import { NewsResponse, StockNewsResponse } from "../news/news";
+import { EventsPayload, MarketPayload } from "../payload/payload";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
 import { RecordResponse } from "../record/record";
 import { ChartResponse, StockInfoResponse, StockResponse } from "../stocks/stocks";
@@ -44,6 +45,10 @@ export const screenRoutes = {
   lists: { path: "/api/lists", response: ListsResponse },
   news: { path: "/api/news", response: NewsResponse },
   indices: { path: "/api/market/indices", response: IndicesResponse },
+  /** The Market screen's one read (ADR 0019): every section of the Market screen comes from this payload. */
+  marketPayload: { path: "/api/payload/market", response: MarketPayload },
+  /** Today's Events section: company filings of the last three days (#337). */
+  eventsPayload: { path: "/api/payload/events", response: EventsPayload },
 } as const;
 export type ScreenRouteId = keyof typeof screenRoutes;
 export type ScreenRoute = { path: string; response: z.ZodType };

@@ -109,7 +109,7 @@ def test_the_forty_bucket_table_is_used_when_it_exists_and_keyed_by_the_stocks_o
 
 def test_a_missing_r3_table_just_drops_that_block(tmp_path):
     db = seeded(tmp_path)
-    for t in ("delivery", "deals", "headlines", "results_calendar", "flows"):
+    for t in ("delivery", "deals", "headlines", "results_calendar"):
         db.execute(f"drop table {t}")
     d = dossier.build(db, "INFY", AS_OF)                # no ctx at all: still builds
     assert "delivery" not in d and not d.get("deals") and not d.get("headlines") and d.get("results_on") is None
@@ -159,13 +159,5 @@ def test_the_market_block_has_every_part(world):
     assert m["breadth"]["now"] is not None and m["breadth"]["20d_ago"] is not None
     assert m["sectors"]["IT"] > 0 > m["sectors"]["Banks"]
     assert m["unmapped_industries"] == ["Metals"]
-    assert m["flows"]["fii_net_5d_cr"] < 0 < m["flows"]["dii_net_5d_cr"] and m["flows"]["days"] == 5
     assert 0 < m["vix"]["percentile_1y"] <= 1 and m["vix"]["close"] > 0
     assert {r["symbol"] for r in m["results_soon"]} == {"INFY"}      # WIPRO reports in 15 days: outside the 10
-
-
-def test_the_market_block_drops_flows_when_the_table_is_missing(tmp_path):
-    db = seeded(tmp_path)
-    db.execute("drop table flows")
-    m = dossier.market(db, AS_OF, dossier.context(db, AS_OF), industries=[], held=[])
-    assert "flows" not in m and m["nifty"]["pe"] > 0

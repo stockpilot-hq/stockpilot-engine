@@ -16,15 +16,9 @@ import { RawTrade } from "./kite/kite";
 import { LISTS_MIN_TOP, ListRow, listRowCheck } from "./lists/lists";
 import { DividendsRun, UsPricesRun } from "./money/money";
 import { NewsItemRow } from "./news/news";
+import { PayloadEnvelope } from "./payload/payload";
 import { RecordRun } from "./record/record";
-import {
-  HistoryRun,
-  MechanicalRun,
-  STOCKLIST_NSE_MIN,
-  StockListRow,
-  UniverseRow,
-  universeRowCheck,
-} from "./stocks/stocks";
+import { HistoryRun, MechanicalRun, UniverseRow, universeRowCheck } from "./stocks/stocks";
 import { MarketRow, marketRowCheck } from "./today/today";
 
 /** One line per dataset (decisions §2 Publishing). Python validates rows against `row`'s generated
@@ -223,6 +217,26 @@ export const datasets = {
     row: MarketRow,
     rowCheck: marketRowCheck,
   },
+  payload_market: {
+    name: "payload_market",
+    job: "indices",
+    schedule: "after each Job that feeds the Market screen, when its content changed",
+    freshnessHours: 96,
+    checks: { row: ["hash is present"], run: [] },
+    visibility: "public",
+    recomputable: true,
+    row: PayloadEnvelope,
+  },
+  payload_events: {
+    name: "payload_events",
+    job: "announcements",
+    schedule: "after each Job that feeds Today's Events section, when its content changed",
+    freshnessHours: 96,
+    checks: { row: ["hash is present"], run: [] },
+    visibility: "public",
+    recomputable: true,
+    row: PayloadEnvelope,
+  },
   dividends: {
     name: "dividends",
     job: "dividends",
@@ -290,18 +304,6 @@ export const datasets = {
       (run.rows ?? []).filter((r) => r.exchange === "NSE" && r.status === "listed").length >= 1500
         ? null
         : "fewer than 1,500 NSE stocks listed",
-  },
-  stocklist: {
-    name: "stocklist",
-    job: "universe",
-    schedule: "with the universe Job, every morning at 07:30 IST",
-    freshnessHours: 48,
-    checks: { row: [], run: ["at least 1,500 stocks"] },
-    visibility: "public",
-    recomputable: true,
-    row: StockListRow,
-    delivery: "file",
-    runCheck: (run) => (run.rowCount < STOCKLIST_NSE_MIN ? "fewer than 1,500 stocks" : null),
   },
   feedback: {
     name: "feedback",

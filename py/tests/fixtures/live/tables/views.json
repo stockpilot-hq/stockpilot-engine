@@ -125,9 +125,7 @@
         "fy": "2026-27",
         "realised_gain": 15000,
         "harvest_room": 4000,
-        "notes": [
-          "Loss harvesting could save about ₹500 in tax."
-        ],
+        "notes": ["Loss harvesting could save about ₹500 in tax."],
         "schedule_fa": null,
         "itr_pack": null
       },
@@ -142,12 +140,8 @@
       "as_of": "2026-11-25",
       "fees": {},
       "months": [],
-      "lines": [
-        "Smallcase baskets made ₹1,000 more than the same buys on Kite."
-      ],
-      "notes": [
-        "Fees counted at the published rates."
-      ]
+      "lines": ["Smallcase baskets made ₹1,000 more than the same buys on Kite."],
+      "notes": ["Fees counted at the published rates."]
     },
     "as_of": "2026-11-25",
     "written_at": "2026-11-25T18:00:00+05:30"
@@ -156,9 +150,7 @@
     "name": "record",
     "doc": {
       "headline": "Our calls so far: 6 of 10 came true.",
-      "learning_lines": [
-        "Strong calls did better than fair ones."
-      ],
+      "learning_lines": ["Strong calls did better than fair ones."],
       "calls": [
         {
           "symbol": "FIXA",
@@ -205,9 +197,7 @@
           "gain": -1000
         }
       ],
-      "lines": [
-        "You hold losers longer than winners."
-      ]
+      "lines": ["You hold losers longer than winners."]
     },
     "as_of": "2026-11-25",
     "written_at": "2026-11-25T18:00:00+05:30"

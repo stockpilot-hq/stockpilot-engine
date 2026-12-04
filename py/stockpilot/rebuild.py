@@ -24,7 +24,7 @@ BUDGET = 100_000  # D1 rows written per day
 SCREENS = [("today", "/api/today"), ("watchlist", "/api/watchlist"), ("holdings", "/api/portfolio/holdings"),
            ("stock", f"/api/stocks/{SAMPLE[0]}"), ("market", "/api/market/indices")]
 # The workflow's job ids in dependency order (the same order as `fullstack.plan`); `fund` and `timing` only help, they run no Job.
-ORDER = ["universe", "calendar", "history", "facts", "mechanical", "screen", "forecast", "lists", "market", "record", "funds",
+ORDER = ["calendar", "history", "facts", "mechanical", "screen", "forecast", "lists", "market", "record", "funds",
          "fundholdings", "usprices", "dividends", "models"]
 HELPERS = {"fund", "timing"}
 _STATUS ={"success": "ok", "failure": "FAILED", "cancelled": "cancelled", "skipped": "skipped"}

@@ -14,6 +14,7 @@ import type { StockView, Verdict } from "../_kit/types";
 import { useWatch, watch } from "../_kit/watch";
 import { addedLine, fundRows, stockRows } from "./rows";
 import "./watchlist.css";
+import { meta } from "./meta";
 
 function Hidden({ data }: { data: WatchlistResponse }) {
   const t = useWords();
@@ -23,12 +24,12 @@ function Hidden({ data }: { data: WatchlistResponse }) {
   if (!ids.length) return null;
   return (
     <section className="k-tile card wl-hidden">
-      <h2 className="k-eyebrow">{t("v2.setHidden")}</h2>
+      <h2 className="k-eyebrow">{t("watchlist.setHidden")}</h2>
       {ids.map((id) => (
         <div key={id} className="wl-hrow">
           <b>{names.get(id) ?? id}</b>
           <button type="button" className="k-link" onClick={() => watch.set("snooze", id, false)}>
-            {t("v2.backSnooze")}
+            {t("_kit.backSnooze")}
           </button>
         </div>
       ))}
@@ -50,9 +51,11 @@ function Funds({ data }: { data: WatchlistResponse }) {
           <button
             type="button"
             className="k-link"
-            onClick={() => watch.toggleStar(f.id, t("v2.added"), t("v2.removed"), f.name, "fund")}
+            onClick={() =>
+              watch.toggleStar(f.id, t("_kit.added"), t("_kit.removed"), f.name, "fund")
+            }
           >
-            {t("v2.remWl")}
+            {t("watchlist.remWl")}
           </button>
         </div>
       ))}
@@ -91,11 +94,11 @@ function Body({ data }: { data: WatchlistResponse }) {
     <>
       <ListPage
         live
-        eyebrow={t("v2.watchlist")}
+        eyebrow={t("watchlist.watchlist")}
         title={`${rows.length} ${t("v3.watching")}`}
         sub={rows.length ? sub : ""}
         rows={rows}
-        chips={[{ id: "all", label: t("v2.all"), test: () => true }]}
+        chips={[{ id: "all", label: t("_kit.all"), test: () => true }]}
         groupOf={(s) => ({
           id: s.verdict,
           label: t(`stock.group.${s.verdict}`),
@@ -137,7 +140,7 @@ function Watchlist() {
     <Pane<WatchlistResponse>
       bare="titled"
       id="watchlist"
-      title={t("v2.watchlist")}
+      title={t("watchlist.watchlist")}
       route={screenRoutes.watchlist}
       asOf="panes.asof.list"
       // The list has no time of its own; the newest thing on it is when it last changed.
@@ -154,10 +157,5 @@ function Watchlist() {
   );
 }
 
-const pane: PaneDef = {
-  id: "watchlist",
-  path: "/watchlist",
-  titleKey: "shell.nav.watchlist",
-  Component: Watchlist,
-};
+const pane: PaneDef = { ...meta, Component: Watchlist };
 export default pane;

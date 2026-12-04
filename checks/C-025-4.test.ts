@@ -1,5 +1,5 @@
 // C-025-4: the call line is one money function; Today and the email render the same line from fixtures.
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { makeApp } from "../api/src/testkit";
 import { callLine } from "../money/src/callline/callline";
@@ -52,7 +52,9 @@ it("C-025-4 /api/today carries the same line, and no other code makes one", asyn
     rows: [callBase({ id: "NSE:BBB:2026-11-28:63", symbol: "BBB", chance: 0.7 })],
   });
   await t.db
-    .prepare("insert into watchlist (id, kind, name, added_at) values ('BBB', 'stock', null, '2026-11-28')")
+    .prepare(
+      "insert into watchlist (id, kind, name, added_at) values ('BBB', 'stock', null, '2026-11-28')",
+    )
     .run();
   // A stronger buy on a stock we neither hold nor watch stays out of today's line.
   await t.signed("POST", "/api/calls/publish", {

@@ -1,0 +1,269 @@
+"""The dependency-ordered runner: fetch (fan-out, reroute) -> raw layer -> transform -> invariants -> content-hash publish -> report."""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import threading
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+from stockpilot.io.clock import ist_now
+
+from .cache import HttpCache
+from .client import (
+    Client,
+    Missing,
+    Refused,
+    ReplayMiss,
+    Transport,
+    replay_transport,
+    urllib_transport,
+)
+from .fanout import fan_out, leg_items
+from .job import Item, Job, Window
+from .publish import (
+    MODEL_TAG,
+    check_rows,
+    merge_existing,
+    publish_payloads,
+    publish_screen_payloads,
+    publish_table,
+    read_table,
+)
+from .releases import RAW_LIMIT, RawLimit, compress, raw_name, raw_tag
+from .report import Gap, JobReport, post_summaries
+from .watermark import Watermarks
+
+STATE = "_state.json"
+
+
+@dataclass(frozen=True)
+class Raw:
+    source: str
+    url: str
+    day: str
+    body: bytes
+
+
+@dataclass
+class _Outcome:
+    item: Item
+    raw: Raw | None = None
+    gap: str | None = None
+    refused: bool = False  # worth retrying on another runner
+
+
+class _Fetch:
+    """One Job's fetching: the raw layer is the run cache; clients are made per (source, runner)."""
+
+    def __init__(self, job: Job, store, transport: Transport, http: HttpCache, sleep, refetch: bool):
+        self.job, self.store, self.transport, self.http, self.sleep, self.refetch = job, store, transport, http, sleep, refetch
+        self._clients: dict[tuple[str, str], Client] = {}
+        self._assets: dict[str, dict] = {}
+        self._lock = threading.RLock()
+
+    def client(self, source: str, runner: str) -> Client:
+        with self._lock:
+            key = (source, runner)
+            if key not in self._clients:
+                self._clients[key] = Client(self.transport, self.job.sources[source].policy, runner, self.sleep)
+            return self._clients[key]
+
+    def _names(self, tag: str) -> dict:
+        with self._lock:
+            if tag not in self._assets:
+                self._assets[tag] = dict(self.store.assets(tag))
+            return self._assets[tag]
+
+    def _stored(self, source: str, item: Item) -> Raw | None:
+        tag, name = raw_tag(source, item.day), raw_name(item.url, item.day)
+        if name not in self._names(tag):
+            return None
+        data = self.store.get(tag, name)
+        return Raw(source, item.url, item.day, gzip.decompress(data)) if data is not None else None
+
+    def one(self, source: str, item: Item, runner: str) -> _Outcome:
+        if self.job.sources[source].private:  # owner data: straight from the door, never kept
+            try:
+                res = self.client(source, runner).get(item.url)
+            except Missing as e:
+                return _Outcome(item, gap=str(e))
+            except Refused as e:
+                return _Outcome(item, gap=f"refused on {runner}: {e}", refused=True)
+            return _Outcome(item, Raw(source, item.url, item.day, res.body))
+        if not self.refetch:
+            kept = self._stored(source, item)
+            if kept:
+                return _Outcome(item, kept)
+        try:
+            res = self.client(source, runner).get(item.url, self.http.validators(item.url) if self.refetch else None)
+        except Missing as e:
+            return _Outcome(item, gap=str(e))
+        except Refused as e:
+            return _Outcome(item, gap=f"refused on {runner}: {e}", refused=True)
+        if res.status == 304:
+            kept = self._stored(source, item)
+            return _Outcome(item, kept) if kept else _Outcome(item, gap="304 with no raw file kept", refused=True)
+        self.http.remember(item.url, res.headers)
+        tag, name = raw_tag(source, item.day), raw_name(item.url, item.day)
+        with self._lock:
+            names = self._names(tag)
+            if name not in names and len(names) >= RAW_LIMIT:
+                raise RawLimit(f"{tag} already holds {RAW_LIMIT} files (the 365 limit)")
+            self.store.put(tag, name, compress(res.body))
+            names[name] = True
+        return _Outcome(item, Raw(source, item.url, item.day, res.body))
+
+    def pass_over(self, source: str, items: list[Item], runner: str, workers: int) -> list[_Outcome]:
+        return fan_out(lambda i: self.one(source, i, runner), items, workers)
+
+
+def _order(jobs: list[Job]) -> list[Job]:
+    names = {j.name for j in jobs}
+    done: list[Job] = []
+    seen: set[str] = set()
+    todo = list(jobs)
+    while todo:
+        ready = [j for j in todo if all(a in seen or a not in names for a in j.after)]
+        if not ready:
+            raise ValueError("Jobs depend on each other in a circle: " + ", ".join(j.name for j in todo))
+        for j in ready:
+            done.append(j)
+            seen.add(j.name)
+            todo.remove(j)
+    return done
+
+
+def _complete_through(outcomes: list[_Outcome]) -> str | None:
+    """The latest day with every earlier item either fetched or genuinely missing."""
+    last = None
+    for o in sorted(outcomes, key=lambda o: o.item.day):
+        if o.refused:
+            break
+        last = o.item.day
+    return last
+
+
+def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) -> JobReport:
+    rep = JobReport(job.name)
+    t0 = time.monotonic()
+    try:
+        if deps_failed:
+            raise RuntimeError(f"blocked by failed Job {', '.join(deps_failed)}")
+        end = ctx["end"] or ist_now().date().isoformat()
+        start = ctx["start"] or min((wm.next_day(s) or end for s in job.sources), default=end)
+        window = Window(min(start, end), end)
+        f = _Fetch(job, ctx["store"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
+        legs, workers = ctx["legs"], ctx["workers"]
+        raw: dict[str, list[Raw]] = {}
+        planned = got = 0
+        for name, source in job.sources.items():
+            items = source.items(window)
+            outcomes: list[_Outcome] = []
+            retry: list[tuple[int, Item]] = []
+            if ctx["leg"]:  # one matrix leg: fetch its share into the raw layer and stop; the merge run does the rest
+                i, n = ctx["leg"]
+                mine = f.pass_over(name, leg_items(items, i, n), f"leg{i}", workers)
+                rep.gaps += [Gap(o.item.url, o.gap) for o in mine if o.gap]
+                planned += len(mine)
+                got += sum(1 for o in mine if o.raw)
+                continue
+            for leg in range(legs):
+                for o in f.pass_over(name, leg_items(items, leg, legs), ctx["runner"] or f"leg{leg}", workers):
+                    if o.refused and legs > 1:
+                        retry.append((leg, o.item))
+                    else:
+                        outcomes.append(o)
+            for leg, item in retry:  # a refused request goes to another runner (the next leg's client)
+                outcomes.append(f.one(name, item, f"leg{(leg + 1) % legs}"))
+            planned += len(items)
+            kept = [o.raw for o in outcomes if o.raw]
+            got += len(kept)
+            rep.gaps += [Gap(o.item.url, o.gap) for o in outcomes if o.gap]
+            raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
+            through = _complete_through(outcomes)
+            if through:
+                wm.advance(name, through)
+        rep.coverage = got / planned if planned else 1.0
+        if ctx["leg"]:
+            return _finish(rep, t0)
+        tables = {t: read_table(ctx["store"], t) for t in job.reads}
+        rows = job.transform(raw, tables) if job.reads else job.transform(raw)
+        rep.rows_read = len(rows)
+        rep.info = getattr(rows, "info", None)
+        check_rows(rows, job.output, raw)
+        extra = job.also(rows, raw, tables) if job.also else None
+        if rows and job.output.door:
+            rep.rows_written = job.output.door(rows)
+        elif rows:
+            pub = publish_table(ctx["store"], job.output, rows)
+            rep.rows_written = len(rows) if pub.written else 0
+        if extra:
+            for output, more in extra.tables:
+                check_rows(more, output, raw)
+                if (more or not output.cumulative) and publish_table(ctx["store"], output, more).written:
+                    rep.rows_written += len(more)
+            rep.rows_written += publish_payloads(ctx["store"], dict(extra.payloads))
+            rep.notes.update(extra.notes)
+        if job.payloads:
+            rep.payloads_sent = publish_screen_payloads(ctx["store"], job, merge_existing(ctx["store"], job.output, []), ctx["payload_sink"], lambda: ist_now().isoformat(timespec="seconds"))
+    except ReplayMiss as e:
+        rep.ok, rep.error = False, f"no recording: {e}"
+    except Exception as e:
+        rep.ok, rep.error = False, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)
+    return _finish(rep, t0)
+
+
+def _finish(rep: JobReport, t0: float) -> JobReport:
+    rep.seconds = time.monotonic() - t0
+    return rep
+
+
+def _load_state(store) -> tuple[Watermarks, HttpCache]:
+    raw = store.get(MODEL_TAG, STATE)
+    d = json.loads(raw) if raw else {}
+    return Watermarks(d.get("watermarks")), HttpCache(d.get("http"))
+
+
+def _save_state(store, wm: Watermarks, http: HttpCache) -> None:
+    if wm.dirty or http.dirty:
+        store.put(MODEL_TAG, STATE, json.dumps({"watermarks": wm.days, "http": http.entries}, sort_keys=True, indent=1).encode())
+
+
+def run(
+    jobs: list[Job],
+    *,
+    releases,
+    start: str | None = None,
+    end: str | None = None,
+    transport: Transport | None = None,
+    env: Mapping[str, str] | None = None,
+    workers: int = 8,
+    legs: int = 1,
+    leg: tuple[int, int] | None = None,
+    runner: str | None = None,
+    refetch: bool = False,
+    sleep: Callable[[float], None] = time.sleep,
+    door=None,
+    payload_sink=None,
+) -> list[JobReport]:
+    """Run Jobs in dependency order. A failing Job never skips an unrelated one. With STOCKPILOT_REPLAY=<dir> every
+    request answers from recordings and a missing one fails the Job."""
+    env = os.environ if env is None else env
+    if env.get("STOCKPILOT_REPLAY"):
+        transport = replay_transport(env["STOCKPILOT_REPLAY"])
+    transport = transport or urllib_transport
+    wm, http = _load_state(releases)
+    ctx = dict(store=releases, transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch, sleep=sleep, payload_sink=payload_sink)
+    reports: dict[str, JobReport] = {}
+    for job in _order(jobs):
+        failed = [a for a in job.after if a in reports and not reports[a].ok]
+        reports[job.name] = _run_job(job, ctx, wm, http, failed)
+    if not leg:
+        _save_state(releases, wm, http)
+    out = [reports[j.name] for j in jobs]
+    if door is not None and not leg:
+        post_summaries(door, out)
+    return out

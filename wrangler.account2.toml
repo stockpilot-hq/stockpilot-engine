@@ -1,4 +1,4 @@
-# Production (Cloudflare account 2; its own free daily database allowance). Deployed by `promote.yml` from green `main`;
+# Production (Cloudflare account 2; its own free daily database allowance). Deployed by `deploy.yml` (manual, from `main`);
 # the account comes from CLOUDFLARE_ACCOUNT_ID in the `account2` environment.
 name = "stockpilot-app"
 main = "api/src/worker.ts"

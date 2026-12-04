@@ -16,7 +16,7 @@ export function Toast() {
           watch.clearToast();
         }}
       >
-        {t("v2.undo")}
+        {t("_kit.undo")}
       </button>
     </output>
   );

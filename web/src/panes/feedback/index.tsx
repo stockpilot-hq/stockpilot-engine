@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Pane } from "../../areas";
 import { useWords } from "../../words";
+import { meta } from "./meta";
 
 async function send<T>(path: string, method: "GET" | "POST", body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -172,10 +173,5 @@ export function FeedbackPane() {
   );
 }
 
-const pane: Pane = {
-  id: "feedback",
-  path: "/feedback",
-  titleKey: "feedback.title",
-  Component: FeedbackPane,
-};
+const pane: Pane = { ...meta, Component: FeedbackPane };
 export default pane;

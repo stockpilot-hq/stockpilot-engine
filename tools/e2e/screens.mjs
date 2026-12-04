@@ -4,6 +4,7 @@
 //   pnpm --filter @stockpilot/web build && node tools/e2e/screens.mjs
 // Needs `playwright` resolvable (NODE_PATH=$(npm root -g) where it is installed globally). Exits 1 on any failure.
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,7 +58,7 @@ const sound = (page, what) =>
       junk: /\b(undefined|NaN|\[object)\b/.test(document.body.innerText),
       keys:
         document.body.innerText.match(
-          /\b(?:shell|today|console|pf|stock|funds|news|worth|record|market|watchlist|admin|v2|v3|panes|mk)\.[a-z][\w.]*/g,
+          /\b(?:shell|today|console|pf|stock|funds|news|worth|record|market|watchlist|admin|v2|v3|panes|mk|documents)\.[a-z][\w.]*/g,
         ) ?? [],
     }))
     .then((r) => {
@@ -244,6 +245,22 @@ async function full(base, browser, [size, width, height]) {
   await page.close();
 }
 
+/** tools/e2e/checks.json: a section that must render at each width in each language, sound and with its words. */
+async function sections(base, browser) {
+  const { sections } = JSON.parse(readFileSync(resolve(root, "tools/e2e/checks.json"), "utf8"));
+  for (const c of sections)
+    for (const width of c.widths)
+      for (const locale of c.locales) {
+        const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale });
+        const page = await ctx.newPage();
+        await page.goto(base + c.path, { waitUntil: "networkidle" });
+        const there = await page.locator(c.selector).first().isVisible();
+        check(there, `${c.id} ${width}px ${locale}: renders`);
+        await sound(page, `${c.id} ${width}px ${locale}`);
+        await ctx.close();
+      }
+}
+
 async function failing(base, browser) {
   // One failing route: Today's read fails, the screen says so and offers Try again; nothing else breaks.
   // The service worker would answer from its stored copy, so it is blocked here.
@@ -296,13 +313,19 @@ const browser = await chromium.launch();
 const seeded = await serve(8791, true);
 const blank = await serve(8792, false);
 try {
-  for (const s of [
-    ["d", 1440, 900],
-    ["m", 390, 844],
-  ])
-    await full(seeded.base, browser, s);
-  await failing(seeded.base, browser);
-  await empty(blank.base, browser);
+  // ONLY=sections runs just the checks.json sections (a new section's own check, without the whole walk).
+  if (process.env.ONLY !== "sections") {
+    for (const s of [
+      ["d", 1440, 900],
+      ["m", 390, 844],
+    ])
+      await full(seeded.base, browser, s);
+  }
+  await sections(seeded.base, browser);
+  if (process.env.ONLY !== "sections") {
+    await failing(seeded.base, browser);
+    await empty(blank.base, browser);
+  }
 } finally {
   await browser.close();
   seeded.stop();

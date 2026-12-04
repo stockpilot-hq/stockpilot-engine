@@ -435,14 +435,6 @@ def market(db, day: date, ctx: Context, industries: list[str], held: list[str]) 
         else:
             sectors[industry] = round(ret, 4)
     out["sectors"], out["unmapped_industries"] = sectors, unmapped
-    if readiness.has_table(db, "flows"):
-        rows = db.execute("select category, sum(net_cr), count(distinct date) from (select * from flows where date <= ? "
-                          "and date in (select distinct date from flows where date <= ? order by date desc limit 5)) "
-                          "group by category", [day, day]).fetchall()
-        got = {c: (n, days) for c, n, days in rows}
-        if got:
-            out["flows"] = {"fii_net_5d_cr": round(got.get("FII", (0, 0))[0]), "dii_net_5d_cr": round(got.get("DII", (0, 0))[0]),
-                            "days": max(days for _, days in got.values())}
     vix = db.execute("select close from index_levels where name = 'India VIX' and date <= ? and date > ? order by date",
                      [day, day - timedelta(days=365)]).fetchall()
     if vix:

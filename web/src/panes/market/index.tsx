@@ -10,10 +10,14 @@ import {
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
 import { dayMove, pct, plainText, stamp } from "../../format";
-import { Bannered, IndicesStrip, Pane } from "../../panekit";
+import { Bannered, Pane } from "../../panekit";
 import { useWords } from "../../words";
 import { Spark, VChip } from "../_kit/ui";
+import { FlowsSection } from "./Flows";
+import { IndicesSection } from "./Indices";
+import { MoversSection } from "./Movers";
 import "./market.css";
+import { meta } from "./meta";
 
 const IST_MS = 5.5 * 3600_000;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -183,7 +187,7 @@ function MarketScreen() {
   return (
     <section className="mk">
       <header className="k-head">
-        <p className="k-eyebrow">{t("v2.market")}</p>
+        <p className="k-eyebrow">{t("market.market")}</p>
         <h1>{t("mk.title")}</h1>
         <p>{t("v3.every15")}</p>
       </header>
@@ -192,9 +196,11 @@ function MarketScreen() {
           <News />
         </div>
         <aside className="mk-side">
-          <IndicesStrip />
+          <IndicesSection />
+          <FlowsSection />
+          <MoversSection />
           <Later section="sector" title={t("v3.sectorMood")} body={t("mk.sectorLater")} />
-          <Later section="funds" title={t("v2.mFlows")} body={t("mk.fundsLater")} />
+          <Later section="funds" title={t("market.mFlows")} body={t("mk.fundsLater")} />
           <Later section="exposure" title={t("v3.exposure")} body={t("mk.exposureLater")} />
         </aside>
       </div>
@@ -202,10 +208,5 @@ function MarketScreen() {
   );
 }
 
-const pane: PaneDef = {
-  id: "market",
-  path: "/market",
-  titleKey: "shell.nav.market",
-  Component: MarketScreen,
-};
+const pane: PaneDef = { ...meta, Component: MarketScreen };
 export default pane;

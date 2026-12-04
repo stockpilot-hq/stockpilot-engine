@@ -52,5 +52,19 @@
   "outside": "Outside India",
   "statementOn": "statement of {d}",
   "budgetOwners": "The monthly budget is shown to the owners only.",
-  "budgetFail": "Could not save the budget. Try again."
+  "budgetFail": "Could not save the budget. Try again.",
+  "portfolio": "Portfolio",
+  "srcT": "Bought through",
+  "srcAll": "All",
+  "srcKite": "Kite",
+  "srcSc": "Smallcase",
+  "hHolding": "Holding",
+  "hGain": "Gain",
+  "hShare": "Of portfolio",
+  "lotQ": "Shares",
+  "tLeft": "Left to invest this month",
+  "setBudget": "Monthly budget",
+  "budgetSet": "Budget changed. It applies from the next run.",
+  "change": "Change",
+  "pMix": "What you own"
 }

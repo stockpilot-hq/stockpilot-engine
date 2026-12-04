@@ -1,6 +1,6 @@
 # 0011: Five kinds of data; owner data and records are kept, published data is rebuilt
 
-**Status:** accepted 30 Nov 2026 for v3.2. To be revisited after the storage measurement (ADRs 0012 to 0018 add the layered, point-in-time model; where Parts live is open). Replaces 0010, which extended 0008 and 0009 and is deleted with them.
+**Status:** accepted 30 Nov 2026 for v3.2. Where screen payloads live and are cached is decided in ADR 0019 (proposed; its measurement has not run). ADRs 0012 to 0018 add the layered, point-in-time model. Replaces 0010, which extended 0008 and 0009 and is deleted with them.
 
 **Context.** ADR 0010 named four kinds (shared daily, near-live, per person, controls). It said where each lives but not what happens to it when its shape changes or a Job reruns, and it kept shared data in two stores. Production has no users yet (`AGENTS.md`, "Stage: pre-release"), so the data rule can be stated plainly: what a person gave us and what we said on a day is kept; whatever a Job computes is rebuilt.
 
@@ -16,11 +16,13 @@
 
 News is published data: it keeps 90 days inside its Part. `record_runs` (one summary row per nightly scoring run) is published data too; the scores themselves are the record, in `call_scores`.
 
-**Owner data tables:** `watchlist`, `not_now`, `mark_seen`, `holdings`, `trades`, `trade_tags`, `kite_syncs`, `document_trades`, `corporate_actions`, `action_terms`, `fidelity_holdings`, `fidelity_lots`, `feedback`, `money_budgets`, `money_mix`, `layout`.
+**Owner data tables:** `watchlist`, `not_now`, `mark_seen`, `holdings`, `trades`, `trade_tags`, `kite_syncs`, `document_trades`, `corporate_actions`, `action_terms`, `fidelity_holdings`, `fidelity_lots`, `uploads`, `upload_status`, `feedback`, `money_budgets`, `money_mix`, `layout`.
 
 **Record tables:** `calls` (the calls that were shown), `call_scores`, `analyse_calls`, `fund_analyse_calls`, `postmortems`, `nightly_notes`, `news_impact`, `news_judged`, `bench_reports`, `archived_days`, `long_term_marks`, `smallcase_orders`, `fund_call_days` (the fund calls shown each night, one row per fund per night; kept from the night the old store was dropped on).
 
 The lists above are `OWNER_TABLES` and `RECORD_TABLES` in `contract/src/core/kinds.ts`. A test (`api/migrate/data-rule.test.ts`) fails if any migration drops, renames or empties a table on them, and if a listed table does not exist after all migrations have run. Adding an owner or record table means adding it to the list in the same change.
+
+`uploads` holds a statement's pieces only until the Documents Job has read them (the Job deletes them, #368); `upload_status` is the answer the page polls.
 
 **Migrations.** One plain, forward-only runner (`api/migrate/run.ts`) applies pending migrations in name order, each once. There is no expand step, no contract step, no backup gate and no deploy decision. The runner does not judge a migration; the data rule test does.
 
