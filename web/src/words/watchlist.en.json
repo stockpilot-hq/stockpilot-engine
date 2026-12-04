@@ -8,5 +8,7 @@
   "sinceNone": "No price from that day",
   "setHidden": "Hidden for now",
   "remWl": "Remove from watchlist",
-  "watchlist": "Watchlist"
+  "watchlist": "Watchlist",
+  "today": "Today",
+  "delivery": "Delivery {n}%"
 }

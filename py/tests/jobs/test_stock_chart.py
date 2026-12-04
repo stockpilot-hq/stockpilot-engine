@@ -61,6 +61,20 @@ def test_the_head_names_the_stock_and_gives_its_last_two_closes(real_run):
     assert (head["as_of"], head["close"], head["prev_close"]) == (DAY, raw[-1]["close"], raw[-1]["prev_close"])
 
 
+def test_the_head_carries_the_day_s_delivery_share_from_the_exchange_s_file(real_run):
+    store, _ = real_run
+    heads = built(store)["head"]
+    for symbol in ("RELIANCE", "TCS"):
+        last = prices_of(store, symbol)[-1]
+        assert last["delivery_pct"] is not None and 0 < last["delivery_pct"] <= 100
+        assert heads[symbol]["delivery_pct"] == last["delivery_pct"]
+
+
+def test_a_day_with_no_delivery_figure_gives_none_never_zero():
+    day = {**row("2026-12-03", 10.0, 10.0), "delivery_pct": None}
+    assert stock_chart.head_of([day], {"INE000A01010": "Abc Ltd"}, "ABC")["delivery_pct"] is None
+
+
 def test_every_recorded_stock_has_both_sections(real_run):
     store, _ = real_run
     sections = built(store)

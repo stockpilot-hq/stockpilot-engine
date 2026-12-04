@@ -22,7 +22,7 @@ OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 DAILY_DAYS = 500  # trading days kept as daily candles; older days are weekly
 MA_DAYS = {"ma2": 42, "ma10": 210}  # the 2- and 10-month averages, in trading days
 STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload
-COLUMNS = ["date", "isin", "symbol", "series", "open", "high", "low", "close", "prev_close", "volume"]
+COLUMNS = ["date", "isin", "symbol", "series", "open", "high", "low", "close", "prev_close", "volume", "delivery_pct"]
 
 
 def transform(raw):
@@ -121,16 +121,19 @@ def _chart(model) -> dict[str, dict]:
     return out
 
 
+def head_of(rows: list[dict], names: dict[str, str], symbol: str) -> dict:
+    """One stock's head from its `prices_raw` rows: the newest day's close, the close before it and the share of the day's
+    volume taken for delivery (None when the exchange's file gave none: never a zero)."""
+    days = _one_per_day(rows)
+    last = days[-1]
+    prev = last["prev_close"] or (days[-2]["close"] if len(days) > 1 else None)
+    return {"as_of": str(last["date"]), "symbol": symbol, "name": names.get(last["isin"]) or symbol, "isin": last["isin"], "exchange": "NSE",
+            "close": last["close"], "prev_close": prev, "delivery_pct": last["delivery_pct"]}
+
+
 def _head(model) -> dict[str, dict]:
     names = {r["isin"]: r["name"] for r in model.rows("master", ["isin", "name"])}
-    out = {}
-    for symbol, rows in _stocks(model):
-        days = _one_per_day(rows)
-        last = days[-1]
-        prev = last["prev_close"] or (days[-2]["close"] if len(days) > 1 else None)
-        out[symbol] = {"as_of": str(last["date"]), "symbol": symbol, "name": names.get(last["isin"]) or symbol, "isin": last["isin"], "exchange": "NSE",
-                       "close": last["close"], "prev_close": prev}
-    return out
+    return {symbol: head_of(rows, names, symbol) for symbol, rows in _stocks(model)}
 
 
 STOCK_SECTIONS = (StockSection("head", _head), StockSection("chart", _chart))

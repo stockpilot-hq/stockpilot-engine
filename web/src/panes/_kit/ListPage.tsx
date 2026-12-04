@@ -41,7 +41,7 @@ export function ListPage({
   groupOrder: string[];
   reasonsOf?: (s: StockView) => string[];
   top?: ReactNode;
-  tableCols?: "sector"[];
+  tableCols?: ("sector" | "delivery")[];
   empty: string;
   updated?: string;
   rowExtra?: (s: StockView) => ReactNode;

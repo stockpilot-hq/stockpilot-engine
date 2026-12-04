@@ -5,7 +5,7 @@ import { isBannered, screenRoutes, type WatchlistResponse } from "@stockpilot/co
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { Pane as PaneDef } from "../../areas";
-import { pct, shortDay } from "../../format";
+import { dayMove, pct, shortDay } from "../../format";
 import { Pane, useFlags } from "../../panekit";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
@@ -96,7 +96,7 @@ function Body({ data }: { data: WatchlistResponse }) {
         live
         eyebrow={t("watchlist.watchlist")}
         title={`${rows.length} ${t("v3.watching")}`}
-        sub={rows.length ? sub : ""}
+        sub={best && best.strength > 0 ? sub : ""}
         rows={rows}
         chips={[{ id: "all", label: t("_kit.all"), test: () => true }]}
         groupOf={(s) => ({
@@ -106,24 +106,43 @@ function Body({ data }: { data: WatchlistResponse }) {
         })}
         groupOrder={["sell", "weak", "buy", "keep", "watch"] satisfies Verdict[]}
         empty={t("v3.watchEmpty")}
-        tableCols={["sector"]}
+        tableCols={["sector", "delivery"]}
         rowExtra={(s) => {
+          const day = dayMove(s.price, s.prev);
+          const quote =
+            s.price === null ? null : (
+              <p className="k-note wl-quote" data-testid="wl-quote">
+                {day === null ? null : (
+                  <>
+                    {t("watchlist.today")} <b className={day >= 0 ? "up" : "dn"}>{pct(day)}</b>
+                    {" · "}
+                  </>
+                )}
+                {s.delivery == null
+                  ? null
+                  : `${t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1))} · `}
+                {shortDay(s.priceOn)}
+              </p>
+            );
           const i = showAdded ? items.get(s.id) : undefined;
           const a = i ? addedLine(i) : null;
-          if (!a) return null;
+          if (!a) return quote;
           return (
-            <p className="k-note wl-added" data-testid="wl-added">
-              {t("watchlist.added").replace("{day}", shortDay(a.day))}
-              {" · "}
-              {a.move === null ? (
-                // A blank move says why: we hold no close from that day.
-                <span>{t("watchlist.sinceNone")}</span>
-              ) : (
-                <b className={a.move >= 0 ? "up" : "dn"}>
-                  {t("watchlist.since").replace("{move}", pct(a.move))}
-                </b>
-              )}
-            </p>
+            <>
+              {quote}
+              <p className="k-note wl-added" data-testid="wl-added">
+                {t("watchlist.added").replace("{day}", shortDay(a.day))}
+                {" · "}
+                {a.move === null ? (
+                  // A blank move says why: we hold no close from that day.
+                  <span>{t("watchlist.sinceNone")}</span>
+                ) : (
+                  <b className={a.move >= 0 ? "up" : "dn"}>
+                    {t("watchlist.since").replace("{move}", pct(a.move))}
+                  </b>
+                )}
+              </p>
+            </>
           );
         }}
       />

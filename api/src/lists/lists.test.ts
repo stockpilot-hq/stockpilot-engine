@@ -68,3 +68,98 @@ it("sends each watched stock's call with only what the screen draws", async () =
   expect(call).toMatchObject({ exchange: "NSE", verdict: "Buy", chance: 0.62 });
   expect(Object.keys(call ?? {}).sort()).toEqual(["chance", "change", "exchange", "verdict"]);
 });
+
+// The price columns come from the stock heads the daily files built (`payload_stock`), read for the whole list at once.
+const head = (symbol: string, over: Record<string, unknown> = {}) => ({
+  key: "stock",
+  symbol,
+  section: "head",
+  as_of: "2026-12-03",
+  hash: "h".repeat(64),
+  body: {
+    as_of: "2026-12-03",
+    symbol,
+    name: `${symbol} Limited`,
+    isin: "INE000A01010",
+    exchange: "NSE",
+    close: 110,
+    prev_close: 100,
+    delivery_pct: 54.5,
+    ...over,
+  },
+});
+
+async function withHeads(symbols: string[]) {
+  const db = new MeasuredD1();
+  const { app } = await makeApp({ db });
+  await app.request("/api/ping");
+  await db.exec(
+    `insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values ('payload_stock','stock-2026-12-03',null,'2026-12-03','2026-12-03T20:00:00+05:30',1,null,'{}');${symbols
+      .map(
+        (s) =>
+          `insert into watchlist (id, kind, name, added_at) values ('${s}','stock',null,'2026-11-10T10:00:00+05:30');insert into parts (dataset, run_id, part, body) values ('payload_stock','stock-2026-12-03','${s.toLowerCase()}.head','${JSON.stringify(head(s))}');`,
+      )
+      .join("")}`,
+  );
+  return { app, db };
+}
+
+type Item = Record<string, unknown>;
+const items = async (app: { request: (p: string) => Response | Promise<Response> }) =>
+  ((await (await app.request("/api/watchlist")).json()) as { items: Item[] }).items;
+
+it("prices a watched stock from its head: last price, the close before, delivery share, name and the day", async () => {
+  const { app } = await withHeads(["AAA"]);
+  expect((await items(app))[0]).toMatchObject({
+    id: "AAA",
+    name: "AAA Limited",
+    price: 110,
+    prev_close: 100,
+    price_on: "2026-12-03",
+    delivery_pct: 54.5,
+  });
+});
+
+it("gives a watched stock with no head no price and no delivery share, never a zero", async () => {
+  const { app, db } = await withHeads(["AAA"]);
+  await db.exec(
+    "insert into watchlist (id, kind, name, added_at) values ('NOHEAD','stock',null,'2026-11-11T10:00:00+05:30')",
+  );
+  const none = (await items(app)).find((i) => i.id === "NOHEAD");
+  expect(none).toMatchObject({ price: null, prev_close: null, price_on: null, delivery_pct: null });
+});
+
+it("reads the heads of 3 watched stocks and of 150 in the same number of trips, still no more than 3", async () => {
+  const trips = async (n: number) => {
+    const names = Array.from({ length: n }, (_, i) => `S${String(i).padStart(3, "0")}`);
+    const { app, db } = await withHeads(names);
+    db.reset();
+    const got = await items(app);
+    expect(got.filter((i) => i.price === 110)).toHaveLength(n);
+    return db.trips;
+  };
+  const few = await trips(3);
+  expect(await trips(150)).toBe(few);
+  expect(few).toBeLessThanOrEqual(3);
+});
+
+it("keeps the owner rows through a reload: star, Not now and Undo are rows in the database", async () => {
+  const { app } = await makeApp();
+  const post = (path: string, body: unknown) =>
+    app.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  expect((await post("/api/watchlist", { id: "tcs", kind: "stock" })).status).toBe(200);
+  expect((await post("/api/not-now", { symbol: "tcs", for: "week" })).status).toBe(200);
+  const read = async () =>
+    (await (await app.request("/api/watchlist")).json()) as {
+      items: { id: string }[];
+      not_now: { symbol: string }[];
+    };
+  expect(await read()).toMatchObject({ items: [{ id: "TCS" }], not_now: [{ symbol: "TCS" }] });
+  await app.request("/api/not-now/TCS", { method: "DELETE" });
+  await app.request("/api/watchlist/TCS", { method: "DELETE" });
+  expect(await read()).toMatchObject({ items: [], not_now: [] });
+});

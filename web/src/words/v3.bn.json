@@ -39,6 +39,8 @@
   "colPe": "পি/ই",
   "colPrice": "দাম",
   "colSector": "সেক্টর",
+  "colDelivery": "ডেলিভারি",
+  "noDelivery": "তথ্য নেই",
   "colStock": "শেয়ার",
   "colToday": "আজ",
   "colTrend": "গতি",
