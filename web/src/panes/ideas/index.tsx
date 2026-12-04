@@ -1,4 +1,4 @@
-// Worth following: the top 10 of our analysis in two groups (closest to a buy, worth watching), with the funnel on
+// Ideas (it was "Worth following"): the top 10 of our analysis in two groups (closest to a buy, worth watching), with the funnel on
 // top: the real count of stocks analysed and the count that passed our checks (GET /api/lists, from the screen run).
 // No chips, no table: the top search reaches any other stock. With no lists yet the screen says it is being built.
 import { type ListsResponse, listReasons, screenRoutes } from "@stockpilot/contract";
@@ -38,7 +38,7 @@ function Body({ d }: { d: ListsResponse }) {
   const t = useWords();
   const lang = getLang() === "bn" ? "bn" : "en";
   const top = d.lists.find((l) => l.list === "top10")?.rows ?? [];
-  if (!top.length && !d.counts) return <Banner id="worth" whole={false} />;
+  if (!top.length && !d.counts) return <Banner id="ideas" whole={false} />;
   const reasons = new Map(
     top.map((r) => [r.symbol, listReasons(r.reasons_json).map((x) => x[lang])]),
   );
@@ -48,11 +48,11 @@ function Body({ d }: { d: ListsResponse }) {
       live
       plain
       keepOrder
-      eyebrow={t("worth.follow")}
-      title={t("worth.title")}
+      eyebrow={t("ideas.follow")}
+      title={t("ideas.title")}
       sub={
         d.counts
-          ? fill(t("worth.funnel"), {
+          ? fill(t("ideas.funnel"), {
               analysed: d.counts.analysed.toLocaleString("en-IN"),
               passed: d.counts.passed.toLocaleString("en-IN"),
               shown: String(rows.length),
@@ -63,24 +63,24 @@ function Body({ d }: { d: ListsResponse }) {
       chips={[]}
       groupOf={(s) => ({
         id: s.verdict,
-        label: t(`worth.g.${s.verdict}`),
-        sentence: t(`worth.g.${s.verdict}P`),
+        label: t(`ideas.g.${s.verdict}`),
+        sentence: t(`ideas.g.${s.verdict}P`),
         cls: `r-${s.verdict}`,
       })}
       groupOrder={[...GROUPS]}
       reasonsOf={(s) => (reasons.get(s.id) ?? []).slice(0, 1)}
-      empty={t("worth.empty")}
+      empty={t("ideas.empty")}
     />
   );
 }
 
-function Worth() {
+function Ideas() {
   const t = useWords();
   return (
     <Pane<ListsResponse>
       bare="titled"
-      id="worth"
-      title={t("worth.follow")}
+      id="ideas"
+      title={t("ideas.follow")}
       route={screenRoutes.lists}
       asOf="panes.asof.list"
       updatedAt={(d) => d.lists.find((l) => l.list === "top10")?.updated_at ?? null}
@@ -90,5 +90,5 @@ function Worth() {
     </Pane>
   );
 }
-const pane: PaneDef = { ...meta, Component: Worth };
+const pane: PaneDef = { ...meta, Component: Ideas };
 export default pane;

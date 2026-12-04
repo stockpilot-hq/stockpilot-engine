@@ -10,7 +10,7 @@ const SCREENS = [
   "market",
   "watchlist",
   "stock",
-  "worth",
+  "ideas",
   "funds",
   "record",
   "feedback",

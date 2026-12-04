@@ -138,22 +138,28 @@ describe("list table", () => {
 });
 
 describe("stock pane", () => {
-  const stock = {
+  const head = {
+    key: "stock",
     symbol: "DEMO",
-    known: true,
-    entry: {
+    section: "head",
+    as_of: "2026-11-27",
+    hash: "a".repeat(64),
+    body: {
+      as_of: "2026-11-27",
       symbol: "DEMO",
-      exchange: "NSE",
-      segment: "NSE",
       name: "Demo Ltd",
-      status: "listed",
-      isin: "",
+      isin: "INE000000000",
+      exchange: "NSE",
+      close: 100,
+      prev_close: 98,
     },
-    last: { date: "2026-11-27", open: 1, high: 1, low: 1, close: 100, prev_close: 98, volume: 1 },
-    history: { days: 2, first: "2026-11-26", last: "2026-11-27" },
-    quote: null,
-    load: null,
   };
+  const open = Object.fromEntries(
+    ["call", "changed", "holding", "facts", "news", "similar"].map((k) => [
+      `banner.stock.${k}`,
+      false,
+    ]),
+  );
   const call = {
     id: "X:1",
     symbol: "DEMO",
@@ -204,18 +210,27 @@ describe("stock pane", () => {
     },
   };
   const routes = {
-    "/api/stocks/DEMO/chart": {
+    "/api/flags": { flags: open },
+    "/api/payload/stock/DEMO/head": head,
+    "/api/payload/stock/DEMO/chart": {
+      key: "stock",
       symbol: "DEMO",
-      d: [],
-      o: [],
-      h: [],
-      l: [],
-      c: [],
-      v: [],
-      ma2: [],
-      ma10: [],
+      section: "chart",
+      as_of: "2026-11-27",
+      hash: "b".repeat(64),
+      body: {
+        as_of: "2026-11-27",
+        symbol: "DEMO",
+        d: [],
+        o: [],
+        h: [],
+        l: [],
+        c: [],
+        v: [],
+        ma2: [],
+        ma10: [],
+      },
     },
-    "/api/stocks/DEMO": stock,
     "/api/calls/DEMO": { symbol: "DEMO", calls: [call] },
     "/api/facts/DEMO": facts,
     "/api/news/stock/DEMO": { symbol: "DEMO", news: [] },

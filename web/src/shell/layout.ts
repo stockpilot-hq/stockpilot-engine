@@ -1,29 +1,33 @@
-// The rail draws from the layout row. Default layout = every area's pane in folder order;
-// the D1 row (api/src/layout) may reorder or hide screens. Unknown ids in the row are ignored.
+// The rail draws four tabs, always in this order, then every other screen (each behind its banner) in a lower group.
+// The D1 layout row (api/src/layout) may reorder or hide the lower group; the tabs are fixed. Unknown ids in the row are ignored.
 import type { Pane } from "../areas";
 
 export type LayoutRow = { rail: string[]; hidden?: string[] };
+/** The four tabs: Today, Watchlist, Ideas, Market & News. On a phone they are the bottom bar. */
+export const TABS = ["today", "watchlist", "ideas", "market"] as const;
+const isTab = (p: Pane) => (TABS as readonly string[]).includes(p.id);
 /** Screens that exist as routes but never sit in the rail. */
 const NEVER_IN_RAIL = new Set(["signin", "more", "ping", "sync", "changes", "stock", "itr"]);
 
-/** v10's lower group: desk, feedback and admin screens sit at the bottom of the rail. */
-const LOWER = new Set(["record", "feedback", "admin", "health"]);
 export const splitRail = (items: Pane[]) => ({
-  daily: items.filter((p) => !LOWER.has(p.id)),
-  lower: items.filter((p) => LOWER.has(p.id)),
+  daily: items.filter(isTab),
+  lower: items.filter((p) => !isTab(p)),
 });
 
 export function railItems(panes: Pane[], row: LayoutRow | null): Pane[] {
   const drawable = panes.filter((p) => !NEVER_IN_RAIL.has(p.id));
-  if (!row) return drawable;
-  const hidden = new Set(row.hidden ?? []);
   const byId = new Map(drawable.map((p) => [p.id, p]));
+  const tabs = TABS.flatMap((id) => byId.get(id) ?? []);
+  const rest = drawable.filter((p) => !isTab(p));
+  if (!row) return [...tabs, ...rest];
+  const hidden = new Set(row.hidden ?? []);
+  const left = new Map(rest.map((p) => [p.id, p]));
   const ordered = row.rail.flatMap((id) => {
-    const p = byId.get(id);
-    byId.delete(id);
+    const p = left.get(id);
+    left.delete(id);
     return p ? [p] : [];
   });
-  return [...ordered, ...byId.values()].filter((p) => !hidden.has(p.id));
+  return [...tabs, ...[...ordered, ...left.values()].filter((p) => !hidden.has(p.id))];
 }
 
 export async function fetchLayout(): Promise<LayoutRow | null> {

@@ -3,7 +3,13 @@
 //
 // Where the payload is kept is a measured choice (ADR 0019). `PAYLOAD_SERVING` is that choice. Until the measurement
 // has run (`.github/workflows/measure.yml`), it is "parts": Parts straight from D1 with an ETag, no edge cache.
-import { PAYLOAD_PART, PayloadKey, payloadDataset } from "@stockpilot/contract";
+import {
+  PAYLOAD_PART,
+  PayloadKey,
+  payloadDataset,
+  StockSection,
+  stockPart,
+} from "@stockpilot/contract";
 import { Hono } from "hono";
 import type { Ctx } from "../app";
 import { readCurrent } from "../publish/parts";
@@ -22,6 +28,9 @@ export type PayloadCache = {
 };
 
 type Envelope = { hash: string };
+
+const STOCK_DATASET = "payload_stock";
+const STOCK_SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}$/;
 
 const notModified = (etag: string, control: string) =>
   new Response(null, { status: 304, headers: { etag, "cache-control": control } });
@@ -49,6 +58,25 @@ export function payloadApp(ctx: Ctx, cache?: PayloadCache) {
     });
     await cache?.put(url, res.clone());
     return res;
+  });
+
+  // One section of one stock (the stock pane's header and chart): the Part named for the stock in the run the pointer
+  // names. One pointer-plus-Part statement; the section's hash is the ETag.
+  app.get("/api/payload/stock/:symbol/:section", ctx.guard.person, async (c) => {
+    const section = StockSection.safeParse(c.req.param("section"));
+    const symbol = c.req.param("symbol").toUpperCase();
+    if (!section.success || !STOCK_SYMBOL.test(symbol)) return c.json({ error: "not found" }, 404);
+    const found = await readCurrent<{ hash: string }>(
+      ctx,
+      STOCK_DATASET,
+      stockPart(symbol, section.data),
+    );
+    if (!found) return c.json({ error: "no payload published yet" }, 404);
+    const etag = `"${found.body.hash}"`;
+    if (c.req.header("if-none-match") === etag) return notModified(etag, CACHE_CONTROL_PARTS);
+    return new Response(JSON.stringify(found.body), {
+      headers: { "content-type": "application/json", etag, "cache-control": CACHE_CONTROL_PARTS },
+    });
   });
   return app;
 }

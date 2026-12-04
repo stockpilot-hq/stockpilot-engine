@@ -1,4 +1,4 @@
-// Worth following: the two real counts, two groups from the top 10, and the banner when no list exists yet.
+// Ideas: the two real counts, two groups from the top 10, and the banner when no list exists yet.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -102,5 +102,5 @@ it("shows the real counts and the top 10 in two groups, with no chips or table s
 
 it("says it is being built when there is no list and no count", async () => {
   mount({ counts: null, lists: [] });
-  expect(await screen.findByTestId("banner-worth")).toBeTruthy();
+  expect(await screen.findByTestId("banner-ideas")).toBeTruthy();
 });

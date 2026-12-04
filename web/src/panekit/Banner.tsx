@@ -33,18 +33,23 @@ export function Banner({ id, whole }: { id: string; whole: boolean }) {
   );
 }
 
-/** Wraps a whole screen (the router does this for every pane), or one section of it with `section`. */
+/** Wraps a whole screen (the router does this for every pane), or one section of it with `section`. A `quiet` section that
+ * is parked draws nothing at all: a part with no built feature is not shown, not even as a banner. */
 export function Bannered({
   screen,
   section,
+  quiet,
   children,
 }: {
   screen: string;
   section?: string;
+  quiet?: boolean;
   children: ReactNode;
 }) {
   const flags = useFlags();
   if (isBannered(flags, screen, section))
-    return <Banner id={section ? `${screen}-${section}` : screen} whole={section === undefined} />;
+    return quiet ? null : (
+      <Banner id={section ? `${screen}-${section}` : screen} whole={section === undefined} />
+    );
   return <>{children}</>;
 }

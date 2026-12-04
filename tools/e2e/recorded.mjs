@@ -3,7 +3,12 @@
 //   2. runs the Jobs named in tools/e2e/jobs.json through the Job platform with STOCKPILOT_REPLAY=py/tests/fixtures/real
 //      (every request answers from a recording; none reaches the network) and sends their payloads to the app;
 //   3. opens every section named in tools/e2e/checks.json in Chromium at 1440 px and 400 px, in English and Bengali.
-// A check is { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms }.
+// A check is { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms } and may add:
+//   path      the page to open (default /<screen>);  selector  what to read (default [data-pane="<section>"]);
+//   pick      the text of a list row to click first (the docked pane changes; on a phone it opens full screen);
+//   hover     a selector inside the section to move the mouse over (the chart's readout shows the bar under it);
+//   widths    sizes to run at (default both);  visible / hidden: { "<size>": [selector] } that must (not) show at that size.
+// jobs.json may add `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from).
 // Needs: `pnpm --filter @stockpilot/web build` done, `uv sync --frozen --project py`, and `playwright` resolvable
 // (NODE_PATH=$(npm root -g) where it is installed globally). Exits 1 on any failure.
 import { spawn, spawnSync } from "node:child_process";
@@ -79,36 +84,72 @@ function runJobs(dir, spec) {
   return r.status === 0;
 }
 
+/** Stars the symbols one second apart, so the newest is the top row of the Watchlist whatever the clock does. */
+async function seedWatchlist(base, symbols) {
+  for (const id of symbols) {
+    const res = await fetch(`${base}/api/watchlist`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, kind: "stock" }),
+    });
+    check(res.ok, `starred ${id} on the Watchlist (${res.status})`);
+    await new Promise((r) => setTimeout(r, 1100));
+  }
+}
+
 async function openSection(browser, base, c, [size, width, height], lang) {
-  const tag = `${c.screen}.${c.section} ${size} ${lang}`;
+  if (c.widths && !c.widths.includes(width)) return;
+  const tag = `${c.screen}.${c.section} ${size} ${lang}${c.pick ? ` (row ${c.pick})` : ""}`;
   const ctx = await browser.newContext({ viewport: { width, height } });
   await ctx.addInitScript((l) => localStorage.setItem("sp.lang", l), lang);
   const page = await ctx.newPage();
   const bad = [];
   page.on("pageerror", (e) => bad.push(e.message));
   page.on("response", (r) => r.status() >= 500 && bad.push(`${r.status()} ${r.url()}`));
-  const t0 = Date.now();
-  await page.goto(`${base}/${c.screen}`);
-  const sel = `[data-pane="${c.section}"]`;
+  let t0 = Date.now();
+  await page.goto(`${base}${c.path ?? `/${c.screen}`}`);
+  const sel = c.selector ?? `[data-pane="${c.section}"]`;
   let text = "";
+  let ms = 0;
   try {
-    await page.waitForSelector(`${sel}:not([aria-busy="true"]) :is(p, h2, h3, table, dl, div)`, {
-      timeout: 15000,
-    });
+    if (c.pick) {
+      // Opening the screen is checked by the checks that pick nothing; here the clock times the pane changing.
+      await page.locator("button.lrow", { hasText: c.pick }).first().waitFor({ timeout: 15000 });
+      t0 = Date.now();
+      await page.locator("button.lrow", { hasText: c.pick }).first().click();
+    }
+    await page.waitForSelector(
+      c.selector ? sel : `${sel}:not([aria-busy="true"]) :is(p, h2, h3, table, dl, div)`,
+      { timeout: 15000 },
+    );
     await page.waitForFunction(
-      (s) => !document.querySelector(`${s} [data-testid$="-loading"]`),
+      (s) => !document.querySelector(`:is(${s}) [data-testid$="-loading"]`),
       sel,
       { timeout: 15000 },
     );
-    text = (await page.textContent(sel)) ?? "";
+    ms = Date.now() - t0;
+    if (c.hover) {
+      const target = page.locator(`${sel} ${c.hover}`).first();
+      await target.scrollIntoViewIfNeeded();
+      const box = await target.boundingBox();
+      if (box) {
+        await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
+        await page.mouse.move(box.x + box.width * 0.45, box.y + box.height / 2, { steps: 4 });
+      }
+      await page.waitForTimeout(300);
+    }
+    text = (await page.locator(sel).first().textContent()) ?? "";
   } catch (e) {
     check(false, `${tag}: the section did not draw (${e.message.split("\n")[0]})`);
     await ctx.close();
     return;
   }
-  const ms = Date.now() - t0;
   const want = lang === "bn" && c.expect_bn ? c.expect_bn : c.expect;
-  for (const re of want ?? []) check(new RegExp(re).test(text), `${tag}: shows /${re}/`);
+  for (const re of want ?? []) {
+    const found = new RegExp(re).test(text);
+    check(found, `${tag}: shows /${re}/`);
+    if (!found) console.log(`     it shows: ${text.replace(/\s+/g, " ").trim().slice(0, 400)}`);
+  }
   for (const bit of c.forbid ?? [])
     check(!text.toLowerCase().includes(bit.toLowerCase()), `${tag}: no "${bit}"`);
   if (c.as_of) {
@@ -120,6 +161,10 @@ async function openSection(browser, base, c, [size, width, height], lang) {
         .catch(() => "")) ?? "";
     check(/\d{4}|[০-৯]{4}/.test(line), `${tag}: has an "as of" line (${line.trim()})`);
   }
+  for (const q of c.visible?.[size] ?? [])
+    check(await page.locator(q).first().isVisible(), `${tag}: ${q} is visible`);
+  for (const q of c.hidden?.[size] ?? [])
+    check(!(await page.locator(q).first().isVisible()), `${tag}: ${q} is hidden`);
   check(!/\b(undefined|NaN|\[object)\b/.test(text), `${tag}: no undefined / NaN`);
   check(
     await page.evaluate(
@@ -148,7 +193,9 @@ async function main() {
   const app = await startApp(dir);
   const browser = await chromium.launch();
   try {
-    if (runJobs(dir, read("jobs.json"))) {
+    const spec = read("jobs.json");
+    if (runJobs(dir, spec)) {
+      await seedWatchlist(app.base, spec.watchlist ?? []);
       for (const c of read("checks.json").checks)
         for (const size of SIZES)
           for (const lang of ["en", "bn"]) await openSection(browser, app.base, c, size, lang);

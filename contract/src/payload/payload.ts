@@ -3,6 +3,7 @@
 // Per-person data (watchlist, holdings, marks) never enters a payload.
 import { z } from "zod";
 import { IsoDate } from "../core/time";
+import { ChartResponse } from "../stocks/stocks";
 
 /** The payload keys. A later ticket adds its screen's key here and a section schema below. */
 export const PAYLOAD_KEYS = ["market", "events"] as const;
@@ -147,3 +148,53 @@ export const EventsPayload = PayloadEnvelope.extend({
   body: EventsPayloadBody,
 });
 export type EventsPayload = z.infer<typeof EventsPayload>;
+
+/** The sections of a stock's payload: a Part each in the dataset `payload_stock`, one run a price day. */
+export const STOCK_SECTIONS = ["head", "chart"] as const;
+export const StockSection = z.enum(STOCK_SECTIONS);
+export type StockSection = z.infer<typeof StockSection>;
+
+/** The Part that holds one section of one stock: `reliance.chart`. A symbol's `&` is spelled `-and-` (a Part name allows
+ * only a-z, 0-9, `_`, `.` and `-`); the Job's `stock_part_name` makes the same name. */
+export const stockPart = (symbol: string, section: StockSection) =>
+  `${symbol.toLowerCase().replaceAll("&", "-and-")}.${section}`;
+
+/** `stock.head`: who the stock is and its last two closes. */
+export const StockHead = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  name: z.string().min(1),
+  isin: z.string().min(1),
+  exchange: z.string().min(1),
+  close: z.number(),
+  prev_close: z.number().nullable(),
+});
+export type StockHead = z.infer<typeof StockHead>;
+
+/** `stock.chart`: the chart columns with the day they end on. */
+export const StockChart = ChartResponse.extend({ as_of: IsoDate });
+export type StockChart = z.infer<typeof StockChart>;
+
+const stockEnvelope = <S extends StockSection, B extends z.ZodType>(section: S, body: B) =>
+  z.object({
+    key: z.literal("stock"),
+    symbol: z.string().min(1),
+    section: z.literal(section),
+    as_of: IsoDate,
+    hash: z.string().min(8),
+    body,
+  });
+/** What `GET /api/payload/stock/:symbol/head` and `.../chart` answer: one stock's section with its hash (the ETag). */
+export const StockHeadPayload = stockEnvelope("head", StockHead);
+export type StockHeadPayload = z.infer<typeof StockHeadPayload>;
+export const StockChartPayload = stockEnvelope("chart", StockChart);
+export type StockChartPayload = z.infer<typeof StockChartPayload>;
+/** A Part of the dataset `payload_stock`, whatever its section. */
+export const StockPartEnvelope = z.object({
+  key: z.literal("stock"),
+  symbol: z.string().min(1),
+  section: StockSection,
+  as_of: IsoDate,
+  hash: z.string().min(8),
+  body: z.object({}).catchall(z.unknown()),
+});

@@ -6,7 +6,6 @@ import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { getJob, jobKey } from "../jobs/runtime";
 import { dispatchJob, queueJob } from "../schedule/dispatch";
-import { buildChart } from "./chart";
 import { stockInfo } from "./info";
 import { findStock, readHistory, readSeries, storeHistory } from "./stocks";
 
@@ -139,13 +138,6 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       symbol,
       rows: await readHistory(ctx.d1, symbol, entry?.exchange ?? "NSE", from),
     });
-  });
-
-  // The chart file: all-time adjusted prices and the 2- and 10-month averages, built from the stored days.
-  app.get("/api/stocks/:symbol/chart", ctx.guard.person, async (c) => {
-    const symbol = c.req.param("symbol").toUpperCase();
-    const entry = await findStock(ctx, symbol);
-    return c.json(buildChart(symbol, await readSeries(ctx.d1, symbol, entry?.exchange ?? "NSE")));
   });
 
   // An unknown (or empty) symbol starts one load Job. Pressing again while it runs shows the same Job.

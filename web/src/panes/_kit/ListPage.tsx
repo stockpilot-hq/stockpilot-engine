@@ -1,4 +1,4 @@
-// One list page shape for Worth following, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
+// One list page shape for Ideas, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
 import { type ReactNode, useEffect, useState } from "react";
 import { AsOfLine } from "../../panekit/asof";
 import { useWords } from "../../words";
@@ -53,7 +53,7 @@ export function ListPage({
   className?: string;
   /** Rows are already in the order to show inside each group: do not re-sort them by strength. */
   keepOrder?: boolean;
-  /** No filter chips, no List / Table switch, no screener (Worth following). */
+  /** No filter chips, no List / Table switch, no screener (Ideas). */
   plain?: boolean;
 }) {
   const t = useWords();

@@ -8,6 +8,7 @@ from datetime import date, datetime
 from stockpilot.platform.job import Item, Output, Policy, Source, Window
 
 ARCHIVES = "https://nsearchives.nseindia.com"
+STOCK_SERIES = ("EQ", "BE")  # rolling and trade-for-trade segments, best first; SME, bonds and gold bonds are other things
 POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,
                 reject=lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None)
 

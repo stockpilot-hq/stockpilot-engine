@@ -40,7 +40,7 @@ describe("word keys in the screens", () => {
   });
   it("every word key a screen names exists in English", () => {
     const area =
-      /^(v3|shell|today|stock|pf|mk|rc|market|watchlist|worth|record|search|_kit|funds|fundoverlap)\./;
+      /^(v3|shell|today|stock|pf|mk|rc|market|watchlist|ideas|record|search|_kit|funds|fundoverlap)\./;
     const missing: string[] = [];
     for (const [file, src] of Object.entries(sources))
       for (const m of src.matchAll(/["'`]([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z][A-Za-z0-9]*)["'`]/g)) {

@@ -175,7 +175,7 @@ export function Shell({ panes, syncedAt }: { panes: Pane[]; syncedAt?: string })
       </header>
       <main id="page" className="page" tabIndex={-1}>
         <WhatsNew lang={lang} />
-        <Screens.Provider value={items}>
+        <Screens.Provider value={lower}>
           <Outlet />
         </Screens.Provider>
       </main>
@@ -183,7 +183,7 @@ export function Shell({ panes, syncedAt }: { panes: Pane[]; syncedAt?: string })
   );
 }
 
-/** Phone only: everything the bottom bar has no room for. */
+/** Phone only: every screen that is not one of the four tabs (each behind its banner). */
 export function MorePane() {
   const t = useWords();
   const screens = useContext(Screens);

@@ -78,6 +78,80 @@
       ],
       "as_of": true,
       "max_open_ms": 1000
+    },
+    {
+      "screen": "today",
+      "section": "tabs",
+      "_why": "#375: the four tabs, in this order, in the rail at desktop width and in the bottom bar on a phone; Worth following is gone",
+      "selector": "nav.rail:visible, nav.bar:visible",
+      "expect": ["Today.*Watchlist.*Ideas.*Market & News"],
+      "expect_bn": ["আজ.*ওয়াচলিস্ট.*আইডিয়া.*বাজার ও খবর"],
+      "forbid": ["Later", "sample", "under maintenance", "Worth following"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "portfolio",
+      "section": "parked",
+      "_why": "#375: a parked screen stays behind its banner, with its code kept",
+      "selector": "[data-testid=banner-portfolio]",
+      "expect": ["This part is being fixed"],
+      "expect_bn": ["এই অংশটি ঠিক করা হচ্ছে"],
+      "forbid": ["Later", "sample"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "ideas",
+      "section": "tab",
+      "_why": "#375: Ideas (was Worth following) opens at /ideas; its list comes with the momentum ranking (#379)",
+      "selector": "[data-pane=ideas], [data-testid=banner-ideas]",
+      "expect": ["\\S"],
+      "forbid": ["Worth following", "sample"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-head",
+      "_why": "#375: the top row (the stock starred last) is pre-selected and its header is the real last close and day move",
+      "widths": [1440],
+      "expect": ["Reliance Industries Limited", "RELIANCE · NSE", "₹1,336", "[−-]1\\.0%", "3 Dec"],
+      "expect_bn": ["Reliance Industries Limited", "RELIANCE · NSE", "₹1,336", "3 ডিসে"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-head",
+      "_why": "#375: picking another row changes the docked pane (on a phone it opens full screen)",
+      "pick": "TCS",
+      "expect": ["Tata Consultancy Services Limited", "TCS · NSE", "₹2,500", "[−-]0\\.9%", "3 Dec"],
+      "expect_bn": ["Tata Consultancy Services Limited", "TCS · NSE", "₹2,500", "3 ডিসে"],
+      "forbid": ["Later", "sample", "under maintenance", "Reliance"],
+      "visible": {
+        "400px": [".sk-back"]
+      },
+      "hidden": {
+        "1440px": [".sk-back"]
+      },
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#375: the pane's chart draws the recorded daily prices; its readout under the mouse is a recorded candle",
+      "pick": "INFY",
+      "hover": "[data-testid=chart]",
+      "expect": [
+        "1M",
+        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+"
+      ],
+      "expect_bn": [
+        "1M",
+        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+"
+      ],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
     }
   ]
 }

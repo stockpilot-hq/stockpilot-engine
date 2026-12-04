@@ -33,7 +33,7 @@ const SCREENS = [
   "watchlist",
   "stock",
   "market",
-  "worth",
+  "ideas",
   "portfolio",
   "funds",
   "record",
@@ -44,7 +44,7 @@ const modules = import.meta.glob("./*/index.tsx", { eager: true }) as Record<
   { default: { Component: React.ComponentType } }
 >;
 const KEY =
-  /\b(?:shell|today|console|pf|stock|funds|news|worth|record|market|watchlist|admin|feedback|panes|mk|rc|v3)\.[a-z][\w.]*/;
+  /\b(?:shell|today|console|pf|stock|funds|news|ideas|record|market|watchlist|admin|feedback|panes|mk|rc|v3)\.[a-z][\w.]*/;
 
 for (const lang of ["en", "bn"] as const) {
   describe(`screens in ${lang}`, () => {

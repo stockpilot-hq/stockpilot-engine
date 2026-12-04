@@ -85,6 +85,15 @@ class Payload:
 
 
 @dataclass(frozen=True)
+class StockSection:
+    """One section of every stock's payload (ADR 0019), a Part per stock. `build(model)` returns {symbol: body}; each body
+    carries its own `as_of`. A Job that feeds stock sections runs `after` the model tables it reads."""
+
+    section: str  # "chart"
+    build: Callable[[object], dict[str, dict]]
+
+
+@dataclass(frozen=True)
 class Job:
     name: str
     sources: Mapping[str, Source]
@@ -92,6 +101,7 @@ class Job:
     output: Output
     after: tuple[str, ...] = ()  # Jobs that must run first
     payloads: tuple[Payload, ...] = ()  # the screen payload sections this Job feeds (ADR 0019)
+    stock_sections: tuple[StockSection, ...] = ()  # the per-stock payload sections this Job feeds
     reads: tuple[str, ...] = ()  # model tables handed to `transform` and `also` as a second argument ({table: rows}; [] before the first run)
     also: Callable[..., Extra] | None = None  # (rows, raw, tables) -> Extra
 
@@ -100,4 +110,4 @@ class Job:
         """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER, PAYLOADS, READS and `also`)."""
         sources = {s.name: s for s in module.SOURCES}
         return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "PAYLOADS", ())),
-                   tuple(getattr(module, "READS", ())), getattr(module, "also", None))
+                   tuple(getattr(module, "STOCK_SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None))

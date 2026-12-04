@@ -2,11 +2,12 @@
 the `movers` section of the `market` payload. Built from the model table `prices_raw` (names from the master list when it
 is built); no source of its own and no table of its own: the section is rebuilt from the newest priced day on every run.
 A Job on the platform (ADR 0018)."""
+from stockpilot.jobs.prices_nse import STOCK_SERIES
 from stockpilot.platform.job import Output, Payload
 
 AFTER = ("prices_nse", "master")
 SOURCES: list = []
-STOCK_SERIES = ("EQ", "BE")  # rolling and trade-for-trade segments; SME, bonds and gold bonds are other things
+
 LIQUIDITY_FLOOR = 10_000_000.0  # rupees traded on the day: 1 crore
 SHOWN = 10
 

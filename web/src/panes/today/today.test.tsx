@@ -93,9 +93,11 @@ describe("Today", () => {
     expect(screen.getByTestId("calls-banner").textContent).toContain("Calls are from 27 Nov");
     // The right-hand pane shows the first stock; a row selects another.
     await waitFor(() => expect(screen.getByTestId("stock-detail")).toBeTruthy());
-    expect(fetched.some((u) => u.endsWith("/api/stocks/AAA"))).toBe(true);
+    expect(fetched.some((u) => u.endsWith("/api/payload/stock/AAA/head"))).toBe(true);
     fireEvent.click(screen.getByText("Bbb Foods"));
-    await waitFor(() => expect(fetched.some((u) => u.endsWith("/api/stocks/BBB"))).toBe(true));
+    await waitFor(() =>
+      expect(fetched.some((u) => u.endsWith("/api/payload/stock/BBB/head"))).toBe(true),
+    );
   });
   it("marks a changed call with what changed, and says which stock is back from a snooze", async () => {
     const changed = {

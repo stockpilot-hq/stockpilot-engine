@@ -114,12 +114,16 @@ class ModelReader:
     def __init__(self, store):
         self.store = store
 
-    def rows(self, table: str, columns: list[str] | None = None, since: str | None = None) -> list[dict]:
+    def table(self, table: str, columns: list[str] | None = None, since: str | None = None) -> pa.Table:
+        """The model table as an Arrow table (compact for the wide ones); empty before the first run."""
         raw = self.store.get(MODEL_TAG, f"{table}.parquet")
         if raw is None:
-            return []
+            return pa.table({c: [] for c in columns or []})
         filters = [("date", ">=", date.fromisoformat(since))] if since else None
-        return pq.read_table(io.BytesIO(raw), columns=columns, filters=filters).to_pylist()
+        return pq.read_table(io.BytesIO(raw), columns=columns, filters=filters)
+
+    def rows(self, table: str, columns: list[str] | None = None, since: str | None = None) -> list[dict]:
+        return self.table(table, columns, since).to_pylist()
 
 
     def days(self, table: str, since: str | None = None) -> list[str]:
@@ -165,6 +169,31 @@ def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Calla
     return sent
 
 
+STOCK_DATASET = "payload_stock"
+
+
+def stock_part_name(symbol: str, section: str) -> str:
+    """The Part that holds one section of one stock's payload: `reliance.chart`. The Worker's `stockPart` (contract/src/payload)
+    makes the same name; a symbol's `&` is spelled `-and-` because a Part name allows only a-z, 0-9, `_`, `.` and `-`."""
+    return f"{symbol.lower().replace('&', '-and-')}.{section}"
+
+
+def publish_stock_sections(store, job, sink) -> int:
+    """Rebuild this Job's stock sections and send them, one Part per stock and section, through `sink`. The run is the newest
+    price day's (every Job of that day adds its Parts to it); a Part whose bytes did not change writes nothing in the app.
+    Returns the Parts sent."""
+    reader = ModelReader(store)
+    parts: dict[str, dict] = {}
+    for sec in job.stock_sections:
+        for symbol, body in sec.build(reader).items():
+            hashed = hashlib.sha256(_canonical(body)).hexdigest()
+            parts[stock_part_name(symbol, sec.section)] = {"key": "stock", "symbol": symbol, "section": sec.section, "as_of": body["as_of"], "hash": hashed, "body": body}
+    if sink is None or not parts:
+        return 0
+    sink.publish_stock(max(p["as_of"] for p in parts.values()), parts)
+    return len(parts)
+
+
 class DoorSink:
     """Sends an envelope to the app as one Part `body` of dataset `payload_<key>` (ADR 0011), then finishes the run."""
 
@@ -177,3 +206,11 @@ class DoorSink:
         out = self.client.publish_finish(dataset, run_id, source="platform", fetched_at=self.fetched_at(), as_of=envelope["as_of"] or "", rows=1)
         if not out.get("published"):
             raise RuntimeError(f"{dataset} was not published: {out.get('reason')}")
+
+    def publish_stock(self, as_of: str, parts: dict[str, dict]) -> None:
+        """Parts of the `payload_stock` dataset under the run of the price day `as_of`, then the run finishes (its pointer moves)."""
+        run_id = f"stock-{as_of}"
+        self.client.publish_parts(STOCK_DATASET, run_id, parts)
+        out = self.client.publish_finish(STOCK_DATASET, run_id, source="platform", fetched_at=self.fetched_at(), as_of=as_of, rows=len(parts))
+        if not out.get("published"):
+            raise RuntimeError(f"{STOCK_DATASET} was not published: {out.get('reason')}")

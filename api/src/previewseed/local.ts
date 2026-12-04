@@ -51,8 +51,8 @@ if (process.env.REFUSE === "1") {
       `part:${r.dataset}/${r.part}`,
       `{"run_id":${JSON.stringify(r.run_id)},"at":${JSON.stringify(at)},"body":${r.body}}`,
     );
-  // Worth is closed by default until the owner opens it; the flags live in KV, which still answers.
-  await controls.put("flag:all", JSON.stringify({ [bannerKey("worth")]: false }));
+  // Ideas is closed by default until the owner opens it; the flags live in KV, which still answers.
+  await controls.put("flag:all", JSON.stringify({ [bannerKey("ideas")]: false }));
   const limit = () => {
     throw new Error("D1_ERROR: daily read limit reached");
   };

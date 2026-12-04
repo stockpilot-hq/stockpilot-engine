@@ -6,10 +6,10 @@ from stockpilot import store
 
 @pytest.fixture(scope="session")
 def real_run(tmp_path_factory):
-    """The six platform Jobs run once over the whole recorded window on the real recordings: (releases, reports by Job name)."""
+    """The seven platform Jobs run once over the whole recorded window on the real recordings: (releases, reports by Job name)."""
     from helpers import REAL_END, REAL_ENV, REAL_START
 
-    from stockpilot.jobs import announcements, flows, indices, master, movers, prices_nse
+    from stockpilot.jobs import announcements, flows, indices, master, movers, prices_nse, stock_chart
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
 
@@ -17,8 +17,11 @@ def real_run(tmp_path_factory):
         def publish(self, key, envelope):
             pass
 
+        def publish_stock(self, as_of, parts):
+            pass
+
     store = DirReleases(tmp_path_factory.mktemp("real_run"))
-    mods = dict(prices_nse=prices_nse, master=master, indices=indices, announcements=announcements, flows=flows, movers=movers)
+    mods = dict(prices_nse=prices_nse, master=master, indices=indices, announcements=announcements, flows=flows, movers=movers, stock_chart=stock_chart)
     reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, payload_sink=Sink())
     return store, {r.name: r for r in reports}
 

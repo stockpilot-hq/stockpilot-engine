@@ -16,7 +16,7 @@ import { RawTrade } from "./kite/kite";
 import { LISTS_MIN_TOP, ListRow, listRowCheck } from "./lists/lists";
 import { DividendsRun, UsPricesRun } from "./money/money";
 import { NewsItemRow } from "./news/news";
-import { PayloadEnvelope } from "./payload/payload";
+import { PayloadEnvelope, StockPartEnvelope } from "./payload/payload";
 import { RecordRun } from "./record/record";
 import { HistoryRun, MechanicalRun, UniverseRow, universeRowCheck } from "./stocks/stocks";
 import { MarketRow, marketRowCheck } from "./today/today";
@@ -236,6 +236,17 @@ export const datasets = {
     visibility: "public",
     recomputable: true,
     row: PayloadEnvelope,
+  },
+  payload_stock: {
+    name: "payload_stock",
+    job: "prices_nse",
+    schedule:
+      "after each Job that feeds a stock's payload, one run a price day; a Part holds one section of one stock",
+    freshnessHours: 96,
+    checks: { row: ["hash is present"], run: [] },
+    visibility: "public",
+    recomputable: true,
+    row: StockPartEnvelope,
   },
   dividends: {
     name: "dividends",

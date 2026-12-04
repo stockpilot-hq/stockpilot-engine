@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stockPart } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
 import { coldRead, seeded } from "./db/coldread";
 import { FULL_STOCKS } from "./previewseed/full";
@@ -22,6 +23,28 @@ async function seedPayload() {
   const d = await seeded();
   const have = d.raw.prepare("select 1 from pointers where dataset = 'payload_market'").get();
   if (have) return;
+  // A stock's payload: its head and its chart are two Parts of one run.
+  d.raw
+    .prepare(
+      "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values ('payload_stock','stock-2026-11-27',null,'2026-11-27','2026-11-27T20:00:00+05:30',2,null,'{}')",
+    )
+    .run();
+  for (const section of ["head", "chart"])
+    d.raw
+      .prepare(
+        "insert into parts (dataset, run_id, part, body) values ('payload_stock','stock-2026-11-27',?,?)",
+      )
+      .run(
+        stockPart("ARTX", section as "head" | "chart"),
+        JSON.stringify({
+          key: "stock",
+          symbol: "ARTX",
+          section,
+          as_of: "2026-11-27",
+          hash: "d".repeat(64),
+          body: {},
+        }),
+      );
   const envelope = {
     key: "market",
     as_of: "2026-11-27",

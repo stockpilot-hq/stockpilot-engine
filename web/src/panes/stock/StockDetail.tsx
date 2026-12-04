@@ -1,6 +1,6 @@
 // The stock's page, wired to the API: header and price with the watch star, chart, our call with its reasoning, what we
 // hold of it, facts, news and similar companies, each a <Pane> with its own read, so one failing read never blanks
-// the rest. Each section sits behind its own banner switch (Admin, Screens). The chart draws the forecast band and
+// the rest. Each section sits behind its own banner switch (Admin, Screens); a parked one draws nothing. Header and chart read the stock's payload (one Part each). The chart draws the forecast band and
 // levels from the published calls and our buys and sells from the trades read.
 import {
   type CallView,
@@ -9,9 +9,10 @@ import {
   type FactsResponse,
   type HoldingsResponse,
   routePath,
+  type StockChartPayload,
+  type StockHeadPayload,
   type StockInfoResponse,
   type StockNewsResponse,
-  type StockResponse,
   screenRoutes,
   type TradesResponse,
 } from "@stockpilot/contract";
@@ -21,7 +22,7 @@ import { type ChartTrade, StockChart } from "../../charts/StockChart";
 import { callFromViews, type Ohlc } from "../../charts/series";
 import { dayMove, money, pct, plainText, shortDay } from "../../format";
 import { Bannered, Pane } from "../../panekit";
-import { fetchPane } from "../../panekit/fetchPane";
+import { fetchPane, type PaneFetcher } from "../../panekit/fetchPane";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { StockLink } from "../_kit/StockLink";
@@ -128,13 +129,17 @@ function Actions({ symbol, name }: { symbol: string; name: string }) {
 }
 
 /** One pane's answer through the same cache key the <Pane> uses, so a second reader costs no second request. */
-function usePaneRead<T>(route: (typeof screenRoutes)[keyof typeof screenRoutes], symbol: string) {
+function usePaneRead<T>(
+  route: (typeof screenRoutes)[keyof typeof screenRoutes],
+  symbol: string,
+  fetcher?: PaneFetcher,
+) {
   const qc = useQueryClient();
   const path = routePath(route, { symbol });
   return useQuery({
     queryKey: ["pane", path],
     queryFn: async () => {
-      const got = await fetchPane<T>(path, qc.getQueryData(["pane", path]));
+      const got = await fetchPane<T>(path, qc.getQueryData(["pane", path]), fetcher);
       return { ...got, data: route.response.parse(got.data) as T };
     },
     staleTime: 15_000,
@@ -142,67 +147,58 @@ function usePaneRead<T>(route: (typeof screenRoutes)[keyof typeof screenRoutes],
   }).data?.data;
 }
 
+/** A stock with no payload yet (never traded, or not loaded) answers 404: the section says so instead of failing. */
+const orNothing: PaneFetcher = async (url, init) => {
+  const res = await fetch(url, init);
+  return res.status === 404 ? Response.json(null) : res;
+};
+
 function Head({ symbol }: { symbol: string }) {
   const t = useWords();
   const calls = usePaneRead<{ calls: CallView[] }>(screenRoutes.stockCalls, symbol);
-  const facts = usePaneRead<FactsResponse>(screenRoutes.stockFacts, symbol);
   const verdict = calls ? verdictKey(pickCall(calls.calls)?.verdict ?? "") : null;
-  const sector = facts?.facts?.sector ?? null;
   return (
-    <Pane<StockResponse>
+    <Pane<StockHeadPayload | null>
       bare
       id="stock-head"
       title={symbol}
-      route={screenRoutes.stock}
+      route={screenRoutes.stockHead}
       params={{ symbol }}
-      updatedAt={(d) => d.quote?.at ?? (d.last ? atClose(d.last.date) : null)}
+      fetcher={orNothing}
+      updatedAt={(d) => (d ? atClose(d.as_of) : null)}
       windowHours={72}
     >
       {(d) => {
-        if (!d.known)
+        if (d === null)
           return (
             <p className="pane-state empty" data-testid="stock-head-empty">
               {t("stock.d.unknown")}
             </p>
           );
-        const price = d.quote?.price ?? d.last?.close ?? null;
-        const prev = d.quote?.prev_close ?? d.last?.prev_close ?? null;
-        const day = dayMove(price, prev);
-        const on = d.quote?.at ?? d.last?.date ?? null;
+        const h = d.body;
+        const day = dayMove(h.close, h.prev_close);
         return (
           <>
             <header className="sk-head">
               <div className="sk-hl">
                 {verdict ? <VChip v={verdict} /> : null}
-                <h2>{d.entry?.name ?? d.symbol}</h2>
-                <p className="note">
-                  {[d.symbol, sector, d.entry?.exchange].filter(Boolean).join(" · ")}
-                </p>
+                <h2>{h.name}</h2>
+                <p className="note">{[h.symbol, h.exchange].join(" · ")}</p>
               </div>
               <div className="sk-hr">
-                {price === null ? (
-                  <p className="note">{t("stock.d.noPrice")}</p>
-                ) : (
-                  <>
-                    <p className="px num">{money(price)}</p>
-                    <p className="sk-pl">
-                      {day === null ? null : (
-                        <span className={day >= 0 ? "up" : "dn"}>
-                          {pct(day)} {t("stock.today")}
-                        </span>
-                      )}
-                      {on ? (
-                        <>
-                          {day === null ? "" : " · "}
-                          {t("stock.d.priceOn").replace("{day}", shortDay(on))}
-                        </>
-                      ) : null}
-                    </p>
-                  </>
-                )}
+                <p className="px num">{money(h.close)}</p>
+                <p className="sk-pl">
+                  {day === null ? null : (
+                    <span className={day >= 0 ? "up" : "dn"}>
+                      {pct(day)} {t("stock.today")}
+                    </span>
+                  )}
+                  {day === null ? "" : " · "}
+                  {t("stock.d.priceOn").replace("{day}", shortDay(h.as_of))}
+                </p>
               </div>
             </header>
-            <Actions symbol={d.symbol} name={d.entry?.name ?? d.symbol} />
+            <Actions symbol={h.symbol} name={h.name} />
           </>
         );
       }}
@@ -240,23 +236,24 @@ function ChartBody({ symbol, bars }: { symbol: string; bars: Ohlc[] }) {
 function ChartSec({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
-    <Pane<ChartResponse>
+    <Pane<StockChartPayload | null>
       bare
       id="stock-chart"
       title={t("stock.chartH")}
       route={screenRoutes.stockChart}
       params={{ symbol }}
-      updatedAt={(d) => (d.d.length ? atClose(d.d[d.d.length - 1] as string) : null)}
+      fetcher={orNothing}
+      updatedAt={(d) => (d ? atClose(d.as_of) : null)}
       windowHours={72}
     >
-      {(d) =>
-        d.c.length === 0 ? (
+      {(payload) =>
+        !payload || payload.body.c.length === 0 ? (
           <div className="pane-state empty" data-testid="stock-chart-none">
             <p>{t("stock.skNoChart")}</p>
             <p className="note">{t("stock.d.noChartP")}</p>
           </div>
         ) : (
-          <ChartBody symbol={symbol} bars={barsOfChart(d)} />
+          <ChartBody symbol={symbol} bars={barsOfChart(payload.body)} />
         )
       }
     </Pane>
@@ -276,7 +273,11 @@ export function changesOf(calls: CallView[]) {
 function ChangedBody({ symbol, calls }: { symbol: string; calls: CallView[] }) {
   const t = useWords();
   const ch = changesOf(calls);
-  const chart = usePaneRead<ChartResponse>(screenRoutes.stockChart, symbol);
+  const chart = usePaneRead<StockChartPayload | null>(
+    screenRoutes.stockChart,
+    symbol,
+    orNothing,
+  )?.body;
   if (!ch || ch.cur.chance === null)
     return <p className="pane-state empty">{t("stock.chg.none")}</p>;
   const { cur, prev } = ch;
@@ -595,20 +596,6 @@ function NewsSec({ symbol }: { symbol: string }) {
   );
 }
 
-function useStock(symbol: string) {
-  const qc = useQueryClient();
-  const path = routePath(screenRoutes.stock, { symbol });
-  return useQuery({
-    queryKey: ["pane", path],
-    queryFn: async () => {
-      const got = await fetchPane<StockResponse>(path, qc.getQueryData(["pane", path]));
-      return { ...got, data: screenRoutes.stock.response.parse(got.data) };
-    },
-    staleTime: 15_000,
-    retry: false,
-  });
-}
-
 /** What we hold of this stock across every account: shares, the average we paid, what it is worth, the gain. */
 export function holdingOf(rows: HoldingsResponse["holdings"], symbol: string) {
   const mine = rows.filter((r) => r.kind === "stock" && r.symbol === symbol && r.quantity > 0);
@@ -620,7 +607,11 @@ export function holdingOf(rows: HoldingsResponse["holdings"], symbol: string) {
 
 function HoldingBody({ symbol, rows }: { symbol: string; rows: HoldingsResponse["holdings"] }) {
   const t = useWords();
-  const stock = useStock(symbol);
+  const head = usePaneRead<StockHeadPayload | null>(
+    screenRoutes.stockHead,
+    symbol,
+    orNothing,
+  )?.body;
   const h = holdingOf(rows, symbol);
   if (!h)
     return (
@@ -628,7 +619,7 @@ function HoldingBody({ symbol, rows }: { symbol: string; rows: HoldingsResponse[
         {t("stock.hold.none")}
       </p>
     );
-  const price = stock.data?.data.quote?.price ?? stock.data?.data.last?.close ?? null;
+  const price = head?.close ?? null;
   const value = price === null ? null : price * h.qty;
   const gain = value === null ? null : value - h.cost;
   const gainPct = gain === null ? null : (gain / h.cost) * 100;
@@ -779,42 +770,42 @@ export function StockDetail({ symbol }: { symbol: string }) {
   const sym = symbol.toUpperCase();
   return (
     <article className="sk" data-testid="stock-detail">
-      <Bannered screen="stock" section="head">
+      <Bannered screen="stock" section="head" quiet>
         <div className="sk-top">
           <Head symbol={sym} />
         </div>
       </Bannered>
-      <Bannered screen="stock" section="chart">
+      <Bannered screen="stock" section="chart" quiet>
         <Sec icon="chart" title={t("stock.chartH")} sub={t("stock.chartP")}>
           <ChartSec symbol={sym} />
         </Sec>
       </Bannered>
-      <Bannered screen="stock" section="call">
+      <Bannered screen="stock" section="call" quiet>
         <Sec icon="call" title={t("stock.ourView")}>
           <CallSec symbol={sym} />
         </Sec>
       </Bannered>
-      <Bannered screen="stock" section="changed">
+      <Bannered screen="stock" section="changed" quiet>
         <Sec icon="call" title={t("stock.changedH")}>
           <ChangedSec symbol={sym} />
         </Sec>
       </Bannered>
-      <Bannered screen="stock" section="holding">
+      <Bannered screen="stock" section="holding" quiet>
         <Sec icon="hold" title={t("stock.yourHold")}>
           <HoldingSec symbol={sym} />
         </Sec>
       </Bannered>
-      <Bannered screen="stock" section="facts">
+      <Bannered screen="stock" section="facts" quiet>
         <Sec icon="facts" title={t("stock.facts")} sub={t("stock.compare")}>
           <FactsSec symbol={sym} />
         </Sec>
       </Bannered>
-      <Bannered screen="stock" section="news">
+      <Bannered screen="stock" section="news" quiet>
         <Sec icon="news" title={t("stock.newsL")}>
           <NewsSec symbol={sym} />
         </Sec>
       </Bannered>
-      <Bannered screen="stock" section="similar">
+      <Bannered screen="stock" section="similar" quiet>
         <Sec icon="peers" title={t("v3.similar")}>
           <SimilarSec symbol={sym} />
         </Sec>

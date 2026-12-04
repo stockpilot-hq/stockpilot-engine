@@ -29,6 +29,7 @@ from .publish import (
     merge_existing,
     publish_payloads,
     publish_screen_payloads,
+    publish_stock_sections,
     publish_table,
     read_table,
 )
@@ -209,6 +210,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             rep.notes.update(extra.notes)
         if job.payloads:
             rep.payloads_sent = publish_screen_payloads(ctx["store"], job, merge_existing(ctx["store"], job.output, []), ctx["payload_sink"], lambda: ist_now().isoformat(timespec="seconds"))
+        if job.stock_sections:
+            rep.payloads_sent += publish_stock_sections(ctx["store"], job, ctx["payload_sink"])
     except ReplayMiss as e:
         rep.ok, rep.error = False, f"no recording: {e}"
     except Exception as e:

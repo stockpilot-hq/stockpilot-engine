@@ -16,6 +16,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The owner has switched the parked sections on (Admin, Screens): their own tests draw them. */
+const OPEN = Object.fromEntries(
+  ["call", "changed", "holding", "facts", "news", "similar"].map((k) => [
+    `banner.stock.${k}`,
+    false,
+  ]),
+);
+
 const call = (o: Record<string, unknown>) => ({
   id: "X:1",
   symbol: "DEMO",
@@ -73,45 +81,45 @@ function show() {
 describe("stock pane", () => {
   it("draws every section from the API", async () => {
     serve({
-      "/api/stocks/DEMO": {
+      "/api/payload/stock/DEMO/head": {
+        key: "stock",
         symbol: "DEMO",
-        known: true,
-        entry: {
+        section: "head",
+        as_of: "2026-11-27",
+        hash: "a".repeat(64),
+        body: {
+          as_of: "2026-11-27",
           symbol: "DEMO",
-          exchange: "NSE",
-          segment: "NSE",
           name: "Demo Ltd",
-          status: "listed",
-          isin: "",
-        },
-        last: {
-          date: "2026-11-27",
-          open: 1,
-          high: 1,
-          low: 1,
+          isin: "INE000000000",
+          exchange: "NSE",
           close: 100,
           prev_close: 98,
-          volume: 1,
         },
-        history: { days: 2, first: "2026-11-26", last: "2026-11-27" },
-        quote: null,
-        load: null,
       },
-      "/api/stocks/DEMO/chart": {
+      "/api/payload/stock/DEMO/chart": {
+        key: "stock",
         symbol: "DEMO",
-        d: ["2026-11-26", "2026-11-27"],
-        o: [null, 99],
-        h: [null, 101],
-        l: [null, 98],
-        c: [98, 100],
-        v: [null, 5],
-        ma2: [null, null],
-        ma10: [null, null],
+        section: "chart",
+        as_of: "2026-11-27",
+        hash: "b".repeat(64),
+        body: {
+          as_of: "2026-11-27",
+          symbol: "DEMO",
+          d: ["2026-11-26", "2026-11-27"],
+          o: [null, 99],
+          h: [null, 101],
+          l: [null, 98],
+          c: [98, 100],
+          v: [null, 5],
+          ma2: [null, null],
+          ma10: [null, null],
+        },
       },
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
       "/api/watchlist": { items: [], not_now: [] },
-      "/api/flags": { flags: {} },
+      "/api/flags": { flags: OPEN },
       "/api/calls/DEMO": { symbol: "DEMO", calls: [call({})] },
       "/api/facts/DEMO": { as_of: "2026-11-20", facts: null },
       "/api/news/stock/DEMO": {
@@ -165,29 +173,9 @@ describe("stock pane", () => {
 
   it("shows empty states, not errors, for a stock with no history and no call", async () => {
     serve({
-      "/api/stocks/NEW": {
-        symbol: "NEW",
-        known: false,
-        entry: null,
-        last: null,
-        history: { days: 0, first: null, last: null },
-        quote: null,
-        load: null,
-      },
-      "/api/stocks/NEW/chart": {
-        symbol: "NEW",
-        d: [],
-        o: [],
-        h: [],
-        l: [],
-        c: [],
-        v: [],
-        ma2: [],
-        ma10: [],
-      },
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
-      "/api/flags": { flags: {} },
+      "/api/flags": { flags: OPEN },
       "/api/calls/NEW": { symbol: "NEW", calls: [] },
       "/api/facts/NEW": { as_of: null, facts: null },
       "/api/news/stock/NEW": { symbol: "NEW", news: [] },
@@ -203,6 +191,8 @@ describe("stock pane", () => {
         </WordsProvider>
       </QueryClientProvider>,
     );
+    // No payload for the stock (it answers 404): an empty header and an empty chart, not failed ones.
+    await screen.findByTestId("stock-head-empty");
     await screen.findByTestId("stock-chart-none");
     await screen.findByTestId("stock-call-none");
     expect((await screen.findByTestId("stock-facts-empty")).textContent).toContain(
@@ -217,15 +207,68 @@ describe("stock pane", () => {
         vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/api/portfolio/holdings")),
       ).toBe(true),
     );
-    expect(unanswered).toEqual([]);
+    expect(unanswered).toEqual(["/api/payload/stock/NEW/head", "/api/payload/stock/NEW/chart"]); // the two 404s that mean "nothing yet"
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("one failing read does not blank the others", async () => {
-    serve({ "/api/news/stock/DEMO": { symbol: "DEMO", news: [] } });
+    serve({ "/api/flags": { flags: OPEN }, "/api/news/stock/DEMO": { symbol: "DEMO", news: [] } });
     show();
     await screen.findByTestId("stock-news-empty");
-    await screen.findByTestId("stock-chart-failed");
+    await screen.findByTestId("stock-head-empty");
+  });
+
+  it("a stock's header and chart come from its payload, and the parked sections draw nothing and ask for nothing", async () => {
+    serve({
+      "/api/payload/stock/DEMO/head": {
+        key: "stock",
+        symbol: "DEMO",
+        section: "head",
+        as_of: "2026-11-27",
+        hash: "a".repeat(64),
+        body: {
+          as_of: "2026-11-27",
+          symbol: "DEMO",
+          name: "Demo Ltd",
+          isin: "INE000000000",
+          exchange: "NSE",
+          close: 100,
+          prev_close: 98,
+        },
+      },
+      "/api/payload/stock/DEMO/chart": {
+        key: "stock",
+        symbol: "DEMO",
+        section: "chart",
+        as_of: "2026-11-27",
+        hash: "b".repeat(64),
+        body: {
+          as_of: "2026-11-27",
+          symbol: "DEMO",
+          d: ["2026-11-26", "2026-11-27"],
+          o: [98, 99],
+          h: [99, 101],
+          l: [97, 98],
+          c: [98, 100],
+          v: [4, 5],
+          ma2: [null, null],
+          ma10: [null, null],
+        },
+      },
+      "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
+      "/api/portfolio/trades": { trades: [] },
+      "/api/watchlist": { items: [], not_now: [] },
+      "/api/flags": { flags: {} },
+    });
+    show();
+    expect(await screen.findByText("Demo Ltd")).toBeTruthy();
+    expect(screen.getByText(/\+2\.0%/)).toBeTruthy(); // 100 against yesterday's 98
+    await screen.findByTestId("chart");
+    for (const parked of ["call", "changed", "holding", "facts", "news", "similar"])
+      expect(screen.queryByTestId(`banner-stock-${parked}`)).toBeNull();
+    expect(screen.queryByTestId("stock-news-empty")).toBeNull();
+    const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
+    expect(asked.some((u) => u.includes("/api/news/") || u.includes("/api/facts/"))).toBe(false);
   });
 });
 

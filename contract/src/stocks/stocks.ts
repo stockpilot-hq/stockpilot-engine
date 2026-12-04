@@ -133,9 +133,9 @@ export const StockResponse = z.object({
 export type StockResponse = z.infer<typeof StockResponse>;
 export const HistoryResponse = z.object({ symbol: z.string(), rows: z.array(CloseRow) });
 
-/** The chart file of one stock: split- and bonus-adjusted prices (no cliff on the ex-date; the latest candle is the real
- * price), volume as traded, and the 2- and 10-month averages of the adjusted close. Columns, oldest first, one row a day. */
-export const CHART_MA_DAYS = { ma2: 42, ma10: 210 } as const;
+/** The chart of one stock (the `chart` section of its payload, built by the stock_chart Job): split- and bonus-adjusted
+ * prices (no cliff on the ex-date; the latest candle is the real price), volume as traded, and the 2- and 10-month averages
+ * (42 and 210 trading days) of the adjusted close. Columns, oldest first: daily for the last 500 trading days, weekly before. */
 export const ChartResponse = z.object({
   symbol: z.string(),
   d: z.array(IsoDate),
@@ -168,12 +168,6 @@ export const stockRoutes = {
     path: "/api/stocks/:symbol/history?from=",
     auth: "person",
     response: HistoryResponse,
-  },
-  stock_chart: {
-    method: "GET",
-    path: "/api/stocks/:symbol/chart",
-    auth: "person",
-    response: ChartResponse,
   },
   stock_load: {
     method: "POST",

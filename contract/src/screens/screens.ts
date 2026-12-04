@@ -5,10 +5,15 @@ import { FactsResponse } from "../facts/facts";
 import { FundResponse, FundsResponse } from "../funds/funds";
 import { ListsResponse, WatchlistResponse } from "../lists/lists";
 import { NewsResponse, StockNewsResponse } from "../news/news";
-import { EventsPayload, MarketPayload } from "../payload/payload";
+import {
+  EventsPayload,
+  MarketPayload,
+  StockChartPayload,
+  StockHeadPayload,
+} from "../payload/payload";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
 import { RecordResponse } from "../record/record";
-import { ChartResponse, StockInfoResponse, StockResponse } from "../stocks/stocks";
+import { StockInfoResponse, StockResponse } from "../stocks/stocks";
 import { TodayResponse } from "../today/today";
 
 /** One market index (the broad ones Market and news shows at the top). A figure the source did not give is null. */
@@ -36,7 +41,10 @@ export const screenRoutes = {
   watchlist: { path: "/api/watchlist", response: WatchlistResponse },
   stock: { path: "/api/stocks/:symbol", response: StockResponse },
   stockInfo: { path: "/api/stocks/info", response: StockInfoResponse },
-  stockChart: { path: "/api/stocks/:symbol/chart", response: ChartResponse },
+  /** One section of one stock's payload (ADR 0019): the stock pane's header and its price chart. The web client turns a 404 (no
+   * payload for the stock) into `null`, so a stock we hold no prices for shows an empty section, not a failed one. */
+  stockHead: { path: "/api/payload/stock/:symbol/head", response: StockHeadPayload.nullable() },
+  stockChart: { path: "/api/payload/stock/:symbol/chart", response: StockChartPayload.nullable() },
   stockCalls: { path: "/api/calls/:symbol", response: CallHistoryResponse },
   stockFacts: { path: "/api/facts/:symbol", response: FactsResponse },
   stockNews: { path: "/api/news/stock/:symbol", response: StockNewsResponse },

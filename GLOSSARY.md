@@ -191,6 +191,10 @@ _Avoid_: silver, feature store
 What a screen reads: one envelope per key (`market`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; served by `GET /api/payload/:key` with an ETag (ADR 0013, ADR 0019).
 _Avoid_: gold, view
 
+**Stock payload**:
+A Screen payload split by stock and section: one Part of the dataset `payload_stock` per stock and section (`reliance.chart`), all in one run a price day, served by `GET /api/payload/stock/:symbol/:section`. The stock pane draws only the sections that exist.
+_Avoid_: stock file, chart file
+
 **Master list**:
 The table, built by one Job, that maps every alias of a stock or fund to its ISIN (ADR 0014).
 _Avoid_: symbol map, universe file

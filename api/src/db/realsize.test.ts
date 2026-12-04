@@ -102,24 +102,9 @@ it("chunks cut a list at 90 and inChunks joins the rows", async () => {
   expect(out.length).toBe(200);
 });
 
-it("the chart serves a stored long series followed by the newer days, and the names fall back to facts", async () => {
+it("the names of a stock fall back to facts", async () => {
   const t = await makeApp({ now: NOW });
   await t.app.request("/api/ping");
-  const rows = Array.from({ length: 400 }, (_, i) => {
-    const d = new Date(Date.UTC(2025, 9, 1) + i * 86400000).toISOString().slice(0, 10);
-    return [d, 100 + i, 100 + i, 100 + i, 100 + i, i ? 99 + i : null, 10];
-  });
-  const post = await t.signed("POST", "/api/stocks/series", {
-    symbol: "AAA",
-    exchange: "NSE",
-    rows,
-  });
-  expect(post.status).toBe(200);
-  t.db.raw
-    .prepare(
-      "insert into stock_history (symbol,exchange,date,close,prev_close) values ('AAA','NSE','2026-12-01',600,599)",
-    )
-    .run();
   publishParts(
     t.db.raw,
     "facts",
@@ -127,8 +112,6 @@ it("the chart serves a stored long series followed by the newer days, and the na
     stockParts([{ symbol: "AAA", name: "Alpha Ltd" }], "2026-11-27"),
     { asOf: "2026-11-27", rows: 1 },
   );
-  const ch = (await (await t.app.request("/api/stocks/AAA/chart")).json()) as { c: number[] };
-  expect(ch.c.length).toBe(401);
   const info = (await (
     await t.app.request("/api/stocks/info?symbols=AAA")
   ).json()) as StockInfoResponse;

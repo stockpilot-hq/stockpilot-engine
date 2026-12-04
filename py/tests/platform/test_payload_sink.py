@@ -34,6 +34,17 @@ def test_envelope_goes_in_as_one_part_then_the_run_finishes():
     assert parts == {"body": ENV} and extra["rows"] == 1 and extra["as_of"] == "2026-11-20"
 
 
+def test_stock_parts_go_in_under_the_price_days_run_then_the_run_finishes():
+    c = FakeClient()
+    parts = {"reliance.chart": {"key": "stock", "hash": "ab" * 32}, "reliance.head": {"key": "stock", "hash": "cd" * 32}}
+    DoorSink(c, "platform-1", lambda: "now").publish_stock("2026-12-03", parts)
+    (_, ds, run, sent), (_, ds2, run2, extra) = c.calls
+    assert ds == ds2 == "payload_stock" and run == run2 == "stock-2026-12-03"
+    assert sent == parts and extra["rows"] == 2 and extra["as_of"] == "2026-12-03"
+    with pytest.raises(RuntimeError, match="held back"):
+        DoorSink(FakeClient(published=False), "p", lambda: "now").publish_stock("2026-12-03", parts)
+
+
 def test_a_refused_finish_raises():
     with pytest.raises(RuntimeError, match="held back"):
         DoorSink(FakeClient(published=False), "p", lambda: "now").publish("market", ENV)

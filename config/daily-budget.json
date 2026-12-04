@@ -1,6 +1,9 @@
 {
   "_why": "50% of the free D1 day (5,000,000 rows read, 100,000 written). Every later data ticket adds its line. If a total fails, fix the route or Job; never raise a cap.",
-  "caps": { "rows_read": 2500000, "rows_written": 50000 },
+  "caps": {
+    "rows_read": 2500000,
+    "rows_written": 50000
+  },
   "opens_per_day": {
     "today": 100,
     "watchlist": 50,
@@ -13,33 +16,47 @@
   "screens": {
     "today": ["auth", "today", "payload", "record", "feedback", "marks"],
     "watchlist": ["auth", "watchlist", "marks"],
-    "stock": ["auth", "stock_page", "marks"],
+    "stock": ["auth", "stock_page", "stock_payload", "marks"],
     "market": ["auth", "payload"],
     "portfolio": ["auth", "portfolio"],
     "funds": ["auth", "funds_list", "fund_page"],
     "tax_itr": ["auth", "tax_itr"]
   },
   "routes": {
-    "auth": { "ceiling": 2, "paths": ["/api/me"], "probe": [] },
-    "payload": { "ceiling": 4, "paths": ["/api/payload/:key"], "probe": ["/api/payload/market"] },
-    "today": { "ceiling": 1000, "paths": ["/api/today"], "probe": ["/api/today"] },
-    "watchlist": { "ceiling": 1000, "paths": ["/api/watchlist"], "probe": ["/api/watchlist"] },
+    "auth": {
+      "ceiling": 2,
+      "paths": ["/api/me"],
+      "probe": []
+    },
+    "payload": {
+      "ceiling": 4,
+      "paths": ["/api/payload/:key"],
+      "probe": ["/api/payload/market"]
+    },
+    "today": {
+      "ceiling": 1000,
+      "paths": ["/api/today"],
+      "probe": ["/api/today"]
+    },
+    "watchlist": {
+      "ceiling": 1000,
+      "paths": ["/api/watchlist"],
+      "probe": ["/api/watchlist"]
+    },
     "stock_page": {
       "ceiling": 600,
       "paths": [
         "/api/stocks/:symbol",
-        "/api/stocks/:symbol/chart",
         "/api/facts/:symbol",
         "/api/calls/:symbol",
         "/api/news/stock/:symbol"
       ],
-      "probe": [
-        "/api/stocks/ARTX",
-        "/api/stocks/ARTX/chart",
-        "/api/facts/ARTX",
-        "/api/calls/ARTX",
-        "/api/news/stock/ARTX"
-      ]
+      "probe": ["/api/stocks/ARTX", "/api/facts/ARTX", "/api/calls/ARTX", "/api/news/stock/ARTX"]
+    },
+    "stock_payload": {
+      "ceiling": 4,
+      "paths": ["/api/payload/stock/:symbol/:section"],
+      "probe": ["/api/payload/stock/ARTX/head", "/api/payload/stock/ARTX/chart"]
     },
     "portfolio": {
       "ceiling": 6000,
@@ -51,11 +68,31 @@
       "paths": ["/api/itr/pack", "/api/money/tax"],
       "probe": ["/api/itr/pack", "/api/money/tax"]
     },
-    "fund_page": { "ceiling": 300, "paths": ["/api/funds/:id"], "probe": ["/api/funds/MADE0001"] },
-    "funds_list": { "ceiling": 20, "paths": ["/api/funds"], "probe": ["/api/funds?limit=1000"] },
-    "record": { "ceiling": 2320, "paths": ["/api/record"], "probe": ["/api/record"] },
-    "feedback": { "ceiling": 100, "paths": ["/api/feedback"], "probe": ["/api/feedback"] },
-    "marks": { "ceiling": 300, "paths": ["/api/marks"], "probe": ["/api/marks"] }
+    "fund_page": {
+      "ceiling": 300,
+      "paths": ["/api/funds/:id"],
+      "probe": ["/api/funds/MADE0001"]
+    },
+    "funds_list": {
+      "ceiling": 20,
+      "paths": ["/api/funds"],
+      "probe": ["/api/funds?limit=1000"]
+    },
+    "record": {
+      "ceiling": 2320,
+      "paths": ["/api/record"],
+      "probe": ["/api/record"]
+    },
+    "feedback": {
+      "ceiling": 100,
+      "paths": ["/api/feedback"],
+      "probe": ["/api/feedback"]
+    },
+    "marks": {
+      "ceiling": 300,
+      "paths": ["/api/marks"],
+      "probe": ["/api/marks"]
+    }
   },
   "not_on_a_screen_open": {
     "_why": "Person-facing GET routes that read D1 but no screen opens as part of its normal load (menus, admin, one-off tools, routes the old Market and News panes still call until their tickets rebuild them). A ticket that puts one on a screen moves it into `routes` with a ceiling.",
@@ -98,17 +135,62 @@
   },
   "jobs": {
     "_why": "rows_read and rows_written are D1 rows per daily run. `platform` Jobs are modules under py/stockpilot/jobs that declare SOURCES; each must have a line. A recorded run must not report more D1 rows (2 per payload sent: its Part and the run record) than its line.",
-    "prices_nse": { "platform": true, "rows_read": 0, "rows_written": 0 },
-    "master": { "platform": true, "rows_read": 0, "rows_written": 0 },
-    "indices": { "platform": true, "rows_read": 0, "rows_written": 2 },
-    "flows": { "platform": true, "rows_read": 0, "rows_written": 2 },
-    "movers": { "platform": true, "rows_read": 0, "rows_written": 2 },
-    "announcements": { "platform": true, "rows_read": 0, "rows_written": 3 },
-    "stock payloads": { "rows_read": 0, "rows_written": 9000 },
-    "fund payloads": { "rows_read": 0, "rows_written": 1600 },
-    "screen payloads": { "rows_read": 0, "rows_written": 100 },
-    "search": { "rows_read": 0, "rows_written": 8 },
-    "run records": { "rows_read": 0, "rows_written": 100 },
+    "prices_nse": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    "master": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    "indices": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 2
+    },
+    "flows": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 2
+    },
+    "movers": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 2
+    },
+    "announcements": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 3
+    },
+    "stock_chart": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "its Parts (a head and a chart per stock) and the run record are counted in the 'stock payloads' line below"
+    },
+    "stock payloads": {
+      "rows_read": 0,
+      "rows_written": 9000
+    },
+    "fund payloads": {
+      "rows_read": 0,
+      "rows_written": 1600
+    },
+    "screen payloads": {
+      "rows_read": 0,
+      "rows_written": 100
+    },
+    "search": {
+      "rows_read": 0,
+      "rows_written": 8
+    },
+    "run records": {
+      "rows_read": 0,
+      "rows_written": 100
+    },
     "records (call log, scores, news judgements, post-mortems, fund calls)": {
       "rows_read": 0,
       "rows_written": 3000
@@ -122,6 +204,9 @@
       "rows_read": 25,
       "rows_written": 5100
     },
-    "all Jobs together": { "rows_read": 60000, "rows_written": 0 }
+    "all Jobs together": {
+      "rows_read": 60000,
+      "rows_written": 0
+    }
   }
 }
