@@ -7,6 +7,7 @@ import { ListsResponse, WatchlistResponse } from "../lists/lists";
 import { NewsResponse, StockNewsResponse } from "../news/news";
 import {
   EventsPayload,
+  IdeasPayload,
   MarketPayload,
   StockCallPayload,
   StockChartPayload,
@@ -59,6 +60,8 @@ export const screenRoutes = {
   marketPayload: { path: "/api/payload/market", response: MarketPayload },
   /** Today's Events section: company filings of the last three days (#337). */
   eventsPayload: { path: "/api/payload/events", response: EventsPayload },
+  /** Ideas: the momentum ranking, its list and screener table (#379). */
+  ideasPayload: { path: "/api/payload/ideas", response: IdeasPayload },
 } as const;
 export type ScreenRouteId = keyof typeof screenRoutes;
 export type ScreenRoute = { path: string; response: z.ZodType };

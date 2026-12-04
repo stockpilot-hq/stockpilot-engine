@@ -43,7 +43,12 @@ const call = (verdict: string, chance: number | null) =>
     model_version: "t",
     confidence: null,
   }) as never;
-const item = (id: string, kind: "stock" | "fund", c: never | null = null) => ({
+const item = (
+  id: string,
+  kind: "stock" | "fund",
+  c: never | null = null,
+  rank: number | null = null,
+) => ({
   id,
   kind,
   name: id.toLowerCase(),
@@ -55,6 +60,7 @@ const item = (id: string, kind: "stock" | "fund", c: never | null = null) => ({
   spark: [],
   call: c,
   delivery_pct: null,
+  rank,
 });
 
 describe("rows", () => {
@@ -64,6 +70,17 @@ describe("rows", () => {
     );
     expect(v).toEqual(["sell", "weak", "keep", "watch", "buy", "weak", "watch"]);
     expect(verdictOf(null)).toBe("watch");
+  });
+  it("carries the momentum rank into the row and keeps the answer's order, which is rank order", () => {
+    const rows = stockRows({
+      items: [item("BBB", "stock", null, 2), item("AAA", "stock", null, 9), item("ZZZ", "stock")],
+      not_now: [],
+    });
+    expect(rows.map((r) => [r.id, r.rank])).toEqual([
+      ["BBB", 2],
+      ["AAA", 9],
+      ["ZZZ", null],
+    ]);
   });
   it("leaves funds out of the stock rows and shows a missing chance as empty", () => {
     const rows = stockRows({
@@ -121,6 +138,23 @@ describe("Watchlist pane", () => {
     expect(screen.getByText("f1")).toBeTruthy();
     expect(screen.getByText("ccc")).toBeTruthy(); // in Hidden for now
     expect(screen.getByText("Back from snooze")).toBeTruthy();
+  });
+
+  it("lists a stock with no call in the order the answer gives (rank order) and says its rank", async () => {
+    mount({
+      items: [item("BBB", "stock", null, 2), item("AAA", "stock", null, 9), item("ZZZ", "stock")],
+      not_now: [],
+    });
+    await screen.findAllByText("bbb");
+    const rows = screen.getAllByRole("button").filter((b) => b.classList.contains("lrow"));
+    expect(rows.map((b) => b.textContent?.match(/bbb|aaa|zzz/)?.[0])).toEqual([
+      "bbb",
+      "aaa",
+      "zzz",
+    ]);
+    expect(screen.getByText(/Momentum rank 2/)).toBeTruthy();
+    expect(screen.getByText(/Momentum rank 9/)).toBeTruthy();
+    expect(screen.queryByText(/Momentum rank null/)).toBeNull();
   });
 
   it("removing a star deletes it through the API", async () => {

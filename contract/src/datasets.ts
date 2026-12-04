@@ -237,6 +237,16 @@ export const datasets = {
     recomputable: true,
     row: PayloadEnvelope,
   },
+  payload_ideas: {
+    name: "payload_ideas",
+    job: "rank",
+    schedule: "after the rank Job, when its content changed",
+    freshnessHours: 96,
+    checks: { row: ["hash is present"], run: [] },
+    visibility: "public",
+    recomputable: true,
+    row: PayloadEnvelope,
+  },
   payload_stock: {
     name: "payload_stock",
     job: "prices_nse",

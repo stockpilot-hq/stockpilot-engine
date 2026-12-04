@@ -94,6 +94,8 @@ function Body({ data }: { data: WatchlistResponse }) {
     <>
       <ListPage
         live
+        // The answer is in momentum-rank order; inside each call group the list keeps it.
+        keepOrder
         eyebrow={t("watchlist.watchlist")}
         title={`${rows.length} ${t("v3.watching")}`}
         sub={best && best.strength > 0 ? sub : ""}
@@ -121,6 +123,7 @@ function Body({ data }: { data: WatchlistResponse }) {
                 {s.delivery == null
                   ? null
                   : `${t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1))} · `}
+                {s.rank == null ? null : `${t("watchlist.rank").replace("{n}", String(s.rank))} · `}
                 {shortDay(s.priceOn)}
               </p>
             );

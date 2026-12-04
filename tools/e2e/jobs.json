@@ -10,7 +10,8 @@
     "flows",
     "movers",
     "stock_chart",
-    "stock_call"
+    "stock_call",
+    "rank"
   ],
-  "watchlist": ["INFY", "TCS", "RELIANCE"]
+  "watchlist": ["TCS", "INFY", "RELIANCE"]
 }

@@ -6,6 +6,7 @@
 // A check is { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms } and may add:
 //   path      the page to open (default /<screen>);  selector  what to read (default [data-pane="<section>"]);
 //   pick      the text of a list row to click first (the docked pane changes; on a phone it opens full screen);
+//   click     a regex for the text of a tab or button to press first (a screen's List / Table switch);
 //   hover     a selector inside the section to move the mouse over (the chart's readout shows the bar under it);
 //   widths    sizes to run at (default both);  visible / hidden: { "<size>": [selector] } that must (not) show at that size.
 // jobs.json may add `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from).
@@ -99,7 +100,7 @@ async function seedWatchlist(base, symbols) {
 
 async function openSection(browser, base, c, [size, width, height], lang) {
   if (c.widths && !c.widths.includes(width)) return;
-  const tag = `${c.screen}.${c.section} ${size} ${lang}${c.pick ? ` (row ${c.pick})` : ""}`;
+  const tag = `${c.screen}.${c.section} ${size} ${lang}${c.pick ? ` (row ${c.pick})` : ""}${c.click ? ` (${c.click})` : ""}`;
   const ctx = await browser.newContext({ viewport: { width, height } });
   await ctx.addInitScript((l) => localStorage.setItem("sp.lang", l), lang);
   const page = await ctx.newPage();
@@ -117,6 +118,12 @@ async function openSection(browser, base, c, [size, width, height], lang) {
       await page.locator("button.lrow", { hasText: c.pick }).first().waitFor({ timeout: 15000 });
       t0 = Date.now();
       await page.locator("button.lrow", { hasText: c.pick }).first().click();
+    }
+    if (c.click) {
+      const target = page.locator("[role=tab], button", { hasText: new RegExp(c.click) }).first();
+      await target.waitFor({ timeout: 15000 });
+      t0 = Date.now();
+      await target.click();
     }
     await page.waitForSelector(
       c.selector ? sel : `${sel}:not([aria-busy="true"]) :is(p, h2, h3, table, dl, div)`,

@@ -163,3 +163,58 @@ it("keeps the owner rows through a reload: star, Not now and Undo are rows in th
   await app.request("/api/watchlist/TCS", { method: "DELETE" });
   expect(await read()).toMatchObject({ items: [], not_now: [] });
 });
+
+// The order comes from the momentum ranking (`rank` Parts of `payload_stock`), read with the heads in the same trip.
+it("orders the watched stocks by their momentum rank, best first, and puts a stock with no rank last", async () => {
+  const { app, db } = await withHeads(["AAA", "BBB", "CCC", "DDD"]);
+  const rank = (symbol: string, r: number) =>
+    `insert into parts (dataset, run_id, part, body) values ('payload_stock','stock-2026-12-03','${symbol.toLowerCase()}.rank','${JSON.stringify(
+      {
+        key: "stock",
+        symbol,
+        section: "rank",
+        as_of: "2026-12-03",
+        hash: "r".repeat(64),
+        body: { as_of: "2026-12-03", symbol, rank: r, of: 1500, score: 0.5 },
+      },
+    )}');`;
+  await db.exec(rank("CCC", 7) + rank("AAA", 120) + rank("DDD", 3));
+  const got = await items(app);
+  expect(got.map((i) => [i.id, i.rank])).toEqual([
+    ["DDD", 3],
+    ["CCC", 7],
+    ["AAA", 120],
+    ["BBB", null],
+  ]);
+});
+
+it("reads the ranks of 3 watched stocks and of 150 in the same number of trips, still no more than 3", async () => {
+  const trips = async (n: number) => {
+    const names = Array.from({ length: n }, (_, i) => `S${String(i).padStart(3, "0")}`);
+    const { app, db } = await withHeads(names);
+    await db.exec(
+      names
+        .map(
+          (s, i) =>
+            `insert into parts (dataset, run_id, part, body) values ('payload_stock','stock-2026-12-03','${s.toLowerCase()}.rank','${JSON.stringify(
+              {
+                key: "stock",
+                symbol: s,
+                section: "rank",
+                as_of: "2026-12-03",
+                hash: "r".repeat(64),
+                body: { as_of: "2026-12-03", symbol: s, rank: n - i, of: n, score: 0.5 },
+              },
+            )}');`,
+        )
+        .join(""),
+    );
+    db.reset();
+    const got = await items(app);
+    expect(got.map((i) => i.rank)).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+    return db.trips;
+  };
+  const few = await trips(3);
+  expect(await trips(150)).toBe(few);
+  expect(few).toBeLessThanOrEqual(3);
+});

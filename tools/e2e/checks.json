@@ -12,6 +12,15 @@
   "_why": "One entry per section: { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms }. `section` is the pane's data-pane id on the screen's route /<screen>. Every data ticket adds its sections.",
   "checks": [
     {
+      "screen": "ideas",
+      "section": "tab",
+      "_why": "#375: Ideas (was Worth following) opens at /ideas; the list itself is checked below (#379)",
+      "selector": "[data-pane=ideas], [data-testid=banner-ideas]",
+      "expect": ["\\S"],
+      "forbid": ["Worth following", "sample"],
+      "max_open_ms": 1000
+    },
+    {
       "screen": "market",
       "section": "indices",
       "expect": [
@@ -130,15 +139,6 @@
       "max_open_ms": 1000
     },
     {
-      "screen": "ideas",
-      "section": "tab",
-      "_why": "#375: Ideas (was Worth following) opens at /ideas; its list comes with the momentum ranking (#379)",
-      "selector": "[data-pane=ideas], [data-testid=banner-ideas]",
-      "expect": ["\\S"],
-      "forbid": ["Worth following", "sample"],
-      "max_open_ms": 1000
-    },
-    {
       "screen": "watchlist",
       "section": "stock-head",
       "_why": "#375: the top row (the stock starred last) is pre-selected and its header is the real last close and day move",
@@ -215,7 +215,7 @@
     {
       "screen": "watchlist",
       "section": "watchlist",
-      "_why": "#385: each starred stock's row carries the real last close, day move, delivery share and the price day from the 3 Dec NSE files; the 'close to a buy' line is absent while no stock has a call",
+      "_why": "#385: each starred stock's row carries the real last close, day move, delivery share and the price day from the 3 Dec NSE files; the 'close to a buy' line is absent while no stock has a call; #379: the list is in momentum-rank order (the stars were added TCS, Infosys, Reliance, so rank order differs from the order added)",
       "expect": [
         "Reliance Industries Limited",
         "₹1,336",
@@ -228,7 +228,11 @@
         "Infosys Limited",
         "₹1,152",
         "Delivery 51\\.2%",
-        "3 Dec"
+        "3 Dec",
+        "Momentum rank 17",
+        "Momentum rank 22",
+        "Momentum rank 28",
+        "Reliance Industries Limited.*Tata Consultancy Services Limited.*Infosys Limited"
       ],
       "expect_bn": [
         "Reliance Industries Limited",
@@ -236,9 +240,63 @@
         "আজ [−-]1\\.0%",
         "ডেলিভারি 60\\.0%",
         "ডেলিভারি 45\\.5%",
-        "3 ডিসে"
+        "3 ডিসে",
+        "মোমেন্টাম র‍্যাঙ্ক 17"
       ],
       "forbid": ["Later", "sample", "under maintenance", "no price yet", "close to a buy"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "ideas",
+      "section": "ideas",
+      "_why": "#379: the momentum list on the 3 Dec close: 29 of the 30 recorded stocks are ranked (one has an uncorrected split in its year), best first, each with one plain sentence",
+      "expect": [
+        "Stocks with the strongest momentum",
+        "29 of 30 stocks ranked",
+        "Strongest momentum first",
+        "#1",
+        "The Indian Hotels Company Limited",
+        "Up 16% in the year to a month ago, and 2% below its 1-year high\\.",
+        "Hindustan Aeronautics Limited.*#3|#2.*Hindustan Aeronautics",
+        "Up 15% in the year to a month ago, and at its 1-year high\\.",
+        "Prices as of 3 Dec 2026",
+        "Table"
+      ],
+      "expect_bn": [
+        "যেসব শেয়ারের দাম সবচেয়ে জোরে বাড়ছে",
+        "30টির মধ্যে 29টি",
+        "#1",
+        "The Indian Hotels Company Limited",
+        "এক মাস আগে পর্যন্ত এক বছরে 16%",
+        "দামের তারিখ 3 ডিসে 2026"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "Closest to a buy", "Worth following"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "ideas",
+      "section": "ideas",
+      "click": "^(Table|ছক)$",
+      "_why": "#379: the screener table lists every ranked stock (the list shows only the top 20), with the six- and twelve-month rise and the gap to the year high",
+      "expect": [
+        "Rank",
+        "Below 1-year high",
+        "6 months",
+        "12 months",
+        "The Indian Hotels Company Limited",
+        "Tata Consultancy Services Limited",
+        "Infosys Limited",
+        "[−-]2[12]\\.\\d%"
+      ],
+      "expect_bn": [
+        "র‍্যাঙ্ক",
+        "বছরের সর্বোচ্চ থেকে নিচে",
+        "The Indian Hotels Company Limited",
+        "Tata Consultancy Services Limited"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "Kotak"],
       "as_of": false,
       "max_open_ms": 1000
     }
