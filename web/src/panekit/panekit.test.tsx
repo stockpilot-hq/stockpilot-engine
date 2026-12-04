@@ -172,7 +172,9 @@ describe("data-as-of line", () => {
   it("words the dataset's own time as a day and a clock", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-28T10:00:00+05:30"));
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     mount(asOfPane(async () => json({ as_of: "2026-11-27T15:30:00+05:30", rows: ["a"] })));
     expect((await screen.findByTestId("asof")).textContent).toBe("Prices as of Fri 3:30 pm");
   });
