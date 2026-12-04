@@ -52,9 +52,52 @@ def test_a_cookie_wall_is_a_refusal_and_a_404_is_an_answer():
 
 
 def test_one_xbrl_per_quarter_consolidated_first():
-    rows = [{"type": "Integrated Filing- Financials", "qe_Date": "30-SEP-2026", "xbrl": "s", "consolidated": "Standalone", "creation_Date": "02-Nov-2026 10:00:00"},
-            {"type": "Integrated Filing- Financials", "qe_Date": "30-SEP-2026", "xbrl": "c", "consolidated": "Consolidated", "creation_Date": "01-Nov-2026 10:00:00"},
-            {"type": "Integrated Filing- Governance", "qe_Date": "30-SEP-2026", "xbrl": "g"},
-            {"type": "Integrated Filing- Financials", "qe_Date": "30-JUN-2026", "xbrl": "j"}]
-    assert [r["xbrl"] for r in rf.pick_xbrl(rows, "Financ", 8)] == ["c", "j"]
-    assert [r["xbrl"] for r in rf.pick_xbrl(rows, "Financ", 1)] == ["c"]
+    rows = [{"type": "Integrated Filing- Financials", "qe_Date": "30-SEP-2026", "xbrl": "https://x/s", "consolidated": "Standalone", "creation_Date": "02-Nov-2026 10:00:00"},
+            {"type": "Integrated Filing- Financials", "qe_Date": "30-SEP-2026", "xbrl": "https://x/c", "consolidated": "Consolidated", "creation_Date": "01-Nov-2026 10:00:00"},
+            {"type": "Integrated Filing- Governance", "qe_Date": "30-SEP-2026", "xbrl": "https://x/g"},
+            {"type": "Integrated Filing- Financials", "qe_Date": "30-JUN-2026", "xbrl": "https://x/j"}]
+    assert [r["xbrl"] for r in rf.pick_xbrl(rows, "Financ", 8)] == ["https://x/c", "https://x/j"]
+    assert [r["xbrl"] for r in rf.pick_xbrl(rows, "Financ", 1)] == ["https://x/c"]
+
+
+def test_the_long_set_follows_the_history_sources_format_change():
+    from datetime import date
+
+    from stockpilot.sources import history
+    for name, url_of in (("n2_long", history.nse_url), ("b1_long", history.bse_url)):
+        group = next(g for g in PLAN["groups"] if g["name"] == name)
+        for r in rf.expand(group, PLAN)[::250]:
+            assert r["url"] == url_of(date.fromisoformat(r["day"])), r
+
+
+def test_the_long_set_holds_only_days_before_the_recent_set():
+    recent = {r["day"] for r in rf.expand(next(g for g in PLAN["groups"] if g["name"] == "n2"), PLAN)}
+    for g in PLAN["groups"]:
+        if g.get("set") == "long" and g.get("dates"):
+            assert max(r["day"] for r in rf.expand(g, PLAN)) < min(recent), g["name"]
+
+
+def test_shards_split_a_group_without_overlap():
+    reqs = [{"url": str(i)} for i in range(23)]
+    parts = [rf.shard_of(reqs, i, 4) for i in range(4)]
+    assert sorted(int(r["url"]) for p in parts for r in p) == list(range(23))
+
+
+def test_merge_keeps_one_answer_per_url_and_the_budget_drops_oldest_first():
+    def e(group, key, url, n, refused=None):
+        return {"set": "recent", "group": group, "key": key, "url": url, "status": 200, "path": url, "bytes": n, **({"refused": refused, "path": None, "bytes": 0} if refused else {})}
+    entries = rf.merge_entries([[e("n8", "u", "u", 5, refused="HTTP 403")], [e("n8", "u", "u", 5), e("b1", "2025-01-01", "a", 10), e("b1", "2025-01-02", "b", 10)]])
+    assert [x["url"] for x in entries] == ["a", "b", "u"] and not entries[2].get("refused")
+    dropped = rf.fit_budget(entries, 16, ["b1"])
+    assert [d["url"] for d in dropped] == ["a"] and rf.total_bytes(entries) == 15
+    counts = rf.summary(entries)
+    assert counts["b1"]["dropped"] == 1 and counts["b1"]["earliest_ok"] == "2025-01-02"
+
+
+def test_a_zipped_older_day_is_trimmed_like_its_csv():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("EQ020106.CSV", "SC_CODE,SC_NAME,CLOSE\n500325,RELIANCE,10\n500001,OTHER,2\n")
+    blob, note = rf.apply_trim({"csv": ["SC_CODE"]}, buf.getvalue(), {"500325"}, False)
+    assert zipfile.ZipFile(io.BytesIO(blob)).read("EQ020106.CSV") == b"SC_CODE,SC_NAME,CLOSE\n500325,RELIANCE,10\n"
+    assert note.startswith("1 of 2 rows")
