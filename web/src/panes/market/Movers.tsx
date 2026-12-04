@@ -37,12 +37,7 @@ function List({ title, none, rows }: { title: string; none: string; rows: Mover[
 function Body({ d }: { d: MarketPayload }) {
   const t = useWords();
   const s = d.body.sections.movers;
-  if (!s || !s.as_of)
-    return (
-      <p className="k-note" data-testid="movers-empty">
-        {t("mk.mv.empty")}
-      </p>
-    );
+  if (!s?.as_of) return null;
   return (
     <div className="mk-idx">
       <p className="k-note" data-testid="movers-asof">
@@ -68,6 +63,8 @@ export function MoversSection() {
         return day ? `${day}T15:30:00+05:30` : null;
       }}
       windowHours={96}
+      isEmpty={(d) => !d.body.sections.movers?.as_of}
+      hideWhenEmpty
     >
       {(d) => <Body d={d} />}
     </Pane>

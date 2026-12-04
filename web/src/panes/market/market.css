@@ -378,3 +378,12 @@
   padding: 4px 0;
   overflow-wrap: anywhere;
 }
+.mk-mood {
+  margin-left: var(--sp-2);
+}
+.mood-strong {
+  color: var(--gain);
+}
+.mood-weak {
+  color: var(--loss);
+}

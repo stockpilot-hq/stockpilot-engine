@@ -24,9 +24,10 @@ def replay(tmp_path):
     """The real recorded FII/DII answer, saved the way the feeds Job saves it, under the day it is dated."""
     live = replay_transport(REAL)(Request(FEED)).body
     saved = zstandard.ZstdCompressor().compress(live)
-    rec = record_into(tmp_path / "rec", lambda r: Response(200, saved) if r.url.endswith(f"flows-{SAVED_DAY}.json.zst") else Response(404, b""))
-    for day in ("2026-12-02", "2026-12-03", SAVED_DAY):
-        rec(Request(f"{BASE}/flows-{day}.json.zst"))
+    answers = {FEED: live, f"{BASE}/flows-{SAVED_DAY}.json.zst": saved}  # the saved file and the live answer carry the same day
+    rec = record_into(tmp_path / "rec", lambda r: Response(200, answers[r.url]) if r.url in answers else Response(404, b""))
+    for url in (FEED, *(f"{BASE}/flows-{day}.json.zst" for day in ("2026-12-02", "2026-12-03", SAVED_DAY))):
+        rec(Request(url))
     return {"STOCKPILOT_REPLAY": str(tmp_path / "rec")}
 
 
@@ -38,12 +39,16 @@ def table(store):
     return pq.read_table(io.BytesIO(store.get("model", "flows.parquet"))).to_pylist()
 
 
-def test_the_recorded_window_has_no_saved_day_so_the_section_is_empty_not_zero(real_run):
+def test_the_recorded_window_has_no_saved_day_but_shows_nses_answer_of_the_day(real_run):
+    """The `raw-flows` release answered 404 for every day, so the whole section is NSE's own latest answer, read live."""
     store, reports = real_run
     rep = reports["flows"]
     assert rep.ok, rep.error
-    assert rep.rows_written == 0 and rep.coverage == 0 and len(rep.gaps) == 30
-    assert json.loads(store.get("model", "payload_market.json"))["sections"]["flows"]["body"] == {"as_of": None, "since": None, "missing_days": [], "days": []}
+    assert rep.rows_written == 2 and len(rep.gaps) == 30  # the 30 release days are named gaps; the live answer is not one
+    body = json.loads(store.get("model", "payload_market.json"))["sections"]["flows"]["body"]
+    assert body["as_of"] == SAVED_DAY and body["since"] == SAVED_DAY and body["missing_days"] == []
+    assert body["days"] == [{"date": SAVED_DAY, "fii": {"buy": 12452.48, "sell": 12908.79, "net": -456.31},
+                             "dii": {"buy": 16147.01, "sell": 15403.82, "net": 743.19}}]
 
 
 def test_only_the_last_thirty_weekdays_of_a_long_window_are_asked_for():
@@ -51,7 +56,7 @@ def test_only_the_last_thirty_weekdays_of_a_long_window_are_asked_for():
     assert len(asked) == 30 and asked[-1] == REAL_END and asked[0] == "2026-10-23" and all(d != "2026-10-24" for d in asked)
 
 
-def test_a_saved_day_becomes_one_row_per_category(tmp_path, replay):
+def test_a_day_both_saved_and_live_is_one_row_per_category(tmp_path, replay):
     store = DirReleases(tmp_path / "rel")
     [rep] = go(store, replay)
     assert rep.ok, rep.error
@@ -66,7 +71,7 @@ def test_a_saved_day_becomes_one_row_per_category(tmp_path, replay):
 def test_days_never_saved_are_gaps_not_zero_rows(tmp_path, replay):
     store = DirReleases(tmp_path / "rel")
     [rep] = go(store, replay)
-    assert rep.coverage == pytest.approx(1 / 3)  # three weekdays asked for, one saved
+    assert rep.coverage == pytest.approx(1 / 2)  # three weekdays asked for plus the live answer; the live one and one file answered
     assert len(rep.gaps) == 2
     assert {r["date"].isoformat() for r in table(store)} == {SAVED_DAY}
 

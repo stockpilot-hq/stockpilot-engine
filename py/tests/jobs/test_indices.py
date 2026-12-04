@@ -2,6 +2,7 @@
 Seams: the platform's `run` (table + payload section), the payload sink, and the section builder. No network."""
 import io
 import json
+from datetime import date, timedelta
 
 import pyarrow.parquet as pq
 from helpers import REAL_ENV
@@ -92,3 +93,38 @@ def test_an_invalid_close_fails_the_job():
     bad = [{"date": DAY, "index": "X", "open": 1.0, "high": 2.0, "low": 1.0, "close": 3.0}]
     assert "low <= close <= high" in indices._ordered(bad, {})
     assert indices._ordered([{**bad[0], "index": "X USD"}], {}) is None
+
+
+def _history(index, closes, change_pct=0.0):
+    """Closes by days before 2026-12-03 (0 is that day); only the last day carries the day's change."""
+    end = date(2026, 12, 3)
+    return [{"date": (end - timedelta(days=n)).isoformat(), "index": index, "close": c, "change_pct": change_pct if n == 0 else 0.0} for n, c in closes.items()]
+
+
+def test_sector_mood_ranks_sectors_by_three_months_against_the_nifty():
+    rows = (_history("Nifty 50", {0: 110.0, 30: 105.0, 91: 100.0})  # three months: +10%
+            + _history("Nifty IT", {0: 130.0, 30: 120.0, 91: 100.0}, change_pct=1.5)  # +30%, 20 points ahead
+            + _history("Nifty Metal", {0: 111.0, 30: 108.0, 91: 100.0}, change_pct=-0.4)  # +11%, level with the Nifty
+            + _history("Nifty Pharma", {0: 95.0, 30: 100.0, 91: 100.0}, change_pct=-2.0))  # -5%, 15 points behind
+    body = indices.build_sector_section(rows)
+    assert body["as_of"] == DAY
+    assert [(s["name"], s["mood"]) for s in body["sectors"]] == [("Nifty IT", "strong"), ("Nifty Metal", "flat"), ("Nifty Pharma", "weak")]
+    assert body["sectors"][0] == {"name": "Nifty IT", "d1": 1.5, "m1": 8.33, "m3": 30.0, "mood": "strong"}  # 130 against 120 a month back and 100 three months back
+
+
+def test_a_sector_without_three_months_of_closes_has_no_mood_and_no_sector_index_means_no_section():
+    young = _history("Nifty 50", {0: 110.0, 91: 100.0}) + _history("Nifty Auto", {0: 101.0, 10: 100.0})
+    [auto] = indices.build_sector_section(young)["sectors"]
+    assert (auto["name"], auto["m1"], auto["m3"], auto["mood"]) == ("Nifty Auto", None, None, None)
+    assert indices.build_sector_section(_history("Nifty 50", {0: 110.0}))["sectors"] == []
+    assert indices.build_sector_section([]) == {"as_of": None, "sectors": []}
+
+
+def test_the_recorded_run_has_sector_mood_from_the_real_sector_indices(real_run):
+    store, _ = real_run
+    sec = json.loads(store.get("model", "payload_market.json"))["sections"]["sector"]["body"]
+    assert sec["as_of"] == DAY
+    by_name = {s["name"]: s for s in sec["sectors"]}
+    assert {"Nifty Bank", "Nifty IT", "Nifty Pharma", "Nifty PSU Bank"} <= set(by_name) and "Nifty 50" not in by_name
+    assert by_name["Nifty Pharma"]["d1"] == 0.94 and by_name["Nifty PSU Bank"]["d1"] == -1.76  # the 3 Dec file's own Change(%)
+    assert all(s["m1"] is not None and s["m3"] is not None and s["mood"] for s in sec["sectors"])

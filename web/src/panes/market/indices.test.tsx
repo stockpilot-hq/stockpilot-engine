@@ -81,9 +81,10 @@ describe("Indices and breadth", () => {
     );
   });
 
-  it("says plainly when the payload has no indices yet", async () => {
+  it("is absent when the payload has no indices yet", async () => {
     show(payload(undefined));
-    await waitFor(() => expect(screen.getByTestId("indices-empty")).toBeTruthy());
+    await waitFor(() => expect(screen.queryByTestId("indices-loading")).toBeNull());
+    expect(document.querySelector("[data-pane=indices]")).toBeNull();
   });
 
   it("speaks Bengali", async () => {

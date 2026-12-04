@@ -170,11 +170,10 @@ describe("market news", () => {
     await waitFor(() => expect(screen.getByTestId("news-failed")).toBeTruthy());
   });
 
-  it("the three later sections answer plainly, each under its own banner flag", async () => {
+  it("the two later sections answer plainly, each under its own banner flag", async () => {
     answer(() => Response.json({ items: [], looks: {} }));
     show();
-    await waitFor(() => expect(screen.getByTestId("market-sector-empty")).toBeTruthy());
-    expect(screen.getByTestId("market-funds-empty")).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("market-funds-empty")).toBeTruthy());
     expect(screen.getByTestId("market-exposure-empty")).toBeTruthy();
     cleanup();
     vi.stubGlobal(

@@ -1,6 +1,6 @@
 """indices: NSE index closes (source N4, `ind_close_all_{DDMMYYYY}.csv`, every index with P/E, P/B and dividend yield)
 -> model table `index_levels`, and the `indices` section of the `market` payload (the indices plus the day's breadth
-from `prices_raw`). A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT, AFTER and PAYLOADS."""
+from `prices_raw`) and its `sector` section (sector mood from the sectoral indices' closes). A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT, AFTER and PAYLOADS."""
 import csv
 import io
 from datetime import date, datetime, timedelta
@@ -81,4 +81,41 @@ def _section(levels, model):
     return build_section(levels, model.rows("prices_raw", ["date", "series", "close", "prev_close"], since))
 
 
-PAYLOADS = (Payload("market", "indices", _section),)
+SECTORS = ("Nifty Auto", "Nifty Bank", "Nifty Financial Services", "Nifty FMCG", "Nifty IT", "Nifty Media", "Nifty Metal", "Nifty Pharma",
+           "Nifty PSU Bank", "Nifty Realty", "Nifty Energy", "Nifty Oil & Gas", "Nifty Consumer Durables", "Nifty Capital Goods")
+MOOD_POINTS = 3.0  # a sector is strong or weak when its 3-month change is this many points past the Nifty 50's
+MONTH_DAYS, QUARTER_DAYS, STALE_DAYS = 30, 91, 7  # a past close older than STALE_DAYS before the target day is not that day's close
+
+
+def _change_since(closes: dict[str, float], as_of: str, days: int) -> float | None:
+    """Percent change from the last close on or before `days` calendar days earlier; None when no close is that near the target."""
+    target = date.fromisoformat(as_of) - timedelta(days=days)
+    past = [d for d in closes if d <= target.isoformat() and (target - date.fromisoformat(d)).days <= STALE_DAYS]
+    return round((closes[as_of] / closes[max(past)] - 1) * 100, 2) if past else None
+
+
+def build_sector_section(levels: list[dict]) -> dict:
+    """The `market.sector` section: the sector indices of SECTORS present on the newest day, each with its 1-day, 1-month and
+    3-month change and a mood from its 3-month change against the Nifty 50, strongest first. A sector index without
+    three months of closes has no mood and goes last; no sector index on the day means an empty list (the screen hides it)."""
+    closes: dict[str, dict[str, float]] = {}
+    for r in levels:
+        closes.setdefault(r["index"], {})[str(r["date"])] = r["close"]
+    days = sorted({str(r["date"]) for r in levels})
+    as_of = days[-1] if days else None
+    if as_of is None:
+        return {"as_of": None, "sectors": []}
+    day_move = {r["index"]: r["change_pct"] for r in levels if str(r["date"]) == as_of}
+    nifty = _change_since(closes["Nifty 50"], as_of, QUARTER_DAYS) if as_of in closes.get("Nifty 50", {}) else None
+    sectors = []
+    for name in SECTORS:
+        if as_of not in closes.get(name, {}):
+            continue
+        m3 = _change_since(closes[name], as_of, QUARTER_DAYS)
+        mood = None if m3 is None or nifty is None else "strong" if m3 - nifty >= MOOD_POINTS else "weak" if nifty - m3 >= MOOD_POINTS else "flat"
+        sectors.append({"name": name, "d1": day_move[name], "m1": _change_since(closes[name], as_of, MONTH_DAYS), "m3": m3, "mood": mood})
+    sectors.sort(key=lambda s: (s["m3"] is None, -(s["m3"] or 0.0), s["name"]))
+    return {"as_of": as_of, "sectors": sectors}
+
+
+PAYLOADS = (Payload("market", "indices", _section), Payload("market", "sector", lambda levels, model: build_sector_section(levels)))

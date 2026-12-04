@@ -30,12 +30,23 @@
     {
       "screen": "market",
       "section": "flows",
-      "_why": "The recordings hold no saved FII and DII day yet: the raw-flows release answered 404 for all of them",
-      "expect": ["Institutional flows", "No day of flows is saved yet"],
-      "expect_bn": ["বড় প্রতিষ্ঠানের টাকার চলাচল", "জমা নেই"],
-      "forbid": ["Later", "sample", "under maintenance"],
+      "expect": [
+        "Institutional flows",
+        "Foreign investors \\(FII\\)",
+        "12,452",
+        "12,909",
+        "[−-]456",
+        "Indian funds \\(DII\\)",
+        "16,147",
+        "15,404",
+        "\\+743",
+        "Latest day: 4 Dec 2026"
+      ],
+      "expect_bn": ["বড় প্রতিষ্ঠানের টাকার চলাচল", "12,452", "[−-]456", "\\+743", "সর্বশেষ দিন"],
+      "forbid": ["Later", "sample", "under maintenance", "No day of flows"],
       "as_of": false,
-      "max_open_ms": 1000
+      "max_open_ms": 1000,
+      "_why": "#376: the raw-flows release holds no saved day, so the section is NSE's own latest answer (4 Dec), read live; history starts from the morning run"
     },
     {
       "screen": "market",
@@ -50,6 +61,25 @@
         "1 crore"
       ],
       "expect_bn": ["সবচেয়ে বেশি বেড়েছে", "Apollo Hospitals Enterprise Limited", "\\+3\\.03%"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "market",
+      "section": "sector",
+      "_why": "#376: sector mood from the real sector indices of the 3 Dec close, strongest first; the 3 Dec file's own day change for Pharma and PSU Bank",
+      "expect": [
+        "Sector mood",
+        "Nifty Pharma",
+        "\\+0\\.94%",
+        "Nifty PSU Bank",
+        "[−-]1\\.76%",
+        "(Strong|Flat|Weak)",
+        "1 month",
+        "3 months"
+      ],
+      "expect_bn": ["সেক্টরের মেজাজ", "Nifty Pharma", "\\+0\\.94%", "(শক্তিশালী|স্থির|দুর্বল)", "৩ মাস"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": true,
       "max_open_ms": 1000
