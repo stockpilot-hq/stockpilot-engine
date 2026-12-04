@@ -1,5 +1,5 @@
 // Market & news: the indices, then news cards by time with the stocks each story touches (/api/news).
-// Sector mood, big-fund money and exposure per holding sit behind their own banners (`banner.market.<section>`)
+// Big-fund money and exposure per holding sit behind their own banners (`banner.market.<section>`)
 // and say so plainly until their data lands. News is ordered by time; ranking by impact comes with the model.
 import {
   type NewsCard,
@@ -16,6 +16,7 @@ import { Spark, VChip } from "../_kit/ui";
 import { FlowsSection } from "./Flows";
 import { IndicesSection } from "./Indices";
 import { MoversSection } from "./Movers";
+import { SectorSection } from "./Sector";
 import "./market.css";
 import { meta } from "./meta";
 
@@ -199,7 +200,7 @@ function MarketScreen() {
           <IndicesSection />
           <FlowsSection />
           <MoversSection />
-          <Later section="sector" title={t("v3.sectorMood")} body={t("mk.sectorLater")} />
+          <SectorSection />
           <Later section="funds" title={t("market.mFlows")} body={t("mk.fundsLater")} />
           <Later section="exposure" title={t("v3.exposure")} body={t("mk.exposureLater")} />
         </aside>

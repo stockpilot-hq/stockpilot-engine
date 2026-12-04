@@ -122,6 +122,7 @@ export function IndicesSection() {
       }}
       windowHours={96}
       isEmpty={(d) => !d.body.sections.indices || d.body.sections.indices.indices.length === 0}
+      hideWhenEmpty
     >
       {(d) => <Body d={d} />}
     </Pane>

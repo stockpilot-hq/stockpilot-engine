@@ -90,9 +90,10 @@ describe("Institutional flows", () => {
     );
   });
 
-  it("says plainly when no day is saved yet", async () => {
+  it("is absent when no day is saved yet", async () => {
     show(<FlowsSection />, payload({}));
-    await waitFor(() => expect(screen.getByTestId("flows-empty")).toBeTruthy());
+    await waitFor(() => expect(screen.queryByTestId("flows-loading")).toBeNull());
+    expect(document.querySelector("[data-pane=flows]")).toBeNull();
   });
 
   it("speaks Bengali", async () => {
@@ -121,8 +122,9 @@ describe("Biggest movers", () => {
     await waitFor(() => expect(document.body.textContent).toContain("No stock fell."));
   });
 
-  it("says plainly when there are no prices yet", async () => {
+  it("is absent when there are no prices yet", async () => {
     show(<MoversSection />, payload({}));
-    await waitFor(() => expect(screen.getByTestId("movers-empty")).toBeTruthy());
+    await waitFor(() => expect(screen.queryByTestId("movers-loading")).toBeNull());
+    expect(document.querySelector("[data-pane=movers]")).toBeNull();
   });
 });

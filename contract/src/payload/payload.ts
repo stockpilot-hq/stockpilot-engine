@@ -73,10 +73,25 @@ export const MarketMovers = z.object({
 });
 export type MarketMovers = z.infer<typeof MarketMovers>;
 
+/** `market.sector`: each sector index's 1-day, 1-month and 3-month change in percent and a mood from its 3 months against the
+ *  Nifty 50, strongest first. A move or a mood is null when the index lacks the closes to say it. */
+export const SectorMood = z.object({
+  name: z.string().min(1),
+  d1: z.number().nullable(),
+  m1: z.number().nullable(),
+  m3: z.number().nullable(),
+  mood: z.enum(["strong", "flat", "weak"]).nullable(),
+});
+export type SectorMood = z.infer<typeof SectorMood>;
+
+export const MarketSector = z.object({ as_of: IsoDate.nullable(), sectors: z.array(SectorMood) });
+export type MarketSector = z.infer<typeof MarketSector>;
+
 export const MarketPayloadBody = z.object({
   version: z.literal(1),
   sections: z.object({
     indices: MarketIndices.optional(),
+    sector: MarketSector.optional(),
     flows: MarketFlows.optional(),
     movers: MarketMovers.optional(),
   }),

@@ -13,7 +13,6 @@
   "size.small": "small",
   "size.medium": "medium",
   "size.large": "large",
-  "sectorLater": "Sector mood is not ready yet. It will show here once the sector figures are collected.",
   "fundsLater": "What the big funds bought and sold is not ready yet. It will show here when that data is collected.",
   "exposureLater": "What the news means for each holding is not ready yet. It needs the news to be judged first.",
   "agoMin": "{n} min ago",
@@ -41,7 +40,6 @@
   "flows.sell": "Sold",
   "flows.net": "Net",
   "flows.history": "Last {n} days, net",
-  "flows.empty": "No day of flows is saved yet. NSE gives only the latest day, so the history starts when we first save it.",
   "mv.title": "Biggest movers",
   "mv.asOf": "Prices of {day}. Only stocks with Rs {floor} crore or more traded are counted.",
   "mv.gainers": "Top gainers",
@@ -49,5 +47,11 @@
   "mv.noneUp": "No stock rose.",
   "mv.noneDown": "No stock fell.",
   "mv.traded": "traded Rs {n} crore",
-  "mv.empty": "No prices yet, so no movers."
+  "sector.asOf": "Closing figures of {day}. Mood compares each sector's 3 months with the Nifty 50.",
+  "sector.d1": "Day",
+  "sector.m1": "1 month",
+  "sector.m3": "3 months",
+  "sector.strong": "Strong",
+  "sector.flat": "Flat",
+  "sector.weak": "Weak"
 }

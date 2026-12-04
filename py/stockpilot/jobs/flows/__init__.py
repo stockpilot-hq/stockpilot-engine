@@ -1,6 +1,7 @@
 """flows: FII and DII cash buy, sell and net per day (source X8), read from the daily files the feeds Job saves on the
 `raw-flows` release -> model table `flows`, and the `flows` section of the `market` payload. NSE serves only the latest
-day, so history starts at the first saved day; a trading day with no saved file is named in the section, never a zero row.
+day, so history starts at the first saved day; the Job also reads that live answer itself, so the latest day shows without
+waiting for a file. A trading day with no saved file is named in the section, never a zero row.
 A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT, AFTER and PAYLOADS. Amounts are rupees crore."""
 import json
 from datetime import datetime
@@ -25,7 +26,8 @@ def x8_urls(window: Window):
         yield Item(f"{RELEASE}/flows-{day}.json.zst", day)
 
 
-SOURCES = [Source("x8", x8_urls, POLICY)]
+LIVE = "https://www.nseindia.in/api/fiidiiTradeReact"  # NSE's answer for its latest day: the same rows the saved files hold
+SOURCES = [Source("x8", x8_urls, POLICY), Source("x8_live", [LIVE], POLICY)]
 
 COLUMNS = {"date": "date", "category": "string", "buy": "float64", "sell": "float64", "net": "float64"}
 
@@ -35,14 +37,17 @@ def _category(label: str) -> str | None:
 
 
 def transform(raw):
-    rows = []
-    for f in raw.get("x8", []):
-        for r in json.loads(zstandard.ZstdDecompressor().decompress(f.body)):
+    """One row per day and category: a day both saved and live is read once (the file wins; the live answer holds the same figures)."""
+    answers = [json.loads(zstandard.ZstdDecompressor().decompress(f.body)) for f in raw.get("x8", [])]
+    answers += [json.loads(f.body) for f in raw.get("x8_live", [])]
+    rows: dict[tuple[str, str], dict] = {}
+    for answer in answers:
+        for r in answer:
             category = _category(r.get("category") or "")
             if category:
                 day = datetime.strptime(r["date"], "%d-%b-%Y").date().isoformat()  # noqa: DTZ007 - a calendar day
-                rows.append({"date": day, "category": category, "buy": float(r["buyValue"]), "sell": float(r["sellValue"]), "net": float(r["netValue"])})
-    return rows
+                rows.setdefault((day, category), {"date": day, "category": category, "buy": float(r["buyValue"]), "sell": float(r["sellValue"]), "net": float(r["netValue"])})
+    return list(rows.values())
 
 
 def _net_matches(rows, raw):

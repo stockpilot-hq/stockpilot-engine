@@ -18,14 +18,8 @@ function Net({ v }: { v: number }) {
 function Body({ d }: { d: MarketPayload }) {
   const t = useWords();
   const s = d.body.sections.flows;
-  if (!s || s.days.length === 0)
-    return (
-      <p className="k-note" data-testid="flows-empty">
-        {t("mk.flows.empty")}
-      </p>
-    );
-  const [today, ...earlier] = s.days;
-  if (!today) return null;
+  const [today, ...earlier] = s?.days ?? [];
+  if (!s || !today) return null;
   const rows: [string, FlowAmounts][] = [
     [t("mk.flows.fii"), today.fii],
     [t("mk.flows.dii"), today.dii],
@@ -106,6 +100,8 @@ export function FlowsSection() {
         return day ? `${day}T20:00:00+05:30` : null;
       }}
       windowHours={96}
+      isEmpty={(d) => !d.body.sections.flows || d.body.sections.flows.days.length === 0}
+      hideWhenEmpty
     >
       {(d) => <Body d={d} />}
     </Pane>
