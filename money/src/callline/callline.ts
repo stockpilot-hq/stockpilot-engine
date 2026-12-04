@@ -25,7 +25,7 @@ export type CallLineInput = {
   notNow?: ReadonlySet<string>;
 };
 
-const NOTHING: CallLine = {
+export const NOTHING: CallLine = {
   kind: "nothing",
   en: "Nothing to do today.",
   bn: "আজ কিছু করার নেই।",

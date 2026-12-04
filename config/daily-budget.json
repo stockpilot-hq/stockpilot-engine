@@ -14,7 +14,7 @@
     "tax_itr": 10
   },
   "screens": {
-    "today": ["auth", "today", "payload", "record", "feedback", "marks"],
+    "today": ["auth", "today", "stock_payload", "record", "feedback", "marks"],
     "watchlist": ["auth", "watchlist", "marks"],
     "stock": ["auth", "stock_page", "stock_payload", "marks"],
     "market": ["auth", "payload"],
@@ -36,7 +36,8 @@
     "today": {
       "ceiling": 1000,
       "paths": ["/api/today"],
-      "probe": ["/api/today"]
+      "probe": ["/api/today"],
+      "_why": "#378: the owner's small tables (about 30 holdings, 40 watched, the month's budget and buys) plus a head Part and a call Part for each held or watched stock (about 70 stocks x 2 x 2 rows) and the events and market payload Parts: about 600 rows, under this ceiling"
     },
     "watchlist": {
       "ceiling": 1000,

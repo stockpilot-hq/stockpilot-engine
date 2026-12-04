@@ -1,5 +1,5 @@
 {
-  "_why": "The Jobs the recorded whole-app run executes, in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are the real ones in py/tests/fixtures/real, replayed over their whole window (see its MANIFEST.json). `watchlist` is the stocks the run stars in the app before it opens any page, oldest first: the last one is the Watchlist's top row.",
+  "_why": "The Jobs the recorded whole-app run executes, in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are the real ones in py/tests/fixtures/real, replayed over their whole window (see its MANIFEST.json). `watchlist` is the stocks the run stars in the app before it opens any page, oldest first: the last one is the Watchlist's top row. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec.",
   "from": "2025-05-02",
   "to": "2026-12-03",
   "jobs": [
@@ -12,5 +12,28 @@
     "stock_chart",
     "stock_call"
   ],
-  "watchlist": ["INFY", "TCS", "RELIANCE"]
+  "watchlist": ["INFY", "TCS", "RELIANCE"],
+  "holdings": [
+    {
+      "symbol": "LT",
+      "quantity": 400,
+      "avg_price": 3000
+    },
+    {
+      "symbol": "INFY",
+      "quantity": 10,
+      "avg_price": 1500
+    },
+    {
+      "symbol": "TCS",
+      "quantity": 10,
+      "avg_price": 3000
+    },
+    {
+      "symbol": "RELIANCE",
+      "quantity": 10,
+      "avg_price": 1200
+    }
+  ],
+  "holdings_synced_at": "2026-12-02T16:00:00+05:30"
 }
