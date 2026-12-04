@@ -15,12 +15,12 @@
     "tax_itr": 5
   },
   "screens": {
-    "today": ["auth", "today", "stock_payload", "record", "feedback", "marks"],
-    "watchlist": ["auth", "watchlist", "marks"],
-    "ideas": ["auth", "payload", "marks"],
-    "stock": ["auth", "stock_page", "stock_payload", "marks"],
+    "today": ["auth", "today", "stock_payload", "record", "feedback", "marks", "trades"],
+    "watchlist": ["auth", "watchlist", "marks", "trades"],
+    "ideas": ["auth", "payload", "marks", "trades"],
+    "stock": ["auth", "stock_page", "stock_payload", "marks", "trades"],
     "market": ["auth", "payload"],
-    "portfolio": ["auth", "portfolio"],
+    "portfolio": ["auth", "portfolio", "trades"],
     "funds": ["auth", "funds_list", "fund_page"],
     "tax_itr": ["auth", "tax_itr"]
   },
@@ -61,10 +61,16 @@
       "paths": ["/api/payload/stock/:symbol/:section"],
       "probe": ["/api/payload/stock/ARTX/head", "/api/payload/stock/ARTX/chart"]
     },
+    "trades": {
+      "_why": "#381: the stock pane's chart draws our buys and sells as dots, so every stock open reads the trades",
+      "ceiling": 500,
+      "paths": ["/api/portfolio/trades"],
+      "probe": ["/api/portfolio/trades"]
+    },
     "portfolio": {
       "ceiling": 6000,
-      "paths": ["/api/portfolio/overview", "/api/portfolio/holdings", "/api/portfolio/trades"],
-      "probe": ["/api/portfolio/overview", "/api/portfolio/holdings", "/api/portfolio/trades"]
+      "paths": ["/api/portfolio/overview", "/api/portfolio/holdings"],
+      "probe": ["/api/portfolio/overview", "/api/portfolio/holdings"]
     },
     "tax_itr": {
       "ceiling": 6000,

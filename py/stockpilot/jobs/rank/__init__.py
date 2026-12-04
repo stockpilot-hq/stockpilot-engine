@@ -5,9 +5,8 @@ is rebuilt on every run from the newest priced day. A Job on the platform (ADR 0
 
 Momentum Family, three Methods of equal weight: the rise from a year ago to a month ago, the rise from six months ago to a month
 ago, and nearness to the 1-year high (the inputs of v3's chance model, `stock_call.method.inputs_at`). A stock needs a year of
-closes and at least `LIQUIDITY_FLOOR` rupees of median daily turnover; others are not ranked and not listed. So is a stock that
-fell more than `MAX_ONE_DAY_DROP` in one day within its year: the exchange's own previous close is not corrected for every split,
-and an uncorrected one reads as a crash that would put the stock last."""
+closes and at least `LIQUIDITY_FLOOR` rupees of median daily turnover; others are not ranked and not listed.
+The closes are the chart's split-adjusted ones, so a split the exchange's file leaves uncorrected is no crash."""
 import numpy as np
 
 from stockpilot.jobs.movers import LIQUIDITY_FLOOR
@@ -21,7 +20,6 @@ AFTER = ("prices_nse", "master")
 SOURCES: list = []
 OUTPUT = Output(table="rank", key=(), columns={"date": "date"})
 
-MAX_ONE_DAY_DROP = 0.35
 TOP = 20  # the stocks the Ideas list shows; the screener table lists every ranked stock
 FAMILIES = (
     Family("momentum", (
@@ -38,8 +36,7 @@ def transform(raw):
 
 def score_stocks(inputs: dict[str, np.ndarray], sector: list[str], families: tuple[Family, ...]) -> np.ndarray:
     """The vote of the Families over the stocks that pass the liquidity floor; NaN for the others."""
-    # `jump` is the largest one-day move, as a log return magnitude, in the stock's year
-    passes = (inputs["liq"] >= LIQUIDITY_FLOOR) & (inputs["jump"] <= -np.log(1 - MAX_ONE_DAY_DROP))  # False for a NaN
+    passes = inputs["liq"] >= LIQUIDITY_FLOOR  # False for a NaN
     gated = {k: np.where(passes, v, np.nan) for k, v in inputs.items()}
     return vote([family_score(f, gated, sector) for f in families])
 
@@ -60,12 +57,6 @@ def _why(m12: float, gap: float) -> dict:
     return {"key": key, "en": en, "bn": bn}
 
 
-def _largest_step(close: np.ndarray) -> np.ndarray:
-    """Per stock, the largest one-day move in the window as a log return magnitude; NaN when it has no two days in a row."""
-    with np.errstate(invalid="ignore", divide="ignore"):
-        return np.nanmax(np.abs(np.log(close[1:] / close[:-1])), axis=0, initial=np.nan, where=np.isfinite(close[1:] / close[:-1]))
-
-
 def ranking_of(model) -> dict:
     """The newest priced day's ranking: `as_of`, the stocks on the master list still trading (`universe`), and the ranked ones
     best first, each with its figures."""
@@ -80,7 +71,6 @@ def ranking_of(model) -> dict:
     base = {"as_of": panel.dates[-1], "universe": len(panel.symbols)}
     if inputs is None:  # under a year of closes: nothing can be ranked
         return {**base, "sectors": [], "stocks": []}
-    inputs["jump"] = _largest_step(panel.close[t - 251 : t + 1])
     sector = [industry.get(stocks[s][0]["isin"], "") for s in panel.symbols]
     score = score_stocks(inputs, sector, FAMILIES)
     ranks = ranks_of(score, panel.symbols)

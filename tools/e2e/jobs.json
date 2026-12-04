@@ -1,5 +1,5 @@
 {
-  "_why": "The Jobs the recorded whole-app run executes, in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are the real ones in py/tests/fixtures/real, replayed over their whole window (see its MANIFEST.json). `watchlist` is the stocks the run stars in the app before it opens any page, oldest first: the last one is the Watchlist's top row. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec.",
+  "_why": "The Jobs the recorded whole-app run executes, in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are the real ones in py/tests/fixtures/real, replayed over their whole window (see its MANIFEST.json). `watchlist` is the stocks the run stars in the app before it opens any page, oldest first: the last one is the Watchlist's top row. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `trades` are INVENTED too: the buys and sells the chart draws as dots (two buys and a sell of INFY, one buy of TCS).",
   "from": "2025-05-02",
   "to": "2026-12-03",
   "jobs": [
@@ -36,5 +36,35 @@
       "avg_price": 1200
     }
   ],
-  "holdings_synced_at": "2026-12-02T16:00:00+05:30"
+  "holdings_synced_at": "2026-12-02T16:00:00+05:30",
+  "trades": [
+    {
+      "symbol": "INFY",
+      "side": "buy",
+      "date": "2025-09-15",
+      "quantity": 5,
+      "price": 1500
+    },
+    {
+      "symbol": "INFY",
+      "side": "buy",
+      "date": "2026-06-10",
+      "quantity": 5,
+      "price": 1500
+    },
+    {
+      "symbol": "INFY",
+      "side": "sell",
+      "date": "2026-10-12",
+      "quantity": 2,
+      "price": 1600
+    },
+    {
+      "symbol": "TCS",
+      "side": "buy",
+      "date": "2026-03-02",
+      "quantity": 10,
+      "price": 3000
+    }
+  ]
 }

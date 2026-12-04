@@ -66,16 +66,10 @@ def test_ranks_run_from_one_best_first_and_a_tie_goes_to_the_earlier_symbol():
 def test_a_stock_under_the_liquidity_floor_or_without_history_is_not_ranked():
     n = 7
     inputs = {"mom12": np.arange(n, dtype=float), "mom6": np.arange(n, dtype=float), "near": np.arange(n, dtype=float),
-              "liq": np.array([2e7, 2e7, 9_999_999.0, 1e7, 2e7, nan, 2e7]), "jump": np.full(n, 0.05)}
+              "liq": np.array([2e7, 2e7, 9_999_999.0, 1e7, 2e7, nan, 2e7])}
     inputs["mom12"][4] = nan
     scored = rank.score_stocks(inputs, [""] * n, rank.FAMILIES)
     assert np.isnan(scored[[2, 4, 5]]).all() and np.isfinite(scored[[0, 1, 3, 6]]).all()  # exactly one crore passes
-
-
-def test_a_stock_with_a_one_day_fall_of_over_35_percent_in_its_year_is_not_ranked_it_is_an_uncorrected_split():
-    n = 4
-    inputs = {k: np.arange(n, dtype=float) for k in ("mom12", "mom6", "near")} | {"liq": np.full(n, 2e7), "jump": np.array([0.05, -np.log(0.65) - 0.001, -np.log(0.65) + 0.001, 0.6])}
-    assert np.isfinite(rank.score_stocks(inputs, [""] * n, rank.FAMILIES)).tolist() == [True, True, False, False]
 
 
 # -- the Job on the real recordings
@@ -112,11 +106,11 @@ def test_the_rank_is_the_same_on_every_run_over_the_recordings(built):
     assert body["as_of"] == DAY and body["universe"] == 30 and 20 <= body["ranked"] <= 30
 
 
-def test_the_recorded_day_s_ranking_is_pinned_and_a_stock_with_an_uncorrected_split_is_left_out(built):
+def test_the_recorded_day_s_ranking_is_pinned_and_a_stock_with_an_uncorrected_split_is_ranked_on_adjusted_prices(built):
     _, body, _ = built
     symbols = body["table"]["symbol"]
-    assert symbols[:3] == ["INDHOTEL", "HAL", "COFORGE"] and symbols[-1] == "TRENT" and body["ranked"] == 29
-    assert "KOTAKBANK" not in symbols  # its 14 Jan 2026 split is in the exchange's file with an uncorrected previous close
+    assert symbols[:3] == ["INDHOTEL", "HAL", "COFORGE"] and symbols[-1] == "TRENT" and body["ranked"] == 30
+    assert "KOTAKBANK" in symbols  # its 14 Jan 2026 5:1 split is in the exchange's file with an uncorrected previous close
 
 
 def test_the_table_lists_every_ranked_stock_best_first_with_its_figures(built):

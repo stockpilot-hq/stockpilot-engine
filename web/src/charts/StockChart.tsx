@@ -285,6 +285,11 @@ export function StockChart(props: {
           })
         : [];
       markers.setMarkers(mk);
+      if (host.current) {
+        // what a whole-app check reads: the layers on and the dots drawn
+        host.current.dataset.layers = LAYERS.filter((k) => L[k]).join(" ");
+        host.current.dataset.markers = String(mk.length);
+      }
     };
     const setR = (r: RangeId | null) => {
       if (!r) return;

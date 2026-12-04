@@ -93,6 +93,30 @@ def test_a_split_leaves_no_cliff_and_the_latest_candle_stays_real():
     assert c["c"] == [100.0, 101.0, 101.0, 102.0]
 
 
+def test_a_split_the_exchange_did_not_correct_still_leaves_no_cliff():
+    # 1:5 on the third day, but prev_close is yesterday's raw close, and the day's volume jumps about fivefold
+    days = [row("2026-11-02", 500.0, 499.0), row("2026-11-03", 505.0, 500.0), {**row("2026-11-04", 101.0, 505.0), "volume": 50}, row("2026-11-05", 102.0, 101.0)]
+    assert [d["volume"] for d in days] == [10, 10, 50, 10]
+    c = stock_chart.chart_of(days)
+    assert c["c"] == [100.0, 101.0, 101.0, 102.0]
+
+
+def test_a_real_crash_on_ordinary_volume_is_not_taken_for_a_split():
+    c = stock_chart.chart_of([row("2026-11-02", 500.0, 499.0), row("2026-11-03", 100.0, 500.0), row("2026-11-04", 101.0, 100.0)])
+    assert c["c"] == [500.0, 100.0, 101.0]
+
+
+def test_the_recorded_five_for_one_split_the_exchange_left_uncorrected_leaves_no_cliff(real_run):
+    store, _ = real_run
+    raw = prices_of(store, "KOTAKBANK")
+    drop = min(b["close"] / b["prev_close"] for b in raw)
+    assert drop < 0.25, "the recording still holds the exchange's uncorrected 14 Jan 2026 previous close"
+    chart = built(store)["chart"]["KOTAKBANK"]
+    steps = [b / a for a, b in zip(chart["c"], chart["c"][1:])]
+    assert 0.9 < min(steps) and max(steps) < 1.1, "no day moves more than 10% in the adjusted chart"
+    assert chart["c"][-1] == raw[-1]["close"]
+
+
 def test_a_day_with_a_main_and_a_trade_for_trade_row_counts_once_and_the_main_one_wins():
     c = stock_chart.chart_of([row("2026-11-02", 10.0, 10.0), row("2026-11-02", 11.0, 10.0, series="BE"), row("2026-11-03", 12.0, 10.0, series="BE")])
     assert c["d"] == ["2026-11-02", "2026-11-03"] and c["c"][-1] == 12.0 and c["o"][0] == 10.0 * c["c"][0] / 10.0

@@ -1,6 +1,6 @@
 """stock_chart: the `head` and `chart` sections of every stock's payload (ADR 0019), a Part each. Built from the model table
 `prices_raw` and the master list; no source and no table of its own. The chart is the stock's whole price history with
-splits and bonuses taken out (the latest candle is the real price) and the 2- and 10-month averages; the last
+splits and bonuses taken out, even one the exchange's file leaves uncorrected (the latest candle is the real price) and the 2- and 10-month averages; the last
 `DAILY_DAYS` trading days are daily candles, older ones weekly, so a stock with twenty years fits one Part (under 200 KB).
 A Job on the platform (ADR 0018)."""
 import math
@@ -21,6 +21,7 @@ OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 
 DAILY_DAYS = 500  # trading days kept as daily candles; older days are weekly
 MA_DAYS = {"ma2": 42, "ma10": 210}  # the 2- and 10-month averages, in trading days
+SPLIT_TOLERANCE = 0.15  # how far from exactly 1/k an uncorrected split day may close (the stock also moves that day)
 STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload
 COLUMNS = ["date", "isin", "symbol", "series", "open", "high", "low", "close", "prev_close", "volume", "turnover", "delivery_pct"]
 
@@ -61,11 +62,29 @@ def one_per_day(rows: list[dict]) -> list[dict]:
     return [next(g) for _, g in groupby(ordered, key=lambda r: str(r["date"]))]
 
 
+def split_ratio(prev: dict, day: dict) -> int | None:
+    """The k of a k-for-1 split or bonus the exchange's file shows on `day` without correcting its previous close: the close
+    fell to about 1/k of the day before, the previous close is that day's own raw close, and the volume rose with the share
+    count (a real crash of the same size does not). None otherwise."""
+    if not prev["close"] or not day["close"] or abs(day["prev_close"] / prev["close"] - 1) > 0.005:
+        return None
+    k = round(prev["close"] / day["close"])
+    shows = k >= 2 and abs(day["close"] * k / prev["close"] - 1) <= SPLIT_TOLERANCE
+    return k if shows and (day["volume"] or 0) >= k / 2 * (prev["volume"] or 0) else None
+
+
 def adjustment(days: list[dict]) -> list[float]:
     """Per day, the factor that takes the raw price to the split- and bonus-adjusted one anchored on the latest real close.
-    `days` is `one_per_day`'s answer (oldest first)."""
-    step = [1.0] + [(d["close"] / d["prev_close"]) if d["prev_close"] and d["prev_close"] > 0 else d["close"] / p["close"] for p, d in zip(days, days[1:])]
-    cum = np.cumprod(step)
+    `days` is `one_per_day`'s answer (oldest first). The exchange corrects its previous close on most ex-dates, so close /
+    prev_close is the true daily step; where it does not (`split_ratio`) the step is taken from the split itself."""
+
+    def step(p: dict, d: dict) -> float:
+        k = split_ratio(p, d) if d["prev_close"] else None
+        if k:
+            return d["close"] * k / p["close"]
+        return d["close"] / d["prev_close"] if d["prev_close"] and d["prev_close"] > 0 else d["close"] / p["close"]
+
+    cum = np.cumprod([1.0] + [step(p, d) for p, d in zip(days, days[1:])])
     return [float(cum[i] / cum[-1] * days[-1]["close"] / d["close"]) for i, d in enumerate(days)]
 
 

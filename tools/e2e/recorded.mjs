@@ -6,10 +6,12 @@
 // A check is { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms } and may add:
 //   path      the page to open (default /<screen>);  selector  what to read (default [data-pane="<section>"]);
 //   pick      the text of a list row to click first (the docked pane changes; on a phone it opens full screen);
-//   click     a regex for the text of a tab or button to press first (a screen's List / Table switch);
+//   click     a regex (or a list of them, pressed in turn) for the text of a tab, button or checkbox label to press first
+//             (a screen's List / Table switch, the chart's range buttons and layer menu);
+//   attrs     [{ selector, name, expect: regex }]: an element's attribute must match (the chart's data-markers);
 //   hover     a selector inside the section to move the mouse over (the chart's readout shows the bar under it);
 //   widths    sizes to run at (default both);  visible / hidden: { "<size>": [selector] } that must (not) show at that size.
-// jobs.json may add `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
+// jobs.json may add `trades` (INVENTED buys and sells the chart draws as dots, like `holdings`) and `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
 // and `holdings` (with `holdings_synced_at`): INVENTED holdings written as one Kite sync before the pages open (owner data never
 // enters the public repo, so a run has none of its own).
 // Needs: `pnpm --filter @stockpilot/web build` done, `uv sync --frozen --project py`, and `playwright` resolvable
@@ -112,9 +114,22 @@ function seedHoldings(dir, holdings, at) {
   check(true, `synced ${holdings.length} invented holdings (${at})`);
 }
 
+/** Writes the invented trades (owner data never enters the public repo) the chart draws as dots. */
+function seedTrades(dir, trades) {
+  const db = new DatabaseSync(join(dir, "app.db"));
+  const add = db.prepare(
+    "insert into trades (trade_key, account, source, source_ref, kind, symbol, isin, side, trade_date, quantity, price) values (?, 'invented', 'kite', ?, 'stock', ?, null, ?, ?, ?, ?)",
+  );
+  trades.forEach((t, i) =>
+    add.run(`invented-${i}`, `invented-${i}`, t.symbol, t.side, t.date, t.quantity, t.price),
+  );
+  db.close();
+  check(true, `added ${trades.length} invented trades`);
+}
+
 async function openSection(browser, base, c, [size, width, height], lang) {
   if (c.widths && !c.widths.includes(width)) return;
-  const tag = `${c.screen}.${c.section} ${size} ${lang}${c.pick ? ` (row ${c.pick})` : ""}${c.click ? ` (${c.click})` : ""}`;
+  const tag = `${c.screen}.${c.section} ${size} ${lang}${c.pick ? ` (row ${c.pick})` : ""}${c.click ? ` (${[c.click].flat().join(", ")})` : ""}`;
   const ctx = await browser.newContext({ viewport: { width, height } });
   await ctx.addInitScript((l) => localStorage.setItem("sp.lang", l), lang);
   const page = await ctx.newPage();
@@ -133,10 +148,15 @@ async function openSection(browser, base, c, [size, width, height], lang) {
       t0 = Date.now();
       await page.locator("button.lrow", { hasText: c.pick }).first().click();
     }
-    if (c.click) {
-      const target = page.locator("[role=tab], button", { hasText: new RegExp(c.click) }).first();
+    for (const [i, name] of [c.click ?? []].flat().entries()) {
+      const re = new RegExp(name);
+      const target = page
+        .locator("[role=tab], button, label")
+        .filter({ hasText: re })
+        .or(page.getByRole("button", { name: re }))
+        .first();
       await target.waitFor({ timeout: 15000 });
-      t0 = Date.now();
+      if (i === 0) t0 = Date.now();
       await target.click();
     }
     await page.waitForSelector(
@@ -182,6 +202,13 @@ async function openSection(browser, base, c, [size, width, height], lang) {
         .catch(() => "")) ?? "";
     check(/\d{4}|[০-৯]{4}/.test(line), `${tag}: has an "as of" line (${line.trim()})`);
   }
+  for (const a of c.attrs ?? []) {
+    const got = (await page.locator(a.selector).first().getAttribute(a.name)) ?? "";
+    check(
+      new RegExp(a.expect).test(got),
+      `${tag}: ${a.selector} ${a.name}="${got}" matches /${a.expect}/`,
+    );
+  }
   for (const q of c.visible?.[size] ?? [])
     check(await page.locator(q).first().isVisible(), `${tag}: ${q} is visible`);
   for (const q of c.hidden?.[size] ?? [])
@@ -217,6 +244,7 @@ async function main() {
     const spec = read("jobs.json");
     if (runJobs(dir, spec)) {
       seedHoldings(dir, spec.holdings ?? [], spec.holdings_synced_at);
+      seedTrades(dir, spec.trades ?? []);
       await seedWatchlist(app.base, spec.watchlist ?? []);
       for (const c of read("checks.json").checks)
         for (const size of SIZES)
