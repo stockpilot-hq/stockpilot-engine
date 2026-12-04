@@ -145,13 +145,6 @@ describe("the routes that read Parts", () => {
     expect(got).toMatchObject({ run_id: null, rows: [] });
   });
 
-  it("the morning email lists the calendar and the news from the Parts", async () => {
-    const t = await app();
-    const html = await (await t.withSecret("/api/email/owner")).text();
-    expect(html).toContain("Test holiday");
-    expect(html).toContain("Artex wins an order");
-  });
-
   it("the fund call inputs give the fund from the funds Part", async () => {
     const t = await app();
     const got = (await (await t.signed("GET", "/api/fundcall/inputs/F1")).json()) as {

@@ -40,5 +40,11 @@
   "sec.stock.news": "News",
   "sec.stock.similar": "Similar companies",
   "sec.stock.changed": "What changed",
-  "sec.watchlist.added": "Date added and move since"
+  "sec.watchlist.added": "Date added and move since",
+  "email.heading": "Morning email",
+  "email.note": "The page the sender fetches at 08:45. Open each copy to check it.",
+  "email.owner": "Owner copy",
+  "email.father": "Reader copy",
+  "email.en": "English",
+  "email.bn": "Bengali"
 }

@@ -684,6 +684,78 @@
       "expect_bn": ["এই স্টকটি বিশ্লেষণ করুন"],
       "forbid": ["Analysed on", "Later", "sample", "under maintenance"],
       "max_open_ms": 1000
+    },
+    {
+      "screen": "email",
+      "section": "owner-en",
+      "_why": "#384: the morning email page, owner copy, built from the same data as Today (the Trim, the holdings day, the market line, L&T's filings). It is plain HTML the Apps Script fetches, so the page does not change with the app's language or size; the four copies are each opened at both widths",
+      "path": "/api/email/preview/owner?lang=en",
+      "selector": "body",
+      "expect": [
+        "Morning, \\d{4}-\\d{2}-\\d{2}",
+        "Trim LT\\.",
+        "Larsen & Toubro",
+        "Holdings as of 2026-12-02",
+        "Nifty 50 closed at 25,648\\.50, down 0\\.08%",
+        "Bagging/Receiving of orders/contracts",
+        "Did the morning run work\\?"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "বন্ধ হয়েছে"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "email",
+      "section": "owner-bn",
+      "_why": "#384: the owner's Bengali copy: the Bengali line, reasons and market sentence, and no English ones",
+      "path": "/api/email/preview/owner?lang=bn",
+      "selector": "body",
+      "expect": [
+        "সুপ্রভাত, \\d{4}-\\d{2}-\\d{2}",
+        "LT",
+        "আপনার মোট শেয়ারের \\d+%",
+        "বন্ধ হয়েছে",
+        "সকালের কাজ"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "closed at", "of what you hold"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "email",
+      "section": "father-en",
+      "_why": "#384: the reader's copy in plain words: the line, each call with its first reason, the market and the filings; no Job lines and no holdings day",
+      "path": "/api/email/preview/father?lang=en",
+      "selector": "body",
+      "expect": [
+        "Morning, \\d{4}-\\d{2}-\\d{2}",
+        "Trim LT\\.",
+        "Larsen & Toubro",
+        "Nifty 50 closed at 25,648\\.50",
+        "Bagging/Receiving of orders/contracts"
+      ],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "Holdings as of",
+        "morning run",
+        "prices_nse"
+      ],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "email",
+      "section": "father-bn",
+      "_why": "#384: the reader's Bengali copy",
+      "path": "/api/email/preview/father?lang=bn",
+      "selector": "body",
+      "expect": [
+        "সুপ্রভাত, \\d{4}-\\d{2}-\\d{2}",
+        "LT",
+        "বন্ধ হয়েছে",
+        "Bagging/Receiving of orders/contracts"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "closed at", "সকালের কাজ", "prices_nse"],
+      "max_open_ms": 1000
     }
   ]
 }
