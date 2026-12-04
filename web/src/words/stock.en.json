@@ -227,7 +227,6 @@
   "d.sales": "Sales growth, year on year",
   "d.profit": "Profit growth, year on year",
   "d.roce": "Return on capital employed",
-  "d.mixed": "Mixed",
   "d.none": "Pick a stock from Today, Holdings or Watchlist, or search for one above.",
   "d.priceOn": "Price from {day}.",
   "d.chartLater": "The chart shows the past prices only. Our forecast range and our buys and sells will appear on it later.",
@@ -254,7 +253,6 @@
   "na.fig": "not reported yet",
   "na.level": "not available yet",
   "d.noFacts": "We have no facts for this stock yet. They appear once the facts run has covered it.",
-  "d.noNews": "No news we judged is about this stock yet.",
   "d.noSimilar": "We cannot name similar companies until we have facts for this stock.",
   "d.noSimilarSector": "We found no similar companies in this stock's sector.",
   "na.sector": "not compared",
@@ -282,5 +280,6 @@
   "facts": "The numbers, in plain words",
   "newsL": "In the news",
   "yourHold": "Your holding",
-  "compare": "Against its sector"
+  "compare": "Against its sector",
+  "d.newsAsOf": "Stories up to {day}."
 }

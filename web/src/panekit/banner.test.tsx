@@ -59,8 +59,8 @@ describe("banner flags", () => {
   it("a quiet section that is parked leaves nothing behind, not even a banner", async () => {
     mount(
       <>
-        <Bannered screen="stock" section="news" quiet>
-          news
+        <Bannered screen="stock" section="similar" quiet>
+          similar
         </Bannered>
         <Bannered screen="stock" section="chart" quiet>
           chart
@@ -69,8 +69,8 @@ describe("banner flags", () => {
       { "/api/flags": { flags: {} } },
     );
     expect(await screen.findByText("chart")).toBeTruthy();
-    expect(screen.queryByText("news")).toBeNull();
-    expect(screen.queryByTestId("banner-stock-news")).toBeNull();
+    expect(screen.queryByText("similar")).toBeNull();
+    expect(screen.queryByTestId("banner-stock-similar")).toBeNull();
   });
 });
 

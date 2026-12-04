@@ -233,7 +233,6 @@ describe("stock pane", () => {
     },
     "/api/payload/stock/DEMO/call": call,
     "/api/facts/DEMO": facts,
-    "/api/news/stock/DEMO": { symbol: "DEMO", news: [] },
     "/api/portfolio/holdings": {
       holdings: [
         {

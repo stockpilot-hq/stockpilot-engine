@@ -87,6 +87,32 @@ export type SectorMood = z.infer<typeof SectorMood>;
 export const MarketSector = z.object({ as_of: IsoDate.nullable(), sectors: z.array(SectorMood) });
 export type MarketSector = z.infer<typeof MarketSector>;
 
+/** A stock a story names, as the news Job tagged it (symbol and name matching; the model tags replace them in #386). */
+export const StoryStock = z.object({ symbol: z.string().min(1), name: z.string().min(1) });
+export type StoryStock = z.infer<typeof StoryStock>;
+
+/** One news story: its best report's link and thumbnail ("" when no source gave a picture), how many sources told it, the time
+ *  of its first report (India offset) and the stocks it names. */
+export const NewsStory = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  link: z.string().startsWith("https://"),
+  source: z.string().min(1),
+  source_count: z.number().int().min(1),
+  published_at: z.string(),
+  thumbnail: z.string(),
+  stocks: z.array(StoryStock),
+});
+export type NewsStory = z.infer<typeof NewsStory>;
+
+/** `market.news`: the newest 100 stories of the newest story's day and the two before it, newest first. `as_of` is that
+ *  newest story's day; null when no story is held. */
+export const MarketNews = z.object({
+  as_of: IsoDate.nullable(),
+  stories: z.array(NewsStory).max(100),
+});
+export type MarketNews = z.infer<typeof MarketNews>;
+
 export const MarketPayloadBody = z.object({
   version: z.literal(1),
   sections: z.object({
@@ -94,6 +120,7 @@ export const MarketPayloadBody = z.object({
     sector: MarketSector.optional(),
     flows: MarketFlows.optional(),
     movers: MarketMovers.optional(),
+    news: MarketNews.optional(),
   }),
 });
 export type MarketPayloadBody = z.infer<typeof MarketPayloadBody>;
@@ -165,7 +192,7 @@ export const EventsPayload = PayloadEnvelope.extend({
 export type EventsPayload = z.infer<typeof EventsPayload>;
 
 /** The sections of a stock's payload: a Part each in the dataset `payload_stock`, one run a price day. */
-export const STOCK_SECTIONS = ["head", "chart", "call"] as const;
+export const STOCK_SECTIONS = ["head", "chart", "call", "news"] as const;
 export const StockSection = z.enum(STOCK_SECTIONS);
 export type StockSection = z.infer<typeof StockSection>;
 
@@ -217,6 +244,15 @@ export const StockCall = z.object({
 });
 export type StockCall = z.infer<typeof StockCall>;
 
+/** `stock.news`: the newest 20 stories of the last 14 days that name this stock, newest first. `as_of` is the price day the Part
+ *  joins (every stock Part of a run shares it); each story carries its own time. */
+export const StockNews = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  stories: z.array(NewsStory).min(1).max(20),
+});
+export type StockNews = z.infer<typeof StockNews>;
+
 const stockEnvelope = <S extends StockSection, B extends z.ZodType>(section: S, body: B) =>
   z.object({
     key: z.literal("stock"),
@@ -233,6 +269,8 @@ export const StockChartPayload = stockEnvelope("chart", StockChart);
 export type StockChartPayload = z.infer<typeof StockChartPayload>;
 export const StockCallPayload = stockEnvelope("call", StockCall);
 export type StockCallPayload = z.infer<typeof StockCallPayload>;
+export const StockNewsPayload = stockEnvelope("news", StockNews);
+export type StockNewsPayload = z.infer<typeof StockNewsPayload>;
 /** A Part of the dataset `payload_stock`, whatever its section. */
 export const StockPartEnvelope = z.object({
   key: z.literal("stock"),

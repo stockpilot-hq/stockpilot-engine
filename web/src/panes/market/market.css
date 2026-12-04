@@ -387,3 +387,53 @@
 .mood-weak {
   color: var(--loss);
 }
+
+/* news tiles: a picture over the headline, the stocks the story names as chips under it */
+.mk-stories {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--sp-3);
+}
+.mk-story {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-2);
+  padding: 0;
+  overflow: hidden;
+  min-width: 0;
+}
+.mk-simg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--c2);
+}
+.mk-sbody {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  min-width: 0;
+}
+.mk-story h3 {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.mk-story h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.mk-story h3 a:hover {
+  text-decoration: underline;
+}
+.mk-smeta,
+.mk-sstocks {
+  margin: 0;
+}
+.mk-sstocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}

@@ -15,13 +15,13 @@ export const SCREENS: Record<string, string[]> = {
   // header's search box loads on every screen (`useStarsLoaded`). The budget and mix routes are writes, not reads.
   holdings: ["/api/flags", "/api/portfolio/overview", "/api/sync", "/api/watchlist"],
   watchlist: ["/api/flags", "/api/watchlist", "/api/stocks/info?symbols=CHPH,FACH,GGPW"],
-  market: ["/api/flags", "/api/payload/market", "/api/news"],
+  market: ["/api/flags", "/api/payload/market"],
   stock: [
     "/api/stocks/ARTX",
     "/api/stocks/ARTX/chart",
     "/api/facts/ARTX",
     "/api/calls/ARTX",
-    "/api/news/stock/ARTX",
+    "/api/payload/stock/ARTX/news",
   ],
 };
 

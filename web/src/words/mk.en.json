@@ -1,22 +1,9 @@
 {
-  "top": "Top stories",
-  "topP": "Big news on what you hold or watch. Stays here for 7 days.",
-  "latest": "Latest",
-  "newN": "{n} new",
-  "lang": "en",
   "title": "Market and news",
   "sub": "The latest stories, newest first, with the stocks each one touches.",
   "sources": "{n} sources",
-  "dir.good": "good for it",
-  "dir.bad": "bad for it",
-  "dir.mixed": "mixed",
-  "size.small": "small",
-  "size.medium": "medium",
-  "size.large": "large",
   "fundsLater": "What the big funds bought and sold is not ready yet. It will show here when that data is collected.",
   "exposureLater": "What the news means for each holding is not ready yet. It needs the news to be judged first.",
-  "agoMin": "{n} min ago",
-  "agoH": "{n}h ago",
   "idx.title": "Indices and breadth",
   "idx.asOf": "Closing figures of {day}.",
   "idx.missing": "No index close yet for {days}. The numbers above are the last day we have.",
@@ -53,5 +40,7 @@
   "sector.m3": "3 months",
   "sector.strong": "Strong",
   "sector.flat": "Flat",
-  "sector.weak": "Weak"
+  "sector.weak": "Weak",
+  "news.title": "Latest stories",
+  "news.asOf": "Stories up to {day}."
 }

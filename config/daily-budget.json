@@ -46,18 +46,19 @@
     },
     "stock_page": {
       "ceiling": 600,
-      "paths": [
-        "/api/stocks/:symbol",
-        "/api/facts/:symbol",
-        "/api/calls/:symbol",
-        "/api/news/stock/:symbol"
-      ],
-      "probe": ["/api/stocks/ARTX", "/api/facts/ARTX", "/api/calls/ARTX", "/api/news/stock/ARTX"]
+      "paths": ["/api/stocks/:symbol", "/api/facts/:symbol", "/api/calls/:symbol"],
+      "probe": ["/api/stocks/ARTX", "/api/facts/ARTX", "/api/calls/ARTX"]
     },
     "stock_payload": {
-      "ceiling": 4,
+      "ceiling": 8,
       "paths": ["/api/payload/stock/:symbol/:section"],
-      "probe": ["/api/payload/stock/ARTX/head", "/api/payload/stock/ARTX/chart"]
+      "probe": [
+        "/api/payload/stock/ARTX/head",
+        "/api/payload/stock/ARTX/chart",
+        "/api/payload/stock/ARTX/call",
+        "/api/payload/stock/ARTX/news"
+      ],
+      "_why": "a stock open reads its head, chart, call and news Parts: a pointer and a Part each (#380 adds news, and the call Part of #377 was not probed)"
     },
     "portfolio": {
       "ceiling": 6000,
@@ -117,7 +118,6 @@
       "/api/money/risk",
       "/api/money/rsu",
       "/api/money/xirr",
-      "/api/news",
       "/api/notes/nightly",
       "/api/og",
       "/api/ping",
@@ -172,6 +172,12 @@
       "rows_written": 0,
       "_why": "its Parts (a head and a chart per stock) and the run record are counted in the 'stock payloads' line below"
     },
+    "news_feed": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 2,
+      "_why": "#380: the `news` section of the market payload (its Part and the run record). Its per-stock `news` Parts (one for each stock a story of the last 14 days names, about 400 on a day with 600 stories) and the run record are counted in the 'stock payloads' line below"
+    },
     "stock_call": {
       "platform": true,
       "rows_read": 0,
@@ -180,7 +186,8 @@
     },
     "stock payloads": {
       "rows_read": 0,
-      "rows_written": 9000
+      "rows_written": 9500,
+      "_why": "a head, a chart and a call per stock (about 7,800), plus a news Part for each stock a recent story names (#380, about 400 and at most 600)"
     },
     "fund payloads": {
       "rows_read": 0,

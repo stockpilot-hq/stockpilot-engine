@@ -13,7 +13,7 @@ import {
   type StockChartPayload,
   type StockHeadPayload,
   type StockInfoResponse,
-  type StockNewsResponse,
+  type StockNewsPayload,
   screenRoutes,
   type TradesResponse,
 } from "@stockpilot/contract";
@@ -21,7 +21,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type ChartTrade, StockChart } from "../../charts/StockChart";
 import { callFromViews, type Ohlc } from "../../charts/series";
-import { dayMove, money, pct, plainText, shortDay } from "../../format";
+import { dayMove, money, pct, plainText, shortDay, stamp } from "../../format";
 import { Bannered, Pane } from "../../panekit";
 import { fetchPane, type PaneFetcher } from "../../panekit/fetchPane";
 import { getLang } from "../../theme/theme";
@@ -548,61 +548,48 @@ function FactsSec({ symbol }: { symbol: string }) {
   );
 }
 
+/** The stories that name this stock (the news_feed Job's `news` Part). Absent, title and all, while none does. */
 function NewsSec({ symbol }: { symbol: string }) {
   const t = useWords();
-  const lang = getLang();
+  const news = usePaneRead<StockNewsPayload | null>(screenRoutes.stockNews, symbol, orNothing);
+  if (!news) return null;
+  const newest = news.body.stories[0]?.published_at ?? "";
   return (
-    <Pane<StockNewsResponse>
-      bare
-      id="stock-news"
-      title={t("stock.newsL")}
-      route={screenRoutes.stockNews}
-      params={{ symbol }}
-      updatedAt={(d) => d.news[0]?.impact.judged_at ?? null}
-      windowHours={36}
-    >
-      {(d) =>
-        d.news.length === 0 ? (
-          <p className="pane-state empty" data-testid="stock-news-empty">
-            {t("stock.d.noNews")}
-          </p>
-        ) : (
-          <ul className="k-ul k-newslist">
-            {d.news.map((n) => (
-              <li key={n.id} className="k-news">
-                <span className="k-newsrel">
-                  {n.impact.sector_only || n.impact.direction === null ? (
-                    <span className="k-pill">{t("v3.sectorNews")}</span>
-                  ) : (
-                    <span
-                      className={`k-pill ${n.impact.direction === "good" ? "better" : n.impact.direction === "bad" ? "worse" : ""}`}
-                    >
-                      {n.impact.direction === "good"
-                        ? `▲ ${t("v3.helps")}`
-                        : n.impact.direction === "bad"
-                          ? `▼ ${t("v3.hurts")}`
-                          : t("stock.d.mixed")}
-                    </span>
-                  )}
-                </span>
-                <span>
-                  <a href={n.link} target="_blank" rel="noreferrer noopener">
-                    <b>{plainText(n.title)}</b>
-                  </a>
-                  <span className="k-note"> {n.source}</span>
-                  {!n.impact.sector_only && (lang === "bn" ? n.impact.why_bn : n.impact.why_en) ? (
+    <Sec icon="news" title={t("stock.newsL")}>
+      <Pane<StockNewsPayload | null>
+        bare
+        id="stock-news"
+        title={t("stock.newsL")}
+        route={screenRoutes.stockNews}
+        params={{ symbol }}
+        fetcher={orNothing}
+        updatedAt={(d) => d?.body.stories[0]?.published_at ?? null}
+        windowHours={72}
+      >
+        {(d) => (
+          <>
+            <p className="note" data-testid="stock-news-asof">
+              {t("stock.d.newsAsOf").replace("{day}", `${shortDay(newest)} ${newest.slice(0, 4)}`)}
+            </p>
+            <ul className="k-ul k-newslist">
+              {d?.body.stories.map((n) => (
+                <li key={n.id} className="k-news">
+                  <span>
+                    <a href={n.link} target="_blank" rel="noreferrer noopener">
+                      <b>{plainText(n.title)}</b>
+                    </a>
                     <span className="k-note">
                       {" "}
-                      · {lang === "bn" ? n.impact.why_bn : n.impact.why_en}
+                      {n.source} · {stamp(n.published_at)}
                     </span>
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )
-      }
-    </Pane>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Pane>
+    </Sec>
   );
 }
 
@@ -811,9 +798,7 @@ export function StockDetail({ symbol }: { symbol: string }) {
         </Sec>
       </Bannered>
       <Bannered screen="stock" section="news" quiet>
-        <Sec icon="news" title={t("stock.newsL")}>
-          <NewsSec symbol={sym} />
-        </Sec>
+        <NewsSec symbol={sym} />
       </Bannered>
       <Bannered screen="stock" section="similar" quiet>
         <Sec icon="peers" title={t("v3.similar")}>

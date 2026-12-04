@@ -28,10 +28,10 @@ export const LIVE_SCREENS = ["today", "watchlist", "ideas", "market", "stock"] a
 export const ALWAYS_OPEN_SCREENS = ["admin", "signin", "sync", "ping", "more"] as const;
 const OPEN: readonly string[] = [...LIVE_SCREENS, ...ALWAYS_OPEN_SCREENS];
 
-/** Sections that start bannered inside a live screen (an explicit row still wins): the stock pane shows its header, chart and call and parks the rest until their tickets land. */
+/** Sections that start bannered inside a live screen (an explicit row still wins): the stock pane shows its header, chart, call and news and parks the rest until their tickets land. */
 export const DEFAULT_BANNERED_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["analysis", "tax", "plan"],
-  stock: ["changed", "holding", "facts", "news", "similar"],
+  stock: ["changed", "holding", "facts", "similar"],
   watchlist: ["added"],
 };
 

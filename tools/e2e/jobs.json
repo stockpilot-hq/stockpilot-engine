@@ -10,7 +10,8 @@
     "flows",
     "movers",
     "stock_chart",
-    "stock_call"
+    "stock_call",
+    "news_feed"
   ],
   "watchlist": ["INFY", "TCS", "RELIANCE"],
   "holdings": [

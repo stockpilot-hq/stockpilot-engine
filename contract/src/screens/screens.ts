@@ -4,13 +4,13 @@ import { IstTime } from "../core/time";
 import { FactsResponse } from "../facts/facts";
 import { FundResponse, FundsResponse } from "../funds/funds";
 import { ListsResponse, WatchlistResponse } from "../lists/lists";
-import { NewsResponse, StockNewsResponse } from "../news/news";
 import {
   EventsPayload,
   MarketPayload,
   StockCallPayload,
   StockChartPayload,
   StockHeadPayload,
+  StockNewsPayload,
 } from "../payload/payload";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
 import { RecordResponse } from "../record/record";
@@ -49,11 +49,10 @@ export const screenRoutes = {
   stockCall: { path: "/api/payload/stock/:symbol/call", response: StockCallPayload.nullable() },
   stockCalls: { path: "/api/calls/:symbol", response: CallHistoryResponse },
   stockFacts: { path: "/api/facts/:symbol", response: FactsResponse },
-  stockNews: { path: "/api/news/stock/:symbol", response: StockNewsResponse },
+  stockNews: { path: "/api/payload/stock/:symbol/news", response: StockNewsPayload.nullable() },
   funds: { path: "/api/funds?limit=1000", response: FundsResponse },
   fund: { path: "/api/funds/:id", response: FundResponse },
   lists: { path: "/api/lists", response: ListsResponse },
-  news: { path: "/api/news", response: NewsResponse },
   indices: { path: "/api/market/indices", response: IndicesResponse },
   /** The Market screen's one read (ADR 0019): every section of the Market screen comes from this payload. */
   marketPayload: { path: "/api/payload/market", response: MarketPayload },

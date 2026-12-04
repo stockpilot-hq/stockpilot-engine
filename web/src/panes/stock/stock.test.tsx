@@ -45,6 +45,28 @@ const call = (o: Record<string, unknown>) => ({
   ...o,
 });
 
+const story = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  title: `Story ${id}`,
+  link: `https://news.example/${id}`,
+  source: "Wire",
+  source_count: 1,
+  published_at: "2026-11-27T09:00:00+05:30",
+  thumbnail: "",
+  stocks: [{ symbol: "DEMO", name: "Demo Ltd" }],
+  ...over,
+});
+
+/** The `news` Part of a stock's payload (the news_feed Job): only the stories that name the stock. */
+const newsPart = (stories: unknown[]) => ({
+  key: "stock",
+  symbol: "DEMO",
+  section: "news",
+  as_of: "2026-11-27",
+  hash: "e".repeat(64),
+  body: { as_of: "2026-11-27", symbol: "DEMO", stories },
+});
+
 /** The `call` Part of a stock's payload (the stock_call Job). */
 const callPart = (body: Record<string, unknown>) => ({
   key: "stock",
@@ -151,34 +173,14 @@ describe("stock pane", () => {
       "/api/payload/stock/DEMO/call": callPart({}),
       "/api/calls/DEMO": { symbol: "DEMO", calls: [call({})] },
       "/api/facts/DEMO": { as_of: "2026-11-20", facts: null },
-      "/api/news/stock/DEMO": {
-        symbol: "DEMO",
-        news: [
-          {
-            id: "n1",
-            link: "https://example.com/a",
-            title: "Demo wins order",
-            source: "wire",
-            published_at: "2026-11-27T09:00:00+05:30",
-            source_count: 1,
-            weight: 2,
-            impact: {
-              id: "n1:DEMO",
-              item_id: "n1",
-              symbol: "DEMO",
-              exchange: "NSE",
-              relation: "self",
-              direction: "good",
-              size: "small",
-              sector_only: false,
-              why_en: "A new order.",
-              why_bn: "নতুন অর্ডার।",
-              weight: 2,
-              judged_at: "2026-11-27T10:00:00+05:30",
-            },
-          },
-        ],
-      },
+      "/api/payload/stock/DEMO/news": newsPart([
+        story("n1", { title: "Demo wins order", source: "Wire" }),
+        story("n2", {
+          title: "Brokers like Demo",
+          source: "Daily",
+          published_at: "2026-11-26T08:00:00+05:30",
+        }),
+      ]),
     });
     show();
     await screen.findByText("Demo Ltd");
@@ -188,7 +190,12 @@ describe("stock pane", () => {
     );
     expect(screen.getByTestId("stock-call").textContent).toContain("63%");
     expect(await screen.findByText("Demo wins order")).toBeTruthy();
-    await screen.findByText("A new order.", { exact: false });
+    const news = (await screen.findByTestId("stock-news-asof")).closest("[data-pane=stock-news]");
+    expect(news?.textContent).toContain("Stories up to 27 Nov 2026.");
+    expect(news?.textContent).toContain("Wire · 27 Nov, 9:00 am");
+    expect(news?.querySelector("a[href='https://news.example/n2']")?.textContent).toBe(
+      "Brokers like Demo",
+    );
     // Facts have none yet: an empty state, not an error.
     await waitFor(() => expect(screen.getByTestId("stock-facts-empty")).toBeTruthy());
     // Every section has asked for its data by now; none went unanswered.
@@ -208,7 +215,6 @@ describe("stock pane", () => {
       "/api/flags": { flags: OPEN },
       "/api/calls/NEW": { symbol: "NEW", calls: [] },
       "/api/facts/NEW": { as_of: null, facts: null },
-      "/api/news/stock/NEW": { symbol: "NEW", news: [] },
     });
     const words = discoverWords(
       import.meta.glob("../../words/*.json", { eager: true }) as never,
@@ -228,9 +234,9 @@ describe("stock pane", () => {
     expect((await screen.findByTestId("stock-facts-empty")).textContent).toContain(
       "no facts for this stock yet",
     );
-    expect((await screen.findByTestId("stock-news-empty")).textContent).toContain(
-      "No news we judged is about this stock yet",
-    );
+    // No story names the stock: the news section is absent, title and all.
+    expect(document.querySelector("[data-pane=stock-news]")).toBeNull();
+    expect(screen.queryByText("In the news")).toBeNull();
     expect(document.body.textContent).not.toContain("Nothing here today");
     await waitFor(() =>
       expect(
@@ -241,18 +247,19 @@ describe("stock pane", () => {
       "/api/payload/stock/NEW/call",
       "/api/payload/stock/NEW/chart",
       "/api/payload/stock/NEW/head",
+      "/api/payload/stock/NEW/news",
     ]); // the 404s that mean "nothing yet"
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("one failing read does not blank the others", async () => {
-    serve({ "/api/flags": { flags: OPEN }, "/api/news/stock/DEMO": { symbol: "DEMO", news: [] } });
+    serve({ "/api/flags": { flags: OPEN } });
     show();
-    await screen.findByTestId("stock-news-empty");
     await screen.findByTestId("stock-head-empty");
+    await screen.findByTestId("stock-call-none");
   });
 
-  it("a stock's header and chart come from its payload, and the parked sections draw nothing and ask for nothing", async () => {
+  it("a stock's header and chart come from its payload, and the parked sections draw nothing and ask for nothing (the news section is live)", async () => {
     serve({
       "/api/payload/stock/DEMO/head": {
         key: "stock",
@@ -299,11 +306,13 @@ describe("stock pane", () => {
     expect(await screen.findByText("Demo Ltd")).toBeTruthy();
     expect(screen.getByText(/\+2\.0%/)).toBeTruthy(); // 100 against yesterday's 98
     await screen.findByTestId("chart");
-    for (const parked of ["changed", "holding", "facts", "news", "similar"])
+    for (const parked of ["changed", "holding", "facts", "similar"])
       expect(screen.queryByTestId(`banner-stock-${parked}`)).toBeNull();
-    expect(screen.queryByTestId("stock-news-empty")).toBeNull();
     const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
-    expect(asked.some((u) => u.includes("/api/news/") || u.includes("/api/facts/"))).toBe(false);
+    expect(
+      asked.some((u) => u.includes("/api/facts/") || u.includes("/api/portfolio/holdings")),
+    ).toBe(false);
+    expect(asked.some((u) => u.endsWith("/api/payload/stock/DEMO/news"))).toBe(true);
   });
 });
 
