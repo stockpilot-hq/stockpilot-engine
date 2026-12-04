@@ -108,14 +108,6 @@ describe("the routes that read Parts", () => {
     expect(top?.rows.map((r) => [r.symbol, r.name])).toEqual([["ARTX", "Artex Industries"]]);
   });
 
-  it("the analyse Job reads a stock's facts from the Parts", async () => {
-    const t = await app();
-    const res = await t.signed("GET", "/api/analyse/inputs/ARTX");
-    expect(((await res.json()) as { facts: { sector: string } | null }).facts?.sector).toBe(
-      "Energy",
-    );
-  });
-
   it("/api/data answers a small dataset's rows and its run summary from the Parts", async () => {
     const t = await app();
     const got = (await (await t.app.request("/api/data/calendar")).json()) as {

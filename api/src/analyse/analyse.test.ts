@@ -48,9 +48,51 @@ describe("analyse routes", () => {
     expect((await t.app.request("/api/analyse/inputs/ABC")).status).toBe(401);
     const res = await t.signed("GET", "/api/analyse/inputs/ABC");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { facts: unknown; history: unknown[]; news: unknown[] };
-    expect(body.facts).toBeNull();
+    const body = (await res.json()) as { call: unknown; history: unknown[]; news: unknown[] };
+    expect(body.call).toBeNull();
     expect(body.history).toEqual([]);
+  });
+
+  it("the inputs are the stock's published parts: name, closes, the code's call and the stories tagged to it", async () => {
+    const t = await makeApp();
+    await t.app.request("/api/ping"); // the first request makes the tables
+    const part = (section: string, body: unknown) => ({
+      part: `abc.${section}`,
+      body: { section, body },
+    });
+    await publishPartsTo(
+      t.db,
+      "payload_stock",
+      "r1",
+      [
+        part("head", { name: "Abc Ltd" }),
+        part("chart", { d: ["2026-12-01", "2026-12-02"], c: [10, 11] }),
+        part("call", { verdict: "Buy", chance: 0.6 }),
+        part("news", {
+          stories: [
+            {
+              id: "s1",
+              title: "Abc wins an order",
+              stocks: [
+                { symbol: "ABC", direction: "good", why_en: "Orders rise." },
+                { symbol: "XYZ", direction: "bad", why_en: "Other." },
+              ],
+            },
+          ],
+        }),
+      ],
+      { asOf: "2026-12-02", rows: 4 },
+    );
+    const body = (await (await t.signed("GET", "/api/analyse/inputs/abc")).json()) as unknown;
+    expect(body).toEqual({
+      name: "Abc Ltd",
+      call: { verdict: "Buy", chance: 0.6 },
+      history: [
+        { date: "2026-12-01", close: 10 },
+        { date: "2026-12-02", close: 11 },
+      ],
+      news: [{ id: "s1", title: "Abc wins an order", direction: "good", why_en: "Orders rise." }],
+    });
   });
 
   it("has no holding, tax or account column", async () => {

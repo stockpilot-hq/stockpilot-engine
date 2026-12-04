@@ -1,5 +1,5 @@
 {
-  "_why": "The Jobs the recorded whole-app run executes, in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are the real ones in py/tests/fixtures/real, replayed over their whole window (see its MANIFEST.json). `watchlist` is the stocks the run stars in the app before it opens any page, oldest first: the last one is the Watchlist's top row. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `trades` are INVENTED too: the buys and sells the chart draws as dots (two buys and a sell of INFY, one buy of TCS).",
+  "_why": "The Jobs the recorded whole-app run executes (with the fake model: Haiku tagging and Analyse make no Claude call; `analyse` lists the stocks whose Analyse Job runs after them, for the given day), in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are the real ones in py/tests/fixtures/real, replayed over their whole window (see its MANIFEST.json). `watchlist` is the stocks the run stars in the app before it opens any page, oldest first: the last one is the Watchlist's top row. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `trades` are INVENTED too: the buys and sells the chart draws as dots (two buys and a sell of INFY, one buy of TCS).",
   "from": "2025-05-02",
   "to": "2026-12-03",
   "jobs": [
@@ -12,8 +12,13 @@
     "stock_chart",
     "stock_call",
     "news_feed",
+    "news_tag",
     "rank"
   ],
+  "analyse": {
+    "day": "2026-12-03",
+    "stocks": ["TCS"]
+  },
   "watchlist": ["TCS", "INFY", "RELIANCE"],
   "holdings": [
     {

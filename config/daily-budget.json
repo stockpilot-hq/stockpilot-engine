@@ -18,7 +18,7 @@
     "today": ["auth", "today", "stock_payload", "record", "feedback", "marks", "trades"],
     "watchlist": ["auth", "watchlist", "marks", "trades"],
     "ideas": ["auth", "payload", "marks", "trades"],
-    "stock": ["auth", "stock_page", "stock_payload", "marks", "trades"],
+    "stock": ["auth", "stock_page", "stock_payload", "analyse", "marks", "trades"],
     "market": ["auth", "payload"],
     "portfolio": ["auth", "portfolio", "trades"],
     "funds": ["auth", "funds_list", "fund_page"],
@@ -61,6 +61,12 @@
         "/api/payload/stock/ARTX/news"
       ],
       "_why": "a stock open reads its head, chart, call and news Parts: a pointer and a Part each (#380 adds news, and the call Part of #377 was not probed)"
+    },
+    "analyse": {
+      "_why": "#386: the stock pane's Analyse section reads the newest stored answer (analyse_calls, indexed by symbol and day: 1 row), today's Job run (1 row) and the usual run time (the last 5 finished runs of the kind, by index)",
+      "ceiling": 12,
+      "paths": ["/api/analyse/:symbol"],
+      "probe": ["/api/analyse/ARTX"]
     },
     "trades": {
       "_why": "#381: the stock pane's chart draws our buys and sells as dots, so every stock open reads the trades",
@@ -108,7 +114,6 @@
     "_why": "Person-facing GET routes that read D1 but no screen opens as part of its normal load (menus, admin, one-off tools, routes the old Market and News panes still call until their tickets rebuild them). A ticket that puts one on a screen moves it into `routes` with a ceiling.",
     "paths": [
       "/api/admin/state",
-      "/api/analyse/:symbol",
       "/api/calls",
       "/api/calls/compare",
       "/api/data/:dataset",
@@ -183,8 +188,14 @@
     "news_feed": {
       "platform": true,
       "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#386: it keeps the `news_feed` model table (a release asset) and publishes no payload; news_tag does"
+    },
+    "news_tag": {
+      "platform": true,
+      "rows_read": 0,
       "rows_written": 2,
-      "_why": "#380: the `news` section of the market payload (its Part and the run record). Its per-stock `news` Parts (one for each stock a story of the last 14 days names, about 400 on a day with 600 stories) and the run record are counted in the 'stock payloads' line below"
+      "_why": "#386: the `news` section of the market payload (its Part and the run record), the same one #380's news_feed wrote. Its per-stock `news` Parts (one for each stock a story of the last 14 days is tagged to, about 400 on a day with 600 stories) and the run record are counted in the 'stock payloads' line below. The model calls (at most 30 a run, Haiku) are no database rows: the Worker's answer gate writes one cache row per call, counted in 'records'"
     },
     "stock_call": {
       "platform": true,

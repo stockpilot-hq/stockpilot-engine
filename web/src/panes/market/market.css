@@ -437,3 +437,8 @@
   flex-wrap: wrap;
   gap: var(--sp-1);
 }
+
+.mk-simpact {
+  margin: 0;
+  padding-left: var(--sp-3);
+}

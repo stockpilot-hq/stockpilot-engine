@@ -1,7 +1,6 @@
 """news_feed on the Job platform, replayed from the real recordings: 12 Google News topic feeds and 6 publisher feeds, some of
-which the recorder saw refused (Business Standard, NDTV Profit). Seams: the platform's `run` (raw layer, `news_feed` table,
-`market.news` section, the per-stock `news` Parts) and the pure tagger. No network.
-Tags here are symbol and name matches against the master list; Haiku tagging comes with #386."""
+which the recorder saw refused (Business Standard, NDTV Profit). Seams: the platform's `run` (raw layer, `news_feed` table) and the pure name matcher
+(the hint `news_tag` hands Haiku). No network. The tiles and stock Parts are `news_tag`'s (test_news_tag.py)."""
 import io
 import shutil
 from datetime import date
@@ -17,27 +16,15 @@ from stockpilot.platform.releases import DirReleases
 DAY = "2026-12-03"
 
 
-class Sink:
-    def __init__(self):
-        self.screens: list[tuple[str, dict]] = []
-        self.stock: list[tuple[str, dict]] = []
-
-    def publish(self, key, envelope):
-        self.screens.append((key, envelope))
-
-    def publish_stock(self, as_of, parts):
-        self.stock.append((as_of, parts))
-
-
 @pytest.fixture(scope="module")
 def ran(real_run, tmp_path_factory):
     """news_feed run once on a copy of the real run's store (it holds the prices and the master list the Job reads)."""
     src, _ = real_run
     dst = tmp_path_factory.mktemp("news_run")
     shutil.copytree(src.root, dst, dirs_exist_ok=True)
-    store, sink = DirReleases(dst), Sink()
-    reports = run([Job.from_module("news_feed", news_feed)], releases=store, env=REAL_ENV, start=REAL_START, end=DAY, payload_sink=sink)
-    return store, sink, reports[0]
+    store = DirReleases(dst)
+    reports = run([Job.from_module("news_feed", news_feed)], releases=store, env=REAL_ENV, start=REAL_START, end=DAY)
+    return store, None, reports[0]
 
 
 def rows(store):
@@ -97,52 +84,6 @@ def test_every_story_is_https_with_a_time_and_only_known_stocks(ran):
         assert r["link"].startswith("https://") and (r["thumbnail"] == "" or r["thumbnail"].startswith("https://"))
         assert r["published_at"][:4] == "2026" and r["published_at"].endswith("+05:30")
         assert set(filter(None, r["isins"].split("|"))) <= master
-
-
-def test_the_market_section_holds_the_newest_tiles_with_the_stocks_each_story_names(ran):
-    _, sink, _ = ran
-    [(_, env)] = [s for s in sink.screens if s[0] == "market"]
-    sec = env["body"]["sections"]["news"]
-    assert sec["as_of"] == "2026-12-04" and 0 < len(sec["stories"]) <= 100
-    stamps = [s["published_at"] for s in sec["stories"]]
-    assert stamps == sorted(stamps, reverse=True)
-    assert set(sec["stories"][0]) == {"id", "title", "link", "source", "source_count", "published_at", "thumbnail", "stocks"}
-    assert any(s["thumbnail"] for s in sec["stories"]) and any(s["stocks"] for s in sec["stories"])
-    assert all(set(x) == {"symbol", "name"} for s in sec["stories"] for x in s["stocks"])
-
-
-def test_a_stocks_news_part_holds_only_stories_that_name_it(ran):
-    _, sink, _ = ran
-    [(as_of, parts)] = sink.stock
-    assert as_of == DAY, "the Parts join the price day's run, not the news day's"
-    assert parts and all(name.endswith(".news") for name in parts)
-    market = {s["id"]: s for s in next(e for k, e in sink.screens if k == "market")["body"]["sections"]["news"]["stories"]}
-    for part in parts.values():
-        body = part["body"]
-        assert body["as_of"] == DAY and part["section"] == "news" and 0 < len(body["stories"]) <= 20
-        assert all(any(x["symbol"] == body["symbol"] for x in s["stocks"]) for s in body["stories"])
-        for s in body["stories"]:
-            if s["id"] in market:
-                assert market[s["id"]]["title"] == s["title"]
-
-
-def test_the_sections_are_sent_once_and_only_when_they_changed(ran):
-    store, _, _ = ran
-    again = Sink()
-    run([Job.from_module("news_feed", news_feed)], releases=store, env=REAL_ENV, start=REAL_START, end=DAY, payload_sink=again)
-    assert again.screens == []
-
-
-def test_the_stock_parts_stay_inside_the_daily_budget_line(ran):
-    import json
-    from pathlib import Path
-
-    _, sink, rep = ran
-    budget = json.loads((Path(__file__).resolve().parents[3] / "config" / "daily-budget.json").read_text())
-    [(_, parts)] = sink.stock
-    assert rep.payloads_sent - len(parts) == 1  # the market payload: its Part and the run record are the Job's own line
-    assert budget["jobs"]["news_feed"]["rows_written"] >= 2
-    assert len(parts) + 1 <= budget["jobs"]["stock payloads"]["rows_written"] - 7800
 
 
 # ---- the tagger ----

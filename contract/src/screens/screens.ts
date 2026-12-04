@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AnalyseResponse } from "../analyse/analyse";
 import { CallHistoryResponse } from "../calls/calls";
 import { IstTime } from "../core/time";
 import { FactsResponse } from "../facts/facts";
@@ -51,6 +52,8 @@ export const screenRoutes = {
   stockCalls: { path: "/api/calls/:symbol", response: CallHistoryResponse },
   stockFacts: { path: "/api/facts/:symbol", response: FactsResponse },
   stockNews: { path: "/api/payload/stock/:symbol/news", response: StockNewsPayload.nullable() },
+  /** The stock pane's Analyse section: the newest stored answer and today's run (the Analyse Job, started by its button). */
+  stockAnalyse: { path: "/api/analyse/:symbol", response: AnalyseResponse },
   funds: { path: "/api/funds?limit=1000", response: FundsResponse },
   fund: { path: "/api/funds/:id", response: FundResponse },
   lists: { path: "/api/lists", response: ListsResponse },

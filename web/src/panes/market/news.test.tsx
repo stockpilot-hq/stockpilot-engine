@@ -61,8 +61,20 @@ describe("Market news tiles", () => {
             story("a", {
               source_count: 3,
               stocks: [
-                { symbol: "AAA", name: "Aaa Works Limited" },
-                { symbol: "BBB", name: "Bbb Bank Limited" },
+                {
+                  symbol: "AAA",
+                  name: "Aaa Works Limited",
+                  direction: "good",
+                  why_en: "Orders rise.",
+                  why_bn: "অর্ডার বাড়ছে।",
+                },
+                {
+                  symbol: "BBB",
+                  name: "Bbb Bank Limited",
+                  direction: "bad",
+                  why_en: "Margins fall.",
+                  why_bn: "মার্জিন কমছে।",
+                },
               ],
             }),
             story("b", { thumbnail: "", source: "Daily" }),
@@ -80,6 +92,9 @@ describe("Market news tiles", () => {
     expect(a?.textContent).toContain("Wire");
     expect(a?.textContent).toContain("3 sources");
     expect(a?.textContent).toContain("Aaa Works Limited");
+    expect(a?.textContent).toContain("Good for it");
+    expect(a?.textContent).toContain("Orders rise.");
+    expect(a?.textContent).toContain("Margins fall.");
     expect(a?.querySelector("a[href='/stock?s=BBB']")?.textContent).toContain("Bbb Bank Limited");
     expect(b?.querySelector("img")).toBeNull();
     expect(b?.textContent).toContain("Daily");

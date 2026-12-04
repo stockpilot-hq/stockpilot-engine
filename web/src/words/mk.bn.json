@@ -42,5 +42,8 @@
   "sector.flat": "স্থির",
   "sector.weak": "দুর্বল",
   "news.title": "সর্বশেষ খবর",
-  "news.asOf": "{day} পর্যন্ত খবর।"
+  "news.asOf": "{day} পর্যন্ত খবর।",
+  "news.dir.good": "ভালো খবর",
+  "news.dir.bad": "খারাপ খবর",
+  "news.dir.mixed": "মিশ্র"
 }

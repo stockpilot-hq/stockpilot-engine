@@ -1,10 +1,30 @@
 // Market & News, "Latest stories": one tile for each news story, newest first, with its picture, the story's link, its
 // source and the stocks it names. Read from the Market payload, section `news` (the news_feed Job). Absent when no story is held.
-import { type MarketPayload, type NewsStory, screenRoutes } from "@stockpilot/contract";
+import {
+  type MarketPayload,
+  type NewsStory,
+  type StoryStock,
+  screenRoutes,
+} from "@stockpilot/contract";
 import { plainText, shortDay, stamp } from "../../format";
 import { Pane } from "../../panekit";
+import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { StockLink } from "../_kit/StockLink";
+
+/** One stock's impact line on a story, in the reader's language: which way it moves the stock and why (Haiku's tag). */
+export function ImpactLine({ x, named = true }: { x: StoryStock; named?: boolean }) {
+  const t = useWords();
+  const why = getLang() === "bn" ? x.why_bn : x.why_en;
+  const tone = x.direction === "good" ? "better" : x.direction === "bad" ? "worse" : "";
+  return (
+    <span className="k-impact" data-testid="news-impact">
+      <span className={`k-pill ${tone}`}>{t(`mk.news.dir.${x.direction}`)}</span>{" "}
+      {named ? <b>{x.name}: </b> : null}
+      {why}
+    </span>
+  );
+}
 
 export function Story({ s }: { s: NewsStory }) {
   const t = useWords();
@@ -29,6 +49,15 @@ export function Story({ s }: { s: NewsStory }) {
               </StockLink>
             ))}
           </p>
+        ) : null}
+        {s.stocks.length ? (
+          <ul className="k-ul mk-simpact">
+            {s.stocks.map((x) => (
+              <li key={x.symbol}>
+                <ImpactLine x={x} />
+              </li>
+            ))}
+          </ul>
         ) : null}
       </div>
     </article>

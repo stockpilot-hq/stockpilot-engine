@@ -523,7 +523,7 @@
     {
       "screen": "market",
       "section": "news",
-      "_why": "#380: news tiles from the recorded Google News and publisher feeds (two publishers refused the recorder): newest story first with its source, a story with a picture, and the stocks the tagger found by name and symbol. Stories run to 4 Dec, the day the feeds were recorded.",
+      "_why": "#380 and #386: news tiles from the recorded Google News and publisher feeds (two publishers refused the recorder): newest story first with its source, a story with a picture, and the stocks Haiku tagged (the fake model tags each stock a headline names, with its impact line in both languages). Stories run to 4 Dec, the day the feeds were recorded.",
       "expect": [
         "Latest stories",
         "Stories up to 4 Dec 2026\\.",
@@ -531,13 +531,17 @@
         "Mint",
         "Looking to buy defence stocks\\?",
         "Hindustan Aeronautics Limited",
-        "Bharat Electronics Limited"
+        "Bharat Electronics Limited",
+        "Good for it",
+        "Fixed fake-model answer\\."
       ],
       "expect_bn": [
         "সর্বশেষ খবর",
         "পর্যন্ত খবর",
         "AI breakthrough rattles Bitcoin",
-        "Hindustan Aeronautics Limited"
+        "Hindustan Aeronautics Limited",
+        "ভালো খবর",
+        "নির্দিষ্ট নকল উত্তর"
       ],
       "forbid": ["Later", "sample", "under maintenance"],
       "visible": {
@@ -550,16 +554,22 @@
     {
       "screen": "watchlist",
       "section": "stock-news",
-      "_why": "#380: TCS is named by recorded stories and its news section shows those and only those: no other stock's story, and no stock quote page listed as news",
+      "_why": "#380: TCS is named by recorded stories and its news section shows those and only those: no other stock's story, and no stock quote page listed as news #386: each story carries the stock's own impact line, in both languages.",
       "pick": "TCS",
       "expect": [
         "In the news",
         "Stories up to 4 Dec 2026\\.",
         "India's Top 50 brands grow 10%",
         "RBI repo rate hike: TCS, Wipro, HCL Tech",
-        "Mint"
+        "Mint",
+        "Fixed fake-model answer\\."
       ],
-      "expect_bn": ["খবরে", "পর্যন্ত খবর", "RBI repo rate hike: TCS, Wipro, HCL Tech"],
+      "expect_bn": [
+        "খবরে",
+        "পর্যন্ত খবর",
+        "RBI repo rate hike: TCS, Wipro, HCL Tech",
+        "নির্দিষ্ট নকল উত্তর"
+      ],
       "forbid": [
         "Later",
         "sample",
@@ -634,6 +644,45 @@
       ],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-analyse",
+      "_why": "#386: the stock pane's Analyse section shows the stored answer the Analyse Job wrote for TCS (fake model: it keeps the code's call), in English and Bengali, with the day it was made for and the button to ask again",
+      "pick": "TCS",
+      "selector": "section.sk-sec:has([data-pane=stock-analyse])",
+      "expect": [
+        "Analyse this stock",
+        "(Buy|Watch|Avoid)",
+        "\\d+%",
+        "Fixed fake-model answer\\.",
+        "Fixed fake-model reason\\.",
+        "Prices can fall\\.",
+        "Analysed on 3 Dec\\.",
+        "Analyse again"
+      ],
+      "expect_bn": [
+        "এই স্টকটি বিশ্লেষণ করুন",
+        "(কিনুন|নজরে রাখুন|এড়িয়ে চলুন)",
+        "নির্দিষ্ট নকল উত্তর",
+        "নির্দিষ্ট নকল কারণ",
+        "দাম পড়তে পারে",
+        "3 ডিসে",
+        "আবার বিশ্লেষণ করুন"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "The model gave no answer"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-analyse-none",
+      "_why": "#386: a stock Analyse has not run for (the top row, Reliance) offers the button and shows no answer",
+      "selector": "section.sk-sec:has([data-pane=stock-analyse])",
+      "widths": [1440],
+      "expect": ["Analyse this stock"],
+      "expect_bn": ["এই স্টকটি বিশ্লেষণ করুন"],
+      "forbid": ["Analysed on", "Later", "sample", "under maintenance"],
       "max_open_ms": 1000
     }
   ]

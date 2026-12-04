@@ -42,5 +42,8 @@
   "sector.flat": "Flat",
   "sector.weak": "Weak",
   "news.title": "Latest stories",
-  "news.asOf": "Stories up to {day}."
+  "news.asOf": "Stories up to {day}.",
+  "news.dir.good": "Good for it",
+  "news.dir.bad": "Bad for it",
+  "news.dir.mixed": "Mixed"
 }

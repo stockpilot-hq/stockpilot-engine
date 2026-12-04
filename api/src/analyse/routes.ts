@@ -1,21 +1,17 @@
-// Analyse: the Job's read of public inputs for one stock (facts, daily history, news impact), the Job's write of one
+// Analyse: the Job's read of public inputs for one stock (the stock payload's Parts), the Job's write of one
 // call per stock and day, and the person's read of that call. Nothing here knows what anyone holds.
-import { AnalyseCall, analyseCallCheck } from "@stockpilot/contract";
+import { AnalyseCall, analyseCallCheck, type StockSection, stockPart } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { expectedSeconds, getJob, jobKey } from "../jobs/runtime";
-import { readImpact } from "../news/impact";
-import { readDataset, readStocks } from "../publish/read";
+import { readCurrent } from "../publish/parts";
 import { dispatchJob, queueJob } from "../schedule/dispatch";
-import { findStock, readHistory } from "../stocks/stocks";
 import { benchRoutes } from "./bench";
 import { fundcallRoutes } from "./fundcall";
 
 const KIND = "analyse";
 const SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}$/;
-const HISTORY_DAYS = 400;
-const NEWS_WEEKS = 3;
 
 type Stored = {
   symbol: string;
@@ -43,40 +39,37 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   app.route("/", benchRoutes(ctx));
   app.route("/", fundcallRoutes(ctx));
 
+  // What the Job reads for one stock: the parts the pane itself shows (name, daily closes, the code's call, the stories tagged to
+  // it with their impact lines). Public data only; nothing here knows what anyone holds.
   app.get("/api/analyse/inputs/:symbol", ctx.guard.ingest, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
     if (!SYMBOL.test(symbol)) return c.json({ error: "bad symbol" }, 400);
-    const entry = await findStock(ctx, symbol);
-    const exchange = entry?.exchange ?? "NSE";
-    const from = new Date(ctx.now().getTime() - HISTORY_DAYS * 86400_000)
-      .toISOString()
-      .slice(0, 10);
-    const history = (await readHistory(ctx.d1, symbol, exchange, from)).map((r) => ({
-      date: r.date,
-      close: r.close,
-    }));
-    const [facts] = await readStocks<Record<string, unknown>>(ctx, "facts", [symbol]);
-    const impacts = await readImpact(ctx.d1, {
-      symbols: [symbol],
-      since: new Date(ctx.now().getTime() - NEWS_WEEKS * 7 * 86400_000).toISOString(),
-      limit: 20,
+    const part = async <T>(section: StockSection) =>
+      (await readCurrent<{ body: T }>(ctx, "payload_stock", stockPart(symbol, section)))?.body
+        .body ?? null;
+    const [head, chart, call, news] = await Promise.all([
+      part<{ name: string }>("head"),
+      part<{ d: string[]; c: number[] }>("chart"),
+      part<Record<string, unknown>>("call"),
+      part<{
+        stories: {
+          id: string;
+          title: string;
+          stocks: { symbol: string; direction: string; why_en: string }[];
+        }[];
+      }>("news"),
+    ]);
+    return c.json({
+      name: head?.name ?? "",
+      call,
+      history: (chart?.d ?? []).map((date, i) => ({ date, close: chart?.c[i] ?? null })),
+      news: (news?.stories ?? []).flatMap((s) => {
+        const mine = s.stocks.find((x) => x.symbol === symbol);
+        return mine
+          ? [{ id: s.id, title: s.title, direction: mine.direction, why_en: mine.why_en }]
+          : [];
+      }),
     });
-    const items = new Map(
-      (await readDataset<{ id: string; title: string }>(ctx, "news_items")).map((i) => [
-        i.id,
-        i.title,
-      ]),
-    );
-    const news = impacts
-      .filter((i) => !i.sector_only)
-      .map((i) => ({
-        id: i.id,
-        title: items.get(i.item_id) ?? "",
-        direction: i.direction,
-        size: i.size,
-        why_en: i.why_en,
-      }));
-    return c.json({ facts: facts ?? null, history, news });
   });
 
   app.post("/api/analyse/call", ctx.guard.ingest, async (c) => {

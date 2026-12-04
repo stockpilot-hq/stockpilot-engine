@@ -82,3 +82,27 @@ export const FundAnalyseCall = AnalyseCall.omit({ symbol: true, call: true }).ex
   call: z.enum(["buy", "watch"]),
 });
 export type FundAnalyseCall = z.infer<typeof FundAnalyseCall>;
+
+/** The newest stored Analyse call for a stock, as `GET /api/analyse/:symbol` answers it, with the Job of today (if any) and the usual run time. */
+export const AnalyseResponse = z.object({
+  symbol: z.string(),
+  call: AnalyseCall.omit({ reasons: true, risks: true })
+    .extend({
+      reasons: z.array(Reason),
+      risks: z.array(Pair),
+      stored_at: z.string(),
+    })
+    .nullable(),
+  job: z.object({ state: z.string(), error: z.string().nullable() }).nullable(),
+  expected_seconds: z.number().nullable(),
+});
+export type AnalyseResponse = z.infer<typeof AnalyseResponse>;
+
+/** What the Analyse button's `POST /api/analyse/:symbol/run` answers. */
+export const AnalyseRunResponse = z.object({
+  state: z.string(),
+  key: z.string().optional(),
+  error: z.string().optional(),
+  expected_seconds: z.number().nullable().optional(),
+});
+export type AnalyseRunResponse = z.infer<typeof AnalyseRunResponse>;

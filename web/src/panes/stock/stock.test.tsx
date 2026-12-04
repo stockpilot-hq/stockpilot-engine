@@ -53,7 +53,15 @@ const story = (id: string, over: Record<string, unknown> = {}) => ({
   source_count: 1,
   published_at: "2026-11-27T09:00:00+05:30",
   thumbnail: "",
-  stocks: [{ symbol: "DEMO", name: "Demo Ltd" }],
+  stocks: [
+    {
+      symbol: "DEMO",
+      name: "Demo Ltd",
+      direction: "good",
+      why_en: "Orders rise.",
+      why_bn: "অর্ডার বাড়ছে।",
+    },
+  ],
   ...over,
 });
 
@@ -172,6 +180,7 @@ describe("stock pane", () => {
       "/api/flags": { flags: OPEN },
       "/api/payload/stock/DEMO/call": callPart({}),
       "/api/calls/DEMO": { symbol: "DEMO", calls: [call({})] },
+      "/api/analyse/DEMO": { symbol: "DEMO", call: null, job: null, expected_seconds: null },
       "/api/facts/DEMO": { as_of: "2026-11-20", facts: null },
       "/api/payload/stock/DEMO/news": newsPart([
         story("n1", { title: "Demo wins order", source: "Wire" }),
@@ -193,6 +202,8 @@ describe("stock pane", () => {
     const news = (await screen.findByTestId("stock-news-asof")).closest("[data-pane=stock-news]");
     expect(news?.textContent).toContain("Stories up to 27 Nov 2026.");
     expect(news?.textContent).toContain("Wire · 27 Nov, 9:00 am");
+    expect(news?.textContent).toContain("Orders rise.");
+    expect(news?.textContent).not.toContain("Demo Ltd:");
     expect(news?.querySelector("a[href='https://news.example/n2']")?.textContent).toBe(
       "Brokers like Demo",
     );
@@ -214,6 +225,7 @@ describe("stock pane", () => {
       "/api/portfolio/trades": { trades: [] },
       "/api/flags": { flags: OPEN },
       "/api/calls/NEW": { symbol: "NEW", calls: [] },
+      "/api/analyse/NEW": { symbol: "NEW", call: null, job: null, expected_seconds: null },
       "/api/facts/NEW": { as_of: null, facts: null },
     });
     const words = discoverWords(
@@ -466,5 +478,97 @@ describe("holdingOf", () => {
     expect(holdingOf([row("kite", 10, 100, "mf")] as never, "AAA")).toBeNull();
     expect(holdingOf([row("kite", 0, 100)] as never, "AAA")).toBeNull();
     expect(holdingOf([row("kite", 5, 100, "stock", "BBB")] as never, "AAA")).toBeNull();
+  });
+});
+
+describe("the Analyse section", () => {
+  const stored = {
+    symbol: "DEMO",
+    day: "2026-12-03",
+    call: "avoid",
+    chance_pct: 31,
+    source: "model",
+    summary_en: "Weak trend and a plant shut for repairs.",
+    summary_bn: "দুর্বল ধারা।",
+    reasons: [
+      { text_en: "It fell below its average.", text_bn: "গড়ের নিচে নেমেছে।", evidence: ["call"] },
+    ],
+    risks: [{ text_en: "A sharp rebound.", text_bn: "হঠাৎ উত্থান।" }],
+    model: "haiku",
+    note: null,
+    stored_at: "2026-12-04T08:10:00+05:30",
+  };
+  const base = {
+    "/api/flags": { flags: {} },
+    "/api/portfolio/trades": { trades: [] },
+    "/api/watchlist": { items: [], not_now: [] },
+    "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
+  };
+  const answer = (over: Record<string, unknown>) => ({
+    symbol: "DEMO",
+    call: null,
+    job: null,
+    expected_seconds: 240,
+    ...over,
+  });
+  const posts = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "POST")
+      .map(([u]) => String(u));
+  const analyseSection = async () =>
+    (await screen.findByTestId("stock-analyse-body")).closest("[data-pane=stock-analyse]");
+
+  it("with no answer yet it offers the button, and pressing it asks the Worker to start the run", async () => {
+    serve({
+      ...base,
+      "/api/analyse/DEMO": answer({}),
+      "/api/analyse/DEMO/run": { state: "queued" },
+    });
+    show();
+    const button = await screen.findByRole("button", { name: "Analyse this stock" });
+    button.click();
+    await waitFor(() => expect(posts()).toEqual(["/api/analyse/DEMO/run"]));
+    await screen.findByRole("button", { name: "Analysing…" });
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+  });
+
+  it("shows the stored answer: the call, its chance, the summary, reasons and risks, and the day", async () => {
+    serve({ ...base, "/api/analyse/DEMO": answer({ call: stored }) });
+    show();
+    const sec = await analyseSection();
+    expect(sec?.textContent).toContain("31%");
+    expect(sec?.textContent).toContain("Weak trend and a plant shut for repairs.");
+    expect(sec?.textContent).toContain("It fell below its average.");
+    expect(sec?.textContent).toContain("A sharp rebound.");
+    expect(sec?.textContent).toContain("Analysed on 3 Dec");
+    expect(screen.getByRole("button", { name: "Analyse again" })).toBeTruthy();
+  });
+
+  it("a code-only answer says the model gave none", async () => {
+    serve({
+      ...base,
+      "/api/analyse/DEMO": answer({
+        call: {
+          ...stored,
+          source: "code",
+          summary_en: null,
+          summary_bn: null,
+          reasons: [],
+          risks: [],
+          model: null,
+          note: "no model token",
+        },
+      }),
+    });
+    show();
+    expect((await analyseSection())?.textContent).toContain("The model gave no answer");
+  });
+
+  it("a run that is working shows the bar and no button to press", async () => {
+    serve({ ...base, "/api/analyse/DEMO": answer({ job: { state: "running", error: null } }) });
+    show();
+    await screen.findByRole("progressbar");
+    expect(screen.getByRole("button", { name: "Analysing…" }).hasAttribute("disabled")).toBe(true);
   });
 });

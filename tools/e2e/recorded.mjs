@@ -12,6 +12,7 @@
 //   hover     a selector inside the section to move the mouse over (the chart's readout shows the bar under it);
 //   widths    sizes to run at (default both);  visible / hidden: { "<size>": [selector] } that must (not) show at that size.
 // jobs.json may add `trades` (INVENTED buys and sells the chart draws as dots, like `holdings`) and `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
+// and `analyse` ({ day, stocks }): the Analyse Job runs for each stock after the platform Jobs, on the fake model (STOCKPILOT_FAKE_MODEL),
 // and `holdings` (with `holdings_synced_at`): INVENTED holdings written as one Kite sync before the pages open (owner data never
 // enters the public repo, so a run has none of its own).
 // Needs: `pnpm --filter @stockpilot/web build` done, `uv sync --frozen --project py`, and `playwright` resolvable
@@ -82,12 +83,50 @@ function runJobs(dir, spec) {
       STOCKPILOT_REPLAY: join(root, "py/tests/fixtures/real"),
       STOCKPILOT_API_URL: `http://127.0.0.1:${PORT}`,
       STOCKPILOT_INGEST_KEY: KEY,
+      STOCKPILOT_FAKE_MODEL: "1",
     },
   });
   console.log(r.stdout.trimEnd());
   if (r.stderr.trim()) console.log(r.stderr.trimEnd());
   check(r.status === 0, `the Jobs ran on the recordings: ${spec.jobs.join(", ")}`);
   return r.status === 0;
+}
+
+/** The Analyse Job for each stock jobs.json names, once the stock payloads are in (the fake model answers; no Claude runs). */
+function runAnalyse(spec) {
+  for (const symbol of spec.analyse?.stocks ?? []) {
+    const r = spawnSync(
+      "uv",
+      [
+        "run",
+        "--frozen",
+        "--project",
+        "py",
+        "python",
+        "-m",
+        "stockpilot.runtime",
+        "analyse",
+        "--subject",
+        symbol,
+        "--from",
+        spec.analyse.day,
+        "--to",
+        spec.analyse.day,
+      ],
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          STOCKPILOT_API_URL: `http://127.0.0.1:${PORT}`,
+          STOCKPILOT_INGEST_KEY: KEY,
+          STOCKPILOT_FAKE_MODEL: "1",
+        },
+      },
+    );
+    if (r.status !== 0) console.log(`${r.stdout}\n${r.stderr}`.trimEnd());
+    check(r.status === 0, `the Analyse Job ran for ${symbol} on the fake model`);
+  }
 }
 
 /** Stars the symbols one second apart, so the newest is the top row of the Watchlist whatever the clock does. */
@@ -243,6 +282,7 @@ async function main() {
   try {
     const spec = read("jobs.json");
     if (runJobs(dir, spec)) {
+      runAnalyse(spec);
       seedHoldings(dir, spec.holdings ?? [], spec.holdings_synced_at);
       seedTrades(dir, spec.trades ?? []);
       await seedWatchlist(app.base, spec.watchlist ?? []);

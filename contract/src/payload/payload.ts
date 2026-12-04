@@ -87,12 +87,18 @@ export type SectorMood = z.infer<typeof SectorMood>;
 export const MarketSector = z.object({ as_of: IsoDate.nullable(), sectors: z.array(SectorMood) });
 export type MarketSector = z.infer<typeof MarketSector>;
 
-/** A stock a story names, as the news Job tagged it (symbol and name matching; the model tags replace them in #386). */
-export const StoryStock = z.object({ symbol: z.string().min(1), name: z.string().min(1) });
+/** A stock a story affects, as Haiku tagged it (the news_tag Job): which way it moves the stock and the one-line impact in both languages. */
+export const StoryStock = z.object({
+  symbol: z.string().min(1),
+  name: z.string().min(1),
+  direction: z.enum(["good", "bad", "mixed"]),
+  why_en: z.string().min(1),
+  why_bn: z.string().min(1),
+});
 export type StoryStock = z.infer<typeof StoryStock>;
 
 /** One news story: its best report's link and thumbnail ("" when no source gave a picture), how many sources told it, the time
- *  of its first report (India offset) and the stocks it names. */
+ *  of its first report (India offset) and the stocks it affects. */
 export const NewsStory = z.object({
   id: z.string().min(1),
   title: z.string().min(1),

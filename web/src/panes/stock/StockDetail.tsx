@@ -26,9 +26,11 @@ import { Bannered, Pane } from "../../panekit";
 import { fetchPane, type PaneFetcher } from "../../panekit/fetchPane";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
+import { Analyse } from "../_kit/Analyse";
 import { StockLink } from "../_kit/StockLink";
 import { Sec, VChip } from "../_kit/ui";
 import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
+import { ImpactLine } from "../market/News";
 
 const atClose = (day: string) => `${day}T15:30:00+05:30`;
 
@@ -582,6 +584,14 @@ function NewsSec({ symbol }: { symbol: string }) {
                       {" "}
                       {n.source} · {stamp(n.published_at)}
                     </span>
+                    {n.stocks
+                      .filter((x) => x.symbol === symbol)
+                      .map((x) => (
+                        <span key={x.symbol} className="k-note k-newsimpact">
+                          <br />
+                          <ImpactLine x={x} named={false} />
+                        </span>
+                      ))}
                   </span>
                 </li>
               ))}
@@ -780,6 +790,11 @@ export function StockDetail({ symbol }: { symbol: string }) {
       <Bannered screen="stock" section="call" quiet>
         <Sec icon="call" title={t("stock.ourView")}>
           <CallSec symbol={sym} />
+        </Sec>
+      </Bannered>
+      <Bannered screen="stock" section="analyse" quiet>
+        <Sec icon="call" title={t("v3.analyseH")}>
+          <Analyse symbol={sym} />
         </Sec>
       </Bannered>
       <Bannered screen="stock" section="changed" quiet>
