@@ -3,15 +3,16 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import ID from "../../../py/tests/fixtures/public_ids.json";
 import { loadSearch, SEARCH_URL } from "./payload";
 import { SearchBox } from "./SearchBox";
 
 const rows = [
   [
-    ["INE062A01020", "SBIN", "State Bank of India", "stock", "NSE"],
-    ["INE518A01013", "FORBESCO", "FORBES & COMPANY LTD.", "stock", "BSE"],
+    [ID.SBIN, "SBIN", "State Bank of India", "stock", "NSE"],
+    [ID.FORBESCO, "FORBESCO", "FORBES & COMPANY LTD.", "stock", "BSE"],
   ],
-  [["INF879O01027", "122639", "Parag Parikh Flexi Cap Fund - Direct Plan - Growth", "fund", "MF"]],
+  [[ID.PPFAS_FLEXI, "122639", "Parag Parikh Flexi Cap Fund - Direct Plan - Growth", "fund", "MF"]],
 ];
 
 function net(opts: { fail?: boolean } = {}) {
@@ -65,7 +66,7 @@ describe("search box", () => {
     expect(screen.getAllByText("State Bank of India").length).toBeGreaterThan(0);
   });
   it("finds a stock by ISIN", async () => {
-    await typed("INE518A01013");
+    await typed(ID.FORBESCO);
     expect(screen.getAllByText("FORBES & COMPANY LTD.").length).toBeGreaterThan(0);
   });
   it("finds a fund by name", async () => {

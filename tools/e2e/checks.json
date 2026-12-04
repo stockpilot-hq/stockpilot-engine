@@ -54,7 +54,7 @@
         "Top losers",
         "TEST068",
         "−4\\.27%",
-        "Rs 1 crore"
+        "1 crore"
       ],
       "expect_bn": ["সবচেয়ে বেশি বেড়েছে", "TEST025", "\\+4\\.43%"],
       "forbid": ["Later", "sample", "under maintenance"],

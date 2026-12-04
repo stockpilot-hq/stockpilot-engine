@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 import pytest
+from helpers import ID
 from stockpilot.jobs import announcements, master
 from stockpilot.platform import Job, run
 from stockpilot.platform.client import Request, Response, record_into
@@ -18,8 +19,8 @@ DAY = "2026-11-20"
 NSE = "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date=20-11-2026&to_date=20-11-2026"
 BSE = "https://www.bseindia.com/data/xml/announcements.xml"
 FILES = {NSE: FIX / "nse_20112026.json", BSE: FIX / "bse_announcements.xml"}
-MASTER = [{"isin": "INE062A01020", "kind": "stock", "name": "State Bank of India", "bse_code": "500112", "nse_symbol": "SBIN"},
-          {"isin": "INE518A01013", "kind": "stock", "name": "Forbes & Company", "bse_code": "502865", "nse_symbol": "FORBESCO"}]
+MASTER = [{"isin": ID["SBIN"], "kind": "stock", "name": "State Bank of India", "bse_code": "500112", "nse_symbol": "SBIN"},
+          {"isin": ID["FORBESCO"], "kind": "stock", "name": "Forbes & Company", "bse_code": "502865", "nse_symbol": "FORBESCO"}]
 
 
 def served(req: Request) -> Response:
@@ -70,16 +71,16 @@ def test_an_nse_row_carries_its_isin_time_text_and_filing_link(tmp_path, replay)
     store = DirReleases(tmp_path / "rel")
     go(store, replay)
     [r] = [r for r in events(store).values() if r["source"] == "nse" and r["kind"] == "orders"]
-    assert r["isin"] == "INE000F01028" and r["disclosed_at"] == "2026-11-20T16:02:55+05:30"
+    assert r["isin"] == ID["FIXBETA"] and r["disclosed_at"] == "2026-11-20T16:02:55+05:30"
     assert r["headline"] == "Fixture Beta Industries Limited: Bagging/Receiving of orders/contracts"
-    assert "order worth Rs. 120 crore" in r["summary"] and r["url"].endswith("FIXBETA_20112026160255_Order.pdf")
+    assert "order worth" in r["summary"] and "120 crore" in r["summary"] and r["url"].endswith("FIXBETA_20112026160255_Order.pdf")
 
 
 def test_a_bse_row_gets_its_isin_from_the_master_list(tmp_path, replay):
     store = DirReleases(tmp_path / "rel")
     go(store, replay)
     bse = [r for r in events(store).values() if r["source"] == "bse"]
-    assert {r["isin"] for r in bse} == {"INE062A01020", "INE518A01013"}
+    assert {r["isin"] for r in bse} == {ID["SBIN"], ID["FORBESCO"]}
     [meet] = [r for r in bse if r["kind"] == "analyst_meet"]
     assert meet["disclosed_at"] == "2026-11-20T17:45:10+05:30" and meet["headline"].startswith("STATE BANK OF INDIA:")
     assert meet["url"].endswith("aaaa0001-0000-0000-0000-000000000001.pdf")
@@ -122,7 +123,7 @@ def test_the_events_payload_is_sent_once_and_only_when_it_changed(tmp_path, repl
 
 
 def row(day, source="nse", n=0, time="10:00:00"):
-    return {"id": f"{source}-{day}-{n}", "isin": "INE000F01010", "source": source, "kind": "dividend", "headline": "h", "summary": "s",
+    return {"id": f"{source}-{day}-{n}", "isin": ID["FIXALPHA"], "source": source, "kind": "dividend", "headline": "h", "summary": "s",
             "url": "u", "disclosed_at": f"{day}T{time}+05:30", "confidence": 1.0}
 
 

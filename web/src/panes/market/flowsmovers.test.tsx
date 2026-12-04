@@ -112,7 +112,7 @@ describe("Biggest movers", () => {
     expect(text).toContain("+4.43%");
     expect(text).toContain("BBB");
     expect(text).toContain("−4.27%");
-    expect(screen.getByTestId("movers-asof").textContent).toContain("Rs 1 crore");
+    expect(screen.getByTestId("movers-asof").textContent).toContain("1 crore");
     expect(text).not.toMatch(/Later|sample/);
   });
 

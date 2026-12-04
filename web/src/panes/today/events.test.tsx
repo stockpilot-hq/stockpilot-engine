@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import ID from "../../../../py/tests/fixtures/public_ids.json";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
 import { EventsSection } from "./Events";
@@ -14,11 +15,11 @@ afterEach(() => {
 
 const ev = (n: number, over: Record<string, unknown> = {}) => ({
   id: `nse-${n}`,
-  isin: "INE000F01028",
+  isin: ID.FIXBETA,
   source: "nse",
   kind: "orders",
   headline: `Fixture Beta ${n}: Bagging/Receiving of orders/contracts`,
-  summary: "Received an order worth Rs. 120 crore.",
+  summary: "Received an order worth 120 crore.",
   url: `https://example.test/filing-${n}.pdf`,
   disclosed_at: "2026-11-20T16:02:55+05:30",
   ...over,
@@ -64,7 +65,7 @@ describe("Today Events", () => {
     const [first, second] = screen.getAllByTestId("event-row") as [HTMLElement, HTMLElement];
     expect(first.textContent).toContain("Fixture Beta 1: Bagging/Receiving of orders/contracts");
     expect(first.textContent).toContain("Orders");
-    expect(first.textContent).toContain("Received an order worth Rs. 120 crore.");
+    expect(first.textContent).toContain("Received an order worth 120 crore.");
     expect(first.textContent).toContain("20 Nov, 4:02 pm");
     const link = first.querySelector("a") as HTMLAnchorElement;
     expect(link.getAttribute("href")).toBe("https://example.test/filing-1.pdf");

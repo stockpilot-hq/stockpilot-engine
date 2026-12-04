@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 import pytest
+from helpers import ID
 
 from stockpilot.jobs import master, prices_nse
 from stockpilot.platform import Job, run
@@ -46,10 +47,10 @@ def prices_history(store):
     rows = list(prices_nse._n2_rows(Raw("n2", "u", DAY, fix.read_bytes())))
     base = {"open": 1.0, "high": 2.0, "low": 1.0, "close": 1.5, "prev_close": 1.5, "volume": 1, "turnover": 1.0, "trades": 1, "delivery_qty": None, "delivery_pct": None}
     built = [
-        {**base, "isin": "INE062A01020", "symbol": "SBIN", "series": "EQ", "date": DAY, "close": 1165.0, "high": 1170.0, "low": 1100.0},  # BSE says 1164.95
-        {**base, "isin": "INE518A01013", "symbol": "FORBESCO", "series": "EQ", "date": DAY, "close": 330.0, "high": 335.0},  # BSE says 314.20: a mismatch
-        {**base, "isin": "INE000X01010", "symbol": "GONECO", "series": "EQ", "date": "2026-10-15"},  # traded once, then left the lists
-        {**base, "isin": "INE002A01018", "symbol": "RILOLD", "series": "EQ", "date": "2026-09-01"},  # RELIANCE under an older symbol
+        {**base, "isin": ID["SBIN"], "symbol": "SBIN", "series": "EQ", "date": DAY, "close": 1165.0, "high": 1170.0, "low": 1100.0},  # BSE says 1164.95
+        {**base, "isin": ID["FORBESCO"], "symbol": "FORBESCO", "series": "EQ", "date": DAY, "close": 330.0, "high": 335.0},  # BSE says 314.20: a mismatch
+        {**base, "isin": ID["GONECO"], "symbol": "GONECO", "series": "EQ", "date": "2026-10-15"},  # traded once, then left the lists
+        {**base, "isin": ID["RILOLD"], "symbol": "RILOLD", "series": "EQ", "date": "2026-09-01"},  # RELIANCE under an older symbol
         {**base, "isin": "", "symbol": "NOISIN", "series": "EQ", "date": "2026-08-03"},  # an older row with no ISIN
     ]
     publish_table(store, prices_nse.OUTPUT, rows + built)
@@ -70,13 +71,13 @@ def test_recorded_lists_become_the_master_list(tmp_path, replay):
     store, rep = go(tmp_path, replay)
     assert rep.ok, rep.error
     m = {r["isin"]: r for r in table(store, "master")}
-    sbin = m["INE062A01020"]
+    sbin = m[ID["SBIN"]]
     assert (sbin["kind"], sbin["nse_symbol"], sbin["bse_code"], sbin["yahoo_ticker"], sbin["industry"]) == ("stock", "SBIN", "500112", "SBIN.NS", "Financial Services")
     assert sbin["name"] == "State Bank of India" and str(sbin["listed_on"]) == "1995-03-01" and sbin["delisted_on"] is None
-    assert m["INE450S01011"]["series"] == "SM" and m["INE450S01011"]["nse_symbol"] == "MHHL"  # SME
-    forbes = m["INE518A01013"]
+    assert m[ID["MHHL"]]["series"] == "SM" and m[ID["MHHL"]]["nse_symbol"] == "MHHL"  # SME
+    forbes = m[ID["FORBESCO"]]
     assert forbes["nse_symbol"] is None and forbes["bse_code"] == "502865" and forbes["yahoo_ticker"] == "502865.BO"  # BSE only
-    fund = m["INF879O01027"]
+    fund = m[ID["PPFAS_FLEXI"]]
     assert (fund["kind"], fund["amfi_code"], fund["nse_symbol"], fund["bse_code"]) == ("fund", "122639", None, None)
     assert "Parag Parikh Flexi Cap Fund" in fund["name"]
 
@@ -89,13 +90,13 @@ def test_every_isin_is_unique_and_nothing_is_dropped_for_a_missing_alias(tmp_pat
 
 def test_a_stock_that_left_the_lists_stays_with_its_last_traded_day(tmp_path, replay):
     store, _ = go(tmp_path, replay)
-    gone = {r["isin"]: r for r in table(store, "master")}["INE000X01010"]
+    gone = {r["isin"]: r for r in table(store, "master")}[ID["GONECO"]]
     assert gone["nse_symbol"] == "GONECO" and str(gone["delisted_on"]) == "2026-10-15"
 
 
 def test_an_old_symbol_stays_searchable_as_a_name_variant(tmp_path, replay):
     store, _ = go(tmp_path, replay)
-    ril = {r["isin"]: r for r in table(store, "master")}["INE002A01018"]
+    ril = {r["isin"]: r for r in table(store, "master")}[ID["RILOLD"]]
     assert "RILOLD" in ril["name_variants"] and ril["delisted_on"] is None
 
 
@@ -104,22 +105,22 @@ def test_a_stock_dropped_by_the_sources_later_is_marked_delisted_from_the_earlie
     old = table(store, "master")
     store.put("model", "master.parquet", master_with_extra_row(old))
     go(tmp_path, replay, store)
-    ghost = {r["isin"]: r for r in table(store, "master")}["INE999Z01019"]
+    ghost = {r["isin"]: r for r in table(store, "master")}[ID["GHOST"]]
     assert ghost["delisted_on"] is not None and ghost["name"] == "Ghost Limited"
 
 
 def master_with_extra_row(rows):
     from stockpilot.platform.publish import to_parquet
-    ghost = {**{k: None for k in master.OUTPUT.columns}, "isin": "INE999Z01019", "kind": "stock", "name": "Ghost Limited", "nse_symbol": "GHOST", "name_variants": []}
+    ghost = {**{k: None for k in master.OUTPUT.columns}, "isin": ID["GHOST"], "kind": "stock", "name": "Ghost Limited", "nse_symbol": "GHOST", "name_variants": []}
     return to_parquet(rows + [ghost], master.OUTPUT)
 
 
 def test_report_lists_price_mismatches_and_symbols_without_isin(tmp_path, replay):
     store, rep = go(tmp_path, replay)
     mm = {(r["kind"], r["isin"] or r["symbol"]): r for r in table(store, "master_mismatches")}
-    forbes = mm[("price", "INE518A01013")]
+    forbes = mm[("price", ID["FORBESCO"])]
     assert forbes["nse_value"] == 330.0 and forbes["bse_value"] == 314.2
-    assert ("price", "INE062A01020") not in mm  # 1165.00 against 1164.95 is within 1%
+    assert ("price", ID["SBIN"]) not in mm  # 1165.00 against 1164.95 is within 1%
     assert ("no_isin", "NOISIN") in mm
     cov = rep.notes["alias_coverage"]
     assert set(cov) == {"nse_symbol", "bse_code", "industry"} and 0 < cov["industry"] < cov["nse_symbol"] <= 1
@@ -132,9 +133,9 @@ def test_search_parts_hold_every_row_in_parts_under_200_kb(tmp_path, replay):
     part = json.loads(store.get("payloads", "search.0.json"))
     assert part["part"] == 0 and part["parts"] == 1
     rows = {r[0]: r for r in part["rows"]}
-    assert rows["INE062A01020"] == ["INE062A01020", "SBIN", "State Bank of India", "stock", "NSE"]
-    assert rows["INE518A01013"][1:] == ["FORBESCO", "FORBES & COMPANY LTD.", "stock", "BSE"]
-    assert rows["INF879O01027"][3:] == ["fund", "MF"]
+    assert rows[ID["SBIN"]] == [ID["SBIN"], "SBIN", "State Bank of India", "stock", "NSE"]
+    assert rows[ID["FORBESCO"]][1:] == ["FORBESCO", "FORBES & COMPANY LTD.", "stock", "BSE"]
+    assert rows[ID["PPFAS_FLEXI"]][3:] == ["fund", "MF"]
     assert len(part["rows"]) == len(table(store, "master"))
 
 

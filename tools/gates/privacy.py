@@ -16,6 +16,12 @@ ACCOUNT = re.compile(r"(?<![\w.\-])\d{9,18}(?![\w.\-])")
 ACCOUNT_CONTEXT = re.compile(r"\baccounts?\b|\ba/c\b|\bacct\b|\bfolio\b|client[ _-]?id|\bdemat\b|\bdp[ _-]?id|\bifsc\b|\biban\b|\bbo[ _-]?id\b", re.I)
 
 
+# Recorded public market data (NSE and BSE files, filings, news) lives here and carries ISINs, rupee figures and the contact
+# details filings print. Those rules are off in this folder only (ticket #373); a name from the deny list and a PAN still fail.
+PUBLIC_DATA_DIR = "py/tests/fixtures/"
+PUBLIC_DATA_RULES = frozenset({"isin", "rupee-amount", "email", "account-number"})
+
+
 class NoDenyList(Exception):
     """Without the list the check cannot vouch for anything, so it blocks."""
 
@@ -54,6 +60,8 @@ def scan_text(where, text, deny_terms, first_line=1):
             found.append(Finding(where, n, "account-number"))
         if any(t in low for t in terms):
             found.append(Finding(where, n, "deny-term"))
+    if where.startswith(PUBLIC_DATA_DIR):
+        found = [f for f in found if f.rule not in PUBLIC_DATA_RULES]
     return found
 
 

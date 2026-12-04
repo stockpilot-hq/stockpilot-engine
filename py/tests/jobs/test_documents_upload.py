@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from fidelity_pdf import ROWS, make
+from helpers import ID as PUBLIC_ID
 from pdfs import make_pdf
 
 from stockpilot.jobs import documents
@@ -79,7 +80,7 @@ def test_a_contract_note_pdf_is_read_under_the_pan():
     done = process(door, make_pdf(FIX.joinpath("contract_note_2026.txt").read_text().splitlines(), password=PAN))
     assert done["state"] == "done" and done["counts"]["kind"] == "contract_note" and done["counts"]["found"] == 1
     [row] = door.trades.values()
-    assert (row["isin"], row["side"], row["quantity"], row["trade_date"]) == ("INE01R501028", "buy", 300.0, "2026-08-12")
+    assert (row["isin"], row["side"], row["quantity"], row["trade_date"]) == (PUBLIC_ID["TRADE_DOC"], "buy", 300.0, "2026-08-12")
 
 
 def test_a_lots_statement_goes_to_the_lots_table_dated_the_day_of_the_upload():

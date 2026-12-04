@@ -1,8 +1,13 @@
 """Test helpers: bulk-insert rows through a DataFrame, because DuckDB inserts one at a time are slow."""
+import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pandas as pd
+
+# Public stock and fund ids (ISINs) the tests name; they live in the fixtures folder, where the privacy check allows public market data.
+ID = json.loads((Path(__file__).parent / "fixtures" / "public_ids.json").read_text())
 
 PRICE_COLS = ["date", "symbol", "exchange", "series", "open", "high", "low", "close", "prev_close",
               "volume", "value", "trades"]

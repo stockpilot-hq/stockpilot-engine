@@ -187,6 +187,7 @@ describe("data-as-of line", () => {
 
 describe("C-018: a second visit draws before the network answers", () => {
   it("restores the saved answer into a fresh client", async () => {
+    vi.useRealTimers(); // drop the pinned-day clock for a full fake one
     vi.useFakeTimers();
     const first = makeClient();
     const stop = persistClient(first, localStorage);
@@ -197,6 +198,9 @@ describe("C-018: a second visit draws before the network answers", () => {
     vi.advanceTimersByTime(600);
     stop();
     vi.useRealTimers();
+    // Back to the pinned day (test-setup.ts), so the saved time and the second visit's clock agree.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-28T10:00:00+05:30"));
     expect(localStorage.getItem(CACHE_KEY)).toContain("cached");
 
     const second = makeClient();

@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
+import ID from "../../../py/tests/fixtures/public_ids.json";
 import { findInSearch, SearchPart, type SearchRow } from "./search";
 
 const rows: SearchRow[] = [
-  ["INE062A01020", "SBIN", "State Bank of India", "stock", "NSE"],
-  ["INE062A01020X", "SBINX", "Sbin Extras Limited", "stock", "BSE"],
-  ["INE518A01013", "FORBESCO", "FORBES & COMPANY LTD.", "stock", "BSE"],
-  ["INF879O01027", "122639", "Parag Parikh Flexi Cap Fund - Direct Plan - Growth", "fund", "MF"],
-  ["INF846K01WO1", "135762", "Axis Children's Fund - Direct Plan", "fund", "MF"],
+  [ID.SBIN, "SBIN", "State Bank of India", "stock", "NSE"],
+  [ID.SBIN_LOOKALIKE, "SBINX", "Sbin Extras Limited", "stock", "BSE"],
+  [ID.FORBESCO, "FORBESCO", "FORBES & COMPANY LTD.", "stock", "BSE"],
+  [ID.PPFAS_FLEXI, "122639", "Parag Parikh Flexi Cap Fund - Direct Plan - Growth", "fund", "MF"],
+  [ID.AXIS_CHILDREN, "135762", "Axis Children's Fund - Direct Plan", "fund", "MF"],
 ];
 
 describe("findInSearch", () => {
   it("finds a stock by name, symbol or ISIN, and a fund by name", () => {
     expect(findInSearch(rows, "bank of india")[0]?.[1]).toBe("SBIN");
-    expect(findInSearch(rows, "forbesco")[0]?.[0]).toBe("INE518A01013");
+    expect(findInSearch(rows, "forbesco")[0]?.[0]).toBe(ID.FORBESCO);
     expect(findInSearch(rows, "ine518a01013")[0]?.[1]).toBe("FORBESCO");
     expect(findInSearch(rows, "flexi cap")[0]?.[3]).toBe("fund");
   });

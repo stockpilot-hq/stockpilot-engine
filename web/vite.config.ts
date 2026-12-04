@@ -17,5 +17,10 @@ export default defineConfig({
     },
   },
   server: { proxy: { "/api": "http://localhost:8787" } },
-  test: { environment: "jsdom", globals: false, include: ["src/**/*.test.{ts,tsx}"] },
+  test: {
+    environment: "jsdom",
+    globals: false,
+    include: ["src/**/*.test.{ts,tsx}"],
+    setupFiles: ["./test-setup.ts"],
+  },
 });

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from fidelity_pdf import ROWS, make
+from helpers import ID
 from pdfs import make_pdf
 
 from stockpilot.jobs.documents.read import Unreadable, read
@@ -25,7 +26,7 @@ def test_a_tradebook_csv_gives_its_trades():
 def test_a_contract_note_pdf_gives_its_trades_under_the_pan_password():
     doc = read(make_pdf(lines("contract_note_2026.txt"), password=PAN), PAN)
     assert doc.kind == "contract_note"
-    assert [(t.isin, t.side, t.quantity, t.trade_date) for t in doc.trades] == [("INE01R501028", "buy", 300.0, date(2026, 8, 12))]
+    assert [(t.isin, t.side, t.quantity, t.trade_date) for t in doc.trades] == [(ID["TRADE_DOC"], "buy", 300.0, date(2026, 8, 12))]
 
 
 def test_a_wrong_password_says_so():
