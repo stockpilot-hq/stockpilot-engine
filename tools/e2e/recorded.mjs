@@ -1,6 +1,6 @@
 // The recorded whole-app run (spec 321, #330). On a fresh local database it:
 //   1. starts the local app (api/src/previewseed/local.ts, SEED=none) serving web/dist;
-//   2. runs the Jobs named in tools/e2e/jobs.json through the Job platform with STOCKPILOT_REPLAY=py/tests/fixtures/replay
+//   2. runs the Jobs named in tools/e2e/jobs.json through the Job platform with STOCKPILOT_REPLAY=py/tests/fixtures/real
 //      (every request answers from a recording; none reaches the network) and sends their payloads to the app;
 //   3. opens every section named in tools/e2e/checks.json in Chromium at 1440 px and 400 px, in English and Bengali.
 // A check is { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms }.
@@ -68,7 +68,7 @@ function runJobs(dir, spec) {
     encoding: "utf8",
     env: {
       ...process.env,
-      STOCKPILOT_REPLAY: join(root, "py/tests/fixtures/replay"),
+      STOCKPILOT_REPLAY: join(root, "py/tests/fixtures/real"),
       STOCKPILOT_API_URL: `http://127.0.0.1:${PORT}`,
       STOCKPILOT_INGEST_KEY: KEY,
     },

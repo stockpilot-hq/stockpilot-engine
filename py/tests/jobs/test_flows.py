@@ -1,63 +1,74 @@
-"""flows on the Job platform, replayed from saved days of the NSE FII/DII feed (the #327 `raw-flows` release assets).
+"""flows on the Job platform. The real recordings hold no saved day yet (the `raw-flows` release answered 404 for each of the last
+30 weekdays), so the Job is replayed on those and on a saved day built from the real NSE answer the feeds Job recorded.
 Seams: the platform's `run` (table + payload section) and the section builder. No network."""
 import io
 import json
-from pathlib import Path
 
 import pyarrow.parquet as pq
 import pytest
+import zstandard
+from helpers import REAL, REAL_END, REAL_ENV, REAL_START
 
 from stockpilot.jobs import flows
 from stockpilot.platform import Job, run
-from stockpilot.platform.client import Request, Response, record_into
+from stockpilot.platform.client import Request, Response, record_into, replay_transport
 from stockpilot.platform.releases import DirReleases
 
-FIX = Path(__file__).parent.parent / "fixtures" / "flows"
 BASE = "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/raw-flows"
-SAVED = ("2026-11-20", "2026-11-27")  # two recorded days; 23 to 26 Nov were never saved
-
-
-def served(req: Request) -> Response:
-    name = req.url.rsplit("/", 1)[-1]
-    f = FIX / name
-    return Response(200, f.read_bytes()) if req.url.startswith(BASE) and f.exists() else Response(404, b"")
+FEED = "https://www.nseindia.in/api/fiidiiTradeReact"  # the live answer the feeds Job saves as one file a day
+SAVED_DAY = "2026-12-04"  # the day of the recorded answer
 
 
 @pytest.fixture
 def replay(tmp_path):
-    rec = record_into(tmp_path / "rec", served)
-    for day in ("2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"):
+    """The real recorded FII/DII answer, saved the way the feeds Job saves it, under the day it is dated."""
+    live = replay_transport(REAL)(Request(FEED)).body
+    saved = zstandard.ZstdCompressor().compress(live)
+    rec = record_into(tmp_path / "rec", lambda r: Response(200, saved) if r.url.endswith(f"flows-{SAVED_DAY}.json.zst") else Response(404, b""))
+    for day in ("2026-12-02", "2026-12-03", SAVED_DAY):
         rec(Request(f"{BASE}/flows-{day}.json.zst"))
     return {"STOCKPILOT_REPLAY": str(tmp_path / "rec")}
 
 
-def go(store, replay, start="2026-11-20", end="2026-11-27", sink=None):
-    return run([Job.from_module("flows", flows)], releases=store, env=replay, start=start, end=end, sleep=lambda s: None, payload_sink=sink)
+def go(store, replay, sink=None):
+    return run([Job.from_module("flows", flows)], releases=store, env=replay, start="2026-12-02", end=SAVED_DAY, payload_sink=sink)
 
 
 def table(store):
     return pq.read_table(io.BytesIO(store.get("model", "flows.parquet"))).to_pylist()
 
 
-def test_saved_days_become_one_row_per_day_and_category(tmp_path, replay):
+def test_the_recorded_window_has_no_saved_day_so_the_section_is_empty_not_zero(real_run):
+    store, reports = real_run
+    rep = reports["flows"]
+    assert rep.ok, rep.error
+    assert rep.rows_written == 0 and rep.coverage == 0 and len(rep.gaps) == 30
+    assert json.loads(store.get("model", "payload_market.json"))["sections"]["flows"]["body"] == {"as_of": None, "since": None, "missing_days": [], "days": []}
+
+
+def test_only_the_last_thirty_weekdays_of_a_long_window_are_asked_for():
+    asked = [i.day for i in flows.SOURCES[0].items(flows.Window(REAL_START, REAL_END))]
+    assert len(asked) == 30 and asked[-1] == REAL_END and asked[0] == "2026-10-23" and all(d != "2026-10-24" for d in asked)
+
+
+def test_a_saved_day_becomes_one_row_per_category(tmp_path, replay):
     store = DirReleases(tmp_path / "rel")
     [rep] = go(store, replay)
     assert rep.ok, rep.error
-    assert rep.rows_written == 4
+    assert rep.rows_written == 2
     rows = {(r["date"].isoformat(), r["category"]): r for r in table(store)}
-    assert set(rows) == {(d, c) for d in SAVED for c in ("FII", "DII")}
-    fii = rows[("2026-11-20", "FII")]
-    assert (fii["buy"], fii["sell"], fii["net"]) == (23596.4, 13287.98, 10308.42)
-    assert rows[("2026-11-20", "DII")]["net"] == -4859.8
-    assert rows[("2026-11-27", "FII")]["net"] == -1312.65  # the "FII/FPI *" label of the saved file maps to FII
+    assert set(rows) == {(SAVED_DAY, "FII"), (SAVED_DAY, "DII")}
+    fii = rows[(SAVED_DAY, "FII")]  # the "FII/FPI" label of the file maps to FII
+    assert (fii["buy"], fii["sell"], fii["net"]) == (12452.48, 12908.79, -456.31)
+    assert rows[(SAVED_DAY, "DII")]["net"] == 743.19
 
 
 def test_days_never_saved_are_gaps_not_zero_rows(tmp_path, replay):
     store = DirReleases(tmp_path / "rel")
     [rep] = go(store, replay)
-    assert rep.coverage == pytest.approx(2 / 6)  # six weekdays asked for, two saved
-    assert len(rep.gaps) == 4
-    assert {r["date"].isoformat() for r in table(store)} == set(SAVED)
+    assert rep.coverage == pytest.approx(1 / 3)  # three weekdays asked for, one saved
+    assert len(rep.gaps) == 2
+    assert {r["date"].isoformat() for r in table(store)} == {SAVED_DAY}
 
 
 def test_a_net_that_is_not_buy_minus_sell_fails_the_job():
@@ -109,4 +120,4 @@ def test_the_payload_section_is_sent_once(tmp_path, replay):
     [rep] = go(store, replay, sink=sink)
     assert rep.payloads_sent == 1
     sec = json.loads(store.get("model", "payload_market.json"))["sections"]["flows"]["body"]
-    assert sec["as_of"] == "2026-11-27" and sec["since"] == "2026-11-20" and len(sec["days"]) == 2
+    assert sec["as_of"] == SAVED_DAY and sec["since"] == SAVED_DAY and len(sec["days"]) == 1

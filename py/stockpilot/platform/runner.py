@@ -253,7 +253,7 @@ def run(
     request answers from recordings and a missing one fails the Job."""
     env = os.environ if env is None else env
     if env.get("STOCKPILOT_REPLAY"):
-        transport = replay_transport(env["STOCKPILOT_REPLAY"])
+        transport, sleep = replay_transport(env["STOCKPILOT_REPLAY"]), (lambda _s: None)  # recordings never need cooling down
     transport = transport or urllib_transport
     wm, http = _load_state(releases)
     ctx = dict(store=releases, transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch, sleep=sleep, payload_sink=payload_sink)

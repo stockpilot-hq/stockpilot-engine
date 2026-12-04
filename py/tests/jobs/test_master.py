@@ -1,142 +1,108 @@
-"""The master list on the Job platform, replayed from recorded source files (N8, N9, B1, F1) and a prices_raw history.
-Seams: the platform run (recordings in, parquet tables and `search` Parts out) and nothing inside the Job."""
+"""The master list on the Job platform, replayed from the real recordings of the source files (N8, N9, B1, F1).
+Seams: the platform run (recordings in, parquet tables and `search` Parts out), and `master.transform` over the recorded
+files with a prices_raw history written inline for the cases the 30 recorded stocks never show (a stock that left the lists,
+an old symbol, a price the exchanges disagree on)."""
 import io
 import json
-from pathlib import Path
 
 import pyarrow.parquet as pq
-import pytest
-from helpers import ID
+from helpers import ID, REAL, REAL_END, REAL_ENV, REAL_START
 
-from stockpilot.jobs import master, prices_nse
+from stockpilot.jobs import master
 from stockpilot.platform import Job, run
-from stockpilot.platform.client import Request, Response, record_into
-from stockpilot.platform.publish import publish_table
+from stockpilot.platform.client import Request, replay_transport
+from stockpilot.platform.job import Window
 from stockpilot.platform.releases import DirReleases
+from stockpilot.platform.runner import Raw
 
-FIX = Path(__file__).parent.parent / "fixtures" / "master"
-DAY = "2026-11-20"
-N = "https://nsearchives.nseindia.com"
-
-
-def served(req: Request) -> Response:
-    bse = "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{}_F_0000.CSV"
-    files = {f"{N}/content/equities/EQUITY_L.csv": "EQUITY_L.csv",
-             f"{N}/emerge/corporates/content/SME_EQUITY_L.csv": "SME_EQUITY_L.csv",
-             f"{N}/content/indices/ind_niftytotalmarket_list.csv": "ind_niftytotalmarket_list.csv",
-             "https://portal.amfiindia.com/spages/NAVAll.txt": "NAVAll.txt",
-             bse.format("20261120"): "BhavCopy_BSE_CM_0_0_0_20261120_F_0000.CSV"}
-    f = files.get(req.url)
-    return Response(200, (FIX / f).read_bytes()) if f else Response(200, b"<html>no file for that day</html>")
-
-
-@pytest.fixture
-def replay(tmp_path):
-    """Record every URL the Job asks for, once, from the served fixtures; the run then answers from the recordings."""
-    rec = record_into(tmp_path / "rec", served)
-    for s in master.SOURCES:
-        for item in s.items(master.Window(DAY, DAY)):
-            rec(Request(item.url))
-    return {"STOCKPILOT_REPLAY": str(tmp_path / "rec")}
-
-
-def prices_history(store):
-    """prices_raw as an earlier prices_nse run left it: one real day (N2 fixture) plus rows built for this test."""
-    from stockpilot.platform.runner import Raw
-    fix = Path(__file__).parent.parent / "fixtures" / "prices_nse" / "BhavCopy_NSE_CM_0_0_0_20261120_F_0000.csv.zip"
-    rows = list(prices_nse._n2_rows(Raw("n2", "u", DAY, fix.read_bytes())))
-    base = {"open": 1.0, "high": 2.0, "low": 1.0, "close": 1.5, "prev_close": 1.5, "volume": 1, "turnover": 1.0, "trades": 1, "delivery_qty": None, "delivery_pct": None}
-    built = [
-        {**base, "isin": ID["SBIN"], "symbol": "SBIN", "series": "EQ", "date": DAY, "close": 1165.0, "high": 1170.0, "low": 1100.0},  # BSE says 1164.95
-        {**base, "isin": ID["FORBESCO"], "symbol": "FORBESCO", "series": "EQ", "date": DAY, "close": 330.0, "high": 335.0},  # BSE says 314.20: a mismatch
-        {**base, "isin": ID["GONECO"], "symbol": "GONECO", "series": "EQ", "date": "2026-10-15"},  # traded once, then left the lists
-        {**base, "isin": ID["RILOLD"], "symbol": "RILOLD", "series": "EQ", "date": "2026-09-01"},  # RELIANCE under an older symbol
-        {**base, "isin": "", "symbol": "NOISIN", "series": "EQ", "date": "2026-08-03"},  # an older row with no ISIN
-    ]
-    publish_table(store, prices_nse.OUTPUT, rows + built)
+DAY = REAL_END
 
 
 def table(store, name):
     return pq.read_table(io.BytesIO(store.get("model", f"{name}.parquet"))).to_pylist()
 
 
-def go(tmp_path, replay, store=None):
-    store = store or DirReleases(tmp_path / "rel")
-    prices_history(store)
-    [rep] = run([Job.from_module("master", master)], releases=store, env=replay, start=DAY, end=DAY, sleep=lambda s: None)
-    return store, rep
+def recorded_files():
+    """The files the Job reads on the last recorded day, as the platform hands them over (a refused BSE day has none)."""
+    transport, raw = replay_transport(REAL), {}
+    for source in master.SOURCES:
+        for item in source.items(Window(REAL_START, DAY)):
+            res = transport(Request(item.url))
+            if res.status == 200 and res.body[:5].lower() != b"<html":
+                raw.setdefault(source.name, []).append(Raw(source.name, item.url, item.day, res.body))
+    return raw
 
 
-def test_recorded_lists_become_the_master_list(tmp_path, replay):
-    store, rep = go(tmp_path, replay)
-    assert rep.ok, rep.error
-    m = {r["isin"]: r for r in table(store, "master")}
+def price(isin, symbol, day, close=1.5, series="EQ"):
+    return {"isin": isin, "symbol": symbol, "series": series, "date": day, "close": close}
+
+
+def built(prices, before=()):
+    rows = master.transform(recorded_files(), {"prices_raw": prices, "master": list(before)})
+    return {r["isin"]: r for r in rows}
+
+
+def test_recorded_lists_become_the_master_list(real_run):
+    store, reports = real_run
+    assert reports["master"].ok, reports["master"].error
+    rows = table(store, "master")
+    m = {r["isin"]: r for r in rows}
+    assert len(rows) == len(m) == 21526 and all(m)  # every ISIN once, none dropped for a missing alias
+    assert sorted((k, sum(r["kind"] == k for r in rows)) for k in ("fund", "stock")) == [("fund", 18299), ("stock", 3227)]
     sbin = m[ID["SBIN"]]
     assert (sbin["kind"], sbin["nse_symbol"], sbin["bse_code"], sbin["yahoo_ticker"], sbin["industry"]) == ("stock", "SBIN", "500112", "SBIN.NS", "Financial Services")
     assert sbin["name"] == "State Bank of India" and str(sbin["listed_on"]) == "1995-03-01" and sbin["delisted_on"] is None
-    assert m[ID["MHHL"]]["series"] == "SM" and m[ID["MHHL"]]["nse_symbol"] == "MHHL"  # SME
-    forbes = m[ID["FORBESCO"]]
-    assert forbes["nse_symbol"] is None and forbes["bse_code"] == "502865" and forbes["yahoo_ticker"] == "502865.BO"  # BSE only
+    assert sum(r["series"] == "SM" for r in rows) == 475  # the NSE SME list
     fund = m[ID["PPFAS_FLEXI"]]
     assert (fund["kind"], fund["amfi_code"], fund["nse_symbol"], fund["bse_code"]) == ("fund", "122639", None, None)
     assert "Parag Parikh Flexi Cap Fund" in fund["name"]
 
 
-def test_every_isin_is_unique_and_nothing_is_dropped_for_a_missing_alias(tmp_path, replay):
-    store, _ = go(tmp_path, replay)
-    isins = [r["isin"] for r in table(store, "master")]
-    assert len(isins) == len(set(isins)) and all(isins)
-
-
-def test_a_stock_that_left_the_lists_stays_with_its_last_traded_day(tmp_path, replay):
-    store, _ = go(tmp_path, replay)
-    gone = {r["isin"]: r for r in table(store, "master")}[ID["GONECO"]]
-    assert gone["nse_symbol"] == "GONECO" and str(gone["delisted_on"]) == "2026-10-15"
-
-
-def test_an_old_symbol_stays_searchable_as_a_name_variant(tmp_path, replay):
-    store, _ = go(tmp_path, replay)
-    ril = {r["isin"]: r for r in table(store, "master")}[ID["RILOLD"]]
-    assert "RILOLD" in ril["name_variants"] and ril["delisted_on"] is None
-
-
-def test_a_stock_dropped_by_the_sources_later_is_marked_delisted_from_the_earlier_master(tmp_path, replay):
-    store, _ = go(tmp_path, replay)
-    old = table(store, "master")
-    store.put("model", "master.parquet", master_with_extra_row(old))
-    go(tmp_path, replay, store)
-    ghost = {r["isin"]: r for r in table(store, "master")}[ID["GHOST"]]
-    assert ghost["delisted_on"] is not None and ghost["name"] == "Ghost Limited"
-
-
-def master_with_extra_row(rows):
-    from stockpilot.platform.publish import to_parquet
-    ghost = {**{k: None for k in master.OUTPUT.columns}, "isin": ID["GHOST"], "kind": "stock", "name": "Ghost Limited", "nse_symbol": "GHOST", "name_variants": []}
-    return to_parquet(rows + [ghost], master.OUTPUT)
-
-
-def test_report_lists_price_mismatches_and_symbols_without_isin(tmp_path, replay):
-    store, rep = go(tmp_path, replay)
-    mm = {(r["kind"], r["isin"] or r["symbol"]): r for r in table(store, "master_mismatches")}
-    forbes = mm[("price", ID["FORBESCO"])]
-    assert forbes["nse_value"] == 330.0 and forbes["bse_value"] == 314.2
-    assert ("price", ID["SBIN"]) not in mm  # 1165.00 against 1164.95 is within 1%
-    assert ("no_isin", "NOISIN") in mm
-    cov = rep.notes["alias_coverage"]
+def test_the_recorded_sources_agree_so_the_report_is_empty(real_run):
+    store, reports = real_run
+    assert table(store, "master_mismatches") == []
+    cov = reports["master"].notes["alias_coverage"]
     assert set(cov) == {"nse_symbol", "bse_code", "industry"} and 0 < cov["industry"] < cov["nse_symbol"] <= 1
 
 
-def test_search_parts_hold_every_row_in_parts_under_200_kb(tmp_path, replay):
-    store, _ = go(tmp_path, replay)
+def test_a_stock_that_left_the_lists_stays_with_its_last_traded_day():
+    gone = built([price(ID["SBIN"], "SBIN", DAY), price(ID["GONECO"], "GONECO", "2026-10-15")])[ID["GONECO"]]
+    assert gone["nse_symbol"] == "GONECO" and str(gone["delisted_on"]) == "2026-10-15"
+
+
+def test_an_old_symbol_stays_searchable_as_a_name_variant():
+    ril = built([price(ID["SBIN"], "SBIN", DAY), price(ID["SBIN"], "SBINOLD", "2026-09-01")])[ID["SBIN"]]
+    assert "SBINOLD" in ril["name_variants"] and ril["delisted_on"] is None
+
+
+def test_a_stock_dropped_by_the_sources_later_is_marked_delisted_from_the_earlier_master():
+    ghost = {**{k: None for k in master.OUTPUT.columns}, "isin": ID["GHOST"], "kind": "stock", "name": "Ghost Limited", "nse_symbol": "GHOST", "name_variants": []}
+    got = built([price(ID["SBIN"], "SBIN", DAY)], before=[ghost])[ID["GHOST"]]
+    assert str(got["delisted_on"]) == DAY and got["name"] == "Ghost Limited"
+
+
+def test_report_lists_price_mismatches_and_symbols_without_isin():
+    prices = [price(ID["SBIN"], "SBIN", DAY, close=1115.0), price(ID["FORBESCO"], "FORBESCO", DAY, close=1.0), price("", "NOISIN", "2026-08-03")]
+    files = recorded_files()
+    rows = master.transform(files, {"prices_raw": prices, "master": []})
+    mm = {(r["kind"], r["isin"] or r["symbol"]): r for r in master._mismatches(rows, files, {"prices_raw": prices})}
+    assert ("price", ID["SBIN"]) not in mm  # 1115.00 is the BSE close of the day
+    assert ("no_isin", "NOISIN") in mm
+    off = master._mismatches(rows, files, {"prices_raw": [price(ID["SBIN"], "SBIN", DAY, close=1170.75)]})
+    assert [(m["kind"], m["nse_value"], m["bse_value"]) for m in off] == [("price", 1170.75, 1115.0)]  # 5% apart, over the 1% tolerance
+
+
+def test_search_parts_hold_every_row_in_parts_under_200_kb(real_run):
+    store, _ = real_run
     names = sorted(n for n in store.assets("payloads") if n.startswith("search."))
-    assert names == ["search.0.json"]
-    part = json.loads(store.get("payloads", "search.0.json"))
-    assert part["part"] == 0 and part["parts"] == 1
-    rows = {r[0]: r for r in part["rows"]}
+    assert len(names) == 11
+    parts = [json.loads(store.get("payloads", n)) for n in names]
+    assert all(len(store.get("payloads", n)) < 200_000 for n in names)
+    assert sorted(p["part"] for p in parts) == list(range(11)) and {p["parts"] for p in parts} == {11}
+    rows = {r[0]: r for p in parts for r in p["rows"]}
     assert rows[ID["SBIN"]] == [ID["SBIN"], "SBIN", "State Bank of India", "stock", "NSE"]
-    assert rows[ID["FORBESCO"]][1:] == ["FORBESCO", "FORBES & COMPANY LTD.", "stock", "BSE"]
     assert rows[ID["PPFAS_FLEXI"]][3:] == ["fund", "MF"]
-    assert len(part["rows"]) == len(table(store, "master"))
+    assert len(rows) == len(table(store, "master"))
 
 
 def test_parts_split_under_the_size_limit():
@@ -146,8 +112,11 @@ def test_parts_split_under_the_size_limit():
     assert sum(len(json.loads(b)["rows"]) for b in parts.values()) == 9000
 
 
-def test_second_run_with_no_source_change_writes_nothing(tmp_path, replay):
-    store, _ = go(tmp_path, replay)
+def test_second_run_with_no_source_change_writes_nothing(tmp_path):
+    store = DirReleases(tmp_path / "rel")
+    jobs = lambda: [Job.from_module(n, __import__(f"stockpilot.jobs.{n}", fromlist=[n])) for n in ("prices_nse", "master")]
+    window = dict(releases=store, env=REAL_ENV, start="2026-11-27", end=DAY)
+    run(jobs(), **window)
     puts = store.puts
-    [rep] = run([Job.from_module("master", master)], releases=store, env=replay, start=DAY, end=DAY, sleep=lambda s: None)
-    assert rep.ok and rep.rows_written == 0 and store.puts == puts
+    reports = run(jobs(), **window)
+    assert all(r.ok and r.rows_written == 0 for r in reports) and store.puts == puts

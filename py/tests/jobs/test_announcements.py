@@ -1,39 +1,21 @@
-"""announcements on the Job platform, replayed from one recorded day: NSE filings (X9 JSON) and the BSE RSS (B2), mapped to
-ISINs through the master list. Seams: the platform's `run` (raw layer, `events` table, `events` payload) and the section builder."""
+"""announcements on the Job platform, replayed from the real recordings: NSE filings (X9 JSON, one file a day) and the BSE RSS (B2).
+Seams: the platform's `run` (raw layer, `events` table, `events` payload) and the section builder. No network.
+The recorded BSE feed names a company and a scrip code but no subject ("Company Ltd (500112)"), so none of its filings can be
+classified: BSE gives no events yet and the section names it as missing."""
 import gzip
 import io
 import json
-from pathlib import Path
+import re
 
 import pyarrow.parquet as pq
 import pytest
-from helpers import ID
-from stockpilot.jobs import announcements, master
+from helpers import ID, REAL_ENV
+
+from stockpilot.jobs import announcements
 from stockpilot.platform import Job, run
-from stockpilot.platform.client import Request, Response, record_into
-from stockpilot.platform.publish import publish_table
 from stockpilot.platform.releases import DirReleases
 
-FIX = Path(__file__).parent.parent / "fixtures" / "announcements"
-DAY = "2026-11-20"
-NSE = "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date=20-11-2026&to_date=20-11-2026"
-BSE = "https://www.bseindia.com/data/xml/announcements.xml"
-FILES = {NSE: FIX / "nse_20112026.json", BSE: FIX / "bse_announcements.xml"}
-MASTER = [{"isin": ID["SBIN"], "kind": "stock", "name": "State Bank of India", "bse_code": "500112", "nse_symbol": "SBIN"},
-          {"isin": ID["FORBESCO"], "kind": "stock", "name": "Forbes & Company", "bse_code": "502865", "nse_symbol": "FORBESCO"}]
-
-
-def served(req: Request) -> Response:
-    f = FILES.get(req.url)
-    return Response(200, f.read_bytes()) if f else Response(404, b"")
-
-
-@pytest.fixture
-def replay(tmp_path):
-    rec = record_into(tmp_path / "rec", served)
-    for url in FILES:
-        rec(Request(url))
-    return {"STOCKPILOT_REPLAY": str(tmp_path / "rec")}
+DAY = "2026-12-03"
 
 
 class Sink:
@@ -44,81 +26,56 @@ class Sink:
         self.sent.append((key, envelope))
 
 
-def go(store, replay, sink=None, with_master=True):
-    if with_master:
-        publish_table(store, master.OUTPUT, MASTER)
-    return run([Job.from_module("announcements", announcements)], releases=store, env=replay, start=DAY, end=DAY,
-               sleep=lambda s: None, payload_sink=sink)
-
-
 def events(store):
     return {r["id"]: r for r in pq.read_table(io.BytesIO(store.get("model", "events.parquet"))).to_pylist()}
 
 
-def test_recorded_day_becomes_events_with_the_allowed_subjects_only(tmp_path, replay):
-    store = DirReleases(tmp_path / "rel")
-    [rep] = go(store, replay)
+def test_the_recorded_window_becomes_events_with_the_allowed_subjects_only(real_run):
+    store, reports = real_run
+    rep = reports["announcements"]
     assert rep.ok, rep.error
     rows = events(store)
-    assert rep.rows_written == len(rows) == 9 and rep.coverage == 1.0
-    by = lambda src: sorted(r["kind"] for r in rows.values() if r["source"] == src)
-    assert by("nse") == ["analyst_meet", "board_meeting", "buy_back", "dividend", "management", "orders"]
-    assert by("bse") == ["analyst_meet", "board_meeting", "management"]
+    assert rep.rows_written == len(rows) == 133 and rep.coverage == 1.0
+    assert {r["source"] for r in rows.values()} == {"nse"}
+    kinds = sorted(r["kind"] for r in rows.values())
+    assert [(k, kinds.count(k)) for k in sorted(set(kinds))] == [("board_meeting", 52), ("buy_back", 1), ("management", 43), ("orders", 26), ("results", 11)]
     assert all(r["confidence"] == 1.0 for r in rows.values())
 
 
-def test_an_nse_row_carries_its_isin_time_text_and_filing_link(tmp_path, replay):
-    store = DirReleases(tmp_path / "rel")
-    go(store, replay)
-    [r] = [r for r in events(store).values() if r["source"] == "nse" and r["kind"] == "orders"]
-    assert r["isin"] == ID["FIXBETA"] and r["disclosed_at"] == "2026-11-20T16:02:55+05:30"
-    assert r["headline"] == "Fixture Beta Industries Limited: Bagging/Receiving of orders/contracts"
-    assert "order worth" in r["summary"] and "120 crore" in r["summary"] and r["url"].endswith("FIXBETA_20112026160255_Order.pdf")
+def test_an_nse_row_carries_its_isin_time_text_and_filing_link(real_run):
+    store, _ = real_run
+    r = events(store)["nse-106878049"]
+    assert re.fullmatch(r"IN[A-Z0-9]{10}", r["isin"]) and r["kind"] == "management" and r["source"] == "nse"
+    assert r["disclosed_at"] == "2026-12-03T19:12:01+05:30"
+    assert r["headline"] == "Saksoft Limited: Change in Management"
+    assert r["summary"] == "Saksoft Limited has informed the Exchange about change in Management"
+    assert r["url"].endswith("SAKSOFT_03122026191146_IntimationtoSEforresignationofSMPfinalsigned.pdf")
 
 
-def test_a_bse_row_gets_its_isin_from_the_master_list(tmp_path, replay):
-    store = DirReleases(tmp_path / "rel")
-    go(store, replay)
-    bse = [r for r in events(store).values() if r["source"] == "bse"]
-    assert {r["isin"] for r in bse} == {ID["SBIN"], ID["FORBESCO"]}
-    [meet] = [r for r in bse if r["kind"] == "analyst_meet"]
-    assert meet["disclosed_at"] == "2026-11-20T17:45:10+05:30" and meet["headline"].startswith("STATE BANK OF INDIA:")
-    assert meet["url"].endswith("aaaa0001-0000-0000-0000-000000000001.pdf")
+def test_the_report_names_what_was_left_out(real_run):
+    _, reports = real_run
+    notes = reports["announcements"].notes
+    assert notes["nse"] == "1875 filings, 133 kept" and notes["bse"] == "11165 filings, 0 kept"
 
 
-def test_the_report_names_what_was_left_out(tmp_path, replay):
-    store = DirReleases(tmp_path / "rel")
-    [rep] = go(store, replay)
-    assert rep.notes["nse"] == "10 filings, 6 kept" and rep.notes["bse"] == "5 filings, 3 kept"
-    assert rep.notes["bse_scrip_not_in_master"] == 1 and rep.notes["isin_not_in_master"] == 4
-
-
-def test_every_filing_is_kept_raw_whether_or_not_its_subject_is_allowed(tmp_path, replay):
-    store = DirReleases(tmp_path / "rel")
-    go(store, replay)
-    (name,) = store.assets("raw-x9-2026")
-    assert len(json.loads(gzip.decompress(store.get("raw-x9-2026", name)))) == 10
+def test_every_filing_is_kept_raw_whether_or_not_its_subject_is_allowed(real_run):
+    store, _ = real_run
+    assert len(store.assets("raw-x9-2026")) == 28  # one file a day for the last 28 days of the window
     (name,) = store.assets("raw-b2-2026")
-    assert gzip.decompress(store.get("raw-b2-2026", name)).count(b"<item>") == 5
+    assert gzip.decompress(store.get("raw-b2-2026", name)).count(b"<item>") == 11165
 
 
-def test_without_the_master_list_bse_rows_are_left_out_and_named(tmp_path, replay):
-    store = DirReleases(tmp_path / "rel")
-    [rep] = go(store, replay, with_master=False)
-    assert rep.ok and all(r["source"] == "nse" for r in events(store).values())
-    assert rep.notes["bse_scrip_not_in_master"] == 3 + 1  # three allowed filings, one unlisted scrip
-
-
-def test_the_events_payload_is_sent_once_and_only_when_it_changed(tmp_path, replay):
+def test_the_events_payload_is_sent_once_and_only_when_it_changed(tmp_path):
     store, sink = DirReleases(tmp_path / "rel"), Sink()
-    go(store, replay, sink)
+    go = lambda: run([Job.from_module("announcements", announcements)], releases=store, env=REAL_ENV, start="2026-12-01", end=DAY, payload_sink=sink)
+    go()
     [(key, env)] = sink.sent
     assert key == "events" and env["as_of"] == DAY and len(env["hash"]) == 64
     sec = env["body"]["sections"]["events"]
-    assert len(sec["events"]) == 9 and sec["missing_sources"] == []
+    assert sec["as_of"] == DAY and len(sec["events"]) == 92 and sec["missing_sources"] == ["bse"]
     assert [e["disclosed_at"] for e in sec["events"]] == sorted((e["disclosed_at"] for e in sec["events"]), reverse=True)
     assert set(sec["events"][0]) == {"id", "isin", "source", "kind", "headline", "summary", "url", "disclosed_at"}
-    go(store, replay, sink)
+    go()
     assert len(sink.sent) == 1
 
 

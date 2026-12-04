@@ -163,6 +163,30 @@ def test_replay_answers_from_recordings_and_fails_without_one(store, tmp_path):
     assert not rep.ok and "no recording" in rep.error
 
 
+def test_replay_answers_a_refusal_the_recorder_saw_as_that_refusal_not_as_a_miss(store, tmp_path):
+    rec = tmp_path / "rec"
+    rec.mkdir()
+    (rec / "MANIFEST.json").write_text(json.dumps({"entries": [
+        {"url": "https://feed.test/page", "status": 200, "refused": "HTML page instead of a file", "path": None},
+        {"url": "https://feed.test/wall", "status": 403, "refused": "HTTP 403", "path": None}]}))
+    policy = Policy(retries=1, reject=lambda r: "HTML page instead of a file" if r.body[:5] == b"<html" else None)
+    [rep] = run([feed_job(urls=["https://feed.test/page", "https://feed.test/wall"], policy=policy)], releases=store,
+                env={"STOCKPILOT_REPLAY": str(rec)}, start=DAY, end=DAY, sleep=lambda s: None)
+    assert rep.ok and rep.coverage == 0 and [g.what for g in rep.gaps] == ["https://feed.test/page", "https://feed.test/wall"] and "HTML page" in rep.gaps[0].reason and "HTTP 403" in rep.gaps[1].reason
+
+
+def test_replay_never_waits_for_the_source_to_cool_down(store, tmp_path):
+    from stockpilot.platform.client import record_into
+
+    rec = tmp_path / "rec"
+    urls = ["https://feed.test/a", "https://feed.test/b"]
+    for u in urls:
+        record_into(rec, FakeSource(GOOD))(type("R", (), {"url": u, "headers": {}, "runner": "r"})())
+    waits = []
+    [rep] = run([feed_job(urls=urls, policy=Policy(min_interval=5.0))], releases=store, env={"STOCKPILOT_REPLAY": str(rec)}, start=DAY, end=DAY, sleep=waits.append)
+    assert rep.ok and waits == []
+
+
 def test_summary_rows_go_through_the_door_as_counts_only(store):
     class Door:
         def __init__(self):

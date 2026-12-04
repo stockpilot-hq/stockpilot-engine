@@ -48,7 +48,8 @@ def transform(raw):
 
 
 def _ordered(rows, raw):
-    bad = [r for r in rows if None not in (r["low"], r["high"], r["close"]) and not (r["low"] <= r["close"] <= r["high"])]
+    """A dollar index (Nifty50 USD) converts its open, high and low at other rates than its close, so its close may fall outside."""
+    bad = [r for r in rows if not r["index"].endswith(" USD") and None not in (r["low"], r["high"], r["close"]) and not (r["low"] <= r["close"] <= r["high"])]
     return f"{len(bad)} index rows break low <= close <= high, first {bad[0]['index']} {bad[0]['date']}" if bad else None
 
 

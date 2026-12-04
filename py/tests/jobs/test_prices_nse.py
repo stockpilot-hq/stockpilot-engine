@@ -1,68 +1,70 @@
-"""prices_nse on the Job platform, replayed from one recorded trading day (N2 zip and N1 delivery csv). No network."""
-from pathlib import Path
+"""prices_nse on the Job platform, replayed from the real recordings of the NSE bhavcopy (N2) and delivery file (N1) over the
+whole recorded window. No network: a missing recording fails the Job."""
+import io
 
 import pyarrow.parquet as pq
-import pytest
+from helpers import REAL_ENV
 
 from stockpilot.jobs import prices_nse
 from stockpilot.platform import Job, run
-from stockpilot.platform.client import Request, Response, record_into
 from stockpilot.platform.releases import DirReleases
-
-FIX = Path(__file__).parent.parent / "fixtures" / "prices_nse"
-DAY = "2026-11-20"
-A = "https://nsearchives.nseindia.com"
-
-
-def served(req: Request) -> Response:
-    files = {f"{A}/content/cm/BhavCopy_NSE_CM_0_0_0_20261120_F_0000.csv.zip": "BhavCopy_NSE_CM_0_0_0_20261120_F_0000.csv.zip",
-             f"{A}/products/content/sec_bhavdata_full_20112026.csv": "sec_bhavdata_full_20112026.csv"}
-    f = files.get(req.url)
-    return Response(200, (FIX / f).read_bytes()) if f else Response(404, b"")
-
-
-@pytest.fixture
-def replay(tmp_path):
-    rec = record_into(tmp_path / "rec", served)
-    for u in ("content/cm/BhavCopy_NSE_CM_0_0_0_20261120_F_0000.csv.zip", "products/content/sec_bhavdata_full_20112026.csv"):
-        rec(Request(f"{A}/{u}"))
-    return {"STOCKPILOT_REPLAY": str(tmp_path / "rec")}
 
 
 def job():
     return Job.from_module("prices_nse", prices_nse)
 
 
-def test_recorded_day_becomes_prices_raw_with_delivery(tmp_path, replay):
-    store = DirReleases(tmp_path / "rel")
-    [rep] = run([job()], releases=store, env=replay, start=DAY, end=DAY, sleep=lambda s: None)
+def prices(store):
+    return pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+
+
+def test_the_recorded_window_becomes_prices_raw_with_delivery(real_run):
+    store, reports = real_run
+    rep = reports["prices_nse"]
     assert rep.ok, rep.error
-    assert rep.rows_written == 200 and rep.coverage == 1.0
-    t = pq.read_table(__import__("io").BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
-    assert len(t) == 200 and len({(r["date"], r["symbol"], r["series"]) for r in t}) == 200
-    assert all(r["low"] <= r["close"] <= r["high"] and r["volume"] >= 0 for r in t)
-    eq = [r for r in t if r["series"] == "EQ"]
-    assert len(eq) == 150 and all(r["delivery_qty"] is not None and 0 <= r["delivery_pct"] <= 100 for r in eq)
-    assert all(r["delivery_qty"] is None for r in t if r["series"] == "BE")  # N1 shows "-" for BE
+    rows = prices(store)
+    assert rep.rows_written == len(rows) == 11955
+    assert len({r["symbol"] for r in rows}) == 30 and len({r["date"] for r in rows}) == 394  # 30 recorded stocks, 394 trading days
+    assert len({(r["date"], r["symbol"], r["series"]) for r in rows}) == len(rows)
+    assert all(r["volume"] >= 0 for r in rows)
+    [sbin] = [r for r in rows if r["symbol"] == "SBIN" and r["series"] == "EQ" and r["date"].isoformat() == "2026-12-03"]
+    assert (sbin["open"], sbin["high"], sbin["low"], sbin["close"], sbin["prev_close"]) == (1134.0, 1137.2, 1113.0, 1116.0, 1133.5)
+    assert (sbin["delivery_qty"], sbin["delivery_pct"]) == (4465483, 48.59)
 
 
-def test_second_run_with_no_source_change_writes_nothing(tmp_path, replay):
+def test_a_day_the_source_never_published_is_a_named_gap_not_a_zero_row(real_run):
+    store, reports = real_run
+    rep = reports["prices_nse"]
+    assert len(rep.gaps) == 24 and 0.97 < rep.coverage < 0.98  # 21 market holidays with no bhavcopy, 3 with no delivery file
+    assert any("20250815" in g.what for g in rep.gaps)  # Independence Day
+    assert "2025-08-15" not in {r["date"].isoformat() for r in prices(store)}
+
+
+def test_a_same_day_settlement_row_may_close_outside_the_days_range(real_run):
+    store, _ = real_run
+    [t0] = [r for r in prices(store) if r["symbol"] == "SBIN" and r["series"] == "T0" and r["date"].isoformat() == "2025-05-27"]
+    assert not (t0["low"] <= t0["close"] <= t0["high"])  # kept as the NSE published it
+
+
+def test_second_run_with_no_source_change_writes_nothing(tmp_path):
     store = DirReleases(tmp_path / "rel")
-    run([job()], releases=store, env=replay, start=DAY, end=DAY, sleep=lambda s: None)
+    window = dict(start="2026-11-02", end="2026-11-13", sleep=lambda s: None)
+    run([job()], releases=store, env=REAL_ENV, **window)
     before = store.assets("model")["prices_raw.parquet"].sha256
     puts = store.puts
-    [rep] = run([job()], releases=store, env=replay, start=DAY, end=DAY, sleep=lambda s: None)
+    [rep] = run([job()], releases=store, env=REAL_ENV, **window)
     assert rep.ok and rep.rows_written == 0 and store.puts == puts
     assert store.assets("model")["prices_raw.parquet"].sha256 == before
 
 
-def test_weekend_days_are_not_asked_for(tmp_path, replay):
+def test_weekend_days_are_not_asked_for(tmp_path):
     store = DirReleases(tmp_path / "rel")
-    [rep] = run([job()], releases=store, env=replay, start="2026-11-20", end="2026-11-22", sleep=lambda s: None)
+    [rep] = run([job()], releases=store, env=REAL_ENV, start="2026-11-27", end="2026-11-29")
     assert rep.ok and rep.coverage == 1.0  # Sat and Sun are never requested (a replay miss would fail the run)
 
 
-def test_invariants_catch_a_bad_price(tmp_path):
-    bad = [{"isin": "X", "symbol": "A", "series": "EQ", "date": DAY, "open": 1.0, "high": 2.0, "low": 1.0, "close": 3.0, "volume": 1}]
+def test_invariants_catch_a_bad_price():
+    bad = [{"isin": "X", "symbol": "A", "series": "EQ", "date": "2026-11-20", "open": 1.0, "high": 2.0, "low": 1.0, "close": 3.0, "volume": 1}]
     assert "low <= close <= high" in prices_nse._prices_ordered(bad, {})
+    assert prices_nse._prices_ordered([{**bad[0], "series": "T0"}], {}) is None
     assert "negative volume" in prices_nse._volume_not_negative([{**bad[0], "close": 1.5, "volume": -1}], {})

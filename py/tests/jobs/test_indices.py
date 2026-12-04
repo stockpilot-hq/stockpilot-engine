@@ -1,39 +1,16 @@
-"""indices on the Job platform, replayed from one recorded trading day: NSE index closes (N4) after the day's prices.
+"""indices on the Job platform, replayed from the real recordings of the NSE index closes (N4) after the days' prices.
 Seams: the platform's `run` (table + payload section), the payload sink, and the section builder. No network."""
 import io
 import json
-from pathlib import Path
 
 import pyarrow.parquet as pq
-import pytest
+from helpers import REAL_ENV
 
 from stockpilot.jobs import indices, prices_nse
 from stockpilot.platform import Job, run
-from stockpilot.platform.client import Request, Response, record_into
 from stockpilot.platform.releases import DirReleases
 
-FIX = Path(__file__).parent.parent / "fixtures"
-DAY = "2026-11-20"
-A = "https://nsearchives.nseindia.com"
-A4 = "https://nsearchives.nseindia.in"  # N4 is served from the .in host (spec #330)
-FILES = {
-    f"{A}/content/cm/BhavCopy_NSE_CM_0_0_0_20261120_F_0000.csv.zip": FIX / "prices_nse" / "BhavCopy_NSE_CM_0_0_0_20261120_F_0000.csv.zip",
-    f"{A}/products/content/sec_bhavdata_full_20112026.csv": FIX / "prices_nse" / "sec_bhavdata_full_20112026.csv",
-    f"{A4}/content/indices/ind_close_all_20112026.csv": FIX / "ind_close_all_20112026.csv",
-}
-
-
-def served(req: Request) -> Response:
-    f = FILES.get(req.url)
-    return Response(200, f.read_bytes()) if f else Response(404, b"")
-
-
-@pytest.fixture
-def replay(tmp_path):
-    rec = record_into(tmp_path / "rec", served)
-    for url in FILES:
-        rec(Request(url))
-    return {"STOCKPILOT_REPLAY": str(tmp_path / "rec")}
+DAY = "2026-12-03"
 
 
 class Sink:
@@ -48,47 +25,58 @@ def jobs():
     return [Job.from_module("prices_nse", prices_nse), Job.from_module("indices", indices)]
 
 
-def go(store, replay, sink=None):
-    return run(jobs(), releases=store, env=replay, start=DAY, end=DAY, sleep=lambda s: None, payload_sink=sink)
+def go(store, sink=None, start="2026-11-27", end=DAY):
+    return run(jobs(), releases=store, env=REAL_ENV, start=start, end=end, payload_sink=sink)
 
 
 def table(store, name):
     return pq.read_table(io.BytesIO(store.get("model", f"{name}.parquet"))).to_pylist()
 
 
-def test_recorded_day_becomes_index_levels(tmp_path, replay):
-    store = DirReleases(tmp_path / "rel")
-    _, rep = go(store, replay)
+def test_the_recorded_window_becomes_index_levels(real_run):
+    store, reports = real_run
+    rep = reports["indices"]
     assert rep.ok, rep.error
-    assert rep.rows_written == 4 and rep.coverage == 1.0
-    rows = {r["index"]: r for r in table(store, "index_levels")}
-    assert set(rows) == {"Nifty 50", "Nifty 500", "Nifty Bank", "Nifty Smallcap 250"}
-    n = rows["Nifty 50"]
-    assert (n["close"], n["change_pct"], n["pe"], n["pb"], n["div_yield"]) == (25800.6, 1.12, 21.02, 3.17, 1.32)
-    assert n["date"].isoformat() == DAY and n["volume"] == 428344270 and n["turnover"] == 42565.93
-    assert rows["Nifty Bank"]["div_yield"] == 0.97 and rows["Nifty Smallcap 250"]["change_pct"] == -0.1
+    rows = table(store, "index_levels")
+    assert rep.rows_written == len(rows) == 58894
+    assert len({r["index"] for r in rows}) == 170 and len({r["date"] for r in rows}) == 394
+    nifty = {r["date"].isoformat(): r for r in rows if r["index"] == "Nifty 50"}
+    last = nifty[DAY]
+    assert (last["close"], last["change_pct"], last["pe"], last["pb"], last["div_yield"]) == (25648.5, -0.08, 20.89, 3.15, 1.33)
+    assert last["volume"] == 302933178 and last["turnover"] == 29974.91
+    assert nifty["2025-05-02"]["close"] == 24346.7
 
 
-def test_breadth_counts_the_days_eq_stocks(tmp_path, replay):
-    store = DirReleases(tmp_path / "rel")
-    go(store, replay)
-    eq = [r for r in table(store, "prices_raw") if r["series"] == "EQ" and r["prev_close"]]
+def test_a_day_the_source_never_published_is_a_named_gap(real_run):
+    _, reports = real_run
+    rep = reports["indices"]
+    assert len(rep.gaps) == 21 and any("15082025" in g.what for g in rep.gaps)
+
+
+def test_a_dollar_index_may_close_outside_its_converted_range(real_run):
+    store, _ = real_run
+    [usd] = [r for r in table(store, "index_levels") if r["index"] == "Nifty50 USD" and r["date"].isoformat() == "2026-08-18"]
+    assert not (usd["low"] <= usd["close"] <= usd["high"])  # kept as the NSE published it
+
+
+def test_breadth_counts_the_days_eq_stocks(real_run):
+    store, _ = real_run
+    eq = [r for r in table(store, "prices_raw") if r["series"] == "EQ" and r["prev_close"] and r["date"].isoformat() == DAY]
     want = {"advances": sum(r["close"] > r["prev_close"] for r in eq), "declines": sum(r["close"] < r["prev_close"] for r in eq),
             "unchanged": sum(r["close"] == r["prev_close"] for r in eq)}
-    sections = json.loads(store.get("model", "payload_market.json"))["sections"]
-    sec = sections["indices"]["body"]
-    assert sec["breadth"] == want and sum(want.values()) == 150
+    sec = json.loads(store.get("model", "payload_market.json"))["sections"]["indices"]["body"]
+    assert sec["breadth"] == want == {"advances": 15, "declines": 15, "unchanged": 0}
     assert sec["as_of"] == DAY and sec["missing_days"] == []
-    assert next(i for i in sec["indices"] if i["name"] == "Nifty 50")["pe"] == 21.02
+    assert next(i for i in sec["indices"] if i["name"] == "Nifty 50")["pe"] == 20.89
 
 
-def test_payload_is_sent_once_and_only_when_it_changed(tmp_path, replay):
+def test_payload_is_sent_once_and_only_when_it_changed(tmp_path):
     store, sink = DirReleases(tmp_path / "rel"), Sink()
-    go(store, replay, sink)
+    go(store, sink)
     [(key, env)] = sink.sent
     assert key == "market" and env["as_of"] == DAY and set(env) == {"key", "as_of", "built_at", "hash", "body"}
     assert "indices" in env["body"]["sections"] and len(env["hash"]) == 64
-    go(store, replay, sink)
+    go(store, sink)
     assert len(sink.sent) == 1  # same content, same hash: nothing is written again
 
 
@@ -100,6 +88,7 @@ def test_a_day_with_prices_but_no_index_close_is_named():
     assert body["breadth"] == {"advances": 0, "declines": 0, "unchanged": 1}  # breadth of the as_of day, not a later one
 
 
-def test_an_invalid_close_fails_the_job(tmp_path):
+def test_an_invalid_close_fails_the_job():
     bad = [{"date": DAY, "index": "X", "open": 1.0, "high": 2.0, "low": 1.0, "close": 3.0}]
     assert "low <= close <= high" in indices._ordered(bad, {})
+    assert indices._ordered([{**bad[0], "index": "X USD"}], {}) is None

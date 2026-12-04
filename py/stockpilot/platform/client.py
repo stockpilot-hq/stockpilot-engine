@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import threading
 import time
 import urllib.error
@@ -77,13 +78,30 @@ def _path(root: Path, url: str) -> Path:
     return root / u.netloc / hashlib.sha1((u.path + "?" + u.query).encode()).hexdigest()[:20]
 
 
+def _refusals(root: Path) -> dict[str, Response]:
+    """What the recorder saw refused after every retry (the manifest lists them, with no file): an HTML page where a file
+    should be, or an HTTP error. Replayed as the same refusal, so the Job names a gap exactly as it did live."""
+    manifest = root / "MANIFEST.json"
+    if not manifest.exists():
+        return {}
+    out = {}
+    for e in json.loads(manifest.read_text())["entries"]:
+        if e.get("refused") and not e.get("path"):
+            status = int(e["refused"].removeprefix("HTTP ")) if e["refused"].startswith("HTTP ") else e["status"]
+            out[e["url"]] = Response(status, b"<html><body>refused</body></html>" if status == 200 else b"")
+    return out
+
+
 def replay_transport(root: str | Path) -> Transport:
     """Every request answers from recorded bytes under `<root>/<host>/<path-hash>`; no recording fails the run."""
     root = Path(root)
+    refused = _refusals(root)
 
     def answer(req: Request) -> Response:
         p = _path(root, req.url)
         if not p.exists():
+            if req.url in refused:
+                return refused[req.url]
             raise ReplayMiss(f"no recording for {req.url}")
         status = int(p.with_name(p.name + ".status").read_text()) if p.with_name(p.name + ".status").exists() else 200
         return Response(status, p.read_bytes())

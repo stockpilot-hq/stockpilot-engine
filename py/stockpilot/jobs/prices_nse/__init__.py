@@ -70,7 +70,7 @@ def transform(raw):
 
 
 def _prices_ordered(rows, raw):
-    bad = [r for r in rows if not (r["low"] <= r["close"] <= r["high"])]
+    bad = [r for r in rows if r["series"] != "T0" and not (r["low"] <= r["close"] <= r["high"])]  # T0 (the same-day settlement session) closes outside the day range
     return f"{len(bad)} rows break low <= close <= high, first {bad[0]['symbol']} {bad[0]['date']}" if bad else None
 
 

@@ -20,6 +20,7 @@ BSE_FEED = "https://www.bseindia.com/data/xml/announcements.xml"
 IST = timezone(timedelta(hours=5, minutes=30))
 AFTER = ("master",)  # the BSE scrip code -> ISIN map is the master list
 READS = ("master",)
+NSE_DAYS = 28
 WINDOW_DAYS = 3  # the Events section holds the newest filing day and the two before it
 MAX_EVENTS = 300
 SUMMARY_CHARS = 280
@@ -48,7 +49,8 @@ def kind_of(subject: str) -> str | None:
 
 
 def nse_urls(window: Window):
-    for day in window.days():
+    """One file per day, paced at 1.1 s: only the window's last NSE_DAYS days, as the section shows 3 and an older filing is not worth the wait."""
+    for day in window.days()[-NSE_DAYS:]:
         yield Item(NSE_API.format(d=date.fromisoformat(day).strftime("%d-%m-%Y")), day)
 
 

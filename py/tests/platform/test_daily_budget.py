@@ -7,16 +7,10 @@ import pkgutil
 import re
 from pathlib import Path
 
-import pytest
-
 import stockpilot.jobs as jobs_pkg
-from stockpilot.platform import Job, run
-from stockpilot.platform.client import Request, Response, record_into
-from stockpilot.platform.releases import DirReleases
 
 ROOT = Path(__file__).resolve().parents[3]
 BUDGET = json.loads((ROOT / "config" / "daily-budget.json").read_text())
-FIX = ROOT / "py" / "tests" / "fixtures"
 ROUTE = re.compile(r'app\.get\(\s*["`]([^"`]+)["`]\s*,\s*(?:ctx\.guard\.person\b|person\b|ownerOnly\(ctx\))')
 
 
@@ -71,36 +65,11 @@ def test_every_platform_job_has_a_line():
     assert not missing, f"platform Jobs with no line in config/daily-budget.json: {missing}"
 
 
-A, A4 = "https://nsearchives.nseindia.com", "https://nsearchives.nseindia.in"
-FILES = {
-    f"{A}/content/cm/BhavCopy_NSE_CM_0_0_0_20261120_F_0000.csv.zip": FIX / "prices_nse" / "BhavCopy_NSE_CM_0_0_0_20261120_F_0000.csv.zip",
-    f"{A}/products/content/sec_bhavdata_full_20112026.csv": FIX / "prices_nse" / "sec_bhavdata_full_20112026.csv",
-    f"{A4}/content/indices/ind_close_all_20112026.csv": FIX / "ind_close_all_20112026.csv",
-    "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/raw-flows/flows-2026-11-20.json.zst": FIX / "flows" / "flows-2026-11-20.json.zst",
-    "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date=20-11-2026&to_date=20-11-2026": FIX / "announcements" / "nse_20112026.json",
-    "https://www.bseindia.com/data/xml/announcements.xml": FIX / "announcements" / "bse_announcements.xml",
-}
-
-
-class _Sink:
-    def publish(self, key, envelope):
-        pass
-
-
-@pytest.fixture
-def recorded(tmp_path):
-    rec = record_into(tmp_path / "rec", lambda r: Response(200, FILES[r.url].read_bytes()))
-    for url in FILES:
-        rec(Request(url))
-    return {"STOCKPILOT_REPLAY": str(tmp_path / "rec")}
-
-
-def test_a_recorded_run_reports_no_more_d1_rows_than_its_line(tmp_path, recorded):
-    mods = {n: importlib.import_module(f"stockpilot.jobs.{n}") for n in ("prices_nse", "indices", "flows", "movers", "announcements")}
-    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=DirReleases(tmp_path / "rel"), env=recorded,
-                  start="2026-11-20", end="2026-11-20", sleep=lambda s: None, payload_sink=_Sink())
-    for rep in reports:
+def test_a_recorded_run_reports_no_more_d1_rows_than_its_line(real_run):
+    _, reports = real_run
+    for name in ("prices_nse", "master", "indices", "flows", "movers", "announcements"):
+        rep = reports[name]
         assert rep.ok, rep.error
         d1_written = rep.payloads_sent * 2  # a payload's Part and the run record
-        line = BUDGET["jobs"][rep.name]
-        assert d1_written <= line["rows_written"], f"{rep.name} wrote {d1_written} D1 rows, its line allows {line['rows_written']}"
+        line = BUDGET["jobs"][name]
+        assert d1_written <= line["rows_written"], f"{name} wrote {d1_written} D1 rows, its line allows {line['rows_written']}"

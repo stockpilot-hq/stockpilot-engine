@@ -13,14 +13,16 @@ RELEASE = "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/
 POLICY = Policy(min_interval=0.2, retries=3, backoff=2.0, breaker=5)
 AFTER = ("prices_nse",)  # the trading days that should have a file come from the day's prices
 SHOWN_DAYS = 20
+SAVED_WEEKDAYS = 30
 CATEGORIES = {"FII": "FII", "DII": "DII"}
 TOLERANCE = 0.05  # NSE rounds each figure to 2 decimals
 
 
 def x8_urls(window: Window):
-    for day in window.days():
-        if datetime.strptime(day, "%Y-%m-%d").weekday() < 5:  # noqa: DTZ007 - a calendar day
-            yield Item(f"{RELEASE}/flows-{day}.json.zst", day)
+    """The window's last SAVED_WEEKDAYS weekdays: NSE serves one day, so no file exists from before the saving began."""
+    days = [d for d in window.days() if datetime.strptime(d, "%Y-%m-%d").weekday() < 5]  # noqa: DTZ007 - a calendar day
+    for day in days[-SAVED_WEEKDAYS:]:
+        yield Item(f"{RELEASE}/flows-{day}.json.zst", day)
 
 
 SOURCES = [Source("x8", x8_urls, POLICY)]

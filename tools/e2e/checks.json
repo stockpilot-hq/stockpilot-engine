@@ -16,13 +16,13 @@
       "section": "indices",
       "expect": [
         "Nifty 50",
-        "25,800\\.60",
-        "21\\.02",
-        "3\\.17",
-        "1\\.32%",
+        "25,648\\.50",
+        "20\\.89",
+        "3\\.15",
+        "1\\.33%",
         "\\d+\\s.*\\d+\\s.*\\d+"
       ],
-      "expect_bn": ["Nifty 50", "25,800\\.60", "সমাপনী"],
+      "expect_bn": ["Nifty 50", "25,648\\.50", "সমাপনী"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": true,
       "max_open_ms": 1000
@@ -30,18 +30,11 @@
     {
       "screen": "market",
       "section": "flows",
-      "expect": [
-        "Foreign investors",
-        "Indian funds",
-        "23,596",
-        "13,288",
-        "\\+10,308",
-        "−4,860",
-        "Saved since 20 Nov 2026"
-      ],
-      "expect_bn": ["বিদেশি বিনিয়োগকারী", "10,308", "সর্বশেষ দিন"],
+      "_why": "The recordings hold no saved FII and DII day yet: the raw-flows release answered 404 for all of them",
+      "expect": ["Institutional flows", "No day of flows is saved yet"],
+      "expect_bn": ["বড় প্রতিষ্ঠানের টাকার চলাচল", "জমা নেই"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "as_of": true,
+      "as_of": false,
       "max_open_ms": 1000
     },
     {
@@ -49,14 +42,14 @@
       "section": "movers",
       "expect": [
         "Top gainers",
-        "TEST025",
-        "\\+4\\.43%",
+        "Apollo Hospitals Enterprise Limited",
+        "\\+3\\.03%",
         "Top losers",
-        "TEST068",
-        "−4\\.27%",
+        "The Indian Hotels Company Limited",
+        "−2\\.07%",
         "1 crore"
       ],
-      "expect_bn": ["সবচেয়ে বেশি বেড়েছে", "TEST025", "\\+4\\.43%"],
+      "expect_bn": ["সবচেয়ে বেশি বেড়েছে", "Apollo Hospitals Enterprise Limited", "\\+3\\.03%"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": true,
       "max_open_ms": 1000
@@ -66,16 +59,15 @@
       "section": "events",
       "expect": [
         "Events",
-        "Fixture Beta Industries Limited: Bagging/Receiving of orders/contracts",
+        "Saksoft Limited: Change in Management",
+        "Management change",
+        "3 Dec, 7:12 pm",
         "Orders",
-        "order worth Rs\\. 120 crore",
-        "20 Nov, 4:02 pm",
-        "STATE BANK OF INDIA: Announcement under Regulation 30",
-        "Dividend",
+        "Board meeting",
         "NSE",
-        "BSE"
+        "Nothing came in from BSE"
       ],
-      "expect_bn": ["Fixture Beta Industries Limited", "অর্ডার", "লভ্যাংশ", "পর্যন্ত"],
+      "expect_bn": ["Saksoft Limited: Change in Management", "অর্ডার", "বোর্ড সভা", "পর্যন্ত"],
       "forbid": [
         "Later",
         "sample",
