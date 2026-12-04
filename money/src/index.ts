@@ -3,6 +3,7 @@
 export * as allocation from "./budget/allocation";
 export * as budget from "./budget/budget";
 export * as callline from "./callline/callline";
+export * as holdcalls from "./callline/holdcalls";
 export * as dates from "./core/dates";
 export * as kinds from "./core/kinds";
 export * as round from "./core/round";

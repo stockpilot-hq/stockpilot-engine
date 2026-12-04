@@ -95,25 +95,60 @@
     },
     {
       "screen": "today",
-      "section": "events",
+      "section": "today",
+      "_why": "#378: the invented holdings put one stock far above the single-stock cap, so Today says Trim, says why, and says which sync the holdings come from. The recordings' history is too thin for a model view (see stock-call), so there is no Sell or Buy; both are covered by the money table.",
+      "widths": [1440, 400],
       "expect": [
-        "Events",
-        "Saksoft Limited: Change in Management",
-        "Management change",
-        "3 Dec, 7:12 pm",
-        "Orders",
-        "Board meeting",
-        "NSE",
-        "Nothing came in from BSE"
+        "Trim LT\\.",
+        "Holdings as of 2 Dec\\.",
+        "Larsen & Toubro",
+        "\\d+% of what you hold; one stock should stay under 15%",
+        "Sell about \\d+ shares",
+        "Calls are from 3 Dec"
       ],
-      "expect_bn": ["Saksoft Limited: Change in Management", "অর্ডার", "বোর্ড সভা", "পর্যন্ত"],
+      "expect_bn": ["LT", "আপনার মোট শেয়ারের \\d+%", "ফিরতে প্রায় \\d+টি শেয়ার বিক্রি করুন", "2 ডিসে"],
+      "forbid": ["Later", "sample", "under maintenance", "Nothing to do today", "Sell LT"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "today",
+      "section": "market-health",
+      "_why": "#378: the market line from the indices payload (the Nifty 50's close and day move, and the breadth of the same day)",
+      "expect": [
+        "How the market looks",
+        "Nifty 50 closed at 25,648\\.50, down 0\\.08%\\.",
+        "15 stocks rose and 15 fell\\."
+      ],
+      "expect_bn": ["Nifty 50 বন্ধ হয়েছে 25,648\\.50-এ", "0\\.08% কমে", "শেয়ার বেড়েছে"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "today",
+      "section": "events",
+      "_why": "#378: only the filings of held or watched stocks (the invented holdings and watchlist), newest first: L&T's two order filings of 1 and 2 Dec; the other 120-odd companies' filings are not on Today",
+      "expect": [
+        "Filings on stocks you hold or watch",
+        "Larsen & Toubro Limited: Bagging/Receiving of orders/contracts",
+        "Orders",
+        "2 Dec",
+        "NSE",
+        "Filings up to 3 Dec 2026"
+      ],
+      "expect_bn": [
+        "Larsen & Toubro Limited: Bagging/Receiving of orders/contracts",
+        "অর্ডার",
+        "পর্যন্ত"
+      ],
       "forbid": [
         "Later",
         "sample",
         "under maintenance",
-        "Credit rating",
+        "Saksoft",
         "Trading Window",
-        "Allotment of Securities"
+        "Nothing came in"
       ],
       "as_of": true,
       "max_open_ms": 1000

@@ -37,7 +37,7 @@ export const DEFAULT_BANNERED_SECTIONS: Readonly<Record<string, readonly string[
 
 /** The parts of a screen the owner can switch off on their own (Admin, Screens): the `section` of `banner.<screen>.<section>`. */
 export const SCREEN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
-  today: ["calls", "money", "market"],
+  today: ["calls", "market"],
   portfolio: ["analysis", "tax", "plan"],
   market: ["funds", "exposure"],
   watchlist: ["added"],

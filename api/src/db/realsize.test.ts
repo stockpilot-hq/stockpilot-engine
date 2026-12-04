@@ -1,6 +1,6 @@
 // Real size: production holds ~75 holdings and watchlists of hundreds. D1 binds 100 values a statement; the test
 // database refuses more, so a query that binds a whole list fails here, not on the night of the switch.
-import type { StockInfoResponse, TodayResponse, WatchlistResponse } from "@stockpilot/contract";
+import type { StockInfoResponse, WatchlistResponse } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { publishParts, stockParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";
@@ -46,19 +46,6 @@ async function big() {
   r.exec("commit");
   return t;
 }
-
-it("Today answers with more than 100 held and watched stocks, all named and priced", async () => {
-  const t = await big();
-  const res = await t.app.request("/api/today");
-  expect(res.status).toBe(200);
-  const d = (await res.json()) as TodayResponse;
-  const all = Object.values(d.groups).flat();
-  expect(all.length).toBeGreaterThan(100);
-  for (const s of all) {
-    expect(s.name).toBeTruthy();
-    expect(s.price).toBeGreaterThan(0);
-  }
-});
 
 it("Watchlist answers with more than 100 stocks, each named, priced and with its call", async () => {
   const t = await big();

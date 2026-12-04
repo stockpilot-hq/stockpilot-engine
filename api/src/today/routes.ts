@@ -1,65 +1,51 @@
-// GET /api/today: the day's call line (one money function, shared with the email), money left, market health, and the
-// held and watched stocks grouped by their call. Money left and the portfolio are not headline items: they ride along.
+// GET /api/today: what to do today. The stocks we hold (the latest Kite sync, read only) or watch, each with its head and
+// call Part; the money rules (`money` holdcalls) turn them into Sell, Trim and Buy calls with their reasons. Below the
+// calls: the filings that touch those stocks and one market line from the indices. Nothing here is a model's opinion that
+// the code did not screen: the calls are the stock_call Job's, the rules are code.
 import {
-  BUSY_MOVE_PCT,
-  callChip,
+  type EventRow,
+  type EventsPayload,
+  type MarketPayload,
+  PAYLOAD_PART,
+  payloadDataset,
+  type StockCall,
+  type StockHead,
+  stockPart,
+  type TodayCall,
   type TodayResponse,
-  type TodayStock,
-  type Verdict,
 } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { callLine } from "../../../money/src/callline/callline";
+import { type StockDay, todayCalls } from "../../../money/src/callline/holdcalls";
 import { type Ctx, istDay, istText } from "../app";
-import { changesOf } from "../calls/change";
-import { currentCall, latestCalls } from "../calls/latest";
-import { readDataset, warmStocks } from "../publish/read";
-import { stockInfo } from "../stocks/info";
+import { readCurrent } from "../publish/parts";
+import { marketLine } from "./marketline";
 
-type CallRow = {
-  symbol: string;
-  exchange: string;
-  verdict: string;
-  chance: number | null;
-  made_on: string;
-};
-
-/** The Today group a call chip's word belongs to. */
-const GROUP_OF_CHIP = {
-  sell: "sell",
-  weak: "weak",
-  keep: "fine_keep",
-  buy: "close_to_buy",
-} as const satisfies Record<
-  NonNullable<ReturnType<typeof callChip>>,
-  keyof TodayResponse["groups"]
->;
-
-/** The rows a statement answers. */
 const rowsOf = <T>(done: Promise<unknown>): Promise<T[]> =>
   done.then((r) => (r as { results: T[] }).results);
+
+/** One section's body of one stock, or null when the Part is not there. */
+async function section<T>(ctx: Ctx, symbol: string, name: "head" | "call"): Promise<T | null> {
+  const found = await readCurrent<{ body: T }>(ctx, "payload_stock", stockPart(symbol, name));
+  return found?.body.body ?? null;
+}
 
 export default function routes(ctx: Ctx) {
   const app = new Hono();
 
   app.get("/api/today", ctx.guard.person, async (c) => {
     const day = istDay(ctx.now());
-    // Every read that does not depend on another goes out together: the owner's small tables, the night's market Part and
-    // the layouts of the per-stock datasets. Then the stocks' slices and the call changes, together. A stock the Parts do
-    // not cover is looked up in a last, third step. Three trips one after another at most.
-    const [held, watched, hidden, budget, spent, newsRows, market] = await Promise.all([
-      rowsOf<{ symbol: string }>(
+    const [holdings, watched, hidden, budget, spent] = await Promise.all([
+      rowsOf<{ symbol: string; quantity: number; snapshot_at: string }>(
         ctx.d1
           .prepare(
-            `select distinct h.symbol from holdings h join (select account, source, max(snapshot_at) as at from holdings group by account, source) m on m.account = h.account and m.source = h.source and m.at = h.snapshot_at where h.kind = 'stock'`,
+            `select h.symbol, h.quantity, h.snapshot_at from holdings h join (select account, source, max(snapshot_at) as at from holdings group by account, source) m on m.account = h.account and m.source = h.source and m.at = h.snapshot_at where h.kind = 'stock'`,
           )
           .all(),
-      ).then((rows) => new Set(rows.map((x) => x.symbol))),
-      rowsOf<{ id: string }>(
-        ctx.d1.prepare("select id from watchlist where kind = 'stock'").all(),
-      ).then((rows) => new Set(rows.map((x) => x.id))),
+      ),
+      rowsOf<{ id: string }>(ctx.d1.prepare("select id from watchlist where kind = 'stock'").all()),
       rowsOf<{ symbol: string }>(
         ctx.d1.prepare("select symbol from not_now where until > ?").bind(istText(ctx.now())).all(),
-      ).then((rows) => new Set(rows.map((x) => x.symbol))),
+      ),
       ctx.d1
         .prepare("select amount_inr from money_budgets where month = ?")
         .bind(day.slice(0, 7))
@@ -70,134 +56,79 @@ export default function routes(ctx: Ctx) {
         )
         .bind(`${day.slice(0, 7)}-01`, `${day.slice(0, 7)}-32`)
         .first() as Promise<{ s: number } | null>,
-      // News about the company itself, from the last three days, newest first.
-      rowsOf<{ symbol: string; direction: "good" | "bad" }>(
-        ctx.d1
-          .prepare(
-            "select symbol, direction from news_impact where relation = 'self' and sector_only = 0 and direction in ('good', 'bad') and judged_at >= ? order by judged_at desc, weight desc limit 200",
-          )
-          .bind(istText(new Date(ctx.now().getTime() - 3 * 86400000)))
-          .all(),
-      ),
-      // The night's market Part: one row.
-      readDataset<Record<string, unknown>>(ctx, "market").then((rows) => rows[0]),
-      warmStocks(ctx, ["calls_runs", "facts", "history", "universe"]),
-    ] as const);
-    const moneyLeft = budget ? budget.amount_inr - (spent?.s ?? 0) : null;
-    const mine = (symbol: string) =>
-      (held.has(symbol) || watched.has(symbol)) && !hidden.has(symbol);
-
-    // Today is about our own stocks: only calls on what we hold or watch are read (every listed stock has a call), and a
-    // company with a call on both exchanges appears once, on its NSE call.
-    const wanted = [...new Set([...held, ...watched])];
-    // The one call a stock shows everywhere (calls/latest.ts): the night's parts, the table only until published.
-    const callsOf = latestCalls(ctx, wanted).then((current) =>
-      [...current.values()].flatMap((rows) => {
-        const c = currentCall(rows);
-        return c ? [c as CallRow] : [];
-      }),
-    );
-    const [calls, info, changes] = await Promise.all([
-      callsOf,
-      stockInfo(ctx, wanted),
-      changesOf(
-        ctx,
-        wanted.filter(mine),
-        callsOf.then(
-          (rows) =>
-            new Map(
-              rows.map((x) => [
-                x.symbol,
-                { made_on: x.made_on, verdict: x.verdict as Verdict, chance: x.chance },
-              ]),
-            ),
-        ),
-      ),
     ]);
+    const quantity = new Map<string, number>();
+    for (const h of holdings) quantity.set(h.symbol, (quantity.get(h.symbol) ?? 0) + h.quantity);
+    const holdingsAsOf = holdings.reduce<string | null>(
+      (a, h) => (a && a > h.snapshot_at ? a : h.snapshot_at),
+      null,
+    );
+    const wanted = [...new Set([...quantity.keys(), ...watched.map((w) => w.id)])].sort();
 
-    const line = callLine({
-      calls: calls.map((x) => ({
-        symbol: x.symbol,
-        verdict: x.verdict,
-        chance: x.chance,
-        madeOn: x.made_on,
-      })),
-      held,
+    // Each stock's head and call Part, side by side; a stock with no head (no price) is not shown.
+    const [parts, events, market] = await Promise.all([
+      Promise.all(
+        wanted.map(async (symbol) => ({
+          symbol,
+          head: await section<StockHead>(ctx, symbol, "head"),
+          call: await section<StockCall>(ctx, symbol, "call"),
+        })),
+      ),
+      readCurrent<EventsPayload>(ctx, payloadDataset("events"), PAYLOAD_PART),
+      readCurrent<MarketPayload>(ctx, payloadDataset("market"), PAYLOAD_PART),
+    ]);
+    const known = parts.filter((p): p is typeof p & { head: StockHead } => p.head !== null);
+    const stocks: StockDay[] = known.map((p) => ({
+      symbol: p.symbol,
+      verdict: p.call?.verdict ?? "No view yet",
+      chance: p.call?.chance ?? null,
+      price: p.head.close,
+      stopAt: p.call?.sell_at_once_at ?? null,
+      held: quantity.has(p.symbol) ? { quantity: quantity.get(p.symbol) as number } : null,
+    }));
+    const moneyLeft = budget ? budget.amount_inr - (spent?.s ?? 0) : null;
+    const { calls, line } = todayCalls({
+      stocks,
       moneyLeft,
-      notNow: hidden,
+      notNow: new Set(hidden.map((h) => h.symbol)),
     });
-    const chanceOf = new Map(calls.map((x) => [x.symbol, x.chance]));
-    const stock = (symbol: string): TodayStock => ({
-      symbol,
-      chance: chanceOf.get(symbol) ?? null,
-      held: held.has(symbol),
-      name: null,
-      sector: null,
-      spark: [],
-      price: null,
-      prev_close: null,
-      price_on: null,
-      change: changes.get(symbol) ?? null,
-      ...info.get(symbol),
+
+    const byHead = new Map(known.map((p) => [p.symbol, p.head]));
+    const rows: TodayCall[] = calls.map((x) => {
+      const h = byHead.get(x.symbol) as StockHead;
+      return {
+        symbol: x.symbol,
+        name: h.name,
+        action: x.action,
+        chance: x.chance,
+        held: quantity.has(x.symbol),
+        price: h.close,
+        prev_close: h.prev_close,
+        price_on: h.as_of,
+        why: x.why,
+      };
     });
-    const groups: TodayResponse["groups"] = {
-      sell: [],
-      weak: [],
-      fine_keep: [],
-      close_to_buy: [],
-      unusual: [],
+
+    // Filings of the stocks we hold or watch (their ISINs are in the heads), newest first.
+    const ours = new Set(known.map((p) => p.head.isin));
+    const section_ = events?.body.body.sections.events;
+    const mine: EventRow[] = (section_?.events ?? [])
+      .filter((e) => ours.has(e.isin))
+      .sort((a, b) =>
+        a.disclosed_at < b.disclosed_at ? 1 : a.disclosed_at > b.disclosed_at ? -1 : 0,
+      );
+
+    const out: TodayResponse = {
+      line,
+      calls: rows,
+      as_of: known.reduce<string | null>(
+        (a, p) => (p.call && (!a || p.call.as_of > a) ? p.call.as_of : a),
+        null,
+      ),
+      holdings_as_of: holdingsAsOf ? holdingsAsOf.slice(0, 10) : null,
+      events: { as_of: mine.length ? (section_?.as_of ?? null) : null, rows: mine },
+      market: marketLine(market?.body.body.sections.indices),
     };
-    const grouped = new Set<string>();
-    for (const x of calls) {
-      const chip = callChip(x.verdict as Verdict);
-      const g = chip && GROUP_OF_CHIP[chip];
-      if (g && mine(x.symbol)) {
-        groups[g].push(stock(x.symbol));
-        grouped.add(x.symbol);
-      }
-    }
-    // A stock we own or watch that moved a lot in a day and has no call group of its own: unusual today.
-    for (const symbol of wanted) {
-      const i = info.get(symbol);
-      if (grouped.has(symbol) || hidden.has(symbol) || !i?.price || !i.prev_close) continue;
-      if (Math.abs((i.price / i.prev_close - 1) * 100) >= BUSY_MOVE_PCT)
-        groups.unusual.push(stock(symbol));
-    }
-    for (const g of Object.values(groups)) g.sort((a, b) => a.symbol.localeCompare(b.symbol));
-
-    // A stock once, newest news first.
-    const newsSeen = new Set<string>();
-    const news = newsRows
-      .filter((r) => mine(r.symbol) && !newsSeen.has(r.symbol) && newsSeen.add(r.symbol))
-      .slice(0, 8);
-    const verdictOf = new Map(calls.map((x) => [x.symbol, x.verdict]));
-
-    // The night's market Part: one row.
-    const parsed = market;
-    const asOf = calls.reduce<string | null>((a, x) => (a && a > x.made_on ? a : x.made_on), null);
-    const out = {
-      call_line: line,
-      money_left_inr: moneyLeft,
-      market: parsed
-        ? {
-            ...parsed,
-            sentences: JSON.parse(String(parsed.sentences_json)),
-            sentences_json: undefined,
-          }
-        : null,
-      groups,
-      news: news.map((r) => ({
-        symbol: r.symbol,
-        name: info.get(r.symbol)?.name ?? null,
-        verdict: verdictOf.get(r.symbol) ?? null,
-        direction: r.direction,
-      })),
-      line_stocks: line.symbols.map(stock),
-      as_of: asOf,
-      stale_held: [...held]
-        .filter((s) => !calls.some((x) => x.symbol === s && asOf && x.made_on >= asOf))
-        .sort(),
-    } as TodayResponse;
     return c.json(out);
   });
 

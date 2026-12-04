@@ -9,7 +9,9 @@
 //   click     a regex for the text of a tab or button to press first (a screen's List / Table switch);
 //   hover     a selector inside the section to move the mouse over (the chart's readout shows the bar under it);
 //   widths    sizes to run at (default both);  visible / hidden: { "<size>": [selector] } that must (not) show at that size.
-// jobs.json may add `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from).
+// jobs.json may add `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
+// and `holdings` (with `holdings_synced_at`): INVENTED holdings written as one Kite sync before the pages open (owner data never
+// enters the public repo, so a run has none of its own).
 // Needs: `pnpm --filter @stockpilot/web build` done, `uv sync --frozen --project py`, and `playwright` resolvable
 // (NODE_PATH=$(npm root -g) where it is installed globally). Exits 1 on any failure.
 import { spawn, spawnSync } from "node:child_process";
@@ -17,6 +19,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
@@ -96,6 +99,17 @@ async function seedWatchlist(base, symbols) {
     check(res.ok, `starred ${id} on the Watchlist (${res.status})`);
     await new Promise((r) => setTimeout(r, 1100));
   }
+}
+
+/** Writes the invented holdings as one Kite sync into the local app's database. */
+function seedHoldings(dir, holdings, at) {
+  const db = new DatabaseSync(join(dir, "app.db"));
+  const add = db.prepare(
+    "insert into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values ('invented', 'kite', ?, 'stock', ?, null, ?, ?)",
+  );
+  for (const h of holdings) add.run(at, h.symbol, h.quantity, h.avg_price);
+  db.close();
+  check(true, `synced ${holdings.length} invented holdings (${at})`);
 }
 
 async function openSection(browser, base, c, [size, width, height], lang) {
@@ -202,6 +216,7 @@ async function main() {
   try {
     const spec = read("jobs.json");
     if (runJobs(dir, spec)) {
+      seedHoldings(dir, spec.holdings ?? [], spec.holdings_synced_at);
       await seedWatchlist(app.base, spec.watchlist ?? []);
       for (const c of read("checks.json").checks)
         for (const size of SIZES)
