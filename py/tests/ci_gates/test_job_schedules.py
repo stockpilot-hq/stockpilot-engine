@@ -24,8 +24,8 @@ def problems(files, kind):
 
 
 def test_a_job_with_a_schedule_fails():
-    assert problems({"calendar.yml": wf("calendar", ["30 1 * * *"])}, "schedule")
-    assert problems({"news.yml": wf("news", ["0 * * * *"])}, "schedule")
+    assert problems({"documents.yml": wf("documents", ["30 1 * * *"])}, "schedule")
+    assert problems({"run.yml": wf("run", ["0 * * * *"])}, "schedule")
 
 
 def test_a_workflow_nobody_classified_fails():
@@ -56,7 +56,7 @@ def test_feeds_may_have_the_one_schedule():
 
 
 def test_a_second_workflow_with_a_schedule_fails():
-    assert problems({"feeds.yml": feeds(), "calendar.yml": wf("calendar", ["30 1 * * *"])}, "calendar.yml")
+    assert problems({"feeds.yml": feeds(), "documents.yml": wf("documents", ["30 1 * * *"])}, "documents.yml")
 
 
 def test_feeds_fails_on_cloudflare_or_production_reads_or_wider_permissions():

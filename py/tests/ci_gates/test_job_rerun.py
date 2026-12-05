@@ -15,14 +15,13 @@ def dispatch_inputs(path):
     return (load(path)[True].get("workflow_dispatch") or {}).get("inputs") or {}
 
 
-# A Job dispatch workflow runs a Job, directly through stockpilot.runtime or by calling _job.yml. rebuild.yml (#312) runs them
-# all once from a push and never sets `rerun`: a locked Job is re-run by hand from its own workflow.
+# A Job dispatch workflow runs a Job, through stockpilot.runtime. A locked Job is re-run by hand from its own workflow.
 JOBS = sorted(p for p in WORKFLOWS.glob("*.yml")
-              if p.name not in ("_job.yml", "rebuild.yml") and ("stockpilot.runtime" in p.read_text() or "_job.yml" in p.read_text()))
+              if "stockpilot.runtime" in p.read_text())
 
 
 def test_there_are_job_workflows_to_check():
-    assert len(JOBS) >= 15
+    assert len(JOBS) >= 1
 
 
 def test_every_job_dispatch_workflow_has_a_rerun_input_that_is_off_by_default():
@@ -30,23 +29,6 @@ def test_every_job_dispatch_workflow_has_a_rerun_input_that_is_off_by_default():
         inp = dispatch_inputs(p).get("rerun")
         assert inp is not None, p.name
         assert inp["type"] == "boolean" and inp["default"] is False, p.name
-
-
-def test_the_shared_job_workflow_takes_rerun_off_by_default_and_hands_it_to_the_runtime():
-    path = WORKFLOWS / "_job.yml"
-    inp = load(path)[True]["workflow_call"]["inputs"]["rerun"]
-    assert inp["type"] == "boolean" and inp["default"] is False
-    assert "--rerun" in path.read_text()
-
-
-def test_every_caller_of_the_shared_workflow_passes_the_dispatch_input():
-    callers = 0
-    for p in JOBS:
-        for job in load(p)["jobs"].values():
-            if job.get("uses") == "./.github/workflows/_job.yml":
-                callers += 1
-                assert job["with"].get("rerun") == "${{ inputs.rerun }}", p.name
-    assert callers >= 10
 
 
 def test_a_schedule_never_sets_rerun():

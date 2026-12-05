@@ -1,8 +1,6 @@
 """Fixtures shared by several test files; a file that needs something different defines its own `db`."""
 import pytest
 
-from stockpilot import store
-
 
 @pytest.fixture(scope="session")
 def real_run(tmp_path_factory):
@@ -65,13 +63,6 @@ def full_run(tmp_path_factory):
     mods = dict(prices_nse=prices_nse, master=master, stock_chart=stock_chart)
     reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, payload_sink=sink)
     return store, {r.name: r for r in reports}, sink.parts
-
-
-@pytest.fixture
-def db(tmp_path):
-    return store.open(tmp_path / "sp.duckdb")
-
-
 
 
 # Tests that read the private tree (ops/, docs/, .github/), which the public code copy does not carry (publish.py allow list).
