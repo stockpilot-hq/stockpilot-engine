@@ -85,6 +85,6 @@ def test_shards_go_to_the_store_with_the_run_pointer_last_and_only_when_they_cha
     rel, store = DirReleases(tmp_path), Store()
     publish_stock_sections(rel, job("head", {"TCS": head("TCS")}), None)
     assert publish_screens(rel, store, "r1") is True
-    assert list(store.puts) == ["screen:r1:stock-22", "pointer:run"]
+    assert list(store.puts) == ["screen:r1:stock-22", "pointer:overlay:prices", "pointer:run"]
     assert json.loads(store.puts["screen:r1:stock-22"])["body"]["stocks"]["TCS"]["head"]["symbol"] == "TCS"
     assert publish_screens(rel, store, "r2") is False

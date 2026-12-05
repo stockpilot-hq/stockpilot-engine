@@ -98,3 +98,40 @@ def test_a_platform_run_publishes_its_screens_after_its_jobs_with_the_pointer_la
     [rep] = run([job("movers", MOVERS)], releases=DirReleases(tmp_path), env={}, payload_sink=sink)
     assert rep.ok, rep.error
     assert sink.keys() == ["screen:platform-1:market", "pointer:run"]
+
+
+def test_an_overlay_is_one_write_and_the_run_pointer_stays_last():
+    store = Store()
+    publish_run(store, "r1", {"market": {"hash": "a"}}, overlays={"prices": {"as_of": "2026-12-03", "prices": {}}})
+    assert store.keys() == ["screen:r1:market", "pointer:overlay:prices", "pointer:run"]
+    assert json.loads(store.puts[1][1]) == {"as_of": "2026-12-03", "prices": {}}
+
+
+def test_publish_overlay_writes_one_key():
+    from stockpilot.platform.publish import publish_overlay
+
+    store = Store()
+    publish_overlay(store, "analyse.ABC", {"day": "2026-12-04"})
+    assert store.keys() == ["pointer:overlay:analyse.ABC"]
+
+
+def test_analyse_overlay_name_spells_an_ampersand_as_a_token():
+    from stockpilot.platform.publish import analyse_overlay_name
+
+    assert analyse_overlay_name("m&m") == "analyse.M-and-M"
+    assert analyse_overlay_name("TCS") == "analyse.TCS"
+
+
+def test_a_run_lays_the_latest_price_of_every_stock_in_the_prices_overlay(tmp_path):
+    from stockpilot.platform.publish import _keep_in_shards, prices_overlay
+
+    rel = DirReleases(tmp_path)
+
+    def head(s, c, p):
+        return {"as_of": "2026-12-03", "symbol": s, "name": s, "isin": "X", "exchange": "NSE", "close": c, "prev_close": p, "delivery_pct": None}
+
+    _keep_in_shards(rel, "head", {"AAA": head("AAA", 10.5, 10.0), "BBB": head("BBB", 20.0, None)})
+    assert prices_overlay(rel) == {"as_of": "2026-12-03", "prices": {"AAA": {"close": 10.5, "prev_close": 10.0}, "BBB": {"close": 20.0, "prev_close": None}}}
+    store = Store()
+    assert publish_screens(rel, store, "r1") is True
+    assert store.keys()[-2:] == ["pointer:overlay:prices", "pointer:run"]

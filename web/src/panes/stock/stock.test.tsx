@@ -7,7 +7,12 @@ import { WordsProvider } from "../../words";
 import { barsOfChart, pickCall, StockDetail, verdictKey } from "./StockDetail";
 
 vi.mock("../../charts/StockChart", () => ({
-  StockChart: () => <div data-testid="chart" />,
+  StockChart: ({ bars }: { bars: { time: string; close: number }[] }) => (
+    <div
+      data-testid="chart"
+      data-last={`${bars[bars.length - 1]?.time} ${bars[bars.length - 1]?.close}`}
+    />
+  ),
 }));
 window.matchMedia ??= (() => ({
   matches: false,
@@ -232,7 +237,8 @@ function serve(routes: Record<string, unknown>) {
     "fetch",
     vi.fn(async (url: string) => {
       const hit = Object.entries(routes).find(([p]) => String(url).endsWith(p));
-      if (!hit) unanswered.push(String(url));
+      // An overlay not written yet answers 404 by design: the screen stands as it is.
+      if (!hit && !String(url).startsWith("/api/pointer/overlay/")) unanswered.push(String(url));
       return hit ? Response.json(hit[1]) : Response.json({ error: "none" }, { status: 404 });
     }),
   );
@@ -582,6 +588,49 @@ describe("holdingOf", () => {
   });
 });
 
+describe("overlays", () => {
+  const withScreen = {
+    ...stock({ head: HEAD, chart: CHART, call: callPart({}).body, calls: [line({})] }),
+    "/api/portfolio/trades": { trades: [] },
+    "/api/watchlist": { items: [], not_now: [] },
+    "/api/flags": { flags: OPEN },
+    "/api/analyse/DEMO": { symbol: "DEMO", call: null, job: null, expected_seconds: null },
+  };
+
+  it("the prices overlay changes the shown price and the chart's last point, with no reload of the screen", async () => {
+    serve({
+      ...withScreen,
+      "/api/pointer/overlay/prices": {
+        as_of: "2026-11-27",
+        prices: { DEMO: { close: 104.5, prev_close: 98 } },
+      },
+    });
+    show();
+    expect((await screen.findByText("₹104.5")).textContent).toBeTruthy();
+    expect((await screen.findByTestId("chart")).getAttribute("data-last")).toBe("2026-11-27 104.5");
+    const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
+    expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(1);
+  });
+
+  it("a newer day in the overlay adds the chart's next point", async () => {
+    serve({
+      ...withScreen,
+      "/api/pointer/overlay/prices": {
+        as_of: "2026-11-28",
+        prices: { DEMO: { close: 103, prev_close: 100 } },
+      },
+    });
+    show();
+    expect((await screen.findByTestId("chart")).getAttribute("data-last")).toBe("2026-11-28 103");
+  });
+
+  it("without a prices overlay the screen's own price stands", async () => {
+    serve(withScreen);
+    show();
+    expect(await screen.findByText(/^₹100(\.0)?$/)).toBeTruthy();
+  });
+});
+
 describe("the Analyse section", () => {
   const stored = {
     symbol: "DEMO",
@@ -649,6 +698,41 @@ describe("the Analyse section", () => {
     expect(sec?.textContent).toContain("A sharp rebound.");
     expect(sec?.textContent).toContain("Analysed on 3 Dec");
     expect(screen.getByRole("button", { name: "Analyse again" })).toBeTruthy();
+  });
+
+  it("the stock's Analyse overlay shows in the pane, and replaces an older stored answer", async () => {
+    serve({
+      ...base,
+      "/api/analyse/DEMO": answer({ call: stored }),
+      "/api/pointer/overlay/analyse.DEMO": {
+        ...stored,
+        day: "2026-12-05",
+        chance_pct: 44,
+        summary_en: "Fresh read after the run.",
+      },
+    });
+    show();
+    await waitFor(async () =>
+      expect((await analyseSection())?.textContent).toContain("Fresh read after the run."),
+    );
+    expect((await analyseSection())?.textContent).toContain("44%");
+    expect((await analyseSection())?.textContent).not.toContain("Weak trend");
+  });
+
+  it("an older Analyse overlay never replaces the stored answer", async () => {
+    serve({
+      ...base,
+      "/api/analyse/DEMO": answer({ call: stored }),
+      "/api/pointer/overlay/analyse.DEMO": {
+        ...stored,
+        day: "2026-12-01",
+        summary_en: "Old read.",
+      },
+    });
+    show();
+    const sec = await analyseSection();
+    expect(sec?.textContent).toContain("Weak trend and a plant shut for repairs.");
+    expect(sec?.textContent).not.toContain("Old read.");
   });
 
   it("a code-only answer says the model gave none", async () => {

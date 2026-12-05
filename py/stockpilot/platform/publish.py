@@ -355,11 +355,46 @@ def stock_screens(store) -> dict[str, dict]:
     return out
 
 
-def publish_run(sink, run: str, screens: dict[str, dict]) -> None:
-    """Send a run's screens to the screen store, then the run pointer last: a crash anywhere before the pointer leaves the
-    previous run live. `sink.put(key, json_text)` is the store's write (the signed door, or a fake in tests)."""
+def overlay_key(name: str) -> str:
+    return f"pointer:overlay:{name}"
+
+
+def analyse_overlay_name(symbol: str) -> str:
+    """The overlay of one stock's Analyse result: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`).
+    The client's `analyseOverlayName` (contract/src/screens) makes the same name."""
+    return f"analyse.{symbol.upper().replace('&', '-and-')}"
+
+
+def _json(body: dict) -> str:
+    return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def publish_overlay(sink, name: str, body: dict) -> None:
+    """One overlay update is one store write: the bundle lives at its own pointer key (ADR 0023)."""
+    sink.put(overlay_key(name), _json(body))
+
+
+def prices_overlay(store) -> dict | None:
+    """The latest close and previous close of every stock the shards hold, or None before any stock has a head."""
+    prices: dict[str, dict] = {}
+    days: list[str] = []
+    for n in range(STOCK_SHARDS):
+        raw = store.get(MODEL_TAG, _shard_file(n))
+        for symbol, entry in (json.loads(raw) if raw else {}).items():
+            head = entry.get("head")
+            if head:
+                prices[symbol] = {"close": head["close"], "prev_close": head["prev_close"]}
+                days.append(head["as_of"])
+    return {"as_of": max(days), "prices": prices} if prices else None
+
+
+def publish_run(sink, run: str, screens: dict[str, dict], overlays: dict[str, dict] | None = None) -> None:
+    """Send a run's screens to the screen store, its overlays, then the run pointer last: a crash anywhere before the pointer
+    leaves the previous run live. `sink.put(key, json_text)` is the store's write (the signed door, or a fake in tests)."""
     for name in sorted(screens):
-        sink.put(screen_key(run, name), json.dumps(screens[name], sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+        sink.put(screen_key(run, name), _json(screens[name]))
+    for name in sorted(overlays or {}):
+        publish_overlay(sink, name, overlays[name])
     sink.put(RUN_POINTER, json.dumps({"run": run}))
 
 
@@ -370,7 +405,8 @@ def publish_screens(store, sink, run: str) -> bool:
     sent = store.get(MODEL_TAG, SCREENS_SENT)
     if not screens or (sent and json.loads(sent)["hash"] == digest):
         return False
-    publish_run(sink, run, screens)
+    prices = prices_overlay(store)
+    publish_run(sink, run, screens, {"prices": prices} if prices else None)
     store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": digest, "run": run}).encode())
     return True
 

@@ -280,7 +280,23 @@
     }
   },
   "overlays": {
-    "_why": "#399: an overlay is one small bundle per update (ADR 0023). None ships yet; the ticket that adds one adds its row here with per_day and the rows and KV operations of one update."
+    "_why": "#399: an overlay is one small bundle per update (ADR 0023): one KV write through the signed `POST /api/screens/put`, no D1 row. Reads are the `pointer` route's, one KV read each.",
+    "prices": {
+      "per_day": 5,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_reads": 0,
+      "kv_writes": 1,
+      "_why": "#412: the latest price of every stock, written after the screens when a platform run changed them (the morning run, a rerun or two)"
+    },
+    "analyse": {
+      "per_day": 20,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_reads": 0,
+      "kv_writes": 1,
+      "_why": "#412: a stock's Analyse answer, written by the Job when it ends (on demand, at most 20 a day, as `actions.analyse`)"
+    }
   },
   "actions": {
     "_why": "#399: on-demand things a person starts, counted per day. Rows are per use.",
