@@ -3,6 +3,7 @@ import { OwnerData } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { memoryKv } from "../controls/controls";
 import { makeApp } from "../testkit";
+import { readScreen } from "./reader";
 import {
   d1ScreenStore,
   kvScreenStore,
@@ -175,4 +176,28 @@ it("writes the D1 fallback when no namespace is bound", async () => {
   await app.request("/api/ping");
   await signed("POST", "/api/screens/put", { key: "pointer:run", body: '{"run":"r3"}' });
   expect(await (await app.request("/api/pointer/run")).text()).toBe('{"run":"r3"}');
+});
+
+it("sums a stock held under two symbols into one row, because the join is by ISIN", async () => {
+  const { app, db } = await appWithScreens();
+  await app.request("/api/ping");
+  await db.exec(
+    `insert into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values
+       ('a','kite','2026-11-02T10:00:00+05:30','stock','OLDNAME','INE000C01010',3,1),
+       ('b','kite','2026-11-02T10:00:00+05:30','stock','NEWNAME','INE000C01010',2,1);`,
+  );
+  const body = OwnerData.parse(await (await app.request("/api/owner-data")).json());
+  expect(body.held.map((h) => [h.isin, h.quantity])).toEqual([["INE000C01010", 5]]);
+});
+
+it("reads a corrupt pointer or screen as no screen, not as an error", async () => {
+  const { store, db } = await appWithScreens();
+  const kv = memoryKv();
+  const ctx = { env: { SCREENS: kv } as never, d1: db as never };
+  await kvScreenStore(kv).put(RUN_POINTER_KEY, "not json {");
+  expect(await readScreen(ctx, "today")).toBeNull();
+  await kvScreenStore(kv).put(RUN_POINTER_KEY, '{"run":"r1"}');
+  await kvScreenStore(kv).put(screenKey("r1", "today"), "also not json");
+  expect(await readScreen(ctx, "today")).toBeNull();
+  expect(store).toBeDefined();
 });

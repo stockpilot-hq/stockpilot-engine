@@ -42,13 +42,11 @@ export async function readOwner(ctx: Ctx): Promise<OwnerData> {
   for (const h of holdings) {
     if (h.kind !== "stock") continue;
     const symbol = String(h.symbol);
-    const row = held.get(symbol) ?? {
-      symbol,
-      isin: (h.isin as string | null) ?? null,
-      quantity: 0,
-    };
+    const isin = (h.isin as string | null) ?? null;
+    const key = isin ?? `symbol:${symbol}`; // one stock is one ISIN, whatever its ticker was on each account
+    const row = held.get(key) ?? { symbol, isin, quantity: 0 };
     row.quantity += Number(h.quantity);
-    held.set(symbol, row);
+    held.set(key, row);
     const at = String(h.snapshot_at).slice(0, 10);
     if (!heldAsOf || at > heldAsOf) heldAsOf = at;
   }

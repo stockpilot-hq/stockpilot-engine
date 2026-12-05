@@ -13,10 +13,19 @@ export async function readScreen<N extends ScreenName>(
   const store = screenStoreOf(ctx);
   const pointer = await store.get(RUN_POINTER_KEY);
   if (pointer === null) return null;
-  const run = RunPointer.safeParse(JSON.parse(pointer));
+  const run = RunPointer.safeParse(parseJson(pointer));
   if (!run.success) return null;
   const body = await store.get(screenKey(run.data.run, name));
   if (body === null) return null;
-  const screen = screenShape(name).safeParse(JSON.parse(body));
+  const screen = screenShape(name).safeParse(parseJson(body));
   return screen.success ? (screen.data as ScreenOf<N>) : null;
+}
+
+/** A stored value that is not JSON reads as nothing, so the schema check rejects it instead of the read throwing. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
