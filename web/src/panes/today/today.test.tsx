@@ -1,5 +1,6 @@
 // Today: the headline says what to do (or "Nothing to do today."), the calls sit grouped Sell, Trim and Buy with why each
 // is there, the holdings date shows, the market line and the filings sit below, and a row opens its stock in the pane.
+import { stockScreenName } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -70,9 +71,11 @@ function show(today: unknown, lang: "en" | "bn" = "en") {
       fetched.push(String(u));
       return String(u).includes("/api/flags")
         ? Response.json({ flags: {} })
-        : String(u).includes("/api/today")
-          ? Response.json(today)
-          : Response.json({}, { status: 404 });
+        : String(u) === "/api/pointer/run"
+          ? Response.json({ run: "r1" })
+          : String(u).includes("/api/today")
+            ? Response.json(today)
+            : Response.json({}, { status: 404 });
     }),
   );
   const words = discoverWords(
@@ -113,10 +116,10 @@ describe("Today", () => {
     expect(screen.getByTestId("calls-banner").textContent).toContain("Calls are from 27 Nov");
     // The right-hand pane shows the first stock; a row selects another.
     await waitFor(() => expect(screen.getByTestId("stock-detail")).toBeTruthy());
-    expect(fetched.some((u) => u.endsWith("/api/payload/stock/AAA/head"))).toBe(true);
+    expect(fetched.includes(`/api/screen/r1/${stockScreenName("AAA")}`)).toBe(true);
     fireEvent.click(screen.getByText("CCC Mills"));
     await waitFor(() =>
-      expect(fetched.some((u) => u.endsWith("/api/payload/stock/CCC/head"))).toBe(true),
+      expect(fetched.includes(`/api/screen/r1/${stockScreenName("CCC")}`)).toBe(true),
     );
   });
 

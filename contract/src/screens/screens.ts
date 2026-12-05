@@ -1,18 +1,18 @@
 import { z } from "zod";
 import { AnalyseResponse } from "../analyse/analyse";
-import { CallHistoryResponse } from "../calls/calls";
-import { IstTime } from "../core/time";
-import { FactsResponse } from "../facts/facts";
+import { IsoDate, IstTime } from "../core/time";
 import { WatchlistResponse } from "../lists/lists";
 import {
   EventsPayload,
   IdeasPayload,
   MarketPayload,
-  StockCallPayload,
-  StockChartPayload,
-  StockHeadPayload,
-  StockNewsPayload,
-  StockResultsPayload,
+  PayloadEnvelope,
+  StockCall,
+  StockChart,
+  StockHead,
+  StockNews,
+  StockRank,
+  StockResults,
 } from "../payload/payload";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
 import { StockInfoResponse } from "../stocks/stocks";
@@ -41,18 +41,6 @@ export const screenRoutes = {
   stockTrades: { path: "/api/portfolio/trades", response: TradesResponse },
   watchlist: { path: "/api/watchlist", response: WatchlistResponse },
   stockInfo: { path: "/api/stocks/info", response: StockInfoResponse },
-  /** One section of one stock's payload (ADR 0019): the stock pane's header, price chart and call. The web client turns a 404 (no
-   * payload for the stock) into `null`, so a stock we hold no prices for shows an empty section, not a failed one. */
-  stockHead: { path: "/api/payload/stock/:symbol/head", response: StockHeadPayload.nullable() },
-  stockChart: { path: "/api/payload/stock/:symbol/chart", response: StockChartPayload.nullable() },
-  stockCall: { path: "/api/payload/stock/:symbol/call", response: StockCallPayload.nullable() },
-  stockCalls: { path: "/api/calls/:symbol", response: CallHistoryResponse },
-  stockFacts: { path: "/api/facts/:symbol", response: FactsResponse },
-  stockNews: { path: "/api/payload/stock/:symbol/news", response: StockNewsPayload.nullable() },
-  stockResults: {
-    path: "/api/payload/stock/:symbol/results",
-    response: StockResultsPayload.nullable(),
-  },
   /** The stock pane's Analyse section: the newest stored answer and today's run (the Analyse Job, started by its button). */
   stockAnalyse: { path: "/api/analyse/:symbol", response: AnalyseResponse },
   indices: { path: "/api/market/indices", response: IndicesResponse },
@@ -72,10 +60,76 @@ export function routePath(route: Pick<ScreenRoute, "path">, params: Record<strin
  *  the run it belongs to is named by the run pointer. `readScreen(name, run?)` (web/src/panekit) is the one typed read. */
 export const SCREENS = { market: MarketPayload } as const satisfies Record<string, z.ZodType>;
 export type ScreenName = keyof typeof SCREENS;
-export type ScreenOf<N extends ScreenName> = z.infer<(typeof SCREENS)[N]>;
+/** Every screen a client can read: the named ones and the stock shards. */
+export type AnyScreenName = ScreenName | StockScreenName;
+export type ScreenOf<N extends AnyScreenName> = N extends ScreenName
+  ? z.infer<(typeof SCREENS)[N]>
+  : StockShardScreen;
+/** What a screen is checked against. */
+export const screenShape = (name: AnyScreenName): z.ZodType =>
+  name.startsWith("stock-") ? StockShardScreen : SCREENS[name as ScreenName];
+
+/** How many bundles the stocks are hash-sharded into (spec #394; the production measurement may change it). The Job's
+ *  `STOCK_SHARDS` (py/stockpilot/platform/publish.py) is the same number. */
+export const STOCK_SHARDS = 32;
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc32 = (text: string) => {
+  let c = 0xffffffff;
+  for (const b of new TextEncoder().encode(text))
+    c = (CRC_TABLE[(c ^ b) & 0xff] as number) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+
+/** The shard a stock's screen lives in: crc32 of its upper-case symbol, modulo the shard count (as Python's `zlib.crc32`). */
+export const stockShard = (symbol: string) => crc32(symbol.toUpperCase()) % STOCK_SHARDS;
+/** The screen holding a stock: `stock-07`. */
+export const stockScreenName = (symbol: string) =>
+  `stock-${String(stockShard(symbol)).padStart(2, "0")}` as StockScreenName;
+export type StockScreenName = `stock-${string}`;
+
+/** One call as the stock pane reads it from the history: the newest days' calls of the stock, NSE first, every horizon. */
+export const CallLine = z.object({
+  made_on: IsoDate,
+  exchange: z.string().min(1),
+  horizon_days: z.number().int().min(0),
+  verdict: z.string(),
+  chance: z.number().nullable(),
+  could_rise_to: z.number().nullable(),
+  sell_at_once_at: z.number().nullable(),
+});
+export type CallLine = z.infer<typeof CallLine>;
+
+/** Everything the stock pane shows of one stock, from one shard: each section as its Job built it (absent while the stock has
+ *  none) and the recent calls. Owner data (holding) never enters it. */
+export const StockEntry = z.object({
+  head: StockHead.optional(),
+  chart: StockChart.optional(),
+  call: StockCall.optional(),
+  rank: StockRank.optional(),
+  news: StockNews.optional(),
+  results: StockResults.optional(),
+  calls: z.array(CallLine),
+});
+export type StockEntry = z.infer<typeof StockEntry>;
+
+/** The screen `stock-NN`: the envelope with the shard's stocks by symbol. */
+export const StockShardScreen = PayloadEnvelope.omit({
+  key: true,
+  built_at: true,
+  body: true,
+}).extend({
+  key: z.string().regex(/^stock-\d\d$/),
+  body: z.object({ version: z.literal(1), stocks: z.record(z.string(), StockEntry) }),
+});
+export type StockShardScreen = z.infer<typeof StockShardScreen>;
 
 export const RunPointer = z.object({ run: z.string().min(1) });
 export type RunPointer = z.infer<typeof RunPointer>;
 export const RUN_POINTER_PATH = "/api/pointer/run";
-export const screenPath = (run: string, name: ScreenName) =>
+export const screenPath = (run: string, name: AnyScreenName) =>
   `/api/screen/${encodeURIComponent(run)}/${name}`;

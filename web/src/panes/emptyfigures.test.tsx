@@ -1,5 +1,7 @@
 // v3.1 S4: a figure with no value says "not available yet" and why, in plain words, in English and Bengali; never a bare
 // dash or a blank. Tested at each screen's own component with the data held back.
+
+import { stockScreenName } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -139,100 +141,65 @@ describe("list table", () => {
 
 describe("stock pane", () => {
   const head = {
-    key: "stock",
-    symbol: "DEMO",
-    section: "head",
     as_of: "2026-11-27",
-    hash: "a".repeat(64),
-    body: {
-      as_of: "2026-11-27",
-      symbol: "DEMO",
-      name: "Demo Ltd",
-      isin: "INE000000000",
-      exchange: "NSE",
-      close: 100,
-      prev_close: 98,
-      delivery_pct: 41.2,
-    },
+    symbol: "DEMO",
+    name: "Demo Ltd",
+    isin: "INE000000000",
+    exchange: "NSE",
+    close: 100,
+    prev_close: 98,
+    delivery_pct: 41.2,
   };
   const open = Object.fromEntries(
-    ["changed", "holding", "facts", "news", "similar"].map((k) => [`banner.stock.${k}`, false]),
+    ["changed", "holding", "news"].map((k) => [`banner.stock.${k}`, false]),
   );
   const call = {
-    key: "stock",
-    symbol: "DEMO",
-    section: "call",
     as_of: "2026-11-27",
-    hash: "c".repeat(64),
-    body: {
-      as_of: "2026-11-27",
-      symbol: "DEMO",
-      verdict: "Hold",
-      chance: 0.62,
-      horizon_days: 63,
-      months: 3,
-      low: null,
-      likely: null,
-      high: null,
-      could_rise_to: null,
-      sell_at_once_at: null,
-      base_rate: 0.55,
-      base_cases: 40,
-      limited: false,
-      sentences: [],
-    },
-  };
-  const facts = {
-    as_of: "2026-11-20",
-    facts: {
-      id: "NSE:DEMO",
-      as_of: "2026-11-20",
-      not_available: "pe|dividend_yield_pct",
-      symbol: "DEMO",
-      exchange: "NSE",
-      name: "Demo Ltd",
-      sector: "Autos",
-      pe: null,
-      pe_sector: null,
-      pb: 2,
-      dividend_yield_pct: null,
-      market_cap_cr: 1000,
-      sales_growth_yoy_pct: null,
-      profit_growth_yoy_pct: null,
-      roe_pct: null,
-      roce_pct: null,
-      debt_to_equity: null,
-      promoter_pct: null,
-      pledge_pct: null,
-      sentences: [],
-      figures: [],
-      similar: [],
-    },
+    symbol: "DEMO",
+    verdict: "Hold",
+    chance: 0.62,
+    horizon_days: 63,
+    months: 3,
+    low: null,
+    likely: null,
+    high: null,
+    could_rise_to: null,
+    sell_at_once_at: null,
+    base_rate: 0.55,
+    base_cases: 40,
+    limited: false,
+    sentences: [],
   };
   const routes = {
     "/api/flags": { flags: open },
-    "/api/payload/stock/DEMO/head": head,
-    "/api/payload/stock/DEMO/chart": {
-      key: "stock",
-      symbol: "DEMO",
-      section: "chart",
+    "/api/pointer/run": { run: "r1" },
+    [`/api/screen/r1/${stockScreenName("DEMO")}`]: {
+      key: stockScreenName("DEMO"),
       as_of: "2026-11-27",
-      hash: "b".repeat(64),
+      hash: "s".repeat(64),
       body: {
-        as_of: "2026-11-27",
-        symbol: "DEMO",
-        d: [],
-        o: [],
-        h: [],
-        l: [],
-        c: [],
-        v: [],
-        ma2: [],
-        ma10: [],
+        version: 1,
+        stocks: {
+          DEMO: {
+            head,
+            call,
+            calls: [],
+            chart: {
+              as_of: "2026-11-27",
+              symbol: "DEMO",
+              d: [],
+              o: [],
+              h: [],
+              l: [],
+              c: [],
+              v: [],
+              ma2: [],
+              ma10: [],
+            },
+          },
+        },
       },
     },
-    "/api/payload/stock/DEMO/call": call,
-    "/api/facts/DEMO": facts,
     "/api/portfolio/holdings": {
       holdings: [
         {
@@ -248,32 +215,19 @@ describe("stock pane", () => {
       ],
     },
   };
-  it("the numbers table and the call levels say why a figure is empty", async () => {
+  it("the call levels say why a figure is empty", async () => {
     serve(routes);
     view(<StockDetail symbol="demo" />);
-    const facts = await screen.findByText("Price for 1 rupee of yearly profit");
-    const row = facts.closest("tr") as HTMLElement;
-    expect([...row.querySelectorAll("td")].map(bare).slice(1)).toEqual([
-      "not reported yet",
-      "fewer than 5 similar companies",
-    ]);
-    // Rows the sector is not compared on say so, never a blank cell.
-    const pb = (await screen.findByText("Price to book")).closest("tr") as HTMLElement;
-    expect(bare(pb.querySelectorAll("td")[2] as HTMLElement)).toBe("not compared");
     const levels = await screen.findByText("It could rise to");
     expect(bare(levels.parentElement?.querySelector("dd") as HTMLElement)).toBe(
       "not available yet",
     );
-    const dy = (await screen.findByText("Dividend yield")).closest("tr") as HTMLElement;
-    expect(bare(dy.querySelectorAll("td")[1] as HTMLElement)).toBe("not reported yet");
     expect(document.body.textContent).not.toContain("—");
   });
   it("Bengali has every new word", async () => {
     serve(routes);
     view(<StockDetail symbol="demo" />, "bn");
-    await waitFor(() =>
-      expect(document.querySelector("[data-testid=stock-detail] table")).toBeTruthy(),
-    );
+    await screen.findByTestId("stock-call");
     expect(document.body.textContent).not.toMatch(/\b(pf|v3|stock|v2)\.[a-zA-Z]/);
     expect(document.body.textContent).not.toContain("—");
   });
