@@ -6,6 +6,7 @@ import {
   type EventRow,
   type EventsPayload,
   type MarketPayload,
+  marketLine,
   PAYLOAD_PART,
   payloadDataset,
   type StockCall,
@@ -15,12 +16,9 @@ import {
   type TodayResponse,
 } from "@stockpilot/contract";
 import { type StockDay, todayCalls } from "../../../money/src/callline/holdcalls";
-import { type Ctx, istDay, istText } from "../app";
+import type { Ctx } from "../app";
 import { readCurrent } from "../publish/parts";
-import { marketLine } from "./marketline";
-
-const rowsOf = <T>(done: Promise<unknown>): Promise<T[]> =>
-  done.then((r) => (r as { results: T[] }).results);
+import { readOwner } from "../screenstore/owner";
 
 /** One section's body of one stock, or null when the Part is not there. */
 async function section<T>(ctx: Ctx, symbol: string, name: "head" | "call"): Promise<T | null> {
@@ -30,37 +28,14 @@ async function section<T>(ctx: Ctx, symbol: string, name: "head" | "call"): Prom
 
 /** Today's calls, events and market line, built from the published Parts and the owner's small tables. */
 export async function buildToday(ctx: Ctx): Promise<TodayResponse> {
-  const day = istDay(ctx.now());
-  const [holdings, watched, hidden, budget, spent] = await Promise.all([
-    rowsOf<{ symbol: string; quantity: number; snapshot_at: string }>(
-      ctx.d1
-        .prepare(
-          `select h.symbol, h.quantity, h.snapshot_at from holdings h join (select account, source, max(snapshot_at) as at from holdings group by account, source) m on m.account = h.account and m.source = h.source and m.at = h.snapshot_at where h.kind = 'stock'`,
-        )
-        .all(),
-    ),
-    rowsOf<{ id: string }>(ctx.d1.prepare("select id from watchlist where kind = 'stock'").all()),
-    rowsOf<{ symbol: string }>(
-      ctx.d1.prepare("select symbol from not_now where until > ?").bind(istText(ctx.now())).all(),
-    ),
-    ctx.d1
-      .prepare("select amount_inr from money_budgets where month = ?")
-      .bind(day.slice(0, 7))
-      .first() as Promise<{ amount_inr: number } | null>,
-    ctx.d1
-      .prepare(
-        "select coalesce(sum(quantity * price), 0) as s from trades where side = 'buy' and kind = 'stock' and trade_date >= ? and trade_date < ?",
-      )
-      .bind(`${day.slice(0, 7)}-01`, `${day.slice(0, 7)}-32`)
-      .first() as Promise<{ s: number } | null>,
-  ]);
-  const quantity = new Map<string, number>();
-  for (const h of holdings) quantity.set(h.symbol, (quantity.get(h.symbol) ?? 0) + h.quantity);
-  const holdingsAsOf = holdings.reduce<string | null>(
-    (a, h) => (a && a > h.snapshot_at ? a : h.snapshot_at),
-    null,
-  );
-  const wanted = [...new Set([...quantity.keys(), ...watched.map((w) => w.id)])].sort();
+  const owner = await readOwner(ctx);
+  const quantity = new Map(owner.held.map((h) => [h.symbol, h.quantity]));
+  const wanted = [
+    ...new Set([
+      ...quantity.keys(),
+      ...owner.watch.filter((w) => w.kind === "stock").map((w) => w.id),
+    ]),
+  ].sort();
 
   // Each stock's head and call Part, side by side; a stock with no head (no price) is not shown.
   const [parts, events, market] = await Promise.all([
@@ -83,11 +58,10 @@ export async function buildToday(ctx: Ctx): Promise<TodayResponse> {
     stopAt: p.call?.sell_at_once_at ?? null,
     held: quantity.has(p.symbol) ? { quantity: quantity.get(p.symbol) as number } : null,
   }));
-  const moneyLeft = budget ? budget.amount_inr - (spent?.s ?? 0) : null;
   const { calls, line } = todayCalls({
     stocks,
-    moneyLeft,
-    notNow: new Set(hidden.map((h) => h.symbol)),
+    moneyLeft: owner.money_left,
+    notNow: new Set(owner.not_now.map((h) => h.symbol)),
   });
 
   const byHead = new Map(known.map((p) => [p.symbol, p.head]));
@@ -122,7 +96,7 @@ export async function buildToday(ctx: Ctx): Promise<TodayResponse> {
       (a, p) => (p.call && (!a || p.call.as_of > a) ? p.call.as_of : a),
       null,
     ),
-    holdings_as_of: holdingsAsOf ? holdingsAsOf.slice(0, 10) : null,
+    holdings_as_of: owner.held_as_of,
     events: { as_of: mine.length ? (section_?.as_of ?? null) : null, rows: mine },
     market: marketLine(market?.body.body.sections.indices),
   };

@@ -1,0 +1,165 @@
+// The owner's view of a shared screen: which stocks are watched, held or hidden, joined by ISIN with the symbol as the fallback,
+// and what Today says about the stocks that are held or watched. Pure: no screen, no fetch.
+import type { EventRow, OwnerData, StockListRow } from "@stockpilot/contract";
+import { describe, expect, it } from "vitest";
+import { ourEvents, ownerLens, todayCalls } from "./owner";
+
+const stock = (symbol: string, isin: string, over: Partial<StockListRow> = {}): StockListRow => ({
+  symbol,
+  isin,
+  name: `${symbol} Mills`,
+  sector: null,
+  price: 100,
+  prev_close: 99,
+  price_on: "2026-12-03",
+  delivery_pct: null,
+  spark: [],
+  rank: null,
+  verdict: "Hold",
+  chance: 0.45,
+  stop_at: 80,
+  call_on: "2026-12-03",
+  ...over,
+});
+
+const owner = (over: Partial<OwnerData> = {}): OwnerData => ({
+  watch: [],
+  held: [],
+  held_as_of: null,
+  not_now: [],
+  back_from_snooze: [],
+  money_left: null,
+  ...over,
+});
+const star = (id: string, isin: string | null) => ({
+  id,
+  kind: "stock" as const,
+  name: null,
+  isin,
+  added_at: "2026-11-01T10:00:00+05:30",
+});
+
+describe("the owner's lens on a screen", () => {
+  it("joins by ISIN, so a renamed symbol keeps its star, its holding and its hiding", () => {
+    const lens = ownerLens(
+      owner({
+        watch: [star("OLD", "INE111A01011")],
+        held: [{ symbol: "OLD2", isin: "INE222A01012", quantity: 7 }],
+        not_now: [
+          {
+            symbol: "OLD3",
+            isin: "INE333A01013",
+            until: "2999-01-01T00:00:00+05:30",
+            created_at: "2026-11-01T10:00:00+05:30",
+          },
+        ],
+      }),
+    );
+    expect(lens.isWatched(stock("NEW", "INE111A01011"))).toBe(true);
+    expect(lens.heldQuantity(stock("NEW2", "INE222A01012"))).toBe(7);
+    expect(lens.isHidden(stock("NEW3", "INE333A01013"))).toBe(true);
+    expect(lens.isWatched(stock("OLD", "INE999A01019"))).toBe(false); // the same symbol on another ISIN is another stock
+  });
+
+  it("falls back to the symbol for an owner row saved without an ISIN, and ignores funds", () => {
+    const lens = ownerLens(
+      owner({
+        watch: [star("abc", null), { ...star("INF000", "INF000A01010"), kind: "fund" }],
+        held: [{ symbol: "ABC", isin: null, quantity: 3 }],
+      }),
+    );
+    expect(lens.isWatched(stock("ABC", "INE444A01014"))).toBe(true);
+    expect(lens.heldQuantity(stock("ABC", "INE444A01014"))).toBe(3);
+    expect(lens.heldQuantity(stock("XYZ", "INE555A01015"))).toBeNull();
+    expect(lens.isWatched(stock("INF000", "INF000A01010"))).toBe(false);
+  });
+});
+
+describe("Today's calls from the screen and the owner's data", () => {
+  const list = [
+    stock("AAA", "INE000A00001", { price: 79, stop_at: 80, verdict: "Hold" }),
+    stock("BBB", "INE000B00002", { price: 100, verdict: "Hold" }),
+    stock("CCC", "INE000C00003", { price: 50, verdict: "Buy", chance: 0.62 }),
+    stock("DDD", "INE000D00004", { price: 50, verdict: "Buy", chance: 0.7 }),
+  ];
+  const mine = (over: Partial<OwnerData> = {}) =>
+    owner({
+      held: [
+        { symbol: "AAA", isin: "INE000A00001", quantity: 10 },
+        { symbol: "BBB", isin: "INE000B00002", quantity: 100 },
+      ],
+      watch: [star("CCC", "INE000C00003")],
+      held_as_of: "2026-12-02",
+      ...over,
+    });
+
+  it("calls Sell, Trim and Buy for the stocks held or watched, and never for a stock the owner has not picked", () => {
+    const { calls, line } = todayCalls(list, mine());
+    expect(calls.map((c) => [c.symbol, c.action, c.held])).toEqual([
+      ["AAA", "sell", true],
+      ["BBB", "trim", true],
+      ["CCC", "buy", false],
+    ]);
+    expect(calls[0]).toMatchObject({
+      name: "AAA Mills",
+      price: 79,
+      prev_close: 99,
+      price_on: "2026-12-03",
+    });
+    expect(calls[0]?.why[0]?.en).toContain("at or below our stop");
+    expect(line.kind).toBe("act");
+  });
+
+  it("leaves out a stock that is hidden for a while, and a Buy when no money is left", () => {
+    const hidden = {
+      symbol: "AAA",
+      isin: "INE000A00001",
+      until: "2999-01-01T00:00:00+05:30",
+      created_at: "2026-11-01T10:00:00+05:30",
+    };
+    expect(todayCalls(list, mine({ not_now: [hidden] })).calls.map((c) => c.symbol)).toEqual([
+      "BBB",
+      "CCC",
+    ]);
+    expect(todayCalls(list, mine({ money_left: 0 })).calls.map((c) => c.symbol)).toEqual([
+      "AAA",
+      "BBB",
+    ]);
+  });
+
+  it("says Nothing to do today for an owner with nothing picked, and skips a stock with no call", () => {
+    expect(todayCalls(list, owner()).line.kind).toBe("nothing");
+    const noCall = [stock("EEE", "INE000E00005", { verdict: null, chance: null, stop_at: null })];
+    const calls = todayCalls(noCall, owner({ watch: [star("EEE", "INE000E00005")] }));
+    expect(calls.calls).toEqual([]);
+  });
+});
+
+describe("the filings on Today", () => {
+  const filing = (id: string, isin: string): EventRow => ({
+    id,
+    isin,
+    source: "nse",
+    kind: "orders",
+    headline: id,
+    summary: "",
+    url: "",
+    disclosed_at: "2026-12-03T10:00:00+05:30",
+  });
+  it("keeps the filings that touch a held or watched stock, in the order the screen gives them", () => {
+    const list = [
+      stock("AAA", "INE000A00001"),
+      stock("CCC", "INE000C00003"),
+      stock("DDD", "INE000D00004"),
+    ];
+    const ours = ourEvents(
+      [filing("e1", "INE000D00004"), filing("e2", "INE000A00001"), filing("e3", "INE000C00003")],
+      list,
+      owner({
+        held: [{ symbol: "AAA", isin: "INE000A00001", quantity: 1 }],
+        watch: [star("CCC", "INE000C00003")],
+      }),
+    );
+    expect(ours.map((e) => e.id)).toEqual(["e2", "e3"]);
+  });
+});

@@ -11,6 +11,7 @@
   "stock_chart": { "group": "morning", "privacy": "public", "environment": "none" },
   "stock_call": { "group": "morning", "privacy": "public", "environment": "none" },
   "rank": { "group": "morning", "privacy": "public", "environment": "none" },
+  "stock_list": { "group": "morning", "privacy": "public", "environment": "none" },
   "results": { "group": "on_demand", "privacy": "private", "environment": "none" },
   "analyse": { "group": "on_demand", "privacy": "public", "environment": "models" },
   "documents": { "group": "on_demand", "privacy": "private", "environment": "none" }

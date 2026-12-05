@@ -4,9 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
+import { screenAnswers } from "../../panekit/screenstub";
 import { WordsProvider } from "../../words";
 import { SectorSection } from "./Sector";
-import { screenAnswers } from "./screenstub";
 
 afterEach(() => {
   cleanup();
@@ -31,7 +31,7 @@ const SECTOR = {
 };
 
 function show(body: unknown, lang: "en" | "bn" = "en") {
-  vi.stubGlobal("fetch", vi.fn(screenAnswers(body)));
+  vi.stubGlobal("fetch", vi.fn(screenAnswers({ market: body })));
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
     lang,

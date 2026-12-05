@@ -1,11 +1,13 @@
-// The Watchlist reads /api/watchlist and writes stars and Hide through the API; every state draws.
+// The Watchlist picks the watched stocks out of the `watchlist` screen with the owner-data call, and writes stars and Hide through the
+// API; every state draws.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
+import { screenAnswers } from "../../panekit/screenstub";
 import { WordsProvider } from "../../words";
 import pane from "./index";
-import { addedLine, stockRows, verdictOf } from "./rows";
+import { verdictOf, watchedRows } from "./rows";
 
 window.matchMedia ??= ((q: string) =>
   ({
@@ -20,83 +22,98 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const call = (verdict: string, chance: number | null) =>
-  ({
-    id: "AAA:2026-11-27:1",
-    symbol: "AAA",
-    exchange: "NSE",
-    made_on: "2026-11-27",
-    verdict,
-    chance,
-    horizon_days: 63,
-    base_cases: 40,
-    base_rate: 0.5,
-    sell_line: 0.3,
-    buy_line: 0.6,
-    could_rise_to: null,
-    would_buy_at: null,
-    sell_at_once_at: null,
-    limited: false,
-    sentences_json: "[]",
-    similar_n: 0,
-    similar_beat: 0,
-    model_version: "t",
-    confidence: null,
-  }) as never;
-const item = (
-  id: string,
-  kind: "stock" | "fund",
-  c: never | null = null,
-  rank: number | null = null,
-) => ({
-  id,
-  kind,
-  name: id.toLowerCase(),
-  added_at: "2026-11-01T10:00:00+05:30",
-  price: kind === "stock" ? 123.4 : null,
-  prev_close: kind === "stock" ? 120 : null,
-  price_on: kind === "stock" ? "2026-11-27" : null,
+type Over = Record<string, unknown>;
+const stock = (symbol: string, over: Over = {}) => ({
+  symbol,
+  isin: `INE00${symbol}0001`,
+  name: symbol.toLowerCase(),
   sector: null,
-  spark: [],
-  call: c,
+  price: 123.4,
+  prev_close: 120,
+  price_on: "2026-11-27",
   delivery_pct: null,
-  rank,
+  spark: [],
+  rank: null,
+  verdict: null,
+  chance: null,
+  stop_at: null,
+  call_on: null,
+  ...over,
+});
+const screenOf = (stocks: unknown[]) => ({
+  key: "watchlist",
+  as_of: "2026-11-27",
+  built_at: "2026-11-27T20:00:00+05:30",
+  hash: "w".repeat(64),
+  body: { version: 1, sections: { stocks: { as_of: "2026-11-27", stocks } } },
+});
+const star = (id: string, over: Over = {}) => ({
+  id,
+  kind: "stock",
+  name: null,
+  isin: `INE00${id}0001`,
+  added_at: "2026-11-01T10:00:00+05:30",
+  ...over,
+});
+const owner = (over: Over = {}) => ({
+  watch: [],
+  held: [],
+  held_as_of: null,
+  not_now: [],
+  back_from_snooze: [],
+  money_left: null,
+  ...over,
 });
 
 describe("rows", () => {
   it("maps every verdict to a group", () => {
-    const v = ["Sell", "Weak", "Hold", "Watch", "Buy", "Trim", "No view yet"].map((x) =>
-      verdictOf(call(x, null)),
-    );
-    expect(v).toEqual(["sell", "weak", "keep", "watch", "buy", "weak", "watch"]);
-    expect(verdictOf(null)).toBe("watch");
+    const v = ["Sell", "Weak", "Hold", "Watch", "Buy", "Trim", "No view yet", null].map(verdictOf);
+    expect(v).toEqual(["sell", "weak", "keep", "watch", "buy", "weak", "watch", "watch"]);
   });
-  it("carries the momentum rank into the row and keeps the answer's order, which is rank order", () => {
-    const rows = stockRows({
-      items: [item("BBB", "stock", null, 2), item("AAA", "stock", null, 9), item("ZZZ", "stock")],
-      not_now: [],
-    });
+  it("carries the momentum rank into the row and orders by it, the unranked after, newest added first", () => {
+    const { rows } = watchedRows(
+      [stock("BBB", { rank: 2 }), stock("AAA", { rank: 9 }), stock("ZZZ"), stock("YYY")],
+      owner({
+        watch: [
+          star("ZZZ", { added_at: "2026-11-02T10:00:00+05:30" }),
+          star("AAA"),
+          star("BBB"),
+          star("YYY", { added_at: "2026-11-03T10:00:00+05:30" }),
+        ],
+      }) as never,
+    );
     expect(rows.map((r) => [r.id, r.rank])).toEqual([
       ["BBB", 2],
       ["AAA", 9],
       ["ZZZ", null],
+      ["YYY", null],
     ]);
   });
-  it("leaves funds out of the stock rows and shows a missing chance as empty", () => {
-    const rows = stockRows({
-      items: [item("AAA", "stock", call("Buy", 0.62)), item("BBB", "stock"), item("F1", "fund")],
-      not_now: [],
-    });
-    expect(rows.map((r) => [r.id, r.strength])).toEqual([
-      ["AAA", 62],
-      ["BBB", 0],
+  it("leaves funds out of the stock rows, shows a missing chance as empty and a stock the screen does not hold as bare", () => {
+    const { rows } = watchedRows(
+      [stock("AAA", { verdict: "Buy", chance: 0.62 })],
+      owner({
+        watch: [star("AAA"), star("BBB"), { ...star("F1"), kind: "fund", isin: null }],
+      }) as never,
+    );
+    expect(rows.map((r) => [r.id, r.strength, r.price])).toEqual([
+      ["AAA", 62, 123.4],
+      ["BBB", 0, null],
     ]);
+  });
+  it("finds a renamed stock by its ISIN", () => {
+    const { rows } = watchedRows(
+      [stock("NEWNAME", { isin: "INE00OLD0001" })],
+      owner({ watch: [star("OLD")] }) as never,
+    );
+    expect(rows.map((r) => r.id)).toEqual(["NEWNAME"]);
   });
 });
 
-function mount(answer: unknown, status = 200) {
-  const fetchMock = vi.fn(async (_u: string, _i?: RequestInit) =>
-    status === 200 ? Response.json(answer) : Response.json({ error: "x" }, { status }),
+function mount(stocks: unknown[], mine: unknown = owner(), flags: Over = {}) {
+  const answer = screenAnswers({ watchlist: screenOf(stocks) }, mine);
+  const fetchMock = vi.fn(async (u: string, _i?: RequestInit) =>
+    u.startsWith("/api/flags") ? Response.json({ flags }) : answer(u),
   );
   vi.stubGlobal("fetch", fetchMock);
   const words = discoverWords(
@@ -118,33 +135,48 @@ function mount(answer: unknown, status = 200) {
 
 describe("Watchlist pane", () => {
   it("says so when nothing is watched", async () => {
-    mount({ items: [], not_now: [] });
+    mount([stock("AAA")]);
     expect(await screen.findByText(/Nothing on the watchlist yet/)).toBeTruthy();
   });
 
-  it("draws stocks, a fund and a hidden stock from the answer", async () => {
-    mount({
-      items: [item("AAA", "stock", call("Buy", 0.62)), item("F1", "fund"), item("CCC", "stock")],
-      not_now: [
-        {
-          symbol: "CCC",
-          until: "2026-12-20T10:00:00+05:30",
-          created_at: "2026-11-20T10:00:00+05:30",
-        },
-      ],
-    });
+  it("draws the stocks the owner watches and not the others, a fund and a hidden stock", async () => {
+    mount(
+      [stock("AAA", { verdict: "Buy", chance: 0.62 }), stock("CCC"), stock("OTHER")],
+      owner({
+        watch: [star("AAA"), star("F1", { kind: "fund", isin: null, name: "f1" }), star("CCC")],
+        not_now: [
+          {
+            symbol: "CCC",
+            isin: "INE00CCC0001",
+            until: "2026-12-20T10:00:00+05:30",
+            created_at: "2026-11-20T10:00:00+05:30",
+          },
+        ],
+      }),
+    );
     expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
-    expect(screen.getByTestId("asof").textContent).toMatch(/^List as of .*10:00 am$/);
+    expect(screen.getByTestId("asof").textContent).toMatch(/^List as of .*3:30 pm$/);
     expect(screen.getByText("f1")).toBeTruthy();
     expect(screen.getByText("ccc")).toBeTruthy(); // in Hidden for now
-    expect(screen.getByText("Back from snooze")).toBeTruthy();
+    expect(screen.queryByText("other")).toBeNull();
   });
 
-  it("lists a stock with no call in the order the answer gives (rank order) and says its rank", async () => {
-    mount({
-      items: [item("BBB", "stock", null, 2), item("AAA", "stock", null, 9), item("ZZZ", "stock")],
-      not_now: [],
-    });
+  it("opens with one screen request and the owner call, and never reads the old routes", async () => {
+    const { fetchMock } = mount([stock("AAA")], owner({ watch: [star("AAA")] }));
+    await screen.findAllByText("aaa");
+    const urls = fetchMock.mock.calls.map(([u]) => String(u));
+    const count = (prefix: string) => urls.filter((u) => u.startsWith(prefix)).length;
+    expect([count("/api/screen/"), count("/api/owner-data"), count("/api/pointer/run")]).toEqual([
+      1, 1, 1,
+    ]);
+    expect(urls.filter((u) => /^\/api\/(today|watchlist)/.test(u))).toEqual([]);
+  });
+
+  it("lists a stock with no call in rank order and says its rank", async () => {
+    mount(
+      [stock("BBB", { rank: 2 }), stock("AAA", { rank: 9 }), stock("ZZZ")],
+      owner({ watch: [star("ZZZ"), star("AAA"), star("BBB")] }),
+    );
     await screen.findAllByText("bbb");
     const rows = screen.getAllByRole("button").filter((b) => b.classList.contains("lrow"));
     expect(rows.map((b) => b.textContent?.match(/bbb|aaa|zzz/)?.[0])).toEqual([
@@ -158,7 +190,10 @@ describe("Watchlist pane", () => {
   });
 
   it("removing a star deletes it through the API", async () => {
-    const { fetchMock } = mount({ items: [item("AAA", "stock", call("Buy", 0.62))], not_now: [] });
+    const { fetchMock } = mount(
+      [stock("AAA", { verdict: "Buy", chance: 0.62 })],
+      owner({ watch: [star("AAA")] }),
+    );
     fireEvent.click(await screen.findByLabelText("Watch this stock"));
     await waitFor(() =>
       expect(
@@ -168,27 +203,9 @@ describe("Watchlist pane", () => {
   });
 
   it("shows the failed state with Try again", async () => {
-    mount(null, 500);
-    expect(await screen.findByText("Try again")).toBeTruthy();
-  });
-});
-
-describe("date added and move since", () => {
-  const withClose = (close: number | null) => ({
-    ...item("AAA", "stock", call("Buy", 0.62)),
-    added_close: close,
-  });
-  it("works the move from the close on the day it was added", () => {
-    expect(addedLine(withClose(100) as never)).toEqual({ day: "2026-11-01", move: 23.4 });
-    expect(addedLine(withClose(null) as never).move).toBeNull();
-    expect(addedLine({ ...withClose(100), price: null } as never).move).toBeNull();
-  });
-
-  const run = (flags: Record<string, boolean>, close: number | null = 100) => {
-    const answer = { items: [withClose(close)], not_now: [] };
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (u: string) => Response.json(u.startsWith("/api/flags") ? { flags } : answer)),
+      vi.fn(async () => Response.json({ error: "x" }, { status: 500 })),
     );
     const words = discoverWords(
       import.meta.glob("../../words/*.json", { eager: true }) as never,
@@ -204,60 +221,61 @@ describe("date added and move since", () => {
         </WordsProvider>
       </QueryClientProvider>,
     );
-  };
+    expect(await screen.findByText("Try again")).toBeTruthy();
+  });
+});
+
+describe("date added", () => {
+  const watched = owner({ watch: [star("AAA")] });
   it("is hidden until the owner switches the section on", async () => {
-    run({});
+    mount([stock("AAA", { verdict: "Buy", chance: 0.62 })], watched);
     expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
     expect(screen.queryByTestId("wl-added")).toBeNull();
   });
-  it("shows the date and the move once switched on", async () => {
-    run({ "banner.watchlist.added": false });
+  it("shows the date once switched on", async () => {
+    mount([stock("AAA", { verdict: "Buy", chance: 0.62 })], watched, {
+      "banner.watchlist.added": false,
+    });
     const line = await screen.findByTestId("wl-added");
-    expect(line.textContent).toContain("Added 1 Nov");
-    expect(line.textContent).toContain("+23.4% since added");
-  });
-  it("says why there is no move when we hold no close from the day it was added", async () => {
-    run({ "banner.watchlist.added": false }, null);
-    const line = await screen.findByTestId("wl-added");
-    expect(line.textContent).toContain("Added 1 Nov");
-    expect(line.textContent).toContain("No price from that day");
-    expect(line.textContent).not.toContain("since added");
+    expect(line.textContent).toBe("Added 1 Nov");
   });
 });
 
 describe("price columns", () => {
-  const priced = (over: Record<string, unknown>) => ({
-    ...item("AAA", "stock", call("Buy", 0.62)),
-    delivery_pct: 54.5,
-    ...over,
-  });
+  const watched = owner({ watch: [star("AAA")] });
+  const priced = (over: Over) =>
+    stock("AAA", { verdict: "Buy", chance: 0.62, delivery_pct: 54.5, ...over });
   it("maps the delivery share into the row, empty when we hold none", () => {
-    const rows = stockRows({
-      items: [priced({}), priced({ id: "BBB", delivery_pct: null }), item("CCC", "stock")] as never,
-      not_now: [],
-    });
+    const { rows } = watchedRows(
+      [
+        priced({}),
+        priced({ symbol: "BBB", isin: "INE00BBB0001", delivery_pct: null }),
+        stock("CCC"),
+      ] as never,
+      owner({ watch: [star("AAA"), star("BBB"), star("CCC")] }) as never,
+    );
     expect(rows.map((r) => r.delivery)).toEqual([54.5, null, null]);
   });
   it("shows the day move, the delivery share and the price day on each row", async () => {
-    mount({ items: [priced({})], not_now: [] });
+    mount([priced({})], watched);
     const quote = await screen.findByTestId("wl-quote");
     expect(quote.textContent).toBe("Today +2.8% · Delivery 54.5% · 27 Nov");
   });
   it("shows only what we hold: no delivery share, no part of the line about it", async () => {
-    mount({ items: [priced({ delivery_pct: null })], not_now: [] });
+    mount([priced({ delivery_pct: null })], watched);
     const quote = await screen.findByTestId("wl-quote");
     expect(quote.textContent).toBe("Today +2.8% · 27 Nov");
   });
-  it("shows no quote line for a stock with no price", async () => {
-    mount({ items: [priced({ price: null, prev_close: null, price_on: null })], not_now: [] });
-    expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
+  it("shows no quote line for a watched stock the screen holds no price for", async () => {
+    mount([], watched);
+    expect((await screen.findAllByText("AAA")).length).toBeGreaterThan(0);
     expect(screen.queryByTestId("wl-quote")).toBeNull();
   });
 });
 
 describe("the headline sentence", () => {
   it("is left out while no watched stock has a call: no 'best chance 0%'", async () => {
-    mount({ items: [item("AAA", "stock")], not_now: [] });
+    mount([stock("AAA")], owner({ watch: [star("AAA")] }));
     expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toContain("close to a buy");
   });

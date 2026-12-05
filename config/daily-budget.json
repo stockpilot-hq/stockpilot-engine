@@ -13,18 +13,9 @@
     "portfolio": 15
   },
   "screens": {
-    "today": [
-      "auth",
-      "today",
-      "stock_payload",
-      "feedback",
-      "trades",
-      "pointer",
-      "screen",
-      "owner_data"
-    ],
-    "watchlist": ["auth", "watchlist", "trades", "pointer", "screen", "owner_data"],
-    "ideas": ["auth", "payload", "trades", "pointer", "screen"],
+    "today": ["auth", "stock_payload", "feedback", "trades", "pointer", "screen", "owner_data"],
+    "watchlist": ["auth", "trades", "pointer", "screen", "owner_data"],
+    "ideas": ["auth", "trades", "pointer", "screen", "owner_data"],
     "stock": [
       "auth",
       "stock_page",
@@ -123,7 +114,7 @@
       "ceiling": 200,
       "paths": ["/api/owner-data"],
       "probe": ["/api/owner-data"],
-      "_why": "#408: the watchlist (about 40 rows) and the latest holdings (about 30 rows)"
+      "_why": "#408, #410: the watchlist (about 40 rows), the latest holdings (about 30 rows), the hidden stocks, the month's budget and its buys: every screen that depends on the owner reads it once"
     }
   },
   "not_on_a_screen_open": {
@@ -223,6 +214,13 @@
       "rows_written": 0,
       "_why": "the `ideas` payload (2 rows: its Part and the run record) is counted in 'screen payloads' and its rank Part per ranked stock (at most about 2,000, the stocks above the liquidity floor) in 'stock payloads'",
       "kv_writes": 1
+    },
+    "stock_list": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#410: the shared stock list of the `today` and `watchlist` screens. Both go only to the screen store (one KV write each per run, counted in the 'screen' lines); no database row",
+      "kv_writes": 0
     },
     "results": {
       "platform": true,

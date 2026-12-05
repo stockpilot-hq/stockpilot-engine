@@ -1,7 +1,7 @@
 // Ideas (it was "Worth following"): the stocks with the strongest price momentum, best first, each with one plain sentence, and a
-// screener table of every ranked stock. Read from the ideas payload (one read, ETag-revalidated), built by the rank Job.
+// screener table of every ranked stock. Read from the `ideas` screen, built by the rank Job.
 // With no ranking yet the screen says it is being built.
-import { type IdeasPayload, screenRoutes } from "@stockpilot/contract";
+import type { IdeasPayload } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { shortDay } from "../../format";
 import { Banner, Pane } from "../../panekit";
@@ -9,6 +9,7 @@ import { fill } from "../../panekit/freshness";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
+import { useOwnerData } from "../_kit/ownerData";
 import { meta } from "./meta";
 import { type IdeaRow, ideaRows } from "./rows";
 import { IdeasTable } from "./Table";
@@ -54,12 +55,13 @@ function Body({ d }: { d: IdeasPayload }) {
 
 function Ideas() {
   const t = useWords();
+  useOwnerData(); // starts beside the screen read; the rows share its answer
   return (
     <Pane<IdeasPayload>
       bare="titled"
       id="ideas"
       title={t("ideas.follow")}
-      route={screenRoutes.ideasPayload}
+      screen="ideas"
       // The ranking has no clock of its own: it is as fresh as the price day it was built from (the close).
       updatedAt={(d) => {
         const day = d.body.sections.ranking?.as_of;

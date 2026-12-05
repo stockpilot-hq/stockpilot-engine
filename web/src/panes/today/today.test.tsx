@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
+import { screenAnswers } from "../../panekit/screenstub";
 import { WordsProvider } from "../../words";
 import { TodayScreen } from "./index";
 
@@ -18,32 +19,48 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const call = (symbol: string, action: string, chance: number | null, why: string) => ({
+const row = (symbol: string, over: Record<string, unknown> = {}) => ({
   symbol,
+  isin: `INE00${symbol}0001`,
   name: `${symbol} Mills`,
-  action,
-  chance,
-  held: action !== "buy",
+  sector: null,
   price: 250.5,
   prev_close: 245,
   price_on: "2026-11-27",
-  why: [{ en: why, bn: `${why} (বাংলা)` }],
+  delivery_pct: null,
+  spark: [],
+  rank: null,
+  verdict: "Hold",
+  chance: 0.45,
+  stop_at: null,
+  call_on: "2026-11-27",
+  ...over,
 });
-const base = {
-  line: { kind: "act", en: "Sell AAA. Trim BBB.", bn: "AAA বিক্রি করুন।" },
-  calls: [
-    call("AAA", "sell", 0.2, "Its price, ₹79, is at or below our stop of ₹80."),
-    call("BBB", "trim", 0.5, "It is 30% of what you hold; one stock should stay under 15%."),
-    call("CCC", "buy", 0.62, "A 62 in 100 chance of beating the Nifty, above our buy line."),
-  ],
+const screenOf = (sections: Record<string, unknown>) => ({
+  key: "today",
   as_of: "2026-11-27",
-  holdings_as_of: "2026-11-26",
+  built_at: "2026-11-27T20:00:00+05:30",
+  hash: "t".repeat(64),
+  body: { version: 1, sections },
+});
+const base = screenOf({
+  stocks: {
+    as_of: "2026-11-27",
+    stocks: [
+      row("AAA", { price: 79, stop_at: 80 }),
+      row("BBB", { price: 100 }),
+      row("CCC", { verdict: "Buy", chance: 0.62 }),
+      row("DDD", { verdict: "Buy", chance: 0.7 }), // nobody holds or watches it: never on Today
+    ],
+  },
   events: {
     as_of: "2026-11-27",
-    rows: [
+    since: "2026-11-25",
+    missing_sources: [],
+    events: [
       {
         id: "e1",
-        isin: "INAAA",
+        isin: "INE00AAA0001",
         source: "nse",
         kind: "orders",
         headline: "AAA Mills: Orders",
@@ -51,28 +68,57 @@ const base = {
         url: "https://example.test/f.pdf",
         disclosed_at: "2026-11-27T10:00:00+05:30",
       },
+      {
+        id: "e2",
+        isin: "INE00DDD0001",
+        source: "nse",
+        kind: "orders",
+        headline: "DDD Mills: Orders",
+        summary: "",
+        url: "",
+        disclosed_at: "2026-11-27T09:00:00+05:30",
+      },
     ],
   },
-  market: {
+  indices: {
     as_of: "2026-11-27",
-    en: "Nifty 50 closed at 25,648.50, up 1.33%.",
-    bn: "Nifty 50 বন্ধ হয়েছে 25,648.50-এ।",
+    missing_days: [],
+    breadth: { advances: 0, declines: 0, unchanged: 0 },
+    indices: [
+      { name: "Nifty 50", close: 25648.5, change_pct: 1.33, pe: null, pb: null, div_yield: null },
+    ],
   },
+});
+const mine = {
+  watch: [
+    {
+      id: "CCC",
+      kind: "stock",
+      name: null,
+      isin: "INE00CCC0001",
+      added_at: "2026-11-01T10:00:00+05:30",
+    },
+  ],
+  held: [
+    { symbol: "AAA", isin: "INE00AAA0001", quantity: 10 },
+    { symbol: "BBB", isin: "INE00BBB0001", quantity: 5 },
+  ],
+  held_as_of: "2026-11-26",
+  not_now: [],
+  back_from_snooze: [],
+  money_left: null,
 };
 
 const fetched: string[] = [];
-function show(today: unknown, lang: "en" | "bn" = "en") {
+function show(today: unknown, owner: unknown = mine, lang: "en" | "bn" = "en") {
   fetched.length = 0;
   localStorage.setItem("sp.lang", lang);
+  const answer = screenAnswers({ today }, owner);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (u: string) => {
       fetched.push(String(u));
-      return String(u).includes("/api/flags")
-        ? Response.json({ flags: {} })
-        : String(u).includes("/api/today")
-          ? Response.json(today)
-          : Response.json({}, { status: 404 });
+      return answer(u);
     }),
   );
   const words = discoverWords(
@@ -94,20 +140,25 @@ describe("Today", () => {
   it("draws the headline, the holdings date, the calls with their reasons, the market line and the filings", async () => {
     show(base);
     await waitFor(() =>
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sell AAA. Trim BBB."),
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+        "Sell AAA. Trim BBB. Consider buying CCC.",
+      ),
     );
     const page = document.body.textContent ?? "";
     expect(page).toContain("Holdings as of 26 Nov.");
     expect(page).toContain("Its price, ₹79, is at or below our stop of ₹80.");
-    expect(page).toContain("It is 30% of what you hold");
+    expect(page).toMatch(/It is \d+% of what you hold; one stock should stay under 15%/);
     expect(page).toContain("A 62 in 100 chance of beating the Nifty");
     // Groups in order: Sell, Trim, Buy.
     const heads = [...document.querySelectorAll(".lgh b")].map((b) => b.textContent);
     expect(heads).toEqual(["Sell", "Trim", "Buy"]);
+    // A stock nobody holds or watches is not a call, whatever its verdict.
+    expect(page).not.toContain("DDD Mills");
     expect(screen.getByTestId("market-line").textContent).toBe(
       "Nifty 50 closed at 25,648.50, up 1.33%.",
     );
     expect(screen.getByTestId("market-asof").textContent).toBe("As of 27 Nov 2026.");
+    // Only the filing that touches a stock we hold or watch.
     expect(screen.getAllByTestId("event-row")).toHaveLength(1);
     expect(page).not.toMatch(/\d{4}-\d{2}-\d{2}|Later|sample|NaN|undefined/);
     expect(screen.getByTestId("calls-banner").textContent).toContain("Calls are from 27 Nov");
@@ -120,14 +171,34 @@ describe("Today", () => {
     );
   });
 
-  it("says Nothing to do today when no call qualifies, and leaves out the market and filings it has none of", async () => {
-    show({
-      ...base,
-      line: { kind: "nothing", en: "Nothing to do today.", bn: "আজ কিছু করার নেই।" },
-      calls: [],
-      events: { as_of: null, rows: [] },
-      market: null,
+  it("opens with one screen request and the owner call, and never reads the old routes", async () => {
+    show(base);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeTruthy());
+    const count = (prefix: string) => fetched.filter((u) => u.startsWith(prefix)).length;
+    expect([count("/api/screen/"), count("/api/owner-data"), count("/api/pointer/run")]).toEqual([
+      1, 1, 1,
+    ]);
+    const old = /^\/api\/(today|watchlist|payload\/(events|market|ideas))/;
+    expect(fetched.filter((u) => old.test(u))).toEqual([]);
+  });
+
+  it("keeps a holding when the stock was renamed: the owner's ISIN finds it", async () => {
+    show(base, {
+      ...mine,
+      held: [{ symbol: "OLDNAME", isin: "INE00AAA0001", quantity: 10 }],
+      watch: [],
     });
+    await waitFor(() => expect(document.body.textContent).toContain("Its price, ₹79"));
+  });
+
+  it("says Nothing to do today when no call qualifies, and leaves out the market and filings it has none of", async () => {
+    show(
+      screenOf({
+        stocks: { as_of: "2026-11-27", stocks: [row("AAA")] },
+        events: { as_of: null, since: null, missing_sources: [], events: [] },
+      }),
+      { ...mine, held: [], watch: [] },
+    );
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Nothing to do today."),
     );
@@ -137,20 +208,20 @@ describe("Today", () => {
   });
 
   it("says plainly when nothing has been synced from Zerodha yet", async () => {
-    show({ ...base, holdings_as_of: null });
+    show(base, { ...mine, held_as_of: null, held: [] });
     await waitFor(() => expect(document.body.textContent).toContain("No holdings yet"));
   });
 
   it("speaks Bengali", async () => {
-    show(base, "bn");
+    show(base, mine, "bn");
     await waitFor(() =>
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("AAA বিক্রি করুন।"),
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("AAA বিক্রি করুন।"),
     );
-    expect(document.body.textContent).toContain("(বাংলা)");
+    expect(document.body.textContent).toContain("এর দাম");
     expect(screen.getByTestId("market-line").textContent).toContain("বন্ধ হয়েছে");
   });
 
-  it("shows the failed state when the API does not answer", async () => {
+  it("shows the failed state when the screen does not answer", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ error: "x" }, { status: 500 })),
@@ -169,5 +240,29 @@ describe("Today", () => {
       </QueryClientProvider>,
     );
     await waitFor(() => expect(screen.getByTestId("today-failed")).toBeTruthy(), { timeout: 3000 });
+  });
+
+  it("shows the failed state with Try again when the owner call does not answer", async () => {
+    const answer = screenAnswers({ today: base });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: string) =>
+        u === "/api/owner-data" ? Response.json({ error: "x" }, { status: 500 }) : answer(u),
+      ),
+    );
+    const words = discoverWords(
+      import.meta.glob("../../words/*.json", { eager: true }) as never,
+      "en",
+    );
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <WordsProvider value={words}>
+          <TodayScreen />
+        </WordsProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("owner-failed")).toBeTruthy(), { timeout: 3000 });
   });
 });

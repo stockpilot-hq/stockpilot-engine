@@ -1,4 +1,4 @@
-/* The price line and the date added with its move since, one quiet line each under a row (Watchlist). */
+/* The price line and the date added, one quiet line each under a row (Watchlist). */
 .wl-added,
 .wl-quote {
   margin: 0;

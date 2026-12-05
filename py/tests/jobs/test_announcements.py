@@ -114,3 +114,9 @@ def test_a_bad_row_fails_the_job():
     assert "isin" in announcements._valid([{**row(DAY), "isin": "not-an-isin"}], {})
     assert announcements._valid([row(DAY)], {}) is None
     assert "disclosed_at" in announcements._valid([{**row(DAY), "disclosed_at": "yesterday"}], {})
+
+
+def test_the_today_screen_carries_the_same_filings_as_the_events_screen():
+    rows = [row("2026-11-19", "bse"), row("2026-11-20", "nse")]
+    built = {(s.key, s.section): s.build(rows, None) for s in announcements.SECTIONS}
+    assert built[("today", "events")] == built[("events", "events")] == announcements.build_section(rows)

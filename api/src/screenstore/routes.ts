@@ -3,7 +3,7 @@
 // (watchlist, holdings) never enters a shared screen: `/api/owner-data` is its own small call and the client filters.
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
-import { latestHoldings } from "../portfolio/store";
+import { readOwner } from "./owner";
 import { overlayPointerKey, RUN_POINTER_KEY, screenKey, screenStoreOf } from "./store";
 
 // What a Job may write: a screen at its run address, the run pointer, an overlay pointer.
@@ -80,29 +80,10 @@ export function screenStoreApp(ctx: Ctx) {
     return pointer(overlayPointerKey(name), c.req.header("if-none-match"));
   });
 
-  // What the client needs to filter a shared screen down to this owner: the symbols watched and held now.
-  app.get("/api/owner-data", ctx.guard.person, async (c) => {
-    const [{ results: watched }, rows] = await Promise.all([
-      ctx.d1.prepare("select id, isin from watchlist where kind = 'stock'").all() as Promise<{
-        results: { id: string; isin: string | null }[];
-      }>,
-      latestHoldings(ctx),
-    ]);
-    const held = [...new Set(rows.filter((r) => r.kind === "stock").map((r) => String(r.symbol)))];
-    // A screen carries each stock's ISIN and symbol; the client joins on the ISIN, so a rename keeps the star and the holding.
-    const isins = (xs: (string | null | undefined)[]) => [
-      ...new Set(xs.filter((x): x is string => !!x)),
-    ];
-    const body = {
-      watched: watched.map((r) => r.id),
-      held,
-      watched_isins: isins(watched.map((r) => r.isin)),
-      held_isins: isins(rows.filter((r) => r.kind === "stock").map((r) => r.isin as string | null)),
-    };
-    return c.json(body, 200, {
-      "cache-control": "private, no-cache",
-    });
-  });
+  // What the client needs to turn a shared screen into this owner's view (`OwnerData`); it joins by ISIN.
+  app.get("/api/owner-data", ctx.guard.person, async (c) =>
+    c.json(await readOwner(ctx), 200, { "cache-control": "private, no-cache" }),
+  );
 
   return app;
 }

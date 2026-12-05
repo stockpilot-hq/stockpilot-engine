@@ -244,7 +244,14 @@ describe("stock pane", () => {
       },
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
-      "/api/watchlist": { items: [], not_now: [] },
+      "/api/owner-data": {
+        watch: [],
+        held: [],
+        held_as_of: null,
+        not_now: [],
+        back_from_snooze: [],
+        money_left: null,
+      },
       "/api/flags": { flags: OPEN },
       "/api/payload/stock/DEMO/call": callPart({}),
       "/api/calls/DEMO": { symbol: "DEMO", calls: [call({})] },
@@ -441,7 +448,14 @@ describe("stock pane", () => {
       },
       "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
       "/api/portfolio/trades": { trades: [] },
-      "/api/watchlist": { items: [], not_now: [] },
+      "/api/owner-data": {
+        watch: [],
+        held: [],
+        held_as_of: null,
+        not_now: [],
+        back_from_snooze: [],
+        money_left: null,
+      },
       "/api/flags": { flags: {} },
     });
     show();
@@ -462,7 +476,14 @@ describe("the call section", () => {
   const routes = {
     "/api/flags": { flags: {} },
     "/api/portfolio/trades": { trades: [] },
-    "/api/watchlist": { items: [], not_now: [] },
+    "/api/owner-data": {
+      watch: [],
+      held: [],
+      held_as_of: null,
+      not_now: [],
+      back_from_snooze: [],
+      money_left: null,
+    },
     "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
   };
 
@@ -647,7 +668,14 @@ describe("the Analyse section", () => {
   const base = {
     "/api/flags": { flags: {} },
     "/api/portfolio/trades": { trades: [] },
-    "/api/watchlist": { items: [], not_now: [] },
+    "/api/owner-data": {
+      watch: [],
+      held: [],
+      held_as_of: null,
+      not_now: [],
+      back_from_snooze: [],
+      money_left: null,
+    },
     "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
   };
   const answer = (over: Record<string, unknown>) => ({

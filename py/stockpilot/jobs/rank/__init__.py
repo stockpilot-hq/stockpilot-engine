@@ -21,7 +21,7 @@ AFTER = ("prices_nse", "master")
 SOURCES: list = []
 OUTPUT = Output(table="rank", key=(), columns={"date": "date"})
 
-TOP = 20  # the stocks the Ideas list shows; the screener table lists every ranked stock
+TOP = 50  # the stocks the Ideas list shows, each with one sentence; the screener table lists every ranked stock
 FAMILIES = (
     Family("momentum", (
         Method("rise_12_1", lambda i: i["mom12"]),
