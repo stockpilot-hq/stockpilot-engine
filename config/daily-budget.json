@@ -40,12 +40,6 @@
       "paths": ["/api/payload/:key"],
       "probe": ["/api/payload/market"]
     },
-    "today": {
-      "ceiling": 1000,
-      "paths": ["/api/today"],
-      "probe": ["/api/today"],
-      "_why": "#378: the owner's small tables (about 30 holdings, 40 watched, the month's budget and buys) plus a head Part and a call Part for each held or watched stock (about 70 stocks x 2 x 2 rows) and the events and market payload Parts: about 600 rows, under this ceiling"
-    },
     "watchlist": {
       "ceiling": 1000,
       "paths": ["/api/watchlist"],
@@ -91,8 +85,9 @@
       "probe": ["/api/feedback"]
     },
     "email": {
-      "_why": "#384: the morning email page builds Today (the same reads as the today route) for the Apps Script at 08:45 (secret-guarded, /api/email/owner and /api/email/father: the same build, not probed twice) and for the owner's Admin preview; once a day by the sender plus a few previews, counted in the 'morning email' Jobs line",
-      "ceiling": 1000,
+      "_why": "#413: the morning email page reads the run pointer and the `today` screen from the screen store (2 KV reads, or 2 rows on the D1 fallback) and joins them to the owner's small tables (the same reads as owner_data: about 100 rows) and the morning Jobs' health lines; for the Apps Script at 08:45 (secret-guarded, /api/email/owner and /api/email/father: the same read, not probed twice) and for the owner's Admin preview; once a day by the sender plus a few previews. Nothing is composed from stock rows",
+      "ceiling": 200,
+      "kv_reads": 2,
       "paths": ["/api/email/preview/:who"],
       "probe": ["/api/email/preview/owner"]
     },

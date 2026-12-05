@@ -3,12 +3,12 @@
 // holdings date, the calls grouped Sell, Trim and Buy with why each is there, and the stock pane on the right. Under them:
 // the market line and the filings that touch stocks we hold or watch. A part with no data is left out.
 import {
-  marketLine,
-  type OwnerData,
   type StockListRow,
   type TodayAction,
   type TodayCall,
+  type TodayResponse,
   type TodayScreen as TodayScreenPayload,
+  todayView,
 } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { shortDay } from "../../format";
@@ -19,7 +19,6 @@ import { useWords } from "../../words";
 import { todayLine } from "../_kit/hooks";
 import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
-import { ourEvents, todayCalls } from "../_kit/owner";
 import { useOwnerData } from "../_kit/ownerData";
 import type { StockView, Verdict } from "../_kit/types";
 import { EventsSection } from "./Events";
@@ -80,28 +79,7 @@ export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date
 
 const NO_STOCKS: StockListRow[] = [];
 
-/** What Today shows, made from the screen and the owner's data. */
-function made(screen: TodayScreenPayload, owner: OwnerData) {
-  const sections = screen.body.sections;
-  const list = sections.stocks?.stocks ?? NO_STOCKS;
-  const { calls, line } = todayCalls(list, owner);
-  const days = list
-    .filter((s) => calls.some((c) => c.symbol === s.symbol))
-    .map((s) => s.call_on ?? "");
-  return {
-    line,
-    calls,
-    as_of: days.reduce<string | null>((a, d) => (d && (!a || d > a) ? d : a), null),
-    holdings_as_of: owner.held_as_of,
-    events: {
-      as_of: sections.events?.as_of ?? null,
-      rows: ourEvents(sections.events?.events ?? [], list, owner),
-    },
-    market: marketLine(sections.indices),
-  };
-}
-
-function Body({ d }: { d: ReturnType<typeof made> }) {
+function Body({ d }: { d: TodayResponse }) {
   const t = useWords();
   const lang = getLang() === "bn" ? "bn" : "en";
   const calls = new Map(d.calls.map((c) => [c.symbol, c]));
@@ -180,7 +158,7 @@ export function TodayScreen() {
       >
         {(screen) => (
           <OwnerGate list={screen.body.sections.stocks?.stocks ?? NO_STOCKS}>
-            {(owner) => <Body d={made(screen, owner)} />}
+            {(owner) => <Body d={todayView(screen, owner)} />}
           </OwnerGate>
         )}
       </Pane>

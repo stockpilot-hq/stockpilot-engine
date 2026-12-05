@@ -1,8 +1,10 @@
 // The owner's view of a shared screen: which stocks are watched, held or hidden, joined by ISIN with the symbol as the fallback,
 // and what Today says about the stocks that are held or watched. Pure: no screen, no fetch.
-import type { EventRow, OwnerData, StockListRow } from "@stockpilot/contract";
+
 import { describe, expect, it } from "vitest";
-import { ourEvents, ownerLens, todayCalls } from "./owner";
+import type { EventRow, StockListRow, TodayScreen } from "../payload/payload";
+import type { OwnerData } from "../screens/screens";
+import { ourEvents, ownerLens, todayCalls, todayView } from "./view";
 
 const stock = (symbol: string, isin: string, over: Partial<StockListRow> = {}): StockListRow => ({
   symbol,
@@ -161,5 +163,82 @@ describe("the filings on Today", () => {
       }),
     );
     expect(ours.map((e) => e.id)).toEqual(["e2", "e3"]);
+  });
+});
+
+describe("what Today says for one owner", () => {
+  const screen = (): TodayScreen => ({
+    key: "today",
+    as_of: "2026-12-03",
+    built_at: "2026-12-03T20:00:00+05:30",
+    hash: "a".repeat(64),
+    body: {
+      version: 1,
+      sections: {
+        stocks: {
+          as_of: "2026-12-03",
+          stocks: [stock("AAA", "INE000A00001", { price: 79, stop_at: 80 })],
+        },
+        events: {
+          as_of: "2026-12-03",
+          since: "2026-12-01",
+          missing_sources: [],
+          events: [
+            {
+              id: "e1",
+              isin: "INE000A00001",
+              source: "nse",
+              kind: "orders",
+              headline: "AAA wins an order",
+              summary: "",
+              url: "",
+              disclosed_at: "2026-12-03T10:00:00+05:30",
+            },
+          ],
+        },
+        indices: {
+          as_of: "2026-12-03",
+          missing_days: [],
+          breadth: { advances: 1, declines: 1, unchanged: 0 },
+          indices: [
+            {
+              name: "Nifty 50",
+              close: 25648.5,
+              change_pct: 1.33,
+              pe: null,
+              pb: null,
+              div_yield: null,
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  it("joins the calls, the filings, the market line and the holdings day", () => {
+    const view = todayView(
+      screen(),
+      owner({
+        held: [{ symbol: "AAA", isin: "INE000A00001", quantity: 10 }],
+        held_as_of: "2026-12-02",
+      }),
+    );
+    expect(view.calls.map((c) => [c.symbol, c.action])).toEqual([["AAA", "sell"]]);
+    expect(view.as_of).toBe("2026-12-03");
+    expect(view.holdings_as_of).toBe("2026-12-02");
+    expect(view.events.rows.map((e) => e.id)).toEqual(["e1"]);
+    expect(view.market?.en).toContain("Nifty 50 closed at 25,648.50");
+  });
+
+  it("is calm before any screen is published", () => {
+    expect(todayView(null, owner({ held_as_of: "2026-12-02" })).line.kind).toBe("nothing");
+  });
+
+  it("is calm for an owner with nothing picked", () => {
+    const view = todayView(screen(), owner());
+    expect(view.line.kind).toBe("nothing");
+    expect(view.calls).toEqual([]);
+    expect(view.as_of).toBeNull();
+    expect(view.events.rows).toEqual([]);
   });
 });
