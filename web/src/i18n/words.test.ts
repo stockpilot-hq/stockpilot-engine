@@ -1,6 +1,6 @@
 // C-009-1: the build fails on any fixed word without Bengali. This runs over every real words file.
 import { describe, expect, it } from "vitest";
-import { assertWordsComplete, missingBengali, type WordFiles } from "../words/core";
+import { assertWordsComplete, missingBengali, unusedWords, type WordFiles } from "../words/core";
 
 describe("word table", () => {
   it("flags a fixed word with no Bengali", () => {
@@ -37,6 +37,16 @@ describe("word keys in the screens", () => {
 
   it("has no word file for the retired v2 screens", () => {
     expect([...known].filter((k) => /^v2\./.test(k))).toEqual([]);
+  });
+  it("flags a word key no screen names, and honours a dynamic prefix", () => {
+    const src = ['t("a.used")', "t(`b.kind.${k}`)"];
+    expect(unusedWords(["a.used", "a.gone", "b.kind.x", "b.other"], src)).toEqual([
+      "a.gone",
+      "b.other",
+    ]);
+  });
+  it("no English word key sits unused", () => {
+    expect(unusedWords([...known], Object.values(sources))).toEqual([]);
   });
   it("every word key a screen names exists in English", () => {
     const area = /^(v3|shell|today|stock|pf|mk|rc|market|watchlist|ideas|search|_kit)\./;

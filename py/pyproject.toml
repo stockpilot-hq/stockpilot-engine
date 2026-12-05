@@ -6,19 +6,10 @@ requires-python = ">=3.12"
 dependencies = [
   "duckdb>=1.1",
   "pyyaml>=6",
-  "pyrage>=1.2",
-  "yfinance>=1.8.0",
   "pypdf>=7.1.1",
-  "cryptography>=50.0.2",
   "jsonschema>=4.26.0",
-  "xlrd",
   "numpy",
-  "pandas",
-  "scipy",
   "pyarrow",
-  "scikit-learn",
-  "statsmodels",
-  "arch",
   "zstandard>=0.23",
 ]
 
@@ -26,6 +17,7 @@ dependencies = [
 dev = [
     "pytest>=8",
     "reportlab>=5.1.0",
+    "pandas",
     "pytest-xdist>=3.6",
 ]
 

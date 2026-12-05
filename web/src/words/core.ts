@@ -24,3 +24,13 @@ export function assertWordsComplete(files: WordFiles): void {
   const p = wordProblems(files);
   if (p.length) throw new Error(`words incomplete:\n${p.join("\n")}`);
 }
+
+/** Keys in `area.key` form that no source names. A source naming `area.prefix.` (a dynamic key) covers every key under it. */
+export function unusedWords(keys: string[], sources: string[]): string[] {
+  const refs = new Set<string>();
+  for (const s of sources)
+    for (const m of s.matchAll(/["'`]([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z0-9_.]*)/g))
+      refs.add(m[1] ?? "");
+  const prefixes = [...refs].filter((r) => r.endsWith("."));
+  return keys.filter((k) => !refs.has(k) && !prefixes.some((p) => k.startsWith(p)));
+}
