@@ -13,6 +13,11 @@ export type Env = {
   HEALTH_SECRET?: string;
   APP_VERSION?: string;
   /** The controls store (brief D9): a KV namespace. Absent on Node; the D1 copy answers then. */
+  /** The screen store (ADR 0020): a KV namespace. Absent on Node and in tests; D1 answers then. */
+  SCREENS?: {
+    get(key: string): Promise<string | null>;
+    put(key: string, value: string): Promise<void>;
+  };
   CONTROLS?: {
     get(key: string): Promise<string | null>;
     put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;

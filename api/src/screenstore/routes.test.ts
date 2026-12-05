@@ -1,0 +1,90 @@
+// The screen routes (ADR 0020, 0023): immutable screens, pointers with an ETag, one small owner-data call.
+import { expect, it } from "vitest";
+import { memoryKv } from "../controls/controls";
+import { makeApp } from "../testkit";
+import {
+  d1ScreenStore,
+  kvScreenStore,
+  overlayPointerKey,
+  RUN_POINTER_KEY,
+  screenKey,
+} from "./store";
+
+async function appWithScreens() {
+  const kv = memoryKv();
+  const made = await makeApp({ env: { SCREENS: kv } as never });
+  return { ...made, store: kvScreenStore(kv) };
+}
+
+it("serves a screen at its run address with the immutable header", async () => {
+  const { app, store } = await appWithScreens();
+  await store.put(screenKey("r1", "today"), '{"rows":[]}');
+  const res = await app.request("/api/screen/r1/today");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  expect(res.headers.get("content-type")).toContain("application/json");
+  expect(await res.text()).toBe('{"rows":[]}');
+});
+
+it("answers 404 for a screen not stored, and never marks it immutable", async () => {
+  const { app } = await appWithScreens();
+  const res = await app.request("/api/screen/r1/today");
+  expect(res.status).toBe(404);
+  expect(res.headers.get("cache-control") ?? "").not.toContain("immutable");
+});
+
+it("rejects a run or name that is not a plain token", async () => {
+  const { app } = await appWithScreens();
+  expect((await app.request("/api/screen/r1/..%2Fx")).status).toBe(404);
+});
+
+it.each([
+  ["/api/pointer/run", RUN_POINTER_KEY],
+  ["/api/pointer/overlay/prices", overlayPointerKey("prices")],
+])("%s is no-cache with an ETag and answers 304 on a match", async (path, key) => {
+  const { app, store } = await appWithScreens();
+  await store.put(key, '{"run":"r1"}');
+  const first = await app.request(path);
+  expect(first.status).toBe(200);
+  expect(first.headers.get("cache-control")).toBe("no-cache");
+  const etag = first.headers.get("etag") as string;
+  expect(etag).toBeTruthy();
+  const again = await app.request(path, { headers: { "if-none-match": etag } });
+  expect(again.status).toBe(304);
+  expect(again.headers.get("etag")).toBe(etag);
+  // The pointer moves: the old tag no longer matches.
+  await store.put(key, '{"run":"r2"}');
+  const moved = await app.request(path, { headers: { "if-none-match": etag } });
+  expect(moved.status).toBe(200);
+  expect(await moved.text()).toBe('{"run":"r2"}');
+});
+
+it("answers 404 for a pointer not yet written", async () => {
+  const { app } = await appWithScreens();
+  expect((await app.request("/api/pointer/run")).status).toBe(404);
+});
+
+it("reads from D1 when no KV namespace is bound", async () => {
+  const { app, db } = await makeApp();
+  expect((await app.request("/api/pointer/run")).status).toBe(404); // boots the app, so the table exists
+  await d1ScreenStore(db).put(RUN_POINTER_KEY, '{"run":"r9"}');
+  const res = await app.request("/api/pointer/run");
+  expect(res.status).toBe(200);
+  expect(await res.text()).toBe('{"run":"r9"}');
+});
+
+it("gives the owner's watched and held symbols in one small call", async () => {
+  const { app, db } = await appWithScreens();
+  await app.request("/api/ping");
+  await db.exec(
+    `insert into watchlist (id, kind, name, added_at) values ('AAA','stock',null,'2026-11-10T10:00:00+05:30'),('BBB','stock',null,'2026-11-11T10:00:00+05:30');
+     insert into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values
+       ('a','kite','2026-11-01T10:00:00+05:30','stock','OLD',null,1,1),
+       ('a','kite','2026-11-02T10:00:00+05:30','stock','CCC',null,1,1);`,
+  );
+  const res = await app.request("/api/owner-data");
+  expect(res.headers.get("cache-control")).toBe("private, no-cache");
+  const body = (await res.json()) as { watched: string[]; held: string[] };
+  expect([...body.watched].sort()).toEqual(["AAA", "BBB"]);
+  expect(body.held).toEqual(["CCC"]);
+});
