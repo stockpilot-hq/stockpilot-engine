@@ -1,5 +1,5 @@
 ---
-status: proposed (the measurement has not run)
+status: superseded by ADR 0020
 ---
 # Screen payloads: built by Jobs, served with an ETag; where they are cached is measured
 
