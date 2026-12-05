@@ -62,6 +62,27 @@ describe("data rule: owner and record tables survive every migration", () => {
   });
 });
 
+describe("stock key: owner and record tables join screens by ISIN (ADR 0014, 0024)", () => {
+  it("every kept table that names a stock by symbol carries an isin column", async () => {
+    const db = new SqliteD1();
+    await applyPending(db, migrationFiles());
+    const missing: string[] = [];
+    for (const t of KEPT) {
+      const cols = (await db.prepare(`pragma table_info(${t})`).all()).results as {
+        name: string;
+      }[];
+      const names = cols.map((c) => c.name);
+      // A watchlist `id` and a mark's `row_key` name a stock without a symbol column.
+      const namesStock =
+        names.includes("symbol") ||
+        names.includes("new_symbol") ||
+        ["watchlist", "mark_seen"].includes(t);
+      if (namesStock && !names.includes("isin")) missing.push(t);
+    }
+    expect(missing).toEqual([]);
+  });
+});
+
 describe("dead tables", () => {
   it("the D1 calls tables are gone once all migrations have run: the history holds them (ADR 0024)", async () => {
     const db = new SqliteD1();

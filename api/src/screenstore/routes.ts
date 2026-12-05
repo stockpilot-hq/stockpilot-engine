@@ -83,13 +83,23 @@ export function screenStoreApp(ctx: Ctx) {
   // What the client needs to filter a shared screen down to this owner: the symbols watched and held now.
   app.get("/api/owner-data", ctx.guard.person, async (c) => {
     const [{ results: watched }, rows] = await Promise.all([
-      ctx.d1.prepare("select id from watchlist where kind = 'stock'").all() as Promise<{
-        results: { id: string }[];
+      ctx.d1.prepare("select id, isin from watchlist where kind = 'stock'").all() as Promise<{
+        results: { id: string; isin: string | null }[];
       }>,
       latestHoldings(ctx),
     ]);
     const held = [...new Set(rows.filter((r) => r.kind === "stock").map((r) => String(r.symbol)))];
-    return c.json({ watched: watched.map((r) => r.id), held }, 200, {
+    // A screen carries each stock's ISIN and symbol; the client joins on the ISIN, so a rename keeps the star and the holding.
+    const isins = (xs: (string | null | undefined)[]) => [
+      ...new Set(xs.filter((x): x is string => !!x)),
+    ];
+    const body = {
+      watched: watched.map((r) => r.id),
+      held,
+      watched_isins: isins(watched.map((r) => r.isin)),
+      held_isins: isins(rows.filter((r) => r.kind === "stock").map((r) => r.isin as string | null)),
+    };
+    return c.json(body, 200, {
       "cache-control": "private, no-cache",
     });
   });

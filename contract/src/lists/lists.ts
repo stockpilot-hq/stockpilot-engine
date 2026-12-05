@@ -84,6 +84,8 @@ export type ListsResponse = z.infer<typeof ListsResponse>;
 export const NOT_NOW_FOR = { week: 7, month: 30 } as const;
 export const NotNowRequest = z.object({
   symbol: z.string().min(1),
+  /** The stock's ISIN as the screen carries it, so a symbol rename keeps the snooze (ADR 0014). */
+  isin: z.string().max(20).optional(),
   for: z.enum(["week", "month"]),
 });
 export const StarRequest = z.object({
@@ -91,6 +93,8 @@ export const StarRequest = z.object({
   id: z.string().min(1).max(40),
   kind: z.enum(["stock", "fund"]),
   name: z.string().max(120).optional(),
+  /** A stock's ISIN as the screen carries it, so a symbol rename keeps the star (ADR 0014). */
+  isin: z.string().max(20).optional(),
 });
 export type StarRequest = z.infer<typeof StarRequest>;
 
