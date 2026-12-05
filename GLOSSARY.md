@@ -93,7 +93,7 @@ The per-person list of decision-relevant changes (call changed, chance moved 5 p
 _Avoid_: notifications, alerts
 
 **Starting chance**:
-The mechanical forecast's chance that a stock beats the Nifty, from a smoothed base rate of similar past setups and a calibrated model. The analyst moves it only within fixed limits and explains each move.
+The forecast's chance that a stock beats the Nifty, from a smoothed base rate of similar past setups and a calibrated model. The analyst moves it only within fixed limits and explains each move.
 _Avoid_: prior, score
 
 ## Portfolio
@@ -194,6 +194,18 @@ _Avoid_: gold, view
 **Stock payload**:
 A Screen payload split by stock and section: one Part of the dataset `payload_stock` per stock and section (`reliance.chart`), all in one run a price day, served by `GET /api/payload/stock/:symbol/:section`. The stock pane draws only the sections that exist.
 _Avoid_: stock file, chart file
+
+**Screen store**:
+The port that holds built Screen payloads by a key that includes the run, so a stored payload never changes. Adapters: Workers KV (live), D1 (fallback), in-memory (tests) (ADR 0020).
+_Avoid_: cache, CDN
+
+**Overlay**:
+A small bundle of fast-changing data (latest prices, latest events, Analyse results) with its own pointer, which the client lays over a screen (ADR 0023).
+_Avoid_: live layer, patch
+
+**Known-from**:
+The date a fact became known to us. Every revisable row carries it, so a past day sees only what was known then (ADR 0024).
+_Avoid_: as-of, valid-from
 
 **Quarterly results**:
 What a company filed with the exchange for one quarter (NSE's integrated financial filing): revenue, profit and basic earnings per share, consolidated before standalone and the latest revision over the original. The `results` Job keeps one row per stock and quarter and feeds the `results` section of the Stock payload.

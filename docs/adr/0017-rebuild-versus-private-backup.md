@@ -1,6 +1,7 @@
 ---
 status: accepted
 ---
+> Note (5 Dec 2026): `ops/rebuild` and `rebuild.yml` were deleted in #392. v4 rebuilds by rerunning every Job from the registry (#356).
 # Rebuild what is public; back up only what is lost if gone
 
 **Context.** ADR 0011 says computed data is rebuilt and owner data and records are kept. With the three layers (ADR 0013), the line needs to be drawn by whether the source can be fetched again, and the rebuild must be fast (`docs/research/trial-libs.md` for runner timing).
