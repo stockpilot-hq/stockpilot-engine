@@ -4,7 +4,6 @@ The raw response goes, zstd-compressed, to the release asset `flows/<YYYY-MM-DD>
 `raw-flows`. No database, no Cloudflare. A feed that errors or answers empty is reported in the summary; it never fails the run."""
 import json
 import os
-import sys
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -66,7 +65,7 @@ class ReleaseStore:
             except urllib.error.HTTPError as err:
                 if err.code != 404:
                     raise
-                body = json.dumps({"tag_name": self._tag, "name": self._tag, "body": "Raw daily feeds saved by feeds.yml"}).encode()
+                body = json.dumps({"tag_name": self._tag, "name": self._tag, "body": "Raw daily feeds saved by the feeds Job"}).encode()
                 self._release = json.loads(self._call(api, "POST", body))
         return self._release
 
@@ -86,7 +85,8 @@ class ReleaseStore:
         self._call(f"{upload}?name={flat}", "POST", data, "application/zstd")
 
 
-def main() -> int:
+def main(args=None) -> int:
+    """The Job entry the platform calls (`args`, the run's subject and range, are not used: the feed is the latest day only)."""
     summary = run(Session().fetch_json, ReleaseStore(os.environ["GITHUB_TOKEN"]))
     print(summary)
     path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -95,6 +95,3 @@ def main() -> int:
             out.write(f"feeds: {summary}\n")
     return 0
 
-
-if __name__ == "__main__":
-    sys.exit(main())

@@ -10,7 +10,7 @@ it("C-116-2 a press dispatches the Job the moment it is pressed", async () => {
   expect(res.status).toBe(200);
   expect(t.github.dispatched).toHaveLength(1);
   expect(t.github.dispatched[0]?.inputs).toMatchObject({
-    kind: "analyse",
+    jobs: "analyse",
     subject: "ABC",
     day: "2026-11-26",
   });
