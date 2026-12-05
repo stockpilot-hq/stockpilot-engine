@@ -7,11 +7,12 @@ import argparse
 import importlib
 import os
 import sys
+import tempfile
 from dataclasses import dataclass
 
 from . import Job, registry, run
 from .fanout import parse_leg
-from .releases import DirReleases, GithubReleases
+from .releases import CachedStore, DirReleases, GithubReleases
 from .report import render
 from .runner import plan_tags
 
@@ -79,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     modules = _modules(names)
     kinds = [n for n, m in modules.items() if not hasattr(m, "SOURCES")]
     jobs = load(names)
-    store = DirReleases(a.local) if a.local else GithubReleases(os.environ["GITHUB_REPOSITORY"])
+    store = DirReleases(a.local) if a.local else CachedStore(GithubReleases(os.environ["GITHUB_REPOSITORY"]), tempfile.mkdtemp(prefix="model-store-"))  # the run downloads each model file once
     symbols = [s for s in a.symbols.split(",") if s]
     if a.ensure_releases:
         tags = plan_tags(jobs, store, a.start or None, a.end or None, symbols)

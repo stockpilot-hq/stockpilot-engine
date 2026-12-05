@@ -1,5 +1,5 @@
 """GitHub releases as storage: raw files (one release per source per year) and model tables (release tag `model`).
-`DirReleases` is the same interface on a local folder, for tests and full local runs."""
+`DirReleases` is the same interface on a local folder, for tests and full local runs; `CachedStore` puts a local folder in front of either (ADR 0024)."""
 from __future__ import annotations
 
 import gzip
@@ -164,3 +164,50 @@ class GithubReleases:
             return
         self._cache[tag][name] = json.loads(up)
         self.puts += 1
+
+
+class CachedStore:
+    """The model store of a run (ADR 0024): `remote` (GitHub Releases, or a local folder) behind a shared local folder.
+    A model file is downloaded once; every Job of the run then reads the local copy, and a file the run writes is kept there too.
+    Raw files pass straight through: each is read about once, and a year of them would fill the runner's disk."""
+
+    def __init__(self, remote, folder: str | Path):
+        self.remote, self.folder = remote, Path(folder)
+
+    @property
+    def puts(self) -> int:
+        return self.remote.puts
+
+    def _kept(self, tag: str, name: str) -> Path | None:
+        return None if tag.startswith("raw-") else self.folder / tag / name
+
+    def assets(self, tag):
+        return self.remote.assets(tag)
+
+    def ensure(self, tag):
+        self.remote.ensure(tag)
+
+    def ensure_all(self, tags):
+        self.remote.ensure_all(tags)
+
+    def get(self, tag: str, name: str) -> bytes | None:
+        path = self._kept(tag, name)
+        if path is None:
+            return self.remote.get(tag, name)
+        if path.exists():
+            return path.read_bytes()
+        data = self.remote.get(tag, name)
+        if data is not None:
+            self._keep(path, data)
+        return data
+
+    def put(self, tag: str, name: str, data: bytes) -> None:
+        self.remote.put(tag, name, data)
+        path = self._kept(tag, name)
+        if path is not None:
+            self._keep(path, data)
+
+    @staticmethod
+    def _keep(path: Path, data: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
