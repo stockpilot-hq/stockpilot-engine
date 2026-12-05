@@ -1,9 +1,8 @@
 // A tiny shared store so the star, "Hide for 30 days" and "Never show" agree on every screen. Star and Hide write to the API (/api/watchlist, /api/not-now); the Watchlist pane loads the saved sets.
-import type { OwnerData, StockListRow } from "@stockpilot/contract";
+import { type OwnerData, type StockListRow, stockOf } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { useWords } from "../../words";
-import { stockOf } from "./owner";
 import { OWNER_KEY, useOwnerData } from "./ownerData";
 
 type S = {

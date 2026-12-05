@@ -1,6 +1,5 @@
 // Turns the shared stock list and the owner's watchlist into the rows the list page draws. Pure, so it is tested without a screen.
-import type { OwnerData, StockListRow } from "@stockpilot/contract";
-import { stockOf } from "../_kit/owner";
+import { type OwnerData, type StockListRow, stockOf } from "@stockpilot/contract";
 import type { StockView, Verdict } from "../_kit/types";
 
 type Watched = OwnerData["watch"][number];

@@ -5,6 +5,7 @@ import {
   isBannered,
   type OwnerData,
   type StockListRow,
+  stockOf,
   type WatchlistScreen,
 } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
@@ -13,7 +14,6 @@ import { Pane, useFlags } from "../../panekit";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
-import { stockOf } from "../_kit/owner";
 import { useOwnerData } from "../_kit/ownerData";
 import { Toast } from "../_kit/Toast";
 import type { Verdict } from "../_kit/types";

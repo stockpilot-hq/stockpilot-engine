@@ -94,7 +94,6 @@ describe("the routes that read Parts", () => {
     for (const path of [
       "/api/stocks/info?symbols=ARTX,BHCM",
       "/api/market/indices",
-      "/api/today",
       "/api/calls/ARTX",
     ])
       expect((await t.app.request(path)).status, path).toBeLessThan(500);

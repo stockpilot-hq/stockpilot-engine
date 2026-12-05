@@ -1,14 +1,15 @@
-// The morning email page: GET /api/email/owner and /api/email/father (behind the Apps Script's shared secret) render from the
-// Today build in English and Bengali; the owner's copy names the Jobs that failed. Holdings and Parts are invented.
+// The morning email page: GET /api/email/owner and /api/email/father (behind the Apps Script's shared secret) read the
+// `today` screen in English and Bengali; the owner's copy names the Jobs that failed. Holdings and the published screen are invented.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { EventRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
 import { writeHealth } from "../controls/controls";
-import { world } from "../today/world";
 import { MORNING_JOBS } from "./jobs";
+import { world } from "./world";
 
-const filing = {
+const filing: EventRow = {
   id: "e1",
   isin: "INAAA",
   source: "nse",
@@ -51,7 +52,7 @@ async function morning() {
       { symbol: "GGG", quantity: 2 },
     ],
     events: [filing],
-    market: MARKET,
+    indices: MARKET.indices,
   });
   const page = async (who: string, lang = "") =>
     (await w.t.withSecret(`/api/email/${who}${lang}`)).text();
@@ -126,6 +127,12 @@ describe("the morning email", () => {
     expect(html).toContain("FAILED");
     expect(html).toContain("the model said no");
     expect(html).not.toContain("prices_nse");
+  });
+
+  it("says nothing to do before the first run is published, rather than failing", async () => {
+    const w = await world({ stocks: [], unpublished: true });
+    const html = await (await w.t.withSecret("/api/email/father")).text();
+    expect(html).toContain("Nothing to do today.");
   });
 
   it("needs the shared secret", async () => {

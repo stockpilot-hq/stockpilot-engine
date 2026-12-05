@@ -1,9 +1,12 @@
 // The owner's view of a shared screen (ADR 0020): a screen holds public data only, and the owner's data (`OwnerData`) says which of
 // its stocks are watched, held or hidden. The two join by ISIN, so a renamed symbol keeps its star, its holding and its hiding; a row
 // the owner saved without an ISIN joins by symbol. Today's calls are made here from the screen's list and that data, with the same
-// rules the morning email uses (`money` holdcalls).
-import type { EventRow, OwnerData, StockListRow, TodayCall } from "@stockpilot/contract";
-import { type HoldCall, todayCalls as holdCalls } from "../../../../money/src/callline/holdcalls";
+// rules (`money` holdcalls); the morning email reads the same screen through `todayView`.
+import { type HoldCall, todayCalls as holdCalls } from "../../../money/src/callline/holdcalls";
+import type { EventRow, StockListRow, TodayScreen } from "../payload/payload";
+import type { OwnerData } from "../screens/screens";
+import { marketLine } from "./marketline";
+import type { TodayCall, TodayResponse } from "./today";
 
 type Ref = { symbol: string; isin: string | null };
 
@@ -91,4 +94,28 @@ export function ourEvents(
 ): EventRow[] {
   const isins = new Set(picked(list, owner).map((s) => s.isin));
   return events.filter((e) => isins.has(e.isin));
+}
+
+const NO_STOCKS: StockListRow[] = [];
+
+/** What Today says for one owner: the screen (every stock, the filings, the indices) joined to the owner's data. The Today pane and the
+ * morning email both show this, so the email says what Today says. With no screen published yet it says there is nothing to do. */
+export function todayView(screen: TodayScreen | null, owner: OwnerData): TodayResponse {
+  const sections = screen?.body.sections ?? {};
+  const list = sections.stocks?.stocks ?? NO_STOCKS;
+  const { calls, line } = todayCalls(list, owner);
+  const days = list
+    .filter((s) => calls.some((c) => c.symbol === s.symbol))
+    .map((s) => s.call_on ?? "");
+  return {
+    line,
+    calls,
+    as_of: days.reduce<string | null>((a, d) => (d && (!a || d > a) ? d : a), null),
+    holdings_as_of: owner.held_as_of,
+    events: {
+      as_of: sections.events?.as_of ?? null,
+      rows: ourEvents(sections.events?.events ?? [], list, owner),
+    },
+    market: marketLine(sections.indices),
+  };
 }
