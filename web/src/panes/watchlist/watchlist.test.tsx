@@ -25,7 +25,7 @@ afterEach(() => {
 type Over = Record<string, unknown>;
 const stock = (symbol: string, over: Over = {}) => ({
   symbol,
-  isin: `INE00${symbol}0001`,
+  isin: `INE000${symbol}000`,
   name: symbol.toLowerCase(),
   sector: null,
   price: 123.4,
@@ -51,7 +51,7 @@ const star = (id: string, over: Over = {}) => ({
   id,
   kind: "stock",
   name: null,
-  isin: `INE00${id}0001`,
+  isin: `INE000${id}000`,
   added_at: "2026-11-01T10:00:00+05:30",
   ...over,
 });
@@ -103,7 +103,7 @@ describe("rows", () => {
   });
   it("finds a renamed stock by its ISIN", () => {
     const { rows } = watchedRows(
-      [stock("NEWNAME", { isin: "INE00OLD0001" })],
+      [stock("NEWNAME", { isin: "INE000OLD000" })],
       owner({ watch: [star("OLD")] }) as never,
     );
     expect(rows.map((r) => r.id)).toEqual(["NEWNAME"]);
@@ -147,7 +147,7 @@ describe("Watchlist pane", () => {
         not_now: [
           {
             symbol: "CCC",
-            isin: "INE00CCC0001",
+            isin: "INE000CCC000",
             until: "2026-12-20T10:00:00+05:30",
             created_at: "2026-11-20T10:00:00+05:30",
           },
@@ -248,7 +248,7 @@ describe("price columns", () => {
     const { rows } = watchedRows(
       [
         priced({}),
-        priced({ symbol: "BBB", isin: "INE00BBB0001", delivery_pct: null }),
+        priced({ symbol: "BBB", isin: "INE000BBB000", delivery_pct: null }),
         stock("CCC"),
       ] as never,
       owner({ watch: [star("AAA"), star("BBB"), star("CCC")] }) as never,

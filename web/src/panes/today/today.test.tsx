@@ -22,7 +22,7 @@ afterEach(() => {
 
 const row = (symbol: string, over: Record<string, unknown> = {}) => ({
   symbol,
-  isin: `INE00${symbol}0001`,
+  isin: `INE000${symbol}000`,
   name: `${symbol} Mills`,
   sector: null,
   price: 250.5,
@@ -61,7 +61,7 @@ const base = screenOf({
     events: [
       {
         id: "e1",
-        isin: "INE00AAA0001",
+        isin: "INE000AAA000",
         source: "nse",
         kind: "orders",
         headline: "AAA Mills: Orders",
@@ -71,7 +71,7 @@ const base = screenOf({
       },
       {
         id: "e2",
-        isin: "INE00DDD0001",
+        isin: "INE000DDD000",
         source: "nse",
         kind: "orders",
         headline: "DDD Mills: Orders",
@@ -96,13 +96,13 @@ const mine = {
       id: "CCC",
       kind: "stock",
       name: null,
-      isin: "INE00CCC0001",
+      isin: "INE000CCC000",
       added_at: "2026-11-01T10:00:00+05:30",
     },
   ],
   held: [
-    { symbol: "AAA", isin: "INE00AAA0001", quantity: 10 },
-    { symbol: "BBB", isin: "INE00BBB0001", quantity: 5 },
+    { symbol: "AAA", isin: "INE000AAA000", quantity: 10 },
+    { symbol: "BBB", isin: "INE000BBB000", quantity: 5 },
   ],
   held_as_of: "2026-11-26",
   not_now: [],
@@ -185,7 +185,7 @@ describe("Today", () => {
   it("keeps a holding when the stock was renamed: the owner's ISIN finds it", async () => {
     show(base, {
       ...mine,
-      held: [{ symbol: "OLDNAME", isin: "INE00AAA0001", quantity: 10 }],
+      held: [{ symbol: "OLDNAME", isin: "INE000AAA000", quantity: 10 }],
       watch: [],
     });
     await waitFor(() => expect(document.body.textContent).toContain("Its price, ₹79"));

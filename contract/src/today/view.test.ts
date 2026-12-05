@@ -45,35 +45,35 @@ describe("the owner's lens on a screen", () => {
   it("joins by ISIN, so a renamed symbol keeps its star, its holding and its hiding", () => {
     const lens = ownerLens(
       owner({
-        watch: [star("OLD", "INE111A01011")],
-        held: [{ symbol: "OLD2", isin: "INE222A01012", quantity: 7 }],
+        watch: [star("OLD", "INE000L00002")],
+        held: [{ symbol: "OLD2", isin: "INE000M00003", quantity: 7 }],
         not_now: [
           {
             symbol: "OLD3",
-            isin: "INE333A01013",
+            isin: "INE000N00004",
             until: "2999-01-01T00:00:00+05:30",
             created_at: "2026-11-01T10:00:00+05:30",
           },
         ],
       }),
     );
-    expect(lens.isWatched(stock("NEW", "INE111A01011"))).toBe(true);
-    expect(lens.heldQuantity(stock("NEW2", "INE222A01012"))).toBe(7);
-    expect(lens.isHidden(stock("NEW3", "INE333A01013"))).toBe(true);
-    expect(lens.isWatched(stock("OLD", "INE999A01019"))).toBe(false); // the same symbol on another ISIN is another stock
+    expect(lens.isWatched(stock("NEW", "INE000L00002"))).toBe(true);
+    expect(lens.heldQuantity(stock("NEW2", "INE000M00003"))).toBe(7);
+    expect(lens.isHidden(stock("NEW3", "INE000N00004"))).toBe(true);
+    expect(lens.isWatched(stock("OLD", "INE000Q00007"))).toBe(false); // the same symbol on another ISIN is another stock
   });
 
   it("falls back to the symbol for an owner row saved without an ISIN, and ignores funds", () => {
     const lens = ownerLens(
       owner({
-        watch: [star("abc", null), { ...star("INF000", "INF000A01010"), kind: "fund" }],
+        watch: [star("abc", null), { ...star("INF000", "INE000R00008"), kind: "fund" }],
         held: [{ symbol: "ABC", isin: null, quantity: 3 }],
       }),
     );
-    expect(lens.isWatched(stock("ABC", "INE444A01014"))).toBe(true);
-    expect(lens.heldQuantity(stock("ABC", "INE444A01014"))).toBe(3);
-    expect(lens.heldQuantity(stock("XYZ", "INE555A01015"))).toBeNull();
-    expect(lens.isWatched(stock("INF000", "INF000A01010"))).toBe(false);
+    expect(lens.isWatched(stock("ABC", "INE000O00005"))).toBe(true);
+    expect(lens.heldQuantity(stock("ABC", "INE000O00005"))).toBe(3);
+    expect(lens.heldQuantity(stock("XYZ", "INE000P00006"))).toBeNull();
+    expect(lens.isWatched(stock("INF000", "INE000R00008"))).toBe(false);
   });
 });
 
