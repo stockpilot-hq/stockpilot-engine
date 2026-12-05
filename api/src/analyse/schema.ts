@@ -5,6 +5,7 @@ export const analyseCalls = sqliteTable(
   {
     key: text("key").primaryKey(),
     symbol: text("symbol").notNull(),
+    isin: text("isin"),
     day: text("day").notNull(),
     call: text("call").notNull(),
     chancePct: real("chance_pct").notNull(),

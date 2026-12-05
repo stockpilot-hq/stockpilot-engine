@@ -9,6 +9,7 @@ export const markSeen = sqliteTable(
     runId: text("run_id").notNull(),
     seenAt: text("seen_at").notNull(),
     byPerson: text("by_person"),
+    isin: text("isin"),
   },
   (t) => [primaryKey({ columns: [t.dataset, t.rowKey, t.runId] })],
 );

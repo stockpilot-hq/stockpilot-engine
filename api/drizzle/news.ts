@@ -7,6 +7,7 @@ export const newsImpact = sqliteTable(
     id: text("id").primaryKey(),
     itemId: text("item_id").notNull(),
     symbol: text("symbol").notNull(),
+    isin: text("isin"),
     exchange: text("exchange").notNull(),
     relation: text("relation").notNull(),
     direction: text("direction"),

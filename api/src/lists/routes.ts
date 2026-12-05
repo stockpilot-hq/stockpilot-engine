@@ -175,8 +175,10 @@ export default function routes(ctx: Ctx) {
     if (!req.success) return c.json({ error: "bad body" }, 400);
     const id = req.data.kind === "stock" ? req.data.id.toUpperCase() : req.data.id;
     await ctx.d1
-      .prepare("insert or ignore into watchlist (id, kind, name, added_at) values (?, ?, ?, ?)")
-      .bind(id, req.data.kind, req.data.name ?? null, istText(ctx.now()))
+      .prepare(
+        "insert or ignore into watchlist (id, kind, name, added_at, isin) values (?, ?, ?, ?, ?)",
+      )
+      .bind(id, req.data.kind, req.data.name ?? null, istText(ctx.now()), req.data.isin ?? null)
       .run();
     return c.json({ id, starred: true });
   });
@@ -200,9 +202,9 @@ export default function routes(ctx: Ctx) {
     const until = istText(new Date(now.getTime() + NOT_NOW_FOR[req.data.for] * DAY_MS));
     await ctx.d1
       .prepare(
-        "insert into not_now (symbol, until, created_at) values (?, ?, ?) on conflict(symbol) do update set until = excluded.until, created_at = excluded.created_at",
+        "insert into not_now (symbol, until, created_at, isin) values (?, ?, ?, ?) on conflict(symbol) do update set until = excluded.until, created_at = excluded.created_at, isin = coalesce(excluded.isin, not_now.isin)",
       )
-      .bind(symbol, until, istText(now))
+      .bind(symbol, until, istText(now), req.data.isin ?? null)
       .run();
     return c.json({ symbol, until });
   });

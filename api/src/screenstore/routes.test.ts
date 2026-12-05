@@ -89,6 +89,23 @@ it("gives the owner's watched and held symbols in one small call", async () => {
   expect(body.held).toEqual(["CCC"]);
 });
 
+it("gives the owner's data by ISIN too, so a renamed symbol keeps its star and its holding", async () => {
+  const { app, db } = await appWithScreens();
+  await app.request("/api/ping");
+  await db.exec(
+    `insert into watchlist (id, kind, name, added_at, isin) values ('NEW','stock',null,'2026-11-10T10:00:00+05:30','INE000A01010'),('NOID','stock',null,'2026-11-11T10:00:00+05:30',null);
+     insert into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values
+       ('a','kite','2026-11-02T10:00:00+05:30','stock','CCC','INE000C01010',1,1),
+       ('a','kite','2026-11-02T10:00:00+05:30','stock','DDD',null,1,1);`,
+  );
+  const body = (await (await app.request("/api/owner-data")).json()) as {
+    watched_isins: string[];
+    held_isins: string[];
+  };
+  expect(body.watched_isins).toEqual(["INE000A01010"]);
+  expect(body.held_isins).toEqual(["INE000C01010"]);
+});
+
 it("a signed Job write puts a screen and the pointer, and they are then served", async () => {
   const { app, signed } = await appWithScreens();
   const screen = '{"key":"market","hash":"h"}';

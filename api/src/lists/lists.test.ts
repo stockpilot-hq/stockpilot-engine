@@ -195,6 +195,26 @@ it("keeps the owner rows through a reload: star, Not now and Undo are rows in th
   expect(await read()).toMatchObject({ items: [], not_now: [] });
 });
 
+it("a star and a Not now keep the ISIN the screen gave them", async () => {
+  const { app, db } = await makeApp();
+  const post = (path: string, body: unknown) =>
+    app.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  expect(
+    (await post("/api/watchlist", { id: "abc", kind: "stock", isin: "INE000A01010" })).status,
+  ).toBe(200);
+  expect(
+    (await post("/api/not-now", { symbol: "abc", for: "week", isin: "INE000A01010" })).status,
+  ).toBe(200);
+  const star = await db.prepare("select isin from watchlist where id = 'ABC'").first();
+  const snooze = await db.prepare("select isin from not_now where symbol = 'ABC'").first();
+  expect(star).toEqual({ isin: "INE000A01010" });
+  expect(snooze).toEqual({ isin: "INE000A01010" });
+});
+
 // The order comes from the momentum ranking (`rank` Parts of `payload_stock`), read with the heads in the same trip.
 it("orders the watched stocks by their momentum rank, best first, and puts a stock with no rank last", async () => {
   const { app, db } = await withHeads(["AAA", "BBB", "CCC", "DDD"]);
