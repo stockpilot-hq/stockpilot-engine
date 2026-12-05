@@ -247,7 +247,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                     rep.rows_written += len(more)
             rep.rows_written += publish_payloads(ctx["store"], dict(extra.payloads))
             rep.notes.update(extra.notes)
-        if job.payloads:
+        if job.screen_sections:
             rep.payloads_sent = publish_screen_payloads(ctx["store"], job, merge_existing(ctx["store"], job.output, []), ctx["payload_sink"], lambda: ist_now().isoformat(timespec="seconds"))
         if job.stock_sections:
             rep.payloads_sent += publish_stock_sections(ctx["store"], job, ctx["payload_sink"])

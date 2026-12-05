@@ -2,13 +2,13 @@
 `raw-flows` release -> model table `flows`, and the `flows` section of the `market` payload. NSE serves only the latest
 day, so history starts at the first saved day; the Job also reads that live answer itself, so the latest day shows without
 waiting for a file. A trading day with no saved file is named in the section, never a zero row.
-A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT, AFTER and PAYLOADS. Amounts are rupees crore."""
+A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT, AFTER and SECTIONS. Amounts are rupees crore."""
 import json
 from datetime import datetime
 
 import zstandard
 
-from stockpilot.platform.job import Item, Output, Payload, Policy, Source, Window
+from stockpilot.platform.job import Item, Output, Policy, Section, Source, Window
 
 RELEASE = "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/raw-flows"
 POLICY = Policy(min_interval=0.2, retries=3, backoff=2.0, breaker=5)
@@ -95,4 +95,4 @@ def _section(rows, model):
     return build_section(rows, model.days("prices_raw", days[0]) if days else [])
 
 
-PAYLOADS = (Payload("market", "flows", _section),)
+SECTIONS = (Section("market", "flows", _section),)

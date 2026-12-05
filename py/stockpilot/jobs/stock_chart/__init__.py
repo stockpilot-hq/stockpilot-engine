@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from stockpilot.jobs.prices_nse import STOCK_SERIES
-from stockpilot.platform.job import Output, StockSection
+from stockpilot.platform.job import Output, Section
 from stockpilot.platform.publish import stock_part_name
 
 AFTER = ("prices_nse", "master")
@@ -161,4 +161,4 @@ def _head(model) -> dict[str, dict]:
     return {symbol: head_of(rows, names, symbol) for symbol, rows in stocks_by_symbol(model)}
 
 
-STOCK_SECTIONS = (StockSection("head", _head), StockSection("chart", _chart))
+SECTIONS = (Section("stock", "head", _head, stock=True), Section("stock", "chart", _chart, stock=True))

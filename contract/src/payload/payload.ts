@@ -379,3 +379,21 @@ export const StockPartEnvelope = z.object({
   hash: z.string().min(8),
   body: z.object({}).catchall(z.unknown()),
 });
+
+/** Every payload section's shape, once, keyed `<payload key>.<section>` (ADR 0026, design C1). `pnpm gen` writes each as
+ *  `section.<key>.schema.json`; a Job that declares a section with no entry here fails to load, and publish checks every body. */
+export const PAYLOAD_SECTIONS = {
+  "market.indices": MarketIndices,
+  "market.sector": MarketSector,
+  "market.flows": MarketFlows,
+  "market.movers": MarketMovers,
+  "market.news": MarketNews,
+  "events.events": EventsSection,
+  "ideas.ranking": IdeasRanking,
+  "stock.head": StockHead,
+  "stock.chart": StockChart,
+  "stock.call": StockCall,
+  "stock.rank": StockRank,
+  "stock.news": StockNews,
+  "stock.results": StockResults,
+} as const satisfies Record<string, z.ZodType>;

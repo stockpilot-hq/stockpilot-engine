@@ -6,6 +6,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
+from stockpilot.io.schemas import has_section_schema
+
 
 @dataclass(frozen=True)
 class Policy:
@@ -90,22 +92,24 @@ class Extra:
 
 
 @dataclass(frozen=True)
-class Payload:
-    """One section of one screen payload (ADR 0019) that a Job feeds. `build(table_rows, model)` returns the section's JSON
-    body from the Job's whole model table; `model` reads the other model tables (a Job that feeds a payload runs `after` them)."""
+class Section:
+    """One section of a screen payload (ADR 0019) that a Job feeds, whose shape is the contract's `PAYLOAD_SECTIONS["<key>.<section>"]`
+    (ADR 0026 C1): a Job that declares a section with no schema fails to load, and publish checks every body against it.
+    A screen section (`key` the payload, "market"; `section` the part this Job owns, "indices") builds with `build(table_rows, model)`,
+    the JSON body from the Job's whole model table (`model` reads the other model tables; a Job that feeds a section runs `after` them).
+    A stock section (`stock=True`, key "stock") is one section of every stock's payload, a Part per stock: `build(model)` returns
+    {symbol: body}, each body carrying its own `as_of`."""
 
-    key: str  # the payload: "market"
-    section: str  # the part of the payload this Job owns: "indices"
-    build: Callable[[list[dict], object], dict]
+    key: str
+    section: str
+    build: Callable[..., dict]
+    stock: bool = False
 
-
-@dataclass(frozen=True)
-class StockSection:
-    """One section of every stock's payload (ADR 0019), a Part per stock. `build(model)` returns {symbol: body}; each body
-    carries its own `as_of`. A Job that feeds stock sections runs `after` the model tables it reads."""
-
-    section: str  # "chart"
-    build: Callable[[object], dict[str, dict]]
+    def __post_init__(self):
+        if self.stock != (self.key == "stock"):
+            raise ValueError(f"section {self.key}.{self.section}: a stock section has key 'stock' and the stock flag, and only it")
+        if not has_section_schema(self.key, self.section):
+            raise ValueError(f"section {self.key}.{self.section} has no schema in the contract (PAYLOAD_SECTIONS): add one and run `pnpm gen`")
 
 
 @dataclass(frozen=True)
@@ -115,14 +119,20 @@ class Job:
     transform: Callable[[Mapping[str, list]], list[dict]]  # {source: [Raw]} -> rows
     output: Output
     after: tuple[str, ...] = ()  # Jobs that must run first
-    payloads: tuple[Payload, ...] = ()  # the screen payload sections this Job feeds (ADR 0019)
-    stock_sections: tuple[StockSection, ...] = ()  # the per-stock payload sections this Job feeds
+    sections: tuple[Section, ...] = ()  # the payload sections this Job feeds (ADR 0019)
     reads: tuple[str, ...] = ()  # model tables handed to `transform` and `also` as a second argument ({table: rows}; [] before the first run)
     also: Callable[..., Extra] | None = None  # (rows, raw, tables) -> Extra
 
+    @property
+    def screen_sections(self) -> tuple[Section, ...]:
+        return tuple(s for s in self.sections if not s.stock)
+
+    @property
+    def stock_sections(self) -> tuple[Section, ...]:
+        return tuple(s for s in self.sections if s.stock)
+
     @classmethod
     def from_module(cls, name: str, module) -> Job:
-        """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER, PAYLOADS, READS and `also`)."""
+        """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER, SECTIONS, READS and `also`)."""
         sources = {s.name: s for s in module.SOURCES}
-        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "PAYLOADS", ())),
-                   tuple(getattr(module, "STOCK_SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None))
+        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None))
