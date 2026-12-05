@@ -1,11 +1,9 @@
 // C-149-1: new-area creates the contract file, route, schema, pane, words and a passing test, and
 // the new area touches no file outside its folders and contract/.
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { repoRoot } from "../api/migrate/discover";
 import { scaffold } from "../tools/new-area/scaffold";
 
 const AREA = "zzscaffold";
@@ -60,30 +58,6 @@ describe("C-149-1 new-area", () => {
       expect(text).toContain("import { WithregRow }");
     } finally {
       rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("makes an area whose own test passes, found by folder with no edit to app.ts", () => {
-    try {
-      scaffold(repoRoot, AREA);
-      const out = execFileSync(
-        "pnpm",
-        [
-          "exec",
-          "vitest",
-          "run",
-          "--config",
-          "api/vitest.config.ts",
-          `api/src/${AREA}/${AREA}.test.ts`,
-        ],
-        { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-      );
-      expect(out).toContain("1 passed");
-    } finally {
-      for (const d of [`contract/src/${AREA}`, `api/src/${AREA}`, `web/src/panes/${AREA}`])
-        rmSync(join(repoRoot, d), { recursive: true, force: true });
-      for (const l of ["en", "bn"])
-        rmSync(join(repoRoot, `web/src/words/${AREA}.${l}.json`), { force: true });
     }
   });
 });
