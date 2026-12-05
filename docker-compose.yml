@@ -39,22 +39,6 @@ services:
       interval: 5s
       retries: 60
 
-  # The Python Ping Job: writes one row through the door, then beats.
-  ping-job:
-    image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
-    working_dir: /app
-    depends_on:
-      api:
-        condition: service_healthy
-    volumes:
-      - .:/app
-    environment:
-      STOCKPILOT_API_URL: http://api:8787
-      STOCKPILOT_INGEST_KEY: *key
-      STOCKPILOT_VERSION: local
-    command: uv run --frozen --project py python -m stockpilot.jobs.ping
-    restart: "no"
-
 volumes:
   webdist:
   data:

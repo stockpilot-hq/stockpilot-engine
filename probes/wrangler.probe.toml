@@ -1,3 +1,0 @@
-name = "stockpilot-probe-quotes"
-main = "src/quote-worker.mjs"
-compatibility_date = "2026-11-01"
