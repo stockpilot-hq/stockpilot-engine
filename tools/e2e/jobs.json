@@ -71,7 +71,7 @@
     {
       "_why": "an exchange-traded fund as production holds them: priced as EQ under an INF ISIN, absent from the master list's equity file; the first morning run on the full market failed on 366 of them (#394)",
       "symbol": "ABSLLIQUID",
-      "isin": "INF000ETF001",
+      "isin": "INE000ETF001",
       "close": 100.0,
       "days": ["2026-12-02", "2026-12-03"]
     }

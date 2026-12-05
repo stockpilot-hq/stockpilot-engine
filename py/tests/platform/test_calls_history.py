@@ -55,7 +55,7 @@ def test_a_rank_body_becomes_a_rank_row(tmp_path):
 def test_a_priced_fund_the_master_list_lacks_gets_no_call_and_no_rank(tmp_path):
     """An ETF is priced as EQ under its own ISIN but is not a stock: neither Job covers it, so no call is left unplaced."""
     model = priced(DirReleases(tmp_path), ("AAA", "INE001"))
-    priced(DirReleases(tmp_path), ("ABSLLIQUID", "INF000ETF001"), listed=False)
+    priced(DirReleases(tmp_path), ("ABSLLIQUID", "INE000ETF001"), listed=False)
     assert set(isin_by_symbol(model)) == {"AAA"}
 
 
@@ -116,7 +116,7 @@ def test_every_d1_call_and_score_is_in_the_history_after_the_copy(tmp_path):
     db.execute("insert into call_scores values ('NSE:GONE:2026-11-01:63', 0, '2027-02-01', -0.1, 0.02, null)")  # a score whose call is not in the table
     db.commit()
     store = DirReleases(tmp_path / "store")
-    priced(store, ("LIQETF", "INF000ETF002"), day="2026-11-21")
+    priced(store, ("LIQETF", "INE000ETF002"), day="2026-11-21")
 
     report = history.import_d1(store, db, MASTER, history.price_days(store))
 
@@ -130,7 +130,7 @@ def test_every_d1_call_and_score_is_in_the_history_after_the_copy(tmp_path):
            ("INE001", "Hold", 0.5, 240, 0.4, 0.57, 900.0, 800.0, 700.0, 1, 60, 30, "m1")
     assert aaa["sentences_json"] == '[{"key":"why_hold"}]' and aaa["score"]["beat"] == 1 and aaa["score"]["stock_ret"] == 0.12
     assert next(c for c in kept if c["symbol"] == "OLDSYM")["isin"] == ""
-    assert next(c for c in kept if c["symbol"] == "LIQETF")["isin"] == "INF000ETF002"
+    assert next(c for c in kept if c["symbol"] == "LIQETF")["isin"] == "INE000ETF002"
     scores = {r["call_id"]: r for r in read_table(store, "call_scores")}
     assert set(scores) == {"NSE:AAA:2026-11-20:63", "NSE:GONE:2026-11-01:63"} and scores["NSE:GONE:2026-11-01:63"]["equal_ret"] is None
     assert str(scores["NSE:AAA:2026-11-20:63"]["date"]) == "2027-02-20" and scores["NSE:AAA:2026-11-20:63"]["isin"] == "INE001"
