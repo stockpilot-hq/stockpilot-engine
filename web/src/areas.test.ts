@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { discoverWords, lazyPanes } from "./areas";
-import pingPane from "./panes/ping";
+import { meta as todayMeta } from "./panes/today/meta";
 
 const meta = (id: string) => ({ meta: { id, path: `/${id}`, titleKey: `${id}.title` } });
 const load = () =>
@@ -39,10 +39,10 @@ describe("discovery by folder", () => {
     );
     expect(w).toEqual({ "ping.title": "পিং" });
   });
-  it("finds the real ping pane and ships both languages for it", async () => {
-    const en = (await import("./words/ping.en.json")).default;
-    const bn = (await import("./words/ping.bn.json")).default;
+  it("finds the real Today pane and ships both languages for it", async () => {
+    const en = (await import("./words/today.en.json")).default;
+    const bn = (await import("./words/today.bn.json")).default;
     expect(Object.keys(bn).sort()).toEqual(Object.keys(en).sort());
-    expect(pingPane.id).toBe("ping");
+    expect(todayMeta.id).toBe("today");
   });
 });

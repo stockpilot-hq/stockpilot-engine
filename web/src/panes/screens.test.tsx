@@ -35,9 +35,6 @@ const SCREENS = [
   "market",
   "ideas",
   "portfolio",
-  "funds",
-  "record",
-  "feedback",
 ];
 const modules = import.meta.glob("./*/index.tsx", { eager: true }) as Record<
   string,
