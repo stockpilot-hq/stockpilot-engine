@@ -23,6 +23,10 @@ migrations_dir = "api/.generated/migrations"
 [[kv_namespaces]]
 binding = "CONTROLS"
 
+# Screens and pointers (ADR 0020). No id: wrangler creates the namespace on the first deploy and keeps it.
+[[kv_namespaces]]
+binding = "SCREENS"
+
 [vars]
 CF_WORKER_NAME = "stockpilot-app"
 # Public OAuth client id for "Continue with Google" (no client secret exists; the ID token comes back by form post).

@@ -18,88 +18,57 @@
       "today",
       "stock_payload",
       "feedback",
-      "trades"
+      "trades",
+      "pointer",
+      "screen",
+      "owner_data"
     ],
-    "watchlist": [
-      "auth",
-      "watchlist",
-      "trades"
-    ],
-    "ideas": [
-      "auth",
-      "payload",
-      "trades"
-    ],
+    "watchlist": ["auth", "watchlist", "trades", "pointer", "screen", "owner_data"],
+    "ideas": ["auth", "payload", "trades", "pointer", "screen"],
     "stock": [
       "auth",
       "stock_page",
       "stock_payload",
       "analyse",
-      "trades"
+      "trades",
+      "pointer",
+      "screen",
+      "owner_data"
     ],
-    "market": [
-      "auth",
-      "payload"
-    ],
-    "portfolio": [
-      "auth",
-      "portfolio",
-      "trades"
-    ]
+    "market": ["auth", "payload", "pointer", "screen"],
+    "portfolio": ["auth", "portfolio", "trades", "pointer", "screen", "owner_data"]
   },
   "routes": {
     "auth": {
       "ceiling": 2,
-      "paths": [
-        "/api/me"
-      ],
+      "paths": ["/api/me"],
       "probe": []
     },
     "payload": {
       "ceiling": 4,
-      "paths": [
-        "/api/payload/:key"
-      ],
-      "probe": [
-        "/api/payload/market"
-      ]
+      "paths": ["/api/payload/:key"],
+      "probe": ["/api/payload/market"]
     },
     "today": {
       "ceiling": 1000,
-      "paths": [
-        "/api/today"
-      ],
-      "probe": [
-        "/api/today"
-      ],
+      "paths": ["/api/today"],
+      "probe": ["/api/today"],
       "_why": "#378: the owner's small tables (about 30 holdings, 40 watched, the month's budget and buys) plus a head Part and a call Part for each held or watched stock (about 70 stocks x 2 x 2 rows) and the events and market payload Parts: about 600 rows, under this ceiling"
     },
     "watchlist": {
       "ceiling": 1000,
-      "paths": [
-        "/api/watchlist"
-      ],
-      "probe": [
-        "/api/watchlist"
-      ]
+      "paths": ["/api/watchlist"],
+      "probe": ["/api/watchlist"]
     },
     "stock_page": {
       "ceiling": 600,
-      "paths": [
-        "/api/facts/:symbol",
-        "/api/calls/:symbol"
-      ],
-      "probe": [
-        "/api/facts/ARTX",
-        "/api/calls/ARTX"
-      ],
+      "paths": ["/api/facts/:symbol", "/api/calls/:symbol"],
+      "probe": ["/api/facts/ARTX", "/api/calls/ARTX"],
       "_why": "the stock pane's facts and call history reads (the stock itself comes from its payload Parts)"
     },
     "stock_payload": {
       "ceiling": 8,
-      "paths": [
-        "/api/payload/stock/:symbol/:section"
-      ],
+      "paths": ["/api/payload/stock/:symbol/:section"],
       "probe": [
         "/api/payload/stock/ARTX/head",
         "/api/payload/stock/ARTX/chart",
@@ -111,52 +80,50 @@
     "analyse": {
       "_why": "#386: the stock pane's Analyse section reads the newest stored answer (analyse_calls, indexed by symbol and day: 1 row), today's Job run (1 row) and the usual run time (the last 5 finished runs of the kind, by index)",
       "ceiling": 12,
-      "paths": [
-        "/api/analyse/:symbol"
-      ],
-      "probe": [
-        "/api/analyse/ARTX"
-      ]
+      "paths": ["/api/analyse/:symbol"],
+      "probe": ["/api/analyse/ARTX"]
     },
     "trades": {
       "_why": "#381: the stock pane's chart draws our buys and sells as dots, so every stock open reads the trades",
       "ceiling": 500,
-      "paths": [
-        "/api/portfolio/trades"
-      ],
-      "probe": [
-        "/api/portfolio/trades"
-      ]
+      "paths": ["/api/portfolio/trades"],
+      "probe": ["/api/portfolio/trades"]
     },
     "portfolio": {
       "ceiling": 6000,
-      "paths": [
-        "/api/portfolio/overview",
-        "/api/portfolio/holdings"
-      ],
-      "probe": [
-        "/api/portfolio/overview",
-        "/api/portfolio/holdings"
-      ]
+      "paths": ["/api/portfolio/overview", "/api/portfolio/holdings"],
+      "probe": ["/api/portfolio/overview", "/api/portfolio/holdings"]
     },
     "feedback": {
       "ceiling": 100,
-      "paths": [
-        "/api/feedback"
-      ],
-      "probe": [
-        "/api/feedback"
-      ]
+      "paths": ["/api/feedback"],
+      "probe": ["/api/feedback"]
     },
     "email": {
       "_why": "#384: the morning email page builds Today (the same reads as the today route) for the Apps Script at 08:45 (secret-guarded, /api/email/owner and /api/email/father: the same build, not probed twice) and for the owner's Admin preview; once a day by the sender plus a few previews, counted in the 'morning email' Jobs line",
       "ceiling": 1000,
-      "paths": [
-        "/api/email/preview/:who"
-      ],
-      "probe": [
-        "/api/email/preview/owner"
-      ]
+      "paths": ["/api/email/preview/:who"],
+      "probe": ["/api/email/preview/owner"]
+    },
+    "screen": {
+      "ceiling": 1,
+      "kv_reads": 1,
+      "paths": ["/api/screen/:run/:name"],
+      "probe": [],
+      "_why": "#408: a screen is one KV read (D1 fallback: one row); the browser caches it as immutable, so a warm open reads nothing"
+    },
+    "pointer": {
+      "ceiling": 1,
+      "kv_reads": 1,
+      "paths": ["/api/pointer/run", "/api/pointer/overlay/:name"],
+      "probe": [],
+      "_why": "#408: the run pointer and an overlay pointer, one KV read each (D1 fallback: one row); a matching ETag still reads the pointer once"
+    },
+    "owner_data": {
+      "ceiling": 200,
+      "paths": ["/api/owner-data"],
+      "probe": ["/api/owner-data"],
+      "_why": "#408: the watchlist (about 40 rows) and the latest holdings (about 30 rows)"
     }
   },
   "not_on_a_screen_open": {
@@ -310,6 +277,12 @@
       "rows_written": 100,
       "kv_writes": 20,
       "_why": "#399: the stock pane's Analyse (on demand, at most 20 a day): each run writes its answer row and the run record, about 5 rows, and one health report. The Worker side is in `actions`"
+    },
+    "screen store": {
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_writes": 50,
+      "_why": "#408 (ADR 0020): the morning run's built screens and its run pointer, at most about 50 KV writes a day; overlay updates are in `overlays`"
     }
   },
   "overlays": {
