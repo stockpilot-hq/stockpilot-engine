@@ -42,7 +42,7 @@ def run(monkeypatch, capsys):
 
 
 def publishes(ctx):
-    ctx.publish("feeds", [{"id": "a"}], source="t")
+    ctx.publish("calendar", [{"id": "a"}], source="t")
     return "ok"
 
 
@@ -65,11 +65,11 @@ def test_already_ran_today_reads_skipped_not_green(run):
 
 def test_locked_reads_skipped_and_runs_nothing(run):
     w = FakeRuntimeWorker()
-    w.refuse_begin = (423, "locked: another feeds Job is running")
+    w.refuse_begin = (423, "locked: another calendar Job is running")
     ran = []
     code, _, reports, out = run(lambda ctx: ran.append(1), w)
     assert code == 0 and ran == []
-    assert reports[0]["outcome"] == "refused" and reports[0]["detail"] == "skipped: locked: another feeds Job is running"
+    assert reports[0]["outcome"] == "refused" and reports[0]["detail"] == "skipped: locked: another calendar Job is running"
     assert "skipped: locked" in out and f"commit {SHA[:12]}" in out
 
 
@@ -118,10 +118,10 @@ def test_a_duplicate_skip_is_a_warning_with_a_one_line_summary(run, summary):
 
 def test_a_locked_skip_is_a_warning_with_a_one_line_summary(run, summary):
     w = FakeRuntimeWorker()
-    w.refuse_begin = (423, "locked: another feeds Job is running")
+    w.refuse_begin = (423, "locked: another calendar Job is running")
     _, _, _, out = run(lambda ctx: None, w)
-    assert _warns(out, "feeds", "locked: another feeds Job is running")
-    assert summary() == "Skipped: feeds: locked: another feeds Job is running\n"
+    assert _warns(out, "feeds", "locked: another calendar Job is running")
+    assert summary() == "Skipped: feeds: locked: another calendar Job is running\n"
 
 
 def test_a_shut_market_skip_is_a_warning_with_a_one_line_summary(run, summary):
