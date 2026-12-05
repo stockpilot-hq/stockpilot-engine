@@ -1,0 +1,15 @@
+# The payload section schemas are generated from the contract (ADR 0026, C1) and not committed; a Job refuses to load without them.
+# Every workflow that runs the platform uses this step after checkout.
+name: Generate the contract schemas
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: 24
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+    - run: pnpm gen
+      shell: bash
