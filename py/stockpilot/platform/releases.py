@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -87,8 +88,13 @@ class GithubReleases:
 
     def _http(self, method: str, url: str, body: bytes | None = None, ctype: str = "application/json", accept: str = "application/vnd.github+json"):
         req = urllib.request.Request(url, data=body, method=method, headers={"Authorization": f"Bearer {self.token}", "Accept": accept, "Content-Type": ctype, "User-Agent": "stockpilot-job"})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            return r.read()
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:  # name the call and GitHub's own words: a bare "HTTP Error 403" says nothing
+            kept = {k: v for k, v in e.headers.items() if k.lower() in ("retry-after", "x-ratelimit-remaining", "x-ratelimit-resource")}
+            print(f"GitHub {method} {url.split('?')[0]} -> {e.code} {kept} {e.read()[:300]!r}", file=sys.stderr, flush=True)
+            raise
 
     def _call(self, method: str, url: str, body: bytes | None = None, ctype: str = "application/json", accept: str = "application/vnd.github+json"):
         return self._send(method, url, body, ctype, accept)

@@ -106,3 +106,22 @@ def test_a_422_that_leaves_no_such_asset_is_still_an_error():
     store = GithubReleases("o/r", "token", call=always_422)
     with pytest.raises(urllib.error.HTTPError):
         store.put("raw-n2-2006", "a.gz", b"1")
+
+
+def test_a_refused_call_is_named_with_githubs_own_words(monkeypatch, capsys):
+    import io
+    import urllib.error
+    import urllib.request
+
+    import pytest
+
+    from stockpilot.platform.releases import GithubReleases
+
+    def refuse(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {"Retry-After": "60"}, io.BytesIO(b'{"message":"secondary rate limit"}'))
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    with pytest.raises(urllib.error.HTTPError):
+        GithubReleases("o/r", token="t")._http("POST", "https://api.github.com/repos/o/r/releases")
+    err = capsys.readouterr().err
+    assert "POST https://api.github.com/repos/o/r/releases -> 403" in err and "secondary rate limit" in err and "60" in err
