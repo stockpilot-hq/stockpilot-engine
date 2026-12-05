@@ -28,14 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const SCREENS = [
-  "today",
-  "watchlist",
-  "stock",
-  "market",
-  "ideas",
-  "portfolio",
-];
+const SCREENS = ["today", "watchlist", "stock", "market", "ideas", "portfolio"];
 const modules = import.meta.glob("./*/index.tsx", { eager: true }) as Record<
   string,
   { default: { Component: React.ComponentType } }
