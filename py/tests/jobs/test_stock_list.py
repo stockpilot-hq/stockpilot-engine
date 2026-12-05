@@ -15,7 +15,7 @@ DAY = "2026-12-03"
 def built():
     from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS
 
-    from stockpilot.jobs import announcements, indices, master, prices_nse, rank, stock_call, stock_chart
+    from stockpilot.jobs import events, indices, master, prices_nse, rank, stock_call, stock_chart
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
 
@@ -27,7 +27,7 @@ def built():
             pass
 
     store = DirReleases(tempfile.mkdtemp())
-    mods = dict(prices_nse=prices_nse, master=master, indices=indices, announcements=announcements, stock_chart=stock_chart, stock_call=stock_call,
+    mods = dict(prices_nse=prices_nse, master=master, indices=indices, events=events, stock_chart=stock_chart, stock_call=stock_call,
                 rank=rank, stock_list=stock_list)
     reports = {r.name: r for r in run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END,
                                       payload_sink=Sink(), symbols=REAL_SYMBOLS)}

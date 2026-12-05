@@ -1,5 +1,6 @@
 // Today: the headline says what to do (or "Nothing to do today."), the calls sit grouped Sell, Trim and Buy with why each
 // is there, the holdings date shows, the market line and the filings sit below, and a row opens its stock in the pane.
+import { stockScreenName } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -164,10 +165,10 @@ describe("Today", () => {
     expect(screen.getByTestId("calls-banner").textContent).toContain("Calls are from 27 Nov");
     // The right-hand pane shows the first stock; a row selects another.
     await waitFor(() => expect(screen.getByTestId("stock-detail")).toBeTruthy());
-    expect(fetched.some((u) => u.endsWith("/api/payload/stock/AAA/head"))).toBe(true);
+    expect(fetched.includes(`/api/screen/r1/${stockScreenName("AAA")}`)).toBe(true);
     fireEvent.click(screen.getByText("CCC Mills"));
     await waitFor(() =>
-      expect(fetched.some((u) => u.endsWith("/api/payload/stock/CCC/head"))).toBe(true),
+      expect(fetched.includes(`/api/screen/r1/${stockScreenName("CCC")}`)).toBe(true),
     );
   });
 
@@ -175,9 +176,8 @@ describe("Today", () => {
     show(base);
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeTruthy());
     const count = (prefix: string) => fetched.filter((u) => u.startsWith(prefix)).length;
-    expect([count("/api/screen/"), count("/api/owner-data"), count("/api/pointer/run")]).toEqual([
-      1, 1, 1,
-    ]);
+    // The stock pane beside the list reads its own shard; the tab itself reads its screen once.
+    expect([count("/api/screen/r1/today"), count("/api/owner-data")]).toEqual([1, 1]);
     const old = /^\/api\/(today|watchlist|payload\/(events|market|ideas))/;
     expect(fetched.filter((u) => old.test(u))).toEqual([]);
   });

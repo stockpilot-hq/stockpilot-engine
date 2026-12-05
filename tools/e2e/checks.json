@@ -178,13 +178,18 @@
     {
       "screen": "watchlist",
       "section": "stock-head",
-      "_why": "#375: the top row (the stock starred last) is pre-selected and its header is the real last close and day move",
+      "_why": "#411: the stock pane opens from one stored screen (its shard), no per-section reads. #375: the top row (the stock starred last) is pre-selected and its header is the real last close and day move",
       "widths": [1440],
       "expect": ["Reliance Industries Limited", "RELIANCE · NSE", "₹1,336", "[−-]1\\.0%", "3 Dec"],
       "expect_bn": ["Reliance Industries Limited", "RELIANCE · NSE", "₹1,336", "3 ডিসে"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
-      "requests": { "/api/owner-data": 1, "/api/watchlist": 0 },
+      "requests": {
+        "/api/owner-data": 1,
+        "/api/watchlist": 0,
+        "/api/screen/": 2,
+        "/api/payload/stock/": 0
+      },
       "max_open_ms": 1000
     },
     {

@@ -1,8 +1,10 @@
 // Analyse on the stock pane: one button that starts the Analyse run for this stock (the Worker dispatches it at once), a bar that
 // knows the usual time while it works, and the stored answer in the reader's language (English and Bengali come from one answer).
 import {
+  AnalyseOverlay,
   type AnalyseResponse,
   AnalyseRunResponse,
+  analyseOverlayName,
   routePath,
   screenRoutes,
 } from "@stockpilot/contract";
@@ -10,6 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { shortDay } from "../../format";
 import { Pane } from "../../panekit";
+import { useOverlay } from "../../panekit/overlay";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 
@@ -63,9 +66,14 @@ function Answer({ c }: { c: Stored }) {
   );
 }
 
-function Body({ symbol, d }: { symbol: string; d: AnalyseResponse }) {
+function Body({ symbol, d: read }: { symbol: string; d: AnalyseResponse }) {
   const t = useWords();
   const qc = useQueryClient();
+  // The run's own answer, laid over the read as soon as it ends; an older day never replaces a newer stored answer.
+  const overlayName = analyseOverlayName(symbol);
+  const overlay = useOverlay(overlayName, AnalyseOverlay);
+  const d: AnalyseResponse =
+    overlay && (!read.call || overlay.day >= read.call.day) ? { ...read, call: overlay } : read;
   const path = routePath(screenRoutes.stockAnalyse, { symbol });
   const [started, setStarted] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,12 +89,15 @@ function Body({ symbol, d }: { symbol: string; d: AnalyseResponse }) {
   useEffect(() => {
     if (!pending) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    const poll = setInterval(() => qc.invalidateQueries({ queryKey: ["pane", path] }), POLL_MS);
+    const poll = setInterval(() => {
+      qc.invalidateQueries({ queryKey: ["pane", path] });
+      qc.invalidateQueries({ queryKey: ["overlay", overlayName] });
+    }, POLL_MS);
     return () => {
       clearInterval(tick);
       clearInterval(poll);
     };
-  }, [pending, qc, path]);
+  }, [pending, qc, path, overlayName]);
   const press = async () => {
     setError(null);
     setStarted(Date.now());

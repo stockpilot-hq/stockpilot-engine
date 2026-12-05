@@ -9,7 +9,6 @@ from email.utils import parsedate_to_datetime
 from html import unescape
 
 IST = timezone(timedelta(hours=5, minutes=30))
-GOOGLE_HOST = "news.google.com"
 IMG_TAG = re.compile(r"<img[^>]+src=[\"']([^\"']+)[\"']", re.IGNORECASE)
 IMAGE_FILE = re.compile(r"\.(jpe?g|png|webp|gif)(\?|$)", re.IGNORECASE)
 # A stock's quote page, listed by a feed as if it were a story: "X Share Price Highlights: X Stock Price History", "X Share Price",

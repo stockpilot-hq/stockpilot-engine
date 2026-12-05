@@ -1,5 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { bandsOf, callFromViews, monthLabel, rangeStart, sma, wheelZoom } from "./series";
+import {
+  bandsOf,
+  callFromViews,
+  monthLabel,
+  rangeStart,
+  sma,
+  wheelZoom,
+  withLatestClose,
+} from "./series";
+
+describe("withLatestClose", () => {
+  const bar = (time: string, close: number) => ({
+    time,
+    open: 98,
+    high: 101,
+    low: 97,
+    close,
+    volume: 5,
+  });
+  const bars = [bar("2026-11-26", 98), bar("2026-11-27", 100)];
+  it("moves the last point's close on the same day and widens its range to hold it", () => {
+    expect(withLatestClose(bars, "2026-11-27", 104.5)[1]).toEqual({
+      time: "2026-11-27",
+      open: 98,
+      high: 104.5,
+      low: 97,
+      close: 104.5,
+      volume: 5,
+    });
+    expect(withLatestClose(bars, "2026-11-27", 95)[1]).toMatchObject({ low: 95, close: 95 });
+  });
+  it("adds the next day's point for a later day, and ignores an earlier one", () => {
+    expect(withLatestClose(bars, "2026-11-28", 103)[2]).toEqual({
+      time: "2026-11-28",
+      open: 103,
+      high: 103,
+      low: 103,
+      close: 103,
+      volume: 0,
+    });
+    expect(withLatestClose(bars, "2026-11-25", 90)).toEqual(bars);
+    expect(withLatestClose([], "2026-11-25", 90)).toEqual([]);
+  });
+});
 
 const dates = ["2021-11-26", "2025-11-27", "2026-05-27", "2026-11-26", "2026-11-27"];
 describe("chart maths", () => {

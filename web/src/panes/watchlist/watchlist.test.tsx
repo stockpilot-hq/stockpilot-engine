@@ -166,9 +166,8 @@ describe("Watchlist pane", () => {
     await screen.findAllByText("aaa");
     const urls = fetchMock.mock.calls.map(([u]) => String(u));
     const count = (prefix: string) => urls.filter((u) => u.startsWith(prefix)).length;
-    expect([count("/api/screen/"), count("/api/owner-data"), count("/api/pointer/run")]).toEqual([
-      1, 1, 1,
-    ]);
+    // The stock pane beside the list reads its own shard; the tab itself reads its screen once.
+    expect([count("/api/screen/r1/watchlist"), count("/api/owner-data")]).toEqual([1, 1]);
     expect(urls.filter((u) => /^\/api\/(today|watchlist)/.test(u))).toEqual([]);
   });
 
