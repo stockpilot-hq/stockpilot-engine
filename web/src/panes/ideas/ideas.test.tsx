@@ -1,6 +1,6 @@
 // Ideas: the momentum list (rank, one sentence, price and day move), the screener table of every ranked stock, and the banner
 // when no ranking exists yet.
-import type { IdeasPayload } from "@stockpilot/contract";
+import { type IdeasPayload, stockScreenName } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -67,7 +67,13 @@ const payload = (r: unknown): IdeasPayload =>
 
 function mount(answer: unknown) {
   const fetchMock = vi.fn(async (u: string) =>
-    Response.json(u.startsWith("/api/flags") ? { flags: {} } : answer),
+    Response.json(
+      u.startsWith("/api/flags")
+        ? { flags: {} }
+        : u === "/api/pointer/run"
+          ? { run: "r1" }
+          : answer,
+    ),
   );
   vi.stubGlobal("fetch", fetchMock);
   const words = discoverWords(
@@ -131,7 +137,9 @@ it("shows every ranked stock in the table, sorted by clicking a heading, and ope
   expect(rows().map((r) => r.slice(0, 1))).toEqual(["3", "1", "2"]);
   fireEvent.click(within(screen.getByRole("table")).getByText("Gamma Ltd"));
   expect(screen.queryByRole("table")).toBeNull(); // back to the list with the pane on that stock
-  expect(fetchMock.mock.calls.some(([u]) => u === "/api/payload/stock/CCC/head")).toBe(true);
+  expect(fetchMock.mock.calls.some(([u]) => u === `/api/screen/r1/${stockScreenName("CCC")}`)).toBe(
+    true,
+  );
 });
 
 it("says it is being built when no ranking exists yet", async () => {

@@ -198,6 +198,10 @@ _Avoid_: gold, view
 A Screen payload split by stock and section: one Part of the dataset `payload_stock` per stock and section (`reliance.chart`), all in one run a price day, served by `GET /api/payload/stock/:symbol/:section`. The stock pane draws only the sections that exist.
 _Avoid_: stock file, chart file
 
+**Stock shard**:
+The screen `stock-NN` that holds every section of the stocks whose symbol hashes to NN (crc32 modulo 32), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
+_Avoid_: stock bundle, chunk
+
 **Screen store**:
 The port that holds built Screen payloads by a key that includes the run, so a stored payload never changes. Adapters: Workers KV (live), D1 (fallback), in-memory (tests) (ADR 0020).
 _Avoid_: cache, CDN

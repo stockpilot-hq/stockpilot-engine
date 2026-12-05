@@ -1,7 +1,7 @@
 // The pane wrapper: its own query and boundary; loading, empty, stale and failed states; the
 // freshness chip; the calm updating state. A pane gives a route, a way to read the updated time
 // and its rows, and how to draw them.
-import { routePath, type ScreenName, type ScreenRoute } from "@stockpilot/contract";
+import { type AnyScreenName, routePath, type ScreenRoute } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useWords } from "../words";
@@ -20,7 +20,7 @@ export type PaneProps<T> = {
   /** The pane's one route from the contract's `screenRoutes` (typed: the answer is checked against it). */
   route?: ScreenRoute;
   /** A stored screen (ADR 0020) to read through `readScreen` instead of a route: every pane of a screen shares the one read. */
-  screen?: ScreenName;
+  screen?: AnyScreenName;
   /** Fills `:name` in the route's path, e.g. { symbol }. */
   params?: Record<string, string>;
   /** The dataset's updated time (IST text) in an answer. */
