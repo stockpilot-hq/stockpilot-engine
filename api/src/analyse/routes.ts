@@ -7,8 +7,6 @@ import { type Ctx, istDay, istText, rawBody } from "../app";
 import { expectedSeconds, getJob, jobKey } from "../jobs/runtime";
 import { readCurrent } from "../publish/parts";
 import { dispatchJob, queueJob } from "../schedule/dispatch";
-import { benchRoutes } from "./bench";
-import { fundcallRoutes } from "./fundcall";
 
 const KIND = "analyse";
 const SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}$/;
@@ -36,8 +34,6 @@ const shape = (r: Stored) => ({
 
 export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
-  app.route("/", benchRoutes(ctx));
-  app.route("/", fundcallRoutes(ctx));
 
   // What the Job reads for one stock: the parts the pane itself shows (name, daily closes, the code's call, the stories tagged to
   // it with their impact lines). Public data only; nothing here knows what anyone holds.

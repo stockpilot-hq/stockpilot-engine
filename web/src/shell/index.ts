@@ -2,7 +2,6 @@ import type { Pane } from "../areas";
 import { MorePane } from "./Shell";
 
 export { Shell } from "./Shell";
-export { samplePanes } from "./sample";
 export const morePane: Pane = {
   id: "more",
   path: "/more",

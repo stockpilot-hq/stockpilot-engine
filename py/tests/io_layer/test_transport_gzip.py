@@ -55,5 +55,5 @@ def test_the_job_log_shows_the_reason_of_a_refused_request(monkeypatch):
     d.transport = transport
     import pytest
     with pytest.raises(RuntimeError, match="body too large"):
-        run_job("lists", lambda ctx: ctx.client._ok("/api/money/probe", {"a": 1}), door=d, day="2026-11-28", out=out)
+        run_job("feeds", lambda ctx: ctx.client._ok("/api/money/probe", {"a": 1}), door=d, day="2026-11-28", out=out)
     assert "413: body too large" in out.getvalue()

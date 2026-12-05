@@ -47,7 +47,6 @@ const SCREENS: [string, string][] = five
         ["watchlist", "/watchlist"],
         ["ideas", "/ideas"],
         ["holdings", "/portfolio"],
-        ["funds", "/funds"],
       ]
     : [
         ["today", "/today"],
@@ -57,7 +56,6 @@ const SCREENS: [string, string][] = five
         ["market", "/market"],
         ["news", "/market#news"],
         ["stock", `/stock?s=${stock}`],
-        ["funds", "/funds"],
       ];
 const WIDTHS: [number, number][] = [
   [1440, 900],

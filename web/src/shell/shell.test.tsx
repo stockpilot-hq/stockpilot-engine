@@ -12,13 +12,30 @@ import {
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { discoverWords } from "../areas";
+import { discoverWords, type Pane } from "../areas";
 import { applyStored } from "../theme/theme";
 import { WordsProvider } from "../words";
 import enWords from "../words/shell.en.json";
-import { morePane, Shell, samplePanes } from "./index";
+import { morePane, Shell } from "./index";
+import { ListAndPane } from "./ListAndPane";
 
-const panes = [...samplePanes, morePane];
+const ROWS = [{ id: "a" }, { id: "b" }, { id: "c" }];
+const List = () => (
+  <ListAndPane
+    items={ROWS}
+    label="Stocks"
+    renderRow={(r) => <span>{r.id}</span>}
+    renderPane={(r) => <p>{r.id}</p>}
+  />
+);
+const stub = (id: string): Pane => ({
+  id,
+  path: `/${id}`,
+  titleKey: `shell.nav.${id}`,
+  Component: id === "today" ? List : () => <h1>{id}</h1>,
+});
+const SCREENS = ["today", "watchlist", "market", "ideas", "portfolio", "admin"];
+const panes = [...SCREENS.map(stub), morePane];
 const words = discoverWords({ "./words/shell.en.json": { default: enWords } }, "en");
 
 async function open(path = "/today") {
@@ -64,7 +81,7 @@ describe("C-007-1 each rail item opens its screen", () => {
     const router = await open();
     const rail = screen.getAllByRole("navigation")[0] as HTMLElement;
     const links = Array.from(rail.querySelectorAll<HTMLAnchorElement>("a.nav"));
-    expect(links.length).toBeGreaterThanOrEqual(8);
+    expect(links.length).toBeGreaterThanOrEqual(6);
     for (const a of links) {
       await userEvent.click(a);
       await waitFor(() => expect(router.state.location.pathname).toBe(new URL(a.href).pathname));
@@ -94,15 +111,15 @@ describe("C-007-1 each rail item opens its screen", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/more"));
     const page = document.getElementById("page") as HTMLElement;
     const names = Array.from(page.querySelectorAll("ul.more a")).map((a) => a.textContent);
-    expect(names).toEqual(["Portfolio", "Funds", "Record", "Feedback", "Admin"]);
+    expect(names).toEqual(["Portfolio", "Admin"]);
   });
-  it("the lower group holds record, feedback and admin", async () => {
+  it("the lower group holds portfolio and admin", async () => {
     await open();
     const rail = screen.getAllByRole("navigation")[0] as HTMLElement;
     const names = Array.from(rail.querySelectorAll("a.nav")).map((a) =>
       a.getAttribute("aria-label"),
     );
-    expect(names.slice(-3)).toEqual(["Record", "Feedback", "Admin"]);
+    expect(names.slice(-2)).toEqual(["Portfolio", "Admin"]);
   });
 });
 

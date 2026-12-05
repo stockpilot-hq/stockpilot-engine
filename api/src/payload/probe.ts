@@ -1,5 +1,5 @@
 // The storage measurement's probe (ADR 0019, ticket #330 step 1): a 100 KB JSON stored and read through `caches.default`
-// keyed by URL. `.github/workflows/measure.yml` calls it on the preview Worker. Removed once the ADR holds the numbers.
+// keyed by URL. Removed once the ADR holds the numbers.
 import { Hono } from "hono";
 
 const BODY = JSON.stringify({ filler: "x".repeat(100_000) });

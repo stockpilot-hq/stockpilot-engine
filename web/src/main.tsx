@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client";
 import { discoverWords, lazyPanes, type Pane } from "./areas";
 import { makeClient, persistClient } from "./cache/persist";
 import { Bannered, installErrorReporting } from "./panekit";
-import { morePane, Shell, samplePanes } from "./shell";
+import { morePane, Shell } from "./shell";
 import "./shell/shell.css";
 import { registerApp } from "./sw/register";
 import "./theme/tokens.css";
@@ -20,17 +20,19 @@ import { applyStored, getLang } from "./theme/theme";
 import { WordsProvider } from "./words";
 
 applyStored();
-// Each pane's code is its own chunk (web/vite.config.ts), loaded on first visit. The prototype's sample screens show until each area's own pane folder replaces them.
-// A real pane replaces the sample screen with the same id, in the same rail place.
+// Each pane's code is its own chunk (web/vite.config.ts), loaded on first visit.
 const found = lazyPanes(
   import.meta.glob("./panes/*/meta.ts", { eager: true }),
   import.meta.glob<{ default: Pane }>("./panes/*/index.tsx"),
   lazy,
 );
 const byId = new Map(found.map((p) => [p.id, p]));
+// The rail order of the screens; any other pane found by folder follows, and `/` opens the first.
+const RAIL = ["today", "watchlist", "market", "ideas", "portfolio", "admin"];
 const panes = [
-  ...[...samplePanes, morePane].map((p) => byId.get(p.id) ?? p),
-  ...found.filter((p) => ![...samplePanes, morePane].some((s) => s.id === p.id)),
+  ...RAIL.flatMap((id) => byId.get(id) ?? []),
+  ...found.filter((p) => !RAIL.includes(p.id)),
+  morePane,
 ];
 const wordFiles = import.meta.glob("./words/*.json", { eager: true }) as Record<
   string,

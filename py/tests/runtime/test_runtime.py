@@ -51,9 +51,9 @@ def test_a_job_begins_publishes_and_ends():
         ctx.publish("calendar", [{"id": "x", "kind": "holiday"}], source="test", as_of="2026-11-27")
         return "ok then"
 
-    run_id = run_job("calendar", handler, door=door(w), day="2026-11-27", out=out)
-    assert w.runs["calendar|all|2026-11-27"]["status"] == "done"
-    assert w.runs["calendar|all|2026-11-27"]["run_id"] == run_id
+    run_id = run_job("feeds", handler, door=door(w), day="2026-11-27", out=out)
+    assert w.runs["feeds|all|2026-11-27"]["status"] == "done"
+    assert w.runs["feeds|all|2026-11-27"]["run_id"] == run_id
     assert list(w.rows["calendar"]) == ["x"]
     assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4, 5]  # started, parts, published, result, rows written
     assert "usually about 12 seconds" in out.getvalue()
@@ -66,8 +66,8 @@ def test_a_failing_handler_ends_the_job_failed_and_raises():
         raise RuntimeError("source down")
 
     with pytest.raises(RuntimeError, match="source down"):
-        run_job("calendar", handler, door=door(w), day="2026-11-27", out=io.StringIO())
-    row = w.runs["calendar|all|2026-11-27"]
+        run_job("feeds", handler, door=door(w), day="2026-11-27", out=io.StringIO())
+    row = w.runs["feeds|all|2026-11-27"]
     assert (row["status"], row["error"]) == ("failed", "source down")
 
 
@@ -76,7 +76,7 @@ def test_a_refused_begin_runs_nothing():
     w.refuse_begin = (423, "locked: another calendar Job is running")
     ran = []
     with pytest.raises(JobRefused) as err:
-        run_job("calendar", lambda ctx: ran.append(1), door=door(w), day="2026-11-27", out=io.StringIO())
+        run_job("feeds", lambda ctx: ran.append(1), door=door(w), day="2026-11-27", out=io.StringIO())
     assert err.value.status == 423 and ran == []
 
 
@@ -87,11 +87,11 @@ def test_a_second_identical_job_is_refused_and_a_rerun_leaves_the_same_rows():
     def handler(ctx):
         ctx.publish("calendar", rows + rows[:1], source="test")   # a duplicate row in the batch is sent once
 
-    run_job("calendar", handler, door=door(w), day="2026-11-27", start="2026-11-20", end="2026-11-27", out=io.StringIO())
+    run_job("feeds", handler, door=door(w), day="2026-11-27", start="2026-11-20", end="2026-11-27", out=io.StringIO())
     first = dict(w.rows["calendar"])
     with pytest.raises(JobRefused):
-        run_job("calendar", handler, door=door(w), day="2026-11-27", out=io.StringIO())
-    run_job("calendar", handler, door=door(w), day="2026-11-27", start="2026-11-20", end="2026-11-27", rerun=True, out=io.StringIO())
+        run_job("feeds", handler, door=door(w), day="2026-11-27", out=io.StringIO())
+    run_job("feeds", handler, door=door(w), day="2026-11-27", start="2026-11-20", end="2026-11-27", rerun=True, out=io.StringIO())
     assert w.rows["calendar"] == first and len(first) == 2
 
 
@@ -100,12 +100,12 @@ def test_publish_writes_parts_before_the_finish_and_reports_rows():
     def handler(ctx):
         ctx.publish("calendar", [{"id": "b"}, {"id": "a"}], source="t")
         return "ok"
-    run_job("calendar", handler, door=door(w), out=io.StringIO(), run_id="calendar-20261127-aaaa0001")
+    run_job("feeds", handler, door=door(w), out=io.StringIO(), run_id="calendar-20261127-aaaa0001")
     parts = w.parts[("calendar", "calendar-20261127-aaaa0001")]
     assert set(parts) == {"meta", "all"} and parts["meta"]["rows"] == 2
     paths = [c[1] for c in w.calls]
     assert paths.index("/api/publish/parts") < paths.index("/api/publish/finish")
-    end = w.runs["calendar|all|*"]
+    end = w.runs["feeds|all|*"]
     assert end["status"] == "done"
 
 
@@ -116,7 +116,7 @@ def test_every_job_run_ends_with_a_line_naming_the_rows_it_wrote():
         ctx.publish("calendar", [{"id": "b"}, {"id": "a"}], source="t")
         return "ok"
     out = io.StringIO()
-    run_job("calendar", handler, door=door(w), out=out)
+    run_job("feeds", handler, door=door(w), out=out)
     last = [json.loads(x) for x in out.getvalue().splitlines()][-1]
     assert last["text"].startswith("rows written: ") and int(last["text"].split(": ")[1]) >= 2
 
@@ -129,7 +129,7 @@ def test_a_dataset_with_no_layout_writes_no_parts():
 
 def test_a_publish_sends_parts_and_a_finish_and_no_row_route():
     w = FakeRuntimeWorker()
-    run_job("calendar", lambda ctx: ctx.publish("calendar", [{"id": "a"}, {"id": "b"}], source="t", as_of="2026-11-27") and "ok",
+    run_job("feeds", lambda ctx: ctx.publish("calendar", [{"id": "a"}, {"id": "b"}], source="t", as_of="2026-11-27") and "ok",
             door=door(w), out=io.StringIO())
     routes = {path for _, path in w.calls if path.startswith("/api/publish/")}
     assert routes == {"/api/publish/parts", "/api/publish/finish"}
@@ -174,7 +174,7 @@ def test_a_failed_job_reports_error_and_a_missing_route_changes_nothing():
     def boom(ctx):
         raise RuntimeError("boom")
     with pytest.raises(RuntimeError):
-        run_job("calendar", boom, door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
+        run_job("feeds", boom, door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
     assert reports[0]["outcome"] == "error" and reports[0]["detail"] == "boom"
 
 

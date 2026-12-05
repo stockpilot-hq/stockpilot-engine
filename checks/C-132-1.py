@@ -27,7 +27,7 @@ def test_any_other_trigger_fails():
 
 
 def test_a_schedule_fails_even_beside_dispatch():
-    assert check({"calendar.yml": wf({"schedule": [{"cron": "0 0 * * *"}], "workflow_dispatch": None})})  # Jobs start by hand only (#297)
+    assert check({"documents.yml": wf({"schedule": [{"cron": "0 0 * * *"}], "workflow_dispatch": None})})  # Jobs start by hand only (#297)
 
 
 def test_only_ci_is_exempt_and_deploy_is_manual_only():

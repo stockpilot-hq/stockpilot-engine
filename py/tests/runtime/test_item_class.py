@@ -22,13 +22,13 @@ def job_kinds() -> set[str]:
 
 def test_every_job_kind_is_classed():
     kinds = job_kinds()
-    assert {"usprices", "dividends", "calendar", "news"} <= kinds
+    assert "analyse" in kinds
     for kind in kinds:
         assert item_class(kind) in (PUBLIC, PRIVATE), kind
 
 
 def test_jobs_whose_items_come_from_the_owners_lists_are_private():
-    assert {k for k in job_kinds() if item_class(k) == PRIVATE} == {"usprices", "dividends", "history"}
+    assert item_class("documents") == PRIVATE
 
 
 def test_a_kind_nobody_classed_is_treated_as_private():

@@ -7,15 +7,10 @@ PUBLIC = "public"
 PRIVATE = "private"
 
 ITEM_CLASS = {
-    # Items from the owners' lists: the symbols they hold.
-    "usprices": PRIVATE,
-    "dividends": PRIVATE,
-    "history": PRIVATE,  # its series run reads the stocks held or watched; its other runs say counts too
+    # Items from the owners' own files: the documents they upload.
+    "documents": PRIVATE,
     # Items from public lists, files and feeds.
-    "analyse": PUBLIC, "archive": PUBLIC, "bench": PUBLIC, "calendar": PUBLIC, "documents": PRIVATE,
-    "facts": PUBLIC, "feeds": PUBLIC, "forecast": PUBLIC, "fundcall": PUBLIC, "fundholdings": PUBLIC, "funds": PUBLIC,
-    "lists": PUBLIC, "market": PUBLIC, "mechanical": PUBLIC, "move": PUBLIC, "news": PUBLIC, "ping": PUBLIC,
-    "postmortem": PUBLIC, "record": PUBLIC, "screen": PUBLIC,
+    "analyse": PUBLIC, "feeds": PUBLIC,
 }
 
 
