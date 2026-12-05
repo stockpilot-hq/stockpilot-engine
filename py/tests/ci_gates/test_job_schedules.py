@@ -121,3 +121,15 @@ def test_every_job_that_runs_the_platform_generates_the_contract_schemas_first()
             gens = [i for i, s in enumerate(steps) if s.get("uses") == "./.github/actions/contract" or "pnpm gen" in str(s.get("run", ""))]
             for i in runs:
                 assert any(g < i for g in gens), f"{path.name}: job {job_id} runs the platform without generating the schemas first"
+
+
+def test_every_registered_runtime_job_is_a_kind_the_door_accepts():
+    """A runtime Job (`run(ctx)`, no SOURCES) opens its run with /api/job/begin, which refuses a kind outside the contract's JobKind
+    (`feeds` was refused with 400 by the first live morning run, 5 Dec)."""
+    import json
+    import re
+
+    kinds = set(re.findall(r'"(\w+)"', (ROOT / "contract/src/core/jobs.ts").read_text().split("JobKind = z.enum([")[1].split("]);")[0]))
+    registry = json.loads((ROOT / "config/jobs.json").read_text())
+    runtime = [n for n in registry if "\nSOURCES" not in (ROOT / f"py/stockpilot/jobs/{n}/__init__.py").read_text()]
+    assert [n for n in runtime if n not in kinds] == []

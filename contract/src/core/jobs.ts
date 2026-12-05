@@ -6,6 +6,7 @@ import { IstTime } from "./time";
 export const JobKind = z.enum([
   "sync",
   "documents",
+  "feeds",
   "analyse",
   "refresh_call",
   "news_tag",
