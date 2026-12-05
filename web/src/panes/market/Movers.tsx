@@ -1,6 +1,6 @@
 // Market, "Biggest movers": the day's top 10 gainers and top 10 losers among stocks that traded at least 1 crore rupees,
 // worked out from the day's prices. Read from the Market payload, section `movers`.
-import { type MarketPayload, type Mover, screenRoutes } from "@stockpilot/contract";
+import type { MarketPayload, Mover } from "@stockpilot/contract";
 import { pct, shortDay } from "../../format";
 import { Pane } from "../../panekit";
 import { useWords } from "../../words";
@@ -57,7 +57,7 @@ export function MoversSection() {
     <Pane<MarketPayload>
       id="movers"
       title={t("mk.mv.title")}
-      route={screenRoutes.marketPayload}
+      screen="market"
       updatedAt={(d) => {
         const day = d.body.sections.movers?.as_of;
         return day ? `${day}T15:30:00+05:30` : null;

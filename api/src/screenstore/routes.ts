@@ -2,10 +2,14 @@
 // year. The run pointer and the overlay pointers are tiny, `no-cache` with an ETag, so a warm open is a 304. Owner data
 // (watchlist, holdings) never enters a shared screen: `/api/owner-data` is its own small call and the client filters.
 import { Hono } from "hono";
-import type { Ctx } from "../app";
+import { type Ctx, rawBody } from "../app";
 import { latestHoldings } from "../portfolio/store";
 import { overlayPointerKey, RUN_POINTER_KEY, screenKey, screenStoreOf } from "./store";
 
+// What a Job may write: a screen at its run address, the run pointer, an overlay pointer.
+const SCREEN_KEY = /^screen:[A-Za-z0-9][A-Za-z0-9._-]{0,63}:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const POINTER_KEY = /^pointer:(run|overlay:[A-Za-z0-9][A-Za-z0-9._-]{0,63})$/;
+const MAX_BODY = 5_000_000;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 const JSON_TYPE = "application/json";
@@ -31,6 +35,29 @@ export function screenStoreApp(ctx: Ctx) {
     if (ifNoneMatch === etag) return new Response(null, { status: 304, headers });
     return new Response(body, { headers: { ...headers, "content-type": JSON_TYPE } });
   }
+
+  // The Job's write (signed, like the publish door): one key and its JSON text. The Job writes screens first and the run
+  // pointer last, so a crash between them leaves the previous run served.
+  app.post("/api/screens/put", ctx.guard.ingest, async (c) => {
+    let req: { key?: unknown; body?: unknown };
+    try {
+      req = JSON.parse(rawBody(c));
+    } catch {
+      return c.json({ error: "bad body" }, 400);
+    }
+    const { key, body } = req;
+    if (typeof key !== "string" || !(SCREEN_KEY.test(key) || POINTER_KEY.test(key)))
+      return c.json({ error: "bad key" }, 400);
+    if (typeof body !== "string" || body.length > MAX_BODY)
+      return c.json({ error: "bad body" }, 400);
+    try {
+      JSON.parse(body);
+    } catch {
+      return c.json({ error: "body is not JSON" }, 400);
+    }
+    await store().put(key, body);
+    return c.json({ written: key });
+  });
 
   app.get("/api/screen/:run/:name", ctx.guard.person, async (c) => {
     const run = c.req.param("run");

@@ -1,7 +1,7 @@
 // Market, "Sector mood": each NSE sector index with its day, month and three-month move and a plain word (strong, flat or
 // weak against the Nifty 50 over three months), strongest first. Read from the Market payload, section `sector`; absent when
 // no sector index closed that day.
-import { type MarketPayload, screenRoutes } from "@stockpilot/contract";
+import type { MarketPayload } from "@stockpilot/contract";
 import { pct, shortDay } from "../../format";
 import { Pane } from "../../panekit";
 import { useWords } from "../../words";
@@ -63,7 +63,7 @@ export function SectorSection() {
     <Pane<MarketPayload>
       id="sector"
       title={t("v3.sectorMood")}
-      route={screenRoutes.marketPayload}
+      screen="market"
       updatedAt={(d) => {
         const day = d.body.sections.sector?.as_of;
         return day ? `${day}T15:30:00+05:30` : null;

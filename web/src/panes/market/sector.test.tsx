@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
 import { SectorSection } from "./Sector";
+import { screenAnswers } from "./screenstub";
 
 afterEach(() => {
   cleanup();
@@ -30,10 +31,7 @@ const SECTOR = {
 };
 
 function show(body: unknown, lang: "en" | "bn" = "en") {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => Response.json(body, { headers: { etag: '"e"' } })),
-  );
+  vi.stubGlobal("fetch", vi.fn(screenAnswers(body)));
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
     lang,

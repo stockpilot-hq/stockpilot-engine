@@ -1,7 +1,7 @@
 // The pane wrapper: its own query and boundary; loading, empty, stale and failed states; the
 // freshness chip; the calm updating state. A pane gives a route, a way to read the updated time
 // and its rows, and how to draw them.
-import { routePath, type ScreenRoute } from "@stockpilot/contract";
+import { routePath, type ScreenName, type ScreenRoute } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useWords } from "../words";
@@ -10,6 +10,7 @@ import { Boundary } from "./Boundary";
 import { fetchPane, type Held, type PaneFetcher, PaneUpdating } from "./fetchPane";
 import { asOfWhen, fill, isStale } from "./freshness";
 import { FreshnessChip } from "./parts";
+import { readScreen } from "./readScreen";
 
 export type PaneProps<T> = {
   id: string;
@@ -18,6 +19,8 @@ export type PaneProps<T> = {
   path?: string;
   /** The pane's one route from the contract's `screenRoutes` (typed: the answer is checked against it). */
   route?: ScreenRoute;
+  /** A stored screen (ADR 0020) to read through `readScreen` instead of a route: every pane of a screen shares the one read. */
+  screen?: ScreenName;
   /** Fills `:name` in the route's path, e.g. { symbol }. */
   params?: Record<string, string>;
   /** The dataset's updated time (IST text) in an answer. */
@@ -55,9 +58,11 @@ function Inner<T>(p: PaneProps<T>) {
   const qc = useQueryClient();
   const path = p.path ?? (p.route ? routePath(p.route, p.params) : "");
   const q = useQuery({
-    queryKey: ["pane", path],
+    queryKey: ["pane", p.screen ? `screen:${p.screen}` : path],
     // The cache keeps the ETag next to the body, so a persisted answer can be revalidated too.
     queryFn: async () => {
+      if (p.screen)
+        return { etag: null, data: (await readScreen(p.screen, undefined, p.fetcher)) as T };
       const got = await fetchPane<T>(path, qc.getQueryData<Held<T>>(["pane", path]), p.fetcher);
       return p.route ? { ...got, data: p.route.response.parse(got.data) as T } : got;
     },

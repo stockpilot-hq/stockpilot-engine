@@ -1,6 +1,6 @@
 // Market, "Indices and breadth": the Nifty 50 with its P/E, P/B and dividend yield, how many stocks rose and fell that
 // day, and the other indices. Read from the Market payload (one read, ETag-revalidated), section `indices`.
-import { type IndexLevel, type MarketPayload, screenRoutes } from "@stockpilot/contract";
+import type { IndexLevel, MarketPayload } from "@stockpilot/contract";
 import { pct, shortDay } from "../../format";
 import { Pane } from "../../panekit";
 import { useWords } from "../../words";
@@ -115,7 +115,7 @@ export function IndicesSection() {
     <Pane<MarketPayload>
       id="indices"
       title={t("mk.idx.title")}
-      route={screenRoutes.marketPayload}
+      screen="market"
       updatedAt={(d) => {
         const day = d.body.sections.indices?.as_of;
         return day ? `${day}T15:30:00+05:30` : null;
