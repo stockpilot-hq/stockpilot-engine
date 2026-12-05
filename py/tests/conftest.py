@@ -28,11 +28,16 @@ def real_run(tmp_path_factory):
 def with_master(real_run):
     """Puts the master list of the recent window into a store. The long recordings hold prices from before ISINs existed, which only
     resolve through the master list's old symbols (ADR 0024): production runs the recent window and `master` before a backfill."""
+    from datetime import date, timedelta
+
+    from helpers import REAL_START
+
     from stockpilot.jobs import master
     from stockpilot.platform.publish import publish_table, read_table
 
     rows = read_table(real_run[0], "master")
-    return lambda store: publish_table(store, master.OUTPUT, rows)
+    known = (date.fromisoformat(REAL_START) - timedelta(days=1)).isoformat()  # an earlier run's master: a rerun over the window appends its changes
+    return lambda store: publish_table(store, master.OUTPUT, rows, known_from=known)
 
 
 @pytest.fixture(scope="session")

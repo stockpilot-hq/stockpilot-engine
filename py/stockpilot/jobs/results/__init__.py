@@ -136,7 +136,7 @@ SOURCES = [Source("x1", symbol_urls=x1_urls, policy=NSE_POLICY, private=True, fi
            Source("xbrl", follow=xbrl_urls, policy=XBRL_POLICY)]
 
 COLUMNS = {"isin": "string", "symbol": "string", "period_end": "date", "basis": "string", "filed_on": "date", "source": "string", "version": "string",
-           "audited": "string", "revenue_cr": "float64", "profit_cr": "float64", "pbt_cr": "float64", "eps": "float64", "xbrl": "string"}
+           "audited": "string", "revenue_cr": "float64", "profit_cr": "float64", "pbt_cr": "float64", "eps": "float64", "xbrl": "string", "known_from": "date"}
 
 
 def transform(raw, tables):
@@ -165,7 +165,7 @@ def _valid(rows, raw):
     return None
 
 
-OUTPUT = Output(table="results", key=("isin", "period_end"), columns=COLUMNS, invariants=(_valid,))
+OUTPUT = Output(table="results", key=("isin", "period_end"), columns=COLUMNS, invariants=(_valid,), revisable=True)  # a restated quarter appends a row (ADR 0012)
 
 
 def _results(model) -> dict[str, dict]:
