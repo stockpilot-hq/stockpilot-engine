@@ -43,7 +43,7 @@ def test_a_nested_job_asking_for_more_permission_than_its_caller_gives_fails():
     assert problems({"_job.yml": job, "x.yml": caller_ok}, "permission") == []
 
 
-MORNING = {"on": {"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None}, "permissions": {"contents": "write"}}
+MORNING = {"on": {"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None, "workflow_call": None}, "permissions": {"contents": "write"}}
 
 
 def morning(step="uv run python -m stockpilot.platform --jobs rank", **over):
@@ -89,3 +89,24 @@ def test_a_job_that_may_need_the_model_token_runs_on_main_only():
     assert problems({"run.yml": bad}, "models")
     good = yaml.safe_dump({"name": "run", "on": {"workflow_dispatch": None}, "jobs": {"merge": {**job, "if": "github.ref == 'refs/heads/main'"}}})
     assert problems({"run.yml": good}, "models") == []
+
+
+def _deploy(run=None, cond="github.event.workflow_run.conclusion == 'success'"):
+    on = {"workflow_dispatch": None, "workflow_run": run or {"workflows": ["ci"], "types": ["completed"], "branches": ["main"]}}
+    return yaml.safe_dump({"on": on, "jobs": {"deploy": {"if": cond, "runs-on": "x", "steps": [{"run": "true"}]}}})
+
+
+def test_deploy_may_start_when_ci_finishes_on_main():
+    assert wt.check({"deploy.yml": _deploy()}) == []
+
+
+def test_deploy_must_not_start_from_any_other_branch_or_workflow():
+    assert problems({"deploy.yml": _deploy({"workflows": ["ci"], "branches": ["**"]})}, "pull request never deploys")
+
+
+def test_deploy_must_wait_for_a_green_ci():
+    assert problems({"deploy.yml": _deploy(cond="true")}, "concluded `success`")
+
+
+def test_the_real_workflows_pass_the_gate():
+    assert wt.check_dir(WORKFLOWS) == []

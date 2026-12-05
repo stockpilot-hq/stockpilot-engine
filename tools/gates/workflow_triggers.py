@@ -29,6 +29,7 @@ PRODUCTION_READ = re.compile(
 
 # Started by hand or by a button, never by a timer: run.yml starts every Job (ADR 0026 B2); deploy.yml is a tool.
 MANUAL = {"run.yml", "deploy.yml"}
+DEPLOY = {"deploy.yml"}  # #400: also starts when ci finishes on main (workflow_run), the only event besides dispatch
 
 
 def _crons(doc):
@@ -89,6 +90,16 @@ def _morning_problems(name, doc, text):
     return out
 
 
+def _deploy_problems(name, doc):
+    run = (doc.get("on", doc.get(True)) or {}).get("workflow_run") or {}
+    out = []
+    if run.get("workflows") != ["ci"] or run.get("branches") != ["main"]:
+        out.append(f"{name}: workflow_run must be exactly `workflows: [ci]` on `branches: [main]`; a pull request never deploys")
+    if "workflow_run.conclusion == 'success'" not in str((doc.get("jobs") or {}).get("deploy", {}).get("if", "")):
+        out.append(f"{name}: the deploy job must run only when ci concluded `success`")
+    return out
+
+
 def _env_name(job):
     env = job.get("environment")
     return env.get("name") if isinstance(env, dict) else env
@@ -128,9 +139,13 @@ def check(files):
             ok = got == {"workflow_call"}
             allowed = "workflow_call"
         elif name in MORNING:
-            ok = got == {"schedule", "workflow_dispatch"}
-            allowed = "schedule and workflow_dispatch"
+            ok = got == {"schedule", "workflow_dispatch", "workflow_call"}
+            allowed = "schedule, workflow_dispatch and workflow_call (deploy.yml reruns the group)"
             problems.extend(_morning_problems(name, doc, text))
+        elif name in DEPLOY:
+            ok = got == {"workflow_run", "workflow_dispatch"}
+            allowed = "workflow_run (ci on main) and workflow_dispatch"
+            problems.extend(_deploy_problems(name, doc))
         else:
             ok = got == {"workflow_dispatch"}
             allowed = "workflow_dispatch"

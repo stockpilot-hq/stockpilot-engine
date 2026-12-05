@@ -9,6 +9,7 @@ on:
   schedule:
     - cron: "10 2 * * *"   # 07:40 IST
   workflow_dispatch:
+  workflow_call:   # deploy.yml reruns the group after a deploy that changed the Jobs or the registry (ADR 0021, #400)
 permissions:
   contents: write
 concurrency:
