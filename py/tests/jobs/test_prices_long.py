@@ -4,6 +4,7 @@ import io
 from datetime import date
 
 import pyarrow.parquet as pq
+from stockpilot.platform.publish import read_table
 
 from stockpilot.jobs import prices_nse
 from stockpilot.platform.job import Window
@@ -11,7 +12,7 @@ from stockpilot.platform.report import render
 
 
 def prices(store):
-    return pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    return read_table(store, "prices_raw")
 
 
 def test_both_bhavcopy_formats_parse_over_twenty_years_on_the_long_recordings(long_run):

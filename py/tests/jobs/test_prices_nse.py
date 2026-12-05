@@ -7,6 +7,7 @@ from helpers import REAL_ENV
 
 from stockpilot.jobs import prices_nse
 from stockpilot.platform import Job, run
+from stockpilot.platform.publish import read_table
 from stockpilot.platform.releases import DirReleases
 
 
@@ -15,7 +16,7 @@ def job():
 
 
 def prices(store):
-    return pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    return read_table(store, "prices_raw")
 
 
 def test_the_recorded_window_becomes_prices_raw_with_delivery(real_run):
@@ -50,11 +51,11 @@ def test_second_run_with_no_source_change_writes_nothing(tmp_path):
     store = DirReleases(tmp_path / "rel")
     window = dict(start="2026-11-02", end="2026-11-13", sleep=lambda s: None)
     run([job()], releases=store, env=REAL_ENV, **window)
-    before = store.assets("model")["prices_raw.parquet"].sha256
+    before = {n: a.sha256 for n, a in store.assets("model").items() if n.startswith("prices_raw.")}
     puts = store.puts
     [rep] = run([job()], releases=store, env=REAL_ENV, **window)
     assert rep.ok and rep.rows_written == 0 and store.puts == puts
-    assert store.assets("model")["prices_raw.parquet"].sha256 == before
+    assert {n: a.sha256 for n, a in store.assets("model").items() if n.startswith("prices_raw.")} == before
 
 
 def test_weekend_days_are_not_asked_for(tmp_path):

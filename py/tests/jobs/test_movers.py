@@ -4,6 +4,7 @@ import io
 import json
 
 import pyarrow.parquet as pq
+from stockpilot.platform.publish import read_table
 
 from stockpilot.jobs import movers
 
@@ -17,7 +18,7 @@ def row(symbol, close, prev, turnover=5e7, series="EQ", date=DAY, isin=None):
 def test_the_last_recorded_day_gives_ten_and_ten_ranked_and_above_the_floor(real_run):
     store, reports = real_run
     assert reports["movers"].ok, reports["movers"].error
-    prices = pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    prices = read_table(store, "prices_raw")
     body = json.loads(store.get("model", "payload_market.json"))["sections"]["movers"]["body"]
     assert body["as_of"] == DAY and body["floor_cr"] == 1
     g, l = body["gainers"], body["losers"]

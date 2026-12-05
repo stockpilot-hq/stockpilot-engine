@@ -39,14 +39,43 @@ def _norm(r: dict, output: Output) -> dict:
     return {c: _cell(r.get(c), t) for c, t in output.columns.items()}
 
 
+def _year_name(table: str, year: int) -> str:
+    return f"{table}.{year}.parquet"
+
+
+def table_years(store, table: str) -> list[int]:
+    """The years a year-file table has files for, oldest first; [] for a table kept as one file."""
+    prefix = f"{table}."
+    return sorted(int(n[len(prefix):-len(".parquet")]) for n in store.assets(MODEL_TAG)
+                  if n.startswith(prefix) and n.endswith(".parquet") and n[len(prefix):-len(".parquet")].isdigit())
+
+
+def _files(store, table: str, since: str | None = None) -> list[bytes]:
+    """The parquet files of a model table, only the years from `since` on when it is kept as year files."""
+    years = table_years(store, table)
+    if not years:
+        raw = store.get(MODEL_TAG, f"{table}.parquet")
+        return [raw] if raw is not None else []
+    first = int(since[:4]) if since else years[0]
+    return [store.get(MODEL_TAG, _year_name(table, y)) for y in years if y >= first]
+
+
+def _by_key(rows: list[dict], output: Output) -> dict:
+    return {tuple(r[c] for c in output.key): r for r in rows}
+
+
 def merge_existing(store, output: Output, rows: list[dict]) -> list[dict]:
-    """The published table is cumulative: this run's rows replace rows with the same key, all others stay."""
-    raw = store.get(MODEL_TAG, f"{output.table}.parquet")
+    """The published table is cumulative: this run's rows replace rows with the same key, all others stay. A year-file
+    table is merged only over the years this run's rows fall in, so only those files are read and returned."""
     new = [_norm(r, output) for r in rows]
-    if raw is None or not output.cumulative:
+    if not output.cumulative:
         return new
-    have = {tuple(r[c] for c in output.key): r for r in pq.read_table(io.BytesIO(raw)).to_pylist()}
-    have.update({tuple(r[c] for c in output.key): r for r in new})
+    if output.by_year:
+        files = [store.get(MODEL_TAG, _year_name(output.table, y)) for y in sorted({r["date"].year for r in new})]
+    else:
+        files = _files(store, output.table)
+    have = _by_key([r for raw in files if raw for r in pq.read_table(io.BytesIO(raw)).to_pylist()], output)
+    have.update(_by_key(new, output))
     return list(have.values())
 
 
@@ -72,20 +101,24 @@ class Published:
 
 def publish_table(store, output: Output, rows: list[dict]) -> Published:
     rows = merge_existing(store, output, rows)
-    data = to_parquet(rows, output)
-    sha = hashlib.sha256(data).hexdigest()
-    name = f"{output.table}.parquet"
-    have = store.assets(MODEL_TAG).get(name)
-    if have is not None and have.sha256 == sha:
-        return Published(False, sha, len(rows))
-    store.put(MODEL_TAG, name, data)
-    return Published(True, sha, len(rows))
+    if output.by_year:
+        files = {_year_name(output.table, y): [r for r in rows if r["date"].year == y] for y in sorted({r["date"].year for r in rows})}
+    else:
+        files = {f"{output.table}.parquet": rows}
+    have, written, digest = store.assets(MODEL_TAG), False, hashlib.sha256()
+    for name, part in files.items():
+        data = to_parquet(part, output)
+        sha = hashlib.sha256(data).hexdigest()
+        digest.update(sha.encode())
+        if name not in have or have[name].sha256 != sha:
+            store.put(MODEL_TAG, name, data)
+            written = True
+    return Published(written, digest.hexdigest(), len(rows))
 
 
-def read_table(store, table: str) -> list[dict]:
-    """A published model table's rows; [] when it has not been published yet."""
-    raw = store.get(MODEL_TAG, f"{table}.parquet")
-    return pq.read_table(io.BytesIO(raw)).to_pylist() if raw else []
+def read_table(store, table: str, since: str | None = None) -> list[dict]:
+    """A published model table's rows (from the year of `since` for a year-file table); [] when it has not been published yet."""
+    return [r for raw in _files(store, table, since) if raw for r in pq.read_table(io.BytesIO(raw)).to_pylist()]
 
 
 PAYLOAD_TAG = "payloads"
@@ -116,11 +149,9 @@ class ModelReader:
 
     def table(self, table: str, columns: list[str] | None = None, since: str | None = None) -> pa.Table:
         """The model table as an Arrow table (compact for the wide ones); empty before the first run."""
-        raw = self.store.get(MODEL_TAG, f"{table}.parquet")
-        if raw is None:
-            return pa.table({c: [] for c in columns or []})
         filters = [("date", ">=", date.fromisoformat(since))] if since else None
-        return pq.read_table(io.BytesIO(raw), columns=columns, filters=filters)
+        parts = [pq.read_table(io.BytesIO(raw), columns=columns, filters=filters) for raw in _files(self.store, table, since) if raw]
+        return pa.concat_tables(parts) if parts else pa.table({c: [] for c in columns or []})
 
     def rows(self, table: str, columns: list[str] | None = None, since: str | None = None) -> list[dict]:
         return self.table(table, columns, since).to_pylist()
@@ -128,11 +159,7 @@ class ModelReader:
 
     def days(self, table: str, since: str | None = None) -> list[str]:
         """The distinct days a model table has rows for (from `since`), oldest first; reads the `date` column only."""
-        raw = self.store.get(MODEL_TAG, f"{table}.parquet")
-        if raw is None:
-            return []
-        filters = [("date", ">=", date.fromisoformat(since))] if since else None
-        col = pq.read_table(io.BytesIO(raw), columns=["date"], filters=filters)["date"]
+        col = self.table(table, ["date"], since)["date"]
         return sorted(d.isoformat() for d in pc.unique(col).to_pylist())
 
 
