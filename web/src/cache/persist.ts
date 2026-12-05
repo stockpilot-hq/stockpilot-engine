@@ -11,7 +11,7 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export function makeClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
-      queries: { gcTime: MAX_AGE_MS, staleTime: 15_000, refetchOnWindowFocus: true },
+      queries: { gcTime: MAX_AGE_MS, refetchOnWindowFocus: false },
     },
   });
 }

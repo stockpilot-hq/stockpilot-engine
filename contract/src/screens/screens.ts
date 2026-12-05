@@ -15,21 +15,6 @@ import {
   WatchlistScreen,
 } from "../payload/payload";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
-import { StockInfoResponse } from "../stocks/stocks";
-
-/** One market index (the broad ones Market and news shows at the top). A figure the source did not give is null. */
-export const IndexRow = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  close: z.number().nullable(),
-  change_pct: z.number().nullable(),
-});
-export const IndicesResponse = z.object({
-  /** When the figures were taken (IST text); null while nothing has been loaded. */
-  as_of: IstTime.nullable(),
-  indices: z.array(IndexRow),
-});
-export type IndicesResponse = z.infer<typeof IndicesResponse>;
 
 /** The one read each live screen's pane makes. `:name` in a path is filled by `routePath`. A pane reads
  * through `<Pane route=...>` (web/src/panekit), which checks the answer against `response`. */
@@ -37,10 +22,8 @@ export const screenRoutes = {
   holdings: { path: "/api/portfolio/holdings", response: HoldingsResponse },
   overview: { path: "/api/portfolio/overview", response: OverviewResponse },
   stockTrades: { path: "/api/portfolio/trades", response: TradesResponse },
-  stockInfo: { path: "/api/stocks/info", response: StockInfoResponse },
   /** The stock pane's Analyse section: the newest stored answer and today's run (the Analyse Job, started by its button). */
   stockAnalyse: { path: "/api/analyse/:symbol", response: AnalyseResponse },
-  indices: { path: "/api/market/indices", response: IndicesResponse },
 } as const;
 export type ScreenRouteId = keyof typeof screenRoutes;
 export type ScreenRoute = { path: string; response: z.ZodType };

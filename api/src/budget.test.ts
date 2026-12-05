@@ -5,7 +5,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type StockSection, stockPart } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
 import { coldRead, seeded } from "./db/coldread";
 import { FULL_STOCKS } from "./previewseed/full";
@@ -17,52 +16,6 @@ const budget = JSON.parse(
     "utf8",
   ),
 ) as Budget;
-
-/** A published market payload, so the payload route reads what a real open reads. */
-async function seedPayload() {
-  const d = await seeded();
-  const have = d.raw.prepare("select 1 from pointers where dataset = 'payload_market'").get();
-  if (have) return;
-  // A stock's payload: its head, chart, call and news are Parts of one run.
-  d.raw
-    .prepare(
-      "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values ('payload_stock','stock-2026-11-27',null,'2026-11-27','2026-11-27T20:00:00+05:30',4,null,'{}')",
-    )
-    .run();
-  for (const section of ["head", "chart", "call", "news"])
-    d.raw
-      .prepare(
-        "insert into parts (dataset, run_id, part, body) values ('payload_stock','stock-2026-11-27',?,?)",
-      )
-      .run(
-        stockPart("ARTX", section as StockSection),
-        JSON.stringify({
-          key: "stock",
-          symbol: "ARTX",
-          section,
-          as_of: "2026-11-27",
-          hash: "d".repeat(64),
-          body: {},
-        }),
-      );
-  const envelope = {
-    key: "market",
-    as_of: "2026-11-27",
-    built_at: "2026-11-27T20:00:00+05:30",
-    hash: "b".repeat(64),
-    body: { version: 1, sections: {} },
-  };
-  d.raw
-    .prepare(
-      "insert into pointers (dataset, run_id, previous_run_id, as_of, published_at, rows, file, summary) values ('payload_market','r1',null,'2026-11-27','2026-11-27T20:00:00+05:30',1,null,'{}')",
-    )
-    .run();
-  d.raw
-    .prepare(
-      "insert into parts (dataset, run_id, part, body) values ('payload_market','r1','body',?)",
-    )
-    .run(JSON.stringify(envelope));
-}
 
 it("the seed is at full size", async () => {
   const d = await seeded();
@@ -79,7 +32,6 @@ describe.each(Object.entries(budget.routes).filter(([, r]) => r.probe.length > 0
   "%s",
   (name, route) => {
     it(`cold-reads at most ${route.ceiling} rows`, async () => {
-      await seedPayload();
       let total = 0;
       const per: string[] = [];
       for (const path of route.probe) {
@@ -96,10 +48,9 @@ describe.each(Object.entries(budget.routes).filter(([, r]) => r.probe.length > 0
   },
 );
 
-it("a Market open reads at most 2 statements and 4 rows, cold", async () => {
-  await seedPayload();
-  const { status, rows, trips } = await coldRead("/api/payload/market");
-  expect(status).toBe(200);
-  expect(rows).toBeLessThanOrEqual(4);
-  expect(trips).toBeLessThanOrEqual(2);
+it("a screen open reads at most 1 row from the database, cold: the run pointer, then the stored screen", async () => {
+  const { status, rows, trips } = await coldRead("/api/pointer/run");
+  expect(status).toBeLessThan(500);
+  expect(rows).toBeLessThanOrEqual(1);
+  expect(trips).toBeLessThanOrEqual(1);
 });

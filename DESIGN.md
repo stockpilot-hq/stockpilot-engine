@@ -22,7 +22,7 @@ Verdict words are the engine's call words, in English in both languages (market 
 Change mark: amber (`--mark`) means one thing only, "changed since you last looked": a small dot before the name, one soft glow when it first shows, the change as numbers (`Hold→Sell`, `44→34%`). No thick yellow edges or bands.
 
 ## Type
-Google Sans Flex, falling back to Noto Sans Bengali then system-ui. Body 14 px / 20 px; table cells 13 px; numbers tabular and right-aligned; page title 22 px; section title 15 px semibold; small note 12 px. Minimum text 12 px on desktop, 13 px on phone. Fonts preloaded with `font-display: optional` so loading never reflows.
+Google Sans Flex, falling back to Noto Sans Bengali then system-ui. Body 14 px / 20 px; table cells 13 px; numbers tabular and right-aligned; page title 22 px; section title 15 px semibold; small note 12 px. Minimum text 12 px on desktop, 13 px on phone. Fonts are served with the app (`src/theme/fonts.css`, `font-display: swap`, Latin and Bengali subsets only).
 
 ## Space and shape
 4-px grid. Card padding 24 px on desktop, 16 px on phone. List row 44 px tall (touch-safe) with a density toggle to 36 px. Radius 12 px cards, 8 px controls, 999 px chips. One-pixel lines, shadow only for the open search menu.

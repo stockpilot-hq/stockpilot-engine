@@ -10,7 +10,7 @@ import { Boundary } from "./Boundary";
 import { fetchPane, type Held, type PaneFetcher, PaneUpdating } from "./fetchPane";
 import { asOfWhen, fill, isStale } from "./freshness";
 import { FreshnessChip } from "./parts";
-import { readScreen } from "./readScreen";
+import { readScreenKept } from "./readScreen";
 
 export type PaneProps<T> = {
   id: string;
@@ -62,13 +62,12 @@ function Inner<T>(p: PaneProps<T>) {
     // The cache keeps the ETag next to the body, so a persisted answer can be revalidated too.
     queryFn: async () => {
       if (p.screen)
-        return { etag: null, data: (await readScreen(p.screen, undefined, p.fetcher)) as T };
+        return { etag: null, data: (await readScreenKept(qc, p.screen, p.fetcher)) as T };
       const got = await fetchPane<T>(path, qc.getQueryData<Held<T>>(["pane", path]), p.fetcher);
       return p.route ? { ...got, data: p.route.response.parse(got.data) as T } : got;
     },
     retry: (n, err) => !(err instanceof PaneUpdating) && n < 1,
     retryDelay: 300,
-    staleTime: 15_000,
     refetchInterval: p.refetchMs,
   });
   // "titled" (a whole screen): loading, updating and failed states keep the title, so a screen that fails says which one.

@@ -34,7 +34,7 @@
       "expect_bn": ["Nifty 50", "25,648\\.50", "সমাপনী"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": true,
-      "requests": { "/api/screen/": 1, "/api/payload/market": 0 },
+      "requests": { "/api/screen/": 1 },
       "max_open_ms": 1000
     },
     {
@@ -110,7 +110,7 @@
       "expect_bn": ["LT", "আপনার মোট শেয়ারের \\d+%", "ফিরতে প্রায় \\d+টি শেয়ার বিক্রি করুন", "2 ডিসে"],
       "forbid": ["Later", "sample", "under maintenance", "Nothing to do today", "Sell LT"],
       "as_of": false,
-      "requests": { "/api/owner-data": 1, "/api/today": 0, "/api/payload/events": 0 },
+      "requests": { "/api/owner-data": 1 },
       "max_open_ms": 1000
     },
     {
@@ -186,9 +186,7 @@
       "as_of": false,
       "requests": {
         "/api/owner-data": 1,
-        "/api/watchlist": 0,
-        "/api/screen/": 2,
-        "/api/payload/stock/": 0
+        "/api/screen/": 2
       },
       "max_open_ms": 1000
     },
@@ -745,7 +743,7 @@
       ],
       "forbid": ["Later", "sample", "under maintenance", "Closest to a buy", "Worth following"],
       "as_of": true,
-      "requests": { "/api/owner-data": 1, "/api/payload/ideas": 0 },
+      "requests": { "/api/owner-data": 1 },
       "max_open_ms": 1000
     },
     {

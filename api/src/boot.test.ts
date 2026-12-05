@@ -47,7 +47,7 @@ it("pending migrations still apply once the database is up", async () => {
   const restore = refuse(db);
   const t = await makeApp({ now: NOW, db, env: { CONTROLS: memoryKv() } as never });
   restore();
-  expect((await t.app.request("/api/market/indices")).status).toBe(200);
+  expect((await t.app.request("/api/flags")).status).toBe(200);
   const row = (await db.prepare("select count(*) as n from d1_migrations").first()) as {
     n: number;
   };
