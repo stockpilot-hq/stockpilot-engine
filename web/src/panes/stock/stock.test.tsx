@@ -1,3 +1,4 @@
+import { stockScreenName } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +7,12 @@ import { WordsProvider } from "../../words";
 import { barsOfChart, pickCall, StockDetail, verdictKey } from "./StockDetail";
 
 vi.mock("../../charts/StockChart", () => ({
-  StockChart: () => <div data-testid="chart" />,
+  StockChart: ({ bars }: { bars: { time: string; close: number }[] }) => (
+    <div
+      data-testid="chart"
+      data-last={`${bars[bars.length - 1]?.time} ${bars[bars.length - 1]?.close}`}
+    />
+  ),
 }));
 window.matchMedia ??= (() => ({
   matches: false,
@@ -20,10 +26,7 @@ afterEach(() => {
 
 /** The owner has switched the parked sections on (Admin, Screens): their own tests draw them. */
 const OPEN = Object.fromEntries(
-  ["changed", "holding", "facts", "results", "news", "similar"].map((k) => [
-    `banner.stock.${k}`,
-    false,
-  ]),
+  ["changed", "holding", "results", "news"].map((k) => [`banner.stock.${k}`, false]),
 );
 
 const call = (o: Record<string, unknown>) => ({
@@ -173,6 +176,58 @@ const callPart = (body: Record<string, unknown>) => ({
   },
 });
 
+const HEAD = {
+  as_of: "2026-11-27",
+  symbol: "DEMO",
+  name: "Demo Ltd",
+  isin: "INE000000000",
+  exchange: "NSE",
+  close: 100,
+  prev_close: 98,
+  delivery_pct: 41.2,
+};
+const CHART = {
+  as_of: "2026-11-27",
+  symbol: "DEMO",
+  d: ["2026-11-26", "2026-11-27"],
+  o: [98, 99],
+  h: [99, 101],
+  l: [97, 98],
+  c: [98, 100],
+  v: [4, 5],
+  ma2: [null, null],
+  ma10: [null, null],
+};
+/** A call as the shard carries it (the history's line). */
+const line = (o: Record<string, unknown>) => ({
+  made_on: "2026-11-27",
+  exchange: "NSE",
+  horizon_days: 63,
+  verdict: "Hold",
+  chance: 0.62,
+  could_rise_to: 120,
+  sell_at_once_at: 80,
+  ...o,
+});
+
+/** What the store answers for a stock: the run pointer and the stock's shard at that run, holding these stocks (by symbol). */
+const shardOf = (stocks: Record<string, Record<string, unknown>>, anchor = "DEMO") => ({
+  "/api/pointer/run": { run: "r1" },
+  [`/api/screen/r1/${stockScreenName(anchor)}`]: {
+    key: stockScreenName(anchor),
+    as_of: "2026-11-27",
+    hash: "s".repeat(64),
+    body: {
+      version: 1,
+      stocks: Object.fromEntries(
+        Object.entries(stocks).map(([sym, entry]) => [sym, { calls: [], ...entry }]),
+      ),
+    },
+  },
+});
+const stock = (entry: Record<string, unknown>, symbol = "DEMO") =>
+  shardOf({ [symbol]: entry }, symbol);
+
 /** Requests no route answered (they get a 404). A test that expects no error on screen asserts this is empty:
  * otherwise it passes only while the 404 has not arrived yet. */
 let unanswered: string[] = [];
@@ -182,7 +237,8 @@ function serve(routes: Record<string, unknown>) {
     "fetch",
     vi.fn(async (url: string) => {
       const hit = Object.entries(routes).find(([p]) => String(url).endsWith(p));
-      if (!hit) unanswered.push(String(url));
+      // An overlay not written yet answers 404 by design: the screen stands as it is.
+      if (!hit && !String(url).startsWith("/api/pointer/overlay/")) unanswered.push(String(url));
       return hit ? Response.json(hit[1]) : Response.json({ error: "none" }, { status: 404 });
     }),
   );
@@ -204,66 +260,40 @@ function show() {
 }
 
 describe("stock pane", () => {
-  it("draws every section from the API", async () => {
+  it("draws every section from one stored screen", async () => {
     serve({
-      "/api/payload/stock/DEMO/head": {
-        key: "stock",
-        symbol: "DEMO",
-        section: "head",
-        as_of: "2026-11-27",
-        hash: "a".repeat(64),
-        body: {
-          as_of: "2026-11-27",
-          symbol: "DEMO",
-          name: "Demo Ltd",
-          isin: "INE000000000",
-          exchange: "NSE",
-          close: 100,
-          prev_close: 98,
-          delivery_pct: 41.2,
-        },
-      },
-      "/api/payload/stock/DEMO/chart": {
-        key: "stock",
-        symbol: "DEMO",
-        section: "chart",
-        as_of: "2026-11-27",
-        hash: "b".repeat(64),
-        body: {
-          as_of: "2026-11-27",
-          symbol: "DEMO",
-          d: ["2026-11-26", "2026-11-27"],
-          o: [null, 99],
-          h: [null, 101],
-          l: [null, 98],
-          c: [98, 100],
-          v: [null, 5],
-          ma2: [null, null],
-          ma10: [null, null],
-        },
-      },
+      ...stock({
+        head: HEAD,
+        chart: CHART,
+        call: callPart({}).body,
+        calls: [line({})],
+        results: resultsPart().body,
+        news: newsPart([
+          story("n1", { title: "Demo wins order", source: "Wire" }),
+          story("n2", {
+            title: "Brokers like Demo",
+            source: "Daily",
+            published_at: "2026-11-26T08:00:00+05:30",
+          }),
+        ]).body,
+      }),
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
-      "/api/watchlist": { items: [], not_now: [] },
+      "/api/owner-data": {
+        watch: [],
+        held: [],
+        held_as_of: null,
+        not_now: [],
+        back_from_snooze: [],
+        money_left: null,
+      },
       "/api/flags": { flags: OPEN },
-      "/api/payload/stock/DEMO/call": callPart({}),
-      "/api/calls/DEMO": { symbol: "DEMO", calls: [call({})] },
       "/api/analyse/DEMO": {
         symbol: "DEMO",
         call: null,
         job: null,
         expected_seconds: null,
       },
-      "/api/facts/DEMO": { as_of: "2026-11-20", facts: null },
-      "/api/payload/stock/DEMO/results": resultsPart(),
-      "/api/payload/stock/DEMO/news": newsPart([
-        story("n1", { title: "Demo wins order", source: "Wire" }),
-        story("n2", {
-          title: "Brokers like Demo",
-          source: "Daily",
-          published_at: "2026-11-26T08:00:00+05:30",
-        }),
-      ]),
     });
     show();
     await screen.findByText("Demo Ltd");
@@ -290,9 +320,6 @@ describe("stock pane", () => {
     expect(results?.textContent).toContain(
       "Latest quarter ended 30 Sep 2026, filed 20 Oct 2026. Price of 27 Nov 2026.",
     );
-    // Facts have none yet: an empty state, not an error.
-    await waitFor(() => expect(screen.getByTestId("stock-facts-empty")).toBeTruthy());
-    // Every section has asked for its data by now; none went unanswered.
     await waitFor(() =>
       expect(
         vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/api/portfolio/holdings")),
@@ -300,59 +327,66 @@ describe("stock pane", () => {
     );
     expect(unanswered).toEqual([]);
     expect(screen.queryByRole("alert")).toBeNull();
+    // The stock's public data is one request: the shard, whatever the number of sections.
+    const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
+    expect(asked.filter((u) => u.startsWith("/api/screen/"))).toEqual([
+      `/api/screen/r1/${stockScreenName("DEMO")}`,
+    ]);
+    expect(asked.some((u) => u.includes("/api/payload/stock/"))).toBe(false);
+  });
+
+  it("the changed section tells what moved since the call before", async () => {
+    serve({
+      ...stock({
+        head: HEAD,
+        chart: CHART,
+        call: callPart({}).body,
+        calls: [
+          line({ made_on: "2026-11-27", verdict: "Buy", chance: 0.7 }),
+          line({ made_on: "2026-11-20", verdict: "Hold", chance: 0.5 }),
+        ],
+      }),
+      "/api/flags": { flags: OPEN },
+      "/api/portfolio/holdings": { holdings: [] },
+      "/api/portfolio/trades": { trades: [] },
+    });
+    show();
+    const changed = (await screen.findByTestId("stock-changed")).textContent ?? "";
+    expect(changed).toContain("Compared with the call of 20 Nov");
+    expect(changed).toContain("Call moved from Hold to Buy");
   });
 
   it("hides the results section for a priced stock that has no filing", async () => {
     serve({
-      "/api/payload/stock/DEMO/head": {
-        key: "stock",
-        symbol: "DEMO",
-        section: "head",
-        as_of: "2026-11-27",
-        hash: "a".repeat(64),
-        body: {
-          as_of: "2026-11-27",
-          symbol: "DEMO",
-          name: "Demo Ltd",
-          isin: "INE000000000",
-          exchange: "NSE",
-          close: 100,
-          prev_close: 98,
-          delivery_pct: 41.2,
-        },
-      },
+      ...stock({ head: HEAD }),
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
       "/api/flags": { flags: OPEN },
-      "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
       "/api/analyse/DEMO": {
         symbol: "DEMO",
         call: null,
         job: null,
         expected_seconds: null,
       },
-      "/api/facts/DEMO": { as_of: null, facts: null },
     });
     show();
     await screen.findByText("Demo Ltd");
-    await waitFor(() => expect(screen.getByTestId("stock-facts-empty")).toBeTruthy());
     expect(document.querySelector("[data-pane=stock-results]")).toBeNull();
     expect(screen.queryByText("Quarterly results")).toBeNull();
   });
 
-  it("shows empty states, not errors, for a stock with no history and no call", async () => {
+  it("shows empty states, not errors, for a stock the shard does not hold", async () => {
     serve({
+      ...shardOf({}, "NEW"),
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
       "/api/flags": { flags: OPEN },
-      "/api/calls/NEW": { symbol: "NEW", calls: [] },
       "/api/analyse/NEW": {
         symbol: "NEW",
         call: null,
         job: null,
         expected_seconds: null,
       },
-      "/api/facts/NEW": { as_of: null, facts: null },
     });
     const words = discoverWords(
       import.meta.glob("../../words/*.json", { eager: true }) as never,
@@ -365,13 +399,9 @@ describe("stock pane", () => {
         </WordsProvider>
       </QueryClientProvider>,
     );
-    // No payload for the stock (it answers 404): an empty header and an empty chart, not failed ones.
     await screen.findByTestId("stock-head-empty");
     await screen.findByTestId("stock-chart-none");
     await screen.findByTestId("stock-call-none");
-    expect((await screen.findByTestId("stock-facts-empty")).textContent).toContain(
-      "no facts for this stock yet",
-    );
     // No story names the stock: the news section is absent, title and all.
     expect(document.querySelector("[data-pane=stock-news]")).toBeNull();
     expect(screen.queryByText("In the news")).toBeNull();
@@ -384,77 +414,48 @@ describe("stock pane", () => {
         vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/api/portfolio/holdings")),
       ).toBe(true),
     );
-    expect(unanswered.sort()).toEqual([
-      "/api/payload/stock/NEW/call",
-      "/api/payload/stock/NEW/chart",
-      "/api/payload/stock/NEW/head",
-      "/api/payload/stock/NEW/news",
-      "/api/payload/stock/NEW/results",
-    ]); // the 404s that mean "nothing yet"
+    expect(unanswered).toEqual([]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("one failing read does not blank the others", async () => {
-    serve({ "/api/flags": { flags: OPEN } });
+  it("a stock whose shard was never stored is unknown, not failed", async () => {
+    serve({ "/api/pointer/run": { run: "r1" }, "/api/flags": { flags: OPEN } });
     show();
     await screen.findByTestId("stock-head-empty");
     await screen.findByTestId("stock-call-none");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("a stock's header and chart come from its payload, and the parked sections draw nothing and ask for nothing (the news section is live)", async () => {
+  it("with no screen stored, a section says it failed instead of drawing nothing", async () => {
+    serve({ "/api/flags": { flags: OPEN } });
+    show();
+    await screen.findByTestId("stock-head-failed");
+    await screen.findByTestId("stock-call-failed");
+  });
+
+  it("the parked sections draw nothing and ask for nothing (the news section is live)", async () => {
     serve({
-      "/api/payload/stock/DEMO/head": {
-        key: "stock",
-        symbol: "DEMO",
-        section: "head",
-        as_of: "2026-11-27",
-        hash: "a".repeat(64),
-        body: {
-          as_of: "2026-11-27",
-          symbol: "DEMO",
-          name: "Demo Ltd",
-          isin: "INE000000000",
-          exchange: "NSE",
-          close: 100,
-          prev_close: 98,
-          delivery_pct: 41.2,
-        },
-      },
-      "/api/payload/stock/DEMO/chart": {
-        key: "stock",
-        symbol: "DEMO",
-        section: "chart",
-        as_of: "2026-11-27",
-        hash: "b".repeat(64),
-        body: {
-          as_of: "2026-11-27",
-          symbol: "DEMO",
-          d: ["2026-11-26", "2026-11-27"],
-          o: [98, 99],
-          h: [99, 101],
-          l: [97, 98],
-          c: [98, 100],
-          v: [4, 5],
-          ma2: [null, null],
-          ma10: [null, null],
-        },
-      },
-      "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
+      ...stock({ head: HEAD, chart: CHART, news: newsPart([story("n1")]).body }),
       "/api/portfolio/trades": { trades: [] },
-      "/api/watchlist": { items: [], not_now: [] },
+      "/api/owner-data": {
+        watch: [],
+        held: [],
+        held_as_of: null,
+        not_now: [],
+        back_from_snooze: [],
+        money_left: null,
+      },
       "/api/flags": { flags: {} },
     });
     show();
     expect(await screen.findByText("Demo Ltd")).toBeTruthy();
     expect(screen.getByText(/\+2\.0%/)).toBeTruthy(); // 100 against yesterday's 98
     await screen.findByTestId("chart");
-    for (const parked of ["changed", "holding", "facts", "similar"])
+    for (const parked of ["changed", "holding"])
       expect(screen.queryByTestId(`banner-stock-${parked}`)).toBeNull();
     const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
-    expect(
-      asked.some((u) => u.includes("/api/facts/") || u.includes("/api/portfolio/holdings")),
-    ).toBe(false);
-    expect(asked.some((u) => u.endsWith("/api/payload/stock/DEMO/news"))).toBe(true);
+    expect(asked.some((u) => u.includes("/api/portfolio/holdings"))).toBe(false);
+    expect(await screen.findByText("Story n1")).toBeTruthy();
   });
 });
 
@@ -462,12 +463,18 @@ describe("the call section", () => {
   const routes = {
     "/api/flags": { flags: {} },
     "/api/portfolio/trades": { trades: [] },
-    "/api/watchlist": { items: [], not_now: [] },
-    "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
+    "/api/owner-data": {
+      watch: [],
+      held: [],
+      held_as_of: null,
+      not_now: [],
+      back_from_snooze: [],
+      money_left: null,
+    },
   };
 
   it("shows the verdict, chance, range, reasons and levels of the stock's call part", async () => {
-    serve({ ...routes, "/api/payload/stock/DEMO/call": callPart({}) });
+    serve({ ...routes, ...stock({ call: callPart({}).body }) });
     show();
     const body = (await screen.findByTestId("stock-call")).textContent ?? "";
     expect(body).toContain("Buy");
@@ -490,10 +497,7 @@ describe("the call section", () => {
   it("says limited evidence when few cases stand behind the chance", async () => {
     serve({
       ...routes,
-      "/api/payload/stock/DEMO/call": callPart({
-        limited: true,
-        base_cases: 12,
-      }),
+      ...stock({ call: callPart({ limited: true, base_cases: 12 }).body }),
     });
     show();
     expect((await screen.findByTestId("stock-call")).textContent).toContain("Limited evidence");
@@ -502,23 +506,25 @@ describe("the call section", () => {
   it("a stock the history is too thin for gives its reason and no chance, range or levels", async () => {
     serve({
       ...routes,
-      "/api/payload/stock/DEMO/call": callPart({
-        verdict: "No view yet",
-        chance: null,
-        low: null,
-        likely: null,
-        high: null,
-        could_rise_to: null,
-        sell_at_once_at: null,
-        base_rate: null,
-        base_cases: 0,
-        sentences: [
-          {
-            key: "why_none",
-            en: "We do not have enough price history to give a view yet.",
-            bn: "ইতিহাস নেই।",
-          },
-        ],
+      ...stock({
+        call: callPart({
+          verdict: "No view yet",
+          chance: null,
+          low: null,
+          likely: null,
+          high: null,
+          could_rise_to: null,
+          sell_at_once_at: null,
+          base_rate: null,
+          base_cases: 0,
+          sentences: [
+            {
+              key: "why_none",
+              en: "We do not have enough price history to give a view yet.",
+              bn: "ইতিহাস নেই।",
+            },
+          ],
+        }).body,
       }),
     });
     show();
@@ -531,27 +537,7 @@ describe("the call section", () => {
   it("the header chip is the call's verdict", async () => {
     serve({
       ...routes,
-      "/api/payload/stock/DEMO/head": {
-        key: "stock",
-        symbol: "DEMO",
-        section: "head",
-        as_of: "2026-11-27",
-        hash: "a".repeat(64),
-        body: {
-          as_of: "2026-11-27",
-          symbol: "DEMO",
-          name: "Demo Ltd",
-          isin: "INE000000000",
-          exchange: "NSE",
-          close: 100,
-          prev_close: 98,
-          delivery_pct: 41.2,
-        },
-      },
-      "/api/payload/stock/DEMO/call": callPart({
-        verdict: "Sell",
-        chance: 0.2,
-      }),
+      ...stock({ head: HEAD, call: callPart({ verdict: "Sell", chance: 0.2 }).body }),
     });
     show();
     await screen.findByTestId("stock-call");
@@ -623,6 +609,49 @@ describe("holdingOf", () => {
   });
 });
 
+describe("overlays", () => {
+  const withScreen = {
+    ...stock({ head: HEAD, chart: CHART, call: callPart({}).body, calls: [line({})] }),
+    "/api/portfolio/trades": { trades: [] },
+    "/api/watchlist": { items: [], not_now: [] },
+    "/api/flags": { flags: OPEN },
+    "/api/analyse/DEMO": { symbol: "DEMO", call: null, job: null, expected_seconds: null },
+  };
+
+  it("the prices overlay changes the shown price and the chart's last point, with no reload of the screen", async () => {
+    serve({
+      ...withScreen,
+      "/api/pointer/overlay/prices": {
+        as_of: "2026-11-27",
+        prices: { DEMO: { close: 104.5, prev_close: 98 } },
+      },
+    });
+    show();
+    expect((await screen.findByText("₹104.5")).textContent).toBeTruthy();
+    expect((await screen.findByTestId("chart")).getAttribute("data-last")).toBe("2026-11-27 104.5");
+    const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
+    expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(1);
+  });
+
+  it("a newer day in the overlay adds the chart's next point", async () => {
+    serve({
+      ...withScreen,
+      "/api/pointer/overlay/prices": {
+        as_of: "2026-11-28",
+        prices: { DEMO: { close: 103, prev_close: 100 } },
+      },
+    });
+    show();
+    expect((await screen.findByTestId("chart")).getAttribute("data-last")).toBe("2026-11-28 103");
+  });
+
+  it("without a prices overlay the screen's own price stands", async () => {
+    serve(withScreen);
+    show();
+    expect(await screen.findByText(/^₹100(\.0)?$/)).toBeTruthy();
+  });
+});
+
 describe("the Analyse section", () => {
   const stored = {
     symbol: "DEMO",
@@ -647,8 +676,14 @@ describe("the Analyse section", () => {
   const base = {
     "/api/flags": { flags: {} },
     "/api/portfolio/trades": { trades: [] },
-    "/api/watchlist": { items: [], not_now: [] },
-    "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
+    "/api/owner-data": {
+      watch: [],
+      held: [],
+      held_as_of: null,
+      not_now: [],
+      back_from_snooze: [],
+      money_left: null,
+    },
   };
   const answer = (over: Record<string, unknown>) => ({
     symbol: "DEMO",
@@ -691,6 +726,41 @@ describe("the Analyse section", () => {
     expect(sec?.textContent).toContain("A sharp rebound.");
     expect(sec?.textContent).toContain("Analysed on 3 Dec");
     expect(screen.getByRole("button", { name: "Analyse again" })).toBeTruthy();
+  });
+
+  it("the stock's Analyse overlay shows in the pane, and replaces an older stored answer", async () => {
+    serve({
+      ...base,
+      "/api/analyse/DEMO": answer({ call: stored }),
+      "/api/pointer/overlay/analyse.DEMO": {
+        ...stored,
+        day: "2026-12-05",
+        chance_pct: 44,
+        summary_en: "Fresh read after the run.",
+      },
+    });
+    show();
+    await waitFor(async () =>
+      expect((await analyseSection())?.textContent).toContain("Fresh read after the run."),
+    );
+    expect((await analyseSection())?.textContent).toContain("44%");
+    expect((await analyseSection())?.textContent).not.toContain("Weak trend");
+  });
+
+  it("an older Analyse overlay never replaces the stored answer", async () => {
+    serve({
+      ...base,
+      "/api/analyse/DEMO": answer({ call: stored }),
+      "/api/pointer/overlay/analyse.DEMO": {
+        ...stored,
+        day: "2026-12-01",
+        summary_en: "Old read.",
+      },
+    });
+    show();
+    const sec = await analyseSection();
+    expect(sec?.textContent).toContain("Weak trend and a plant shut for repairs.");
+    expect(sec?.textContent).not.toContain("Old read.");
   });
 
   it("a code-only answer says the model gave none", async () => {

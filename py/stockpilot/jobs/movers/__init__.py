@@ -3,7 +3,7 @@ the `movers` section of the `market` payload. Built from the model table `prices
 is built); no source of its own and no table of its own: the section is rebuilt from the newest priced day on every run.
 A Job on the platform (ADR 0018)."""
 from stockpilot.jobs.prices_nse import STOCK_SERIES
-from stockpilot.platform.job import Output, Payload
+from stockpilot.platform.job import Output, Section
 
 AFTER = ("prices_nse", "master")
 SOURCES: list = []
@@ -40,4 +40,4 @@ def _section(_rows, model):
     return build_section(prices, names)
 
 
-PAYLOADS = (Payload("market", "movers", _section),)
+SECTIONS = (Section("market", "movers", _section),)

@@ -9,6 +9,7 @@ from helpers import REAL_ENV
 
 from stockpilot.jobs import indices, prices_nse
 from stockpilot.platform import Job, run
+from stockpilot.platform.publish import read_table
 from stockpilot.platform.releases import DirReleases
 
 DAY = "2026-12-03"
@@ -31,7 +32,7 @@ def go(store, sink=None, start="2026-11-27", end=DAY):
 
 
 def table(store, name):
-    return pq.read_table(io.BytesIO(store.get("model", f"{name}.parquet"))).to_pylist()
+    return read_table(store, name)
 
 
 def test_the_recorded_window_becomes_index_levels(real_run):
@@ -128,3 +129,12 @@ def test_the_recorded_run_has_sector_mood_from_the_real_sector_indices(real_run)
     assert {"Nifty Bank", "Nifty IT", "Nifty Pharma", "Nifty PSU Bank"} <= set(by_name) and "Nifty 50" not in by_name
     assert by_name["Nifty Pharma"]["d1"] == 0.94 and by_name["Nifty PSU Bank"]["d1"] == -1.76  # the 3 Dec file's own Change(%)
     assert all(s["m1"] is not None and s["m3"] is not None and s["mood"] for s in sec["sectors"])
+
+
+def test_the_today_screen_carries_the_same_indices_as_the_market_screen(real_run):
+    store, _ = real_run
+    from stockpilot.platform.publish import ModelReader, read_table
+
+    levels = read_table(store, "index_levels")
+    built = {(s.key, s.section): s.build(levels, ModelReader(store)) for s in indices.SECTIONS}
+    assert built[("today", "indices")] == built[("market", "indices")] and built[("market", "indices")]["indices"]

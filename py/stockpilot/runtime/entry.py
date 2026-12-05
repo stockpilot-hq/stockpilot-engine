@@ -26,9 +26,9 @@ from .idempotent import stable_rows
 from .itemclass import PRIVATE, PrivateItemsError, item_class
 from .progress import Progress
 
-# Datasets whose one row is the run's own summary (a night's calls written, the history window, dividends read): the row
-# is not published as data but kept in the run record's summary, which `/api/data/<dataset>` reads.
-RUN_SUMMARY = frozenset({"calls_runs", "record_runs", "history", "mechanical", "dividends", "usprices"})
+# Datasets whose one row is the run's own summary (a night's calls written, the history window): the row
+# is not published as data but kept in the run record's summary.
+RUN_SUMMARY = frozenset({"calls_runs", "history"})
 
 
 @dataclass
@@ -160,6 +160,18 @@ def commit_ran() -> str:
     return sha[:12] or "unknown"
 
 
+def run_kind(door: Door, kind: str, **args) -> None:
+    """Run one registered kind through `run_job`. A duplicate or a held lock is the runtime doing its job, not a failure: it
+    returns, but says "skipped" in the log and tells the controls store, so a refusal never reads as a green run that did work
+    (and Admin keeps it amber). Any other error is raised."""
+    try:
+        run_job(kind, load_handler(kind), door=door, **args)
+    except JobRefused as err:
+        print(f"{kind}: skipped: {err.reason} ({err.status})", flush=True)
+        JobClient(door).report(kind, "refused", 0, f"skipped: {err.reason}")
+        announce_skip(kind, err.reason)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m stockpilot.runtime")
     ap.add_argument("kind")
@@ -186,15 +198,7 @@ def main(argv: list[str] | None = None) -> int:
             announce_skip(a.kind, "not a trading day")
             return 0
     try:
-        run_job(a.kind, load_handler(a.kind), door=door, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"),
-                start=a.start, end=a.end, rerun=a.rerun)
-    except JobRefused as err:
-        # A duplicate or a held lock is the runtime doing its job, not a failure: exit 0, but say "skipped" in the log
-        # and tell the controls store, so a refusal never reads as a green run that did work (and Admin keeps it amber).
-        print(f"{a.kind}: skipped: {err.reason} ({err.status})", flush=True)
-        JobClient(door).report(a.kind, "refused", 0, f"skipped: {err.reason}")
-        announce_skip(a.kind, err.reason)
-        return 0
+        run_kind(door, a.kind, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"), start=a.start, end=a.end, rerun=a.rerun)
     except Exception as err:
         print(f"{a.kind}: failed: {err}", file=sys.stderr, flush=True)
         raise

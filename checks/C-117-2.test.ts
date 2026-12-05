@@ -1,7 +1,8 @@
 // C-117-2: the calendar Job posts holidays and corporate actions; health is amber with under 30 days ahead.
 import { expect, it } from "vitest";
+import { calendarStatus, loadCalendar } from "../api/src/calendar/routes";
 import { publishPartsTo, smallParts } from "../api/src/previewseed/parts";
-import { HEALTH, makeApp } from "../api/src/testkit";
+import { makeApp } from "../api/src/testkit";
 
 const NOW = () => new Date("2026-11-27T03:30:00Z"); // 09:00 IST
 const prov = (run_id: string) => ({
@@ -30,12 +31,11 @@ async function post(t: Awaited<ReturnType<typeof makeApp>>, run_id: string, rows
   return { published: true };
 }
 const status = async (t: Awaited<ReturnType<typeof makeApp>>) =>
-  (await (
-    await t.app.request("/api/calendar/status", { headers: { "x-health-secret": HEALTH } })
-  ).json()) as { status: string; days_ahead: number; covered_until: string | null };
+  calendarStatus(await loadCalendar({ d1: t.db, now: NOW }), "2026-11-27");
 
 it("C-117-2 an empty calendar is amber", async () => {
   const t = await makeApp({ now: NOW });
+  await t.app.request("/api/ping"); // applies the migrations
   expect((await status(t)).status).toBe("amber");
 });
 
@@ -104,8 +104,14 @@ it("C-117-2 a row missing what its kind needs counts as held back; a few do not 
   const bad = { ...blank, id: "x-1", kind: "split", date: "2026-12-10", symbol: "ABC" };
   const res = await send(t, "cal-5", [...good, bad]);
   expect(res.status).toBe(200);
-  const seen = (await (await t.app.request("/api/data/calendar")).json()) as {
-    summary: Record<string, unknown>;
+  const seen = {
+    summary: JSON.parse(
+      (
+        (await t.db.prepare("select summary from pointers where dataset = 'calendar'").first()) as {
+          summary: string;
+        }
+      ).summary,
+    ) as Record<string, unknown>,
   };
   expect(seen.summary).toMatchObject({ rows: 10, held_back: 1 });
   const half = await send(t, "cal-6", [holiday("2027-01-26", 1), bad]);

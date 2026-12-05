@@ -2,7 +2,6 @@
 // bucket adds "limited evidence"; the screen is deterministic (its half is checks/C-170-2.py).
 
 import { describe, expect, it } from "vitest";
-import { makeApp } from "../api/src/testkit";
 import { bucketLimited, callRowCheck } from "../contract/src/index";
 import { callBase, sentences } from "./calls-fixture";
 
@@ -27,16 +26,5 @@ describe("C-170-1 a bad call never publishes", () => {
       { key: "limited", en: "Limited evidence: few cases.", bn: "প্রমাণ সীমিত।" },
     ]);
     expect(callRowCheck(callBase({ limited: true, sentences_json: withText }))).toBeNull();
-  });
-
-  it("the door holds back the single bad call and writes the rest", async () => {
-    const t = await makeApp();
-    const res = (await (
-      await t.signed("POST", "/api/calls/publish", {
-        rows: [callBase(), callBase({ id: "NSE:BAD:2026-11-28:63", symbol: "BAD", chance: 0.99 })],
-      })
-    ).json()) as { written: number; held: { id: string }[] };
-    expect(res.written).toBe(1);
-    expect(res.held.map((h) => h.id)).toEqual(["NSE:BAD:2026-11-28:63"]);
   });
 });

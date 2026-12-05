@@ -1,0 +1,116 @@
+"""The Job registry (ADR 0026, design B2): `config/jobs.json` maps every Job to its group, privacy class and environment.
+
+Adding a Job is its module under `stockpilot.jobs` plus one line there. The platform runs a Job by name or a whole group
+("morning") and refuses a name that is neither. The file's order is the run order: a Job is listed after the Jobs it
+follows (AFTER), and a check keeps it so. The Worker's email reads the same file for the Jobs it reports on."""
+from __future__ import annotations
+
+import importlib
+import json
+import pkgutil
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+REGISTRY_FILE = Path(__file__).resolve().parents[3] / "config" / "jobs.json"
+PRIVACY = ("public", "private")
+ENVIRONMENTS = ("none", "models")
+
+
+class Unregistered(ValueError):
+    """A name that is neither a registered Job nor a group."""
+
+
+@dataclass(frozen=True)
+class Entry:
+    name: str
+    group: str
+    privacy: str  # "public" items: the log may name them; "private": counts only (#281)
+    environment: str  # "models": needs the model token, the secret of the protected `models` environment (main only)
+
+
+def entries(path: Path = REGISTRY_FILE) -> dict[str, Entry]:
+    return {name: Entry(name, **row) for name, row in json.loads(path.read_text()).items()}
+
+
+def expand(names: list[str], registry: Mapping[str, Entry] | None = None) -> list[str]:
+    """Job names and group names to Job names, each once, in registry order. Anything else is refused."""
+    registry = entries() if registry is None else registry
+    chosen: set[str] = set()
+    for name in names:
+        if name in registry:
+            chosen.add(name)
+        elif members := [e.name for e in registry.values() if e.group == name]:
+            chosen.update(members)
+        else:
+            raise Unregistered(f"{name!r} is not a registered Job or group (config/jobs.json)")
+    return [n for n in registry if n in chosen]
+
+
+def privacy(name: str, registry: Mapping[str, Entry] | None = None) -> str:
+    """What a Job's log may say. A Job nobody registered is treated as private, so it stays quiet."""
+    registry = entries() if registry is None else registry
+    return registry[name].privacy if name in registry else "private"
+
+
+def environment_for(names: list[str], registry: Mapping[str, Entry] | None = None) -> str:
+    """The environment a run of these Jobs needs: `models` if any one of them does, else `none`."""
+    registry = entries() if registry is None else registry
+    return "models" if any(registry[n].environment == "models" for n in names) else "none"
+
+
+def modules() -> set[str]:
+    """Every Job module: a package under `stockpilot.jobs`."""
+    import stockpilot.jobs as pkg
+
+    return {m.name for m in pkgutil.iter_modules(pkg.__path__) if m.ispkg}
+
+
+def after_of(names) -> dict[str, tuple[str, ...]]:
+    return {n: tuple(getattr(importlib.import_module(f"stockpilot.jobs.{n}"), "AFTER", ())) for n in names}
+
+
+def _cycle(after: Mapping[str, tuple[str, ...]]) -> list[str] | None:
+    state: dict[str, int] = {}
+    path: list[str] = []
+
+    def visit(n: str) -> list[str] | None:
+        if state.get(n) == 2:
+            return None
+        if state.get(n) == 1:
+            return path[path.index(n):] + [n]
+        state[n] = 1
+        path.append(n)
+        for m in after.get(n, ()):
+            if m in after and (found := visit(m)):
+                return found
+        path.pop()
+        state[n] = 2
+        return None
+
+    return next((c for n in after if (c := visit(n))), None)
+
+
+def problems(registry: Mapping[str, Entry], *, modules: set[str], after: Mapping[str, tuple[str, ...]]) -> list[str]:
+    out = [f"{n}: a Job module with no registry entry; add a line to config/jobs.json" for n in sorted(modules - set(registry))]
+    out += [f"{n}: a registry entry with no module under py/stockpilot/jobs" for n in sorted(set(registry) - modules)]
+    for e in registry.values():
+        if e.privacy not in PRIVACY:
+            out.append(f"{e.name}: privacy {e.privacy!r} is not one of {PRIVACY}")
+        if e.environment not in ENVIRONMENTS:
+            out.append(f"{e.name}: environment {e.environment!r} is not one of {ENVIRONMENTS}")
+    order = list(registry)
+    for n, follows in after.items():
+        for m in follows:
+            if m not in registry:
+                out.append(f"{n}: AFTER names {m!r}, an unknown Job")
+            elif n in order and order.index(m) > order.index(n):
+                out.append(f"{n}: listed before {m!r}, which it follows; registry order is run order")
+    if loop := _cycle(after):
+        out.append("AFTER forms a cycle: " + " -> ".join(loop))
+    return out
+
+
+def check() -> list[str]:
+    on_disk = modules()
+    return problems(entries(), modules=on_disk, after=after_of(on_disk))

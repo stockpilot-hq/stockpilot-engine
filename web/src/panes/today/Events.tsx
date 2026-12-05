@@ -1,7 +1,7 @@
 // Today, "Events": the filings of the last three days that touch the stocks we hold or watch (results, board meeting
 // outcome, orders, management change, analyst meet, dividend, buy-back), newest first, each with a link to the filing. The
-// rows come in Today's own answer, already filtered. With none, the section is not shown.
-import type { EventRow, TodayResponse } from "@stockpilot/contract";
+// rows are the screen's filings, already kept to the stocks we hold or watch. With none, the section is not shown.
+import type { EventRow } from "@stockpilot/contract";
 import { useState } from "react";
 import { shortDay, stamp } from "../../format";
 import { useWords } from "../../words";
@@ -31,7 +31,7 @@ function Row({ e }: { e: EventRow }) {
   );
 }
 
-export function EventsSection({ events }: { events: TodayResponse["events"] }) {
+export function EventsSection({ events }: { events: { as_of: string | null; rows: EventRow[] } }) {
   const t = useWords();
   const [all, setAll] = useState(false);
   if (events.rows.length === 0) return null;

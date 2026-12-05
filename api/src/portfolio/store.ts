@@ -1,6 +1,5 @@
 // The owner's small tables the portfolio routes read: the newest snapshot of each source, and the month's money.
 // Each read is one statement, so a route asks for what it needs and issues the reads side by side.
-import type { BudgetBody } from "@stockpilot/contract";
 import type { Ctx } from "../app";
 
 // biome-ignore lint/suspicious/noExplicitAny: D1 rows are untyped; each column is read once, below.
@@ -47,12 +46,6 @@ export async function budgetRows(
       b.filter((r) => r.month !== "default").map((r) => [r.month, r.amount_inr]),
     ),
   };
-}
-
-/** The budget settings as the owner saved them; null until a default is set. */
-export async function budgetSettings(ctx: Ctx): Promise<BudgetBody | null> {
-  const { default: def, months } = await budgetRows(ctx);
-  return def === null ? null : { default: def, months };
 }
 
 /** Rupees put into stocks and funds in a calendar month "YYYY-MM" (RSU vests are not bought). */

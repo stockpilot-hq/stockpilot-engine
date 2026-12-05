@@ -24,3 +24,16 @@ export function assertWordsComplete(files: WordFiles): void {
   const p = wordProblems(files);
   if (p.length) throw new Error(`words incomplete:\n${p.join("\n")}`);
 }
+
+/** English words (`<area>.<key>`) that no screen source names, either as the whole key or under a built prefix like `console.kind.${k}`. Sorted. */
+export function unusedWords(keys: string[], sources: string[]): string[] {
+  const text = sources.join("\n");
+  const prefixes = new Set<string>();
+  for (const m of text.matchAll(
+    /["'`]([A-Za-z_][A-Za-z0-9_]*\.[A-Za-z0-9_.]*)(?:\$\{|["'`]\s*\+)/g,
+  ))
+    prefixes.add(m[1] ?? "");
+  return keys
+    .filter((k) => !text.includes(k) && ![...prefixes].some((p) => k.startsWith(p)))
+    .sort();
+}

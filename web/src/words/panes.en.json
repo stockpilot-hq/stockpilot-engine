@@ -10,17 +10,11 @@
   "fresh.now": "Updated just now",
   "fresh.today": "Updated {time} today",
   "fresh.on": "Updated {day}, {time}",
-  "offline": "You are offline. Showing the last numbers.",
   "banner.title": "This part is being fixed",
   "banner.body": "We have switched this off for now while it is made right. It will be back soon. Nothing is lost.",
-  "indices.title": "Market indices",
   "indices.none": "not given",
   "indices.noChange": "no day change yet",
-  "indices.up": "up {pct}% on the day",
-  "indices.down": "down {pct}% on the day",
-  "indices.flat": "unchanged on the day",
   "asof.prices": "Prices as of {when}",
   "asof.calls": "Calls as of {when}",
-  "asof.list": "List as of {when}",
-  "asof.funds": "Fund data as of {when}"
+  "asof.list": "List as of {when}"
 }

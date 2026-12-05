@@ -14,9 +14,10 @@ def test_main_discovers_panes_and_words_by_glob_and_imports_no_area():
     assert area_imports == [], "main.tsx names an area, so adding one would edit it"
 
 
-def test_every_pane_ships_english_and_bengali_words():
+def test_every_pane_words_file_has_both_languages():
+    """A pane with no words of its own ships no file; one that has words ships English and Bengali."""
     for pane in (WEB / "panes").iterdir():
         if not pane.is_dir():
             continue
-        for lang in ("en", "bn"):
-            assert (WEB / "words" / f"{pane.name}.{lang}.json").is_file(), f"{pane.name} has no {lang} words"
+        have = [(WEB / "words" / f"{pane.name}.{lang}.json").is_file() for lang in ("en", "bn")]
+        assert have[0] == have[1], f"{pane.name} has words in one language only"

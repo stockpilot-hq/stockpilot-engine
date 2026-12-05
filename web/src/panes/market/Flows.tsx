@@ -1,7 +1,7 @@
 // Market, "Institutional flows": what foreign investors (FII) and Indian funds (DII) bought, sold and netted in cash on the
 // latest saved day, and the net of the last 20 days. NSE gives only the latest day, so the history starts at the first saved
 // day and a day we never saved is named, never shown as zero. Read from the Market payload, section `flows`.
-import { type FlowAmounts, type MarketPayload, screenRoutes } from "@stockpilot/contract";
+import type { FlowAmounts, MarketPayload } from "@stockpilot/contract";
 import { shortDay } from "../../format";
 import { Pane } from "../../panekit";
 import { useWords } from "../../words";
@@ -94,7 +94,7 @@ export function FlowsSection() {
     <Pane<MarketPayload>
       id="flows"
       title={t("mk.flows.title")}
-      route={screenRoutes.marketPayload}
+      screen="market"
       updatedAt={(d) => {
         const day = d.body.sections.flows?.as_of;
         return day ? `${day}T20:00:00+05:30` : null;

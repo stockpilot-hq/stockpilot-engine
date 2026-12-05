@@ -80,6 +80,9 @@ _Avoid_: performance, history
 One unit of work with a kind, payload, who asked, status (queued, running, done, failed), progress lines and a result summary. Every button and scheduled task is a Job; the page shows its progress. Replaces the v1 Request queue.
 _Avoid_: task, request, ticket
 
+**Job registry**:
+`config/jobs.json`: one line per Job giving its group (`morning`), privacy class and environment (`models` when it needs the model token). The platform runs a Job or a whole group by name through the one run workflow and refuses a name that is not listed. Adding a Job is its module plus one line; a check fails when a module and its line do not match, or an AFTER names an unknown Job or forms a cycle (ADR 0026).
+
 **Ask**:
 (1) An owner's question about one stock, answered by the analyst. (2) One separate wish split out of a feedback message, with its original words, a plain line in English and Bengali, a tag and a status.
 _Avoid_: query, request
@@ -154,7 +157,7 @@ What a person entered or the owner's documents gave: watchlist, not-now list, ma
 _Avoid_: per-person data, user data
 
 **Record**:
-What was said on a day: calls, call scores, fund calls of each night, model analyses, postmortems, nightly notes, news judgements, archived days, long-term marks, past orders. Kept like owner data; never rebuilt (ADR 0011).
+What was said on a day: calls and call scores (kept in the model store's history, one file per date, ADR 0024), fund calls of each night, model analyses, postmortems, nightly notes, news judgements, archived days, long-term marks, past orders. Kept like owner data; never rebuilt (ADR 0011).
 _Avoid_: history (price history is a different kind)
 
 **Published data**:
@@ -195,6 +198,10 @@ _Avoid_: gold, view
 A Screen payload split by stock and section: one Part of the dataset `payload_stock` per stock and section (`reliance.chart`), all in one run a price day, served by `GET /api/payload/stock/:symbol/:section`. The stock pane draws only the sections that exist.
 _Avoid_: stock file, chart file
 
+**Stock shard**:
+The screen `stock-NN` that holds every section of the stocks whose symbol hashes to NN (crc32 modulo 32), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
+_Avoid_: stock bundle, chunk
+
 **Screen store**:
 The port that holds built Screen payloads by a key that includes the run, so a stored payload never changes. Adapters: Workers KV (live), D1 (fallback), in-memory (tests) (ADR 0020).
 _Avoid_: cache, CDN
@@ -232,7 +239,7 @@ A rare, code-computed warning (at most 10% of the universe) that only caps a sto
 _Avoid_: alert, warning
 
 **Event**:
-A sudden move or disclosure, shown as news of the day and never counted as a flag (ADR 0016).
+One public happening that can move a stock: a news story or an exchange filing, one row in the append-only `events` table, listing every source that told it (ADR 0025). Shown as news of the day and never counted as a flag (ADR 0016).
 _Avoid_: spike, alert
 
 **Neighbour**:

@@ -292,7 +292,6 @@ export async function seedScreens(
   const now = (opts.now ?? (() => new Date()))();
   const today = istDay(now);
   const last = lastTradingDay(today);
-  const prevDay = lastTradingDay(new Date(Date.parse(last) - 86400000).toISOString().slice(0, 10));
   const days = tradingDays(last, 320);
   const stamp = istText(now);
   const q = (sql: string, ...v: unknown[]) => d1.prepare(sql).bind(...v);
@@ -315,8 +314,6 @@ export async function seedScreens(
   // Replace every table this seed owns.
   for (const t of [
     "stock_history",
-    "stock_series",
-    "calls",
     "holdings",
     "trades",
     "watchlist",
@@ -382,8 +379,6 @@ export async function seedScreens(
     last,
   );
 
-  const heldSymbols = new Set(held.map((h) => h.symbol));
-  const watchedSymbols = new Set(watched);
   // The history dataset's parts (S1's layout): the last 50 days of closes per stock, `meta` plus slices of 100 stocks.
   const histRows: { symbol: string; exchange: string; c: (number | null)[]; p: number | null }[] =
     [];
@@ -399,24 +394,6 @@ export async function seedScreens(
       c: histDates.map((d) => tail.find((h) => h.date === d)?.close ?? null),
       p: tail.at(-1)?.prev_close ?? null,
     });
-    // Held and watched stocks also carry the long series as one blob (what the history Job's `series` subject stores),
-    // ending five days before the newest day; the newer days come from stock_history.
-    if (heldSymbols.has(c.symbol) || watchedSymbols.has(c.symbol)) {
-      const cut = series.at(-6)?.date ?? "";
-      out.push(
-        q(
-          "insert into stock_series (symbol, exchange, as_of, body) values (?,?,?,?)",
-          c.symbol,
-          "NSE",
-          cut,
-          JSON.stringify(
-            series
-              .filter((h) => h.date <= cut)
-              .map((h) => [h.date, h.open, h.high, h.low, h.close, h.prev_close, h.volume]),
-          ),
-        ),
-      );
-    }
     for (const h of series)
       out.push(
         q(
@@ -467,7 +444,7 @@ export async function seedScreens(
         model_version: "demo-1",
       };
       // The night's part carries the full call, a row for each horizon (63 and 126 trading days: the chart's forecast
-      // range needs both); the table keeps the same rows (stored where shown). The 6-month levels are wider.
+      // range needs both). The 6-month levels are wider.
       const row126 = {
         ...row,
         id: `NSE:${c.symbol}:${last}:126`,
@@ -476,43 +453,7 @@ export async function seedScreens(
         would_buy_at: r2(base * 0.9),
         sell_at_once_at: r2(base * 0.82),
       };
-      // A few stocks changed their call since the day before: the lists mark them (what the baseline shows).
-      const before =
-        k % 11 === 3
-          ? {
-              ...row,
-              id: `NSE:${c.symbol}:${prevDay}:63`,
-              made_on: prevDay,
-              verdict: c.verdict === "Hold" ? "Watch" : "Hold",
-              chance: r2(Math.max(0.06, c.chance - 0.1)),
-            }
-          : null;
       callRows.push(row, row126);
-      for (const x of before ? [before, row, row126] : [row, row126])
-        out.push(
-          q(
-            `insert into calls (id, symbol, exchange, made_on, verdict, chance, horizon_days, base_cases, base_rate, sell_line, buy_line, could_rise_to, would_buy_at, sell_at_once_at, limited, sentences_json, similar_n, similar_beat, model_version) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-            x.id,
-            x.symbol,
-            x.exchange,
-            x.made_on,
-            x.verdict,
-            x.chance,
-            x.horizon_days,
-            x.base_cases,
-            x.base_rate,
-            x.sell_line,
-            x.buy_line,
-            x.could_rise_to,
-            x.would_buy_at,
-            x.sell_at_once_at,
-            x.limited ? 1 : 0,
-            x.sentences_json,
-            x.similar_n,
-            x.similar_beat,
-            x.model_version,
-          ),
-        );
     }
   });
 

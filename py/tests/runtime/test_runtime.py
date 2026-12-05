@@ -138,26 +138,22 @@ def test_a_publish_sends_parts_and_a_finish_and_no_row_route():
 
 def test_a_run_summary_dataset_keeps_its_row_in_the_run_record_and_writes_no_part():
     w = FakeRuntimeWorker()
-    run_job("record", lambda ctx: ctx.publish("record_runs", [{"id": "2026-11-27", "day": "2026-11-27", "scored": 40}], source="t") and "ok",
+    run_job("record", lambda ctx: ctx.publish("history", [{"id": "2026-11-27", "day": "2026-11-27", "scored": 40}], source="t") and "ok",
             door=door(w), out=io.StringIO())
     assert w.part_calls == []
-    assert w.finished["record_runs"]["summary"] == {"id": "2026-11-27", "day": "2026-11-27", "scored": 40}
+    assert w.finished["history"]["summary"] == {"id": "2026-11-27", "day": "2026-11-27", "scored": 40}
 
 
-CALL = {"id": "f1", "kind": "call", "name": "Fund 1", "category": "Large Cap", "call": "buy", "rank": 2, "of": 40, "quartile": 1,
-        "chance": 0.6, "cases": 80, "periods": 5, "avg_excess": 1.5, "reasons": "", "caveat": "past is not a promise",
-        "as_of": "2026-11-27"}
+TRADE = {"account": "main", "source": "statement", "trade_key": "t1", "source_ref": "r1", "kind": "stock", "symbol": "AAA",
+         "isin": None, "side": "buy", "trade_date": "2026-11-27", "quantity": 1.0, "price": 10.0}
 
 
 def test_a_kept_record_goes_through_the_ingest_door_not_the_publish_door():
     w = FakeRuntimeWorker()
-    run_job("funds", lambda ctx: ctx.record("fund_call_record", [CALL]) and "ok",
+    run_job("documents", lambda ctx: ctx.record("documents", [TRADE]) and "ok",
             door=door(w), out=io.StringIO())
-    assert [r["id"] for r in w.ingested["fund_call_record"]] == ["f1"]
+    assert [r["trade_key"] for r in w.ingested["documents"]] == ["t1"]
     assert not any(path.startswith("/api/publish/") for _, path in w.calls)
-
-
-
 
 
 def test_a_failed_job_reports_error_and_a_missing_route_changes_nothing():

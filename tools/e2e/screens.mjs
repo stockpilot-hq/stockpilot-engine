@@ -262,28 +262,21 @@ async function sections(base, browser) {
 }
 
 async function failing(base, browser) {
-  // One failing route: Today's read fails, the screen says so and offers Try again; nothing else breaks.
+  // One failing read: Today's stored screen fails, the screen says so and offers Try again; nothing else breaks.
   // The service worker would answer from its stored copy, so it is blocked here.
   const ctx = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     serviceWorkers: "block",
   });
   const page = await ctx.newPage();
-  await page.route("**/api/today", (r) => r.fulfill({ status: 500, body: "{}" }));
+  await page.route("**/api/screen/*/today", (r) => r.fulfill({ status: 500, body: "{}" }));
   await page.goto(`${base}/today`, { waitUntil: "networkidle" });
   const shown = await page.waitForSelector("[data-testid=today-failed]", { timeout: 5000 }).then(
     () => true,
     () => false,
   );
-  check(shown, "failing /api/today shows Try again");
+  check(shown, "a failing Today screen shows Try again");
   await page.close();
-  const p2 = await ctx.newPage();
-  await p2.route("**/api/stocks/info**", (r) => r.fulfill({ status: 500, body: "{}" }));
-  await p2.goto(`${base}/portfolio`, { waitUntil: "networkidle" });
-  check(
-    (await p2.textContent("[data-testid=holdings-table]")).includes("DHLG"),
-    "holdings still list when prices fail",
-  );
   await ctx.close();
 }
 

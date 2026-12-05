@@ -69,7 +69,7 @@ it("no GET route writes a row", async () => {
         .map((r) => fill(r.path)),
     ),
   ].sort();
-  expect(gets.length).toBeGreaterThan(40); // the walk found the app's routes
+  expect(gets.length).toBeGreaterThan(30); // the walk found the app's routes
 
   const wrote = new Map<string, string>();
   for (const path of gets) {

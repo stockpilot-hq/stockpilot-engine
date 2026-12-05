@@ -88,7 +88,7 @@ describe("bot sign-in", () => {
       body: "{}",
     });
     expect(put.status).toBe(403);
-    expect((await t.app.request("/api/portfolio/settings", { headers: { cookie } })).status).toBe(
+    expect((await t.app.request("/api/portfolio/overview", { headers: { cookie } })).status).toBe(
       200,
     );
     expect((await t.app.request("/api/sync", { headers: { cookie } })).status).toBe(200); // status only

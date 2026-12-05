@@ -14,11 +14,11 @@
 | Published data | stock list, facts, history, lists, news | D1 Parts keyed `(dataset, run, part)`, each under 200 KB | rerunning the Job; a migration that drops its old table just drops it |
 | Controls | flags, Job health | KV | by key |
 
-News is published data: it keeps 90 days inside its Part. `record_runs` (one summary row per nightly scoring run) is published data too; the scores themselves are the record, in `call_scores`.
+News is published data: it keeps 90 days inside its Part. `record_runs` (one summary row per nightly scoring run) is published data too; the scores themselves are the record, now in the model store's `call_scores` files (ADR 0024).
 
 **Owner data tables:** `watchlist`, `not_now`, `mark_seen`, `holdings`, `trades`, `trade_tags`, `kite_syncs`, `document_trades`, `corporate_actions`, `action_terms`, `fidelity_holdings`, `fidelity_lots`, `uploads`, `upload_status`, `feedback`, `money_budgets`, `money_mix`, `layout`.
 
-**Record tables:** `calls` (the calls that were shown), `call_scores`, `analyse_calls`, `fund_analyse_calls`, `postmortems`, `nightly_notes`, `news_impact`, `news_judged`, `bench_reports`, `archived_days`, `long_term_marks`, `smallcase_orders`, `fund_call_days` (the fund calls shown each night, one row per fund per night; kept from the night the old store was dropped on).
+**Record tables** (calls and their scores moved to the model store's history in v4, ADR 0024; the D1 tables were copied there, then dropped): `analyse_calls`, `fund_analyse_calls`, `postmortems`, `nightly_notes`, `news_impact`, `news_judged`, `bench_reports`, `archived_days`, `long_term_marks`, `smallcase_orders`, `fund_call_days` (the fund calls shown each night, one row per fund per night; kept from the night the old store was dropped on).
 
 The lists above are `OWNER_TABLES` and `RECORD_TABLES` in `contract/src/core/kinds.ts`. A test (`api/migrate/data-rule.test.ts`) fails if any migration drops, renames or empties a table on them, and if a listed table does not exist after all migrations have run. Adding an owner or record table means adding it to the list in the same change.
 

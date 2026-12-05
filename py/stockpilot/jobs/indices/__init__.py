@@ -1,11 +1,11 @@
 """indices: NSE index closes (source N4, `ind_close_all_{DDMMYYYY}.csv`, every index with P/E, P/B and dividend yield)
 -> model table `index_levels`, and the `indices` section of the `market` payload (the indices plus the day's breadth
-from `prices_raw`) and its `sector` section (sector mood from the sectoral indices' closes). A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT, AFTER and PAYLOADS."""
+from `prices_raw`) and its `sector` section (sector mood from the sectoral indices' closes). A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT, AFTER and SECTIONS."""
 import csv
 import io
 from datetime import date, datetime, timedelta
 
-from stockpilot.platform.job import Item, Output, Payload, Policy, Source, Window
+from stockpilot.platform.job import Item, Output, Policy, Section, Source, Window
 
 ARCHIVES = "https://nsearchives.nseindia.in"
 POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,
@@ -118,4 +118,4 @@ def build_sector_section(levels: list[dict]) -> dict:
     return {"as_of": as_of, "sectors": sectors}
 
 
-PAYLOADS = (Payload("market", "indices", _section), Payload("market", "sector", lambda levels, model: build_sector_section(levels)))
+SECTIONS = (Section("market", "indices", _section), Section("today", "indices", _section), Section("market", "sector", lambda levels, model: build_sector_section(levels)))

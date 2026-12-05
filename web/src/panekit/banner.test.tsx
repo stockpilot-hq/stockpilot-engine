@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../areas";
 import { WordsProvider } from "../words";
-import { Bannered, IndicesStrip } from "./index";
+import { Bannered } from "./index";
 
 const words = discoverWords(
   { "./words/panes.en.json": { default: (await import("../words/panes.en.json")).default } },
@@ -71,26 +71,5 @@ describe("banner flags", () => {
     expect(await screen.findByText("chart")).toBeTruthy();
     expect(screen.queryByText("similar")).toBeNull();
     expect(screen.queryByTestId("banner-stock-similar")).toBeNull();
-  });
-});
-
-describe("indices strip (the data pattern)", () => {
-  it("shows the empty state for the stub's empty answer", async () => {
-    mount(<IndicesStrip />, { "/api/market/indices": { as_of: null, indices: [] } });
-    await waitFor(() => expect(screen.getByTestId("indices-empty")).toBeTruthy());
-  });
-  it("shows rows with the freshness chip", async () => {
-    mount(<IndicesStrip />, {
-      "/api/market/indices": {
-        as_of: "2026-11-27T15:30:00+05:30",
-        indices: [{ id: "a", name: "Broad", close: 1000, change_pct: 0.5 }],
-      },
-    });
-    expect(await screen.findByText("Broad")).toBeTruthy();
-    expect(screen.getByTestId("freshness")).toBeTruthy();
-  });
-  it("shows failed when the route fails", async () => {
-    mount(<IndicesStrip />, {});
-    expect(await screen.findByTestId("indices-failed")).toBeTruthy();
   });
 });

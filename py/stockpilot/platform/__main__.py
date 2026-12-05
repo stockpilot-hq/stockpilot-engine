@@ -3,9 +3,13 @@ import argparse
 import importlib
 import os
 import sys
+import tempfile
 
-from . import Job, run
+from stockpilot.io.door import Door
+
+from . import Job, registry, run
 from .fanout import parse_leg
+from .model_store import SharedFolder
 from .releases import DirReleases, GithubReleases
 from .report import render
 from .runner import plan_tags
@@ -15,9 +19,34 @@ def load(names: list[str]) -> list[Job]:
     return [Job.from_module(n, importlib.import_module(f"stockpilot.jobs.{n}")) for n in names]
 
 
+def split(names: list[str]) -> tuple[list[str], list[str]]:
+    """(platform Jobs, runtime Jobs): a module that declares SOURCES runs on the platform; one that exports `run(ctx)` runs
+    through the Job runtime (a Job with a subject, such as Analyse, or one that only calls out)."""
+    platform = [n for n in names if hasattr(importlib.import_module(f"stockpilot.jobs.{n}"), "SOURCES")]
+    return platform, [n for n in names if n not in platform]
+
+
+def run_runtime(names: list[str], door, **args) -> bool:
+    """Each runtime Job in turn; one that fails is reported and the rest still run. True when none failed."""
+    from stockpilot.runtime.entry import run_kind
+
+    ok = True
+    for name in names:
+        try:
+            run_kind(door, name, **args)
+        except Exception as err:  # noqa: BLE001 - the Job's own failure is already told to the Worker; the run goes on
+            print(f"{name}: failed: {type(err).__name__ if registry.privacy(name) == 'private' else err}", file=sys.stderr, flush=True)
+            ok = False
+    return ok
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="stockpilot.platform")
-    ap.add_argument("--jobs", default="prices_nse", help="comma list of Job modules under stockpilot.jobs")
+    ap.add_argument("--jobs", default="prices_nse", help="comma list of Jobs and groups in config/jobs.json (the morning run is `--jobs morning`)")
+    ap.add_argument("--subject", default="all", help="a runtime Job's subject (Analyse: the symbol; Documents: the upload id)")
+    ap.add_argument("--day", default=None)
+    ap.add_argument("--rerun", action="store_true", help="run a runtime Job again that is locked as failed and out of tries")
+    ap.add_argument("--plan", action="store_true", help="print `environment=` and `fetches=` for the workflow's plan job, then stop")
     ap.add_argument("--from", dest="start", default=None)
     ap.add_argument("--to", dest="end", default=None)
     ap.add_argument("--leg", default=None, help="i/n: fetch this matrix leg's share into the raw layer and stop")
@@ -27,17 +56,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--local", default=None, help="a folder to use instead of GitHub releases (full local run)")
     a = ap.parse_args(argv)
-    store = DirReleases(a.local) if a.local else GithubReleases(os.environ["GITHUB_REPOSITORY"])
+    try:
+        names = registry.expand([j for j in a.jobs.split(",") if j])
+    except registry.Unregistered as err:
+        ap.error(str(err))
+    on_platform, on_runtime = split(names)
+    if a.plan:
+        print(f"environment={registry.environment_for(names)}\nfetches={'true' if on_platform else 'false'}")
+        return 0
+    store = DirReleases(a.local) if a.local else SharedFolder(GithubReleases(os.environ["GITHUB_REPOSITORY"]), os.environ.get("STOCKPILOT_MODEL_DIR") or tempfile.mkdtemp(prefix="model-"))
     symbols = [s for s in a.symbols.split(",") if s]
     if a.ensure_releases:
-        tags = plan_tags(load([j for j in a.jobs.split(",") if j]), store, a.start or None, a.end or None, symbols)
+        tags = plan_tags(load(on_platform), store, a.start or None, a.end or None, symbols)
         store.ensure_all(tags)
         print(f"{len(tags)} raw releases ready")
         return 0
+    if a.leg and not on_platform:
+        return 0
     door = sink = None
     if os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY") and not a.leg:
-        from stockpilot.io.door import Door
-
         door = Door.from_env()
         from stockpilot.io.clock import ist_now, ist_text
         from stockpilot.runtime.client import JobClient
@@ -45,10 +82,11 @@ def main(argv: list[str] | None = None) -> int:
         from .publish import DoorSink
 
         sink = DoorSink(JobClient(door), f"platform-{ist_now():%Y%m%d%H%M%S}", lambda: ist_text(ist_now()))
-    reports = run(load([j for j in a.jobs.split(",") if j]), releases=store, start=a.start or None, end=a.end or None,
+    ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None, rerun=a.rerun)
+    reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols)
     print(render(reports))
-    return 0 if all(r.ok for r in reports) else 1
+    return 0 if ran_ok and all(r.ok for r in reports) else 1
 
 
 if __name__ == "__main__":

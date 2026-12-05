@@ -1,7 +1,6 @@
 // PORTFOLIO's backend: raw holdings, trades and corporate actions behind sign-in (the browser computes with
 // `money`), and the owner's budget and target mix. Reads only from the broker's stored rows; no broker call.
 import {
-  ActionsResponse,
   BudgetBody,
   HoldingsResponse,
   MixBody,
@@ -12,7 +11,7 @@ import { Hono } from "hono";
 import { type Ctx, istDay, istText } from "../app";
 import { ownerOnly, personOf } from "../auth/lib";
 import { readOverview } from "./overview";
-import { all, budgetSettings, latestHoldings } from "./store";
+import { all, latestHoldings } from "./store";
 
 export default function routes(ctx: Ctx) {
   const app = new Hono();
@@ -50,47 +49,7 @@ export default function routes(ctx: Ctx) {
     );
   });
 
-  app.get("/api/portfolio/corporate-actions", ctx.guard.person, async (c) => {
-    const rows = await all(
-      ctx,
-      `select a.symbol, a.ex_date, a.kind, a.isin, a.numerator, a.denominator, a.subject, a.source,
-              t.symbol as t_symbol, t.new_isin, t.new_symbol, t.cost_fraction, t.price
-       from corporate_actions a
-       left join action_terms t on t.symbol = a.symbol and t.ex_date = a.ex_date and t.kind = a.kind
-       order by a.ex_date, a.symbol, a.kind`,
-    );
-    const actions = rows.map((r) => ({
-      symbol: r.symbol,
-      ex_date: r.ex_date,
-      kind: r.kind,
-      isin: r.isin ?? null,
-      numerator: r.numerator,
-      denominator: r.denominator,
-      subject: r.subject,
-      source: r.source,
-      terms: r.t_symbol
-        ? {
-            new_isin: r.new_isin ?? null,
-            new_symbol: r.new_symbol ?? null,
-            cost_fraction: r.cost_fraction ?? null,
-            price: r.price ?? null,
-          }
-        : null,
-    }));
-    return c.json(ActionsResponse.parse({ actions }));
-  });
-
   // Budget and mix are the owner's alone, to read and to write (C-057-1): the father gets 403.
-  app.get("/api/portfolio/settings", ownerOnly(ctx), async (c) => {
-    const [budget, m] = await Promise.all([
-      budgetSettings(ctx),
-      all(ctx, "select asset_class, share from money_mix order by asset_class"),
-    ]);
-    return c.json({
-      budget,
-      mix: m.length ? Object.fromEntries(m.map((r) => [r.asset_class, r.share])) : null,
-    });
-  });
   // A write replaces the whole setting, in one batch, so a half-saved budget or mix cannot be read.
   app.put("/api/portfolio/budget", ownerOnly(ctx), async (c) => {
     const body = BudgetBody.safeParse(await c.req.json().catch(() => undefined));

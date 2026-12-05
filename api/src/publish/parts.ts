@@ -128,33 +128,3 @@ export async function readPart<T = unknown>(
   const p = await currentPointer(ctx, dataset);
   return p ? await readPartAt<T>(ctx, dataset, p.runId, part) : null;
 }
-
-const MANY_AT_A_TIME = 90; // D1 allows 100 bound values in a statement
-
-/** Several parts of the dataset's current run, parsed, by part name: the run is chosen by the pointer inside each statement,
- * so no pointer read comes first. One trip however many parts are asked for (statements of 90 side by side); a part that
- * is not stored is absent from the map. */
-export async function readCurrentMany<T = unknown>(
-  ctx: Ctx,
-  dataset: string,
-  parts: string[],
-): Promise<Map<string, T>> {
-  const out = new Map<string, T>();
-  const want = [...new Set(parts)];
-  const chunks: string[][] = [];
-  for (let i = 0; i < want.length; i += MANY_AT_A_TIME)
-    chunks.push(want.slice(i, i + MANY_AT_A_TIME));
-  const got = await Promise.all(
-    chunks.map(
-      async (c) =>
-        (await ctx.d1
-          .prepare(
-            `select part, body from parts where dataset = ? and run_id = (select run_id from pointers where dataset = ?) and part in (${c.map(() => "?").join(",")})`,
-          )
-          .bind(dataset, dataset, ...c)
-          .all()) as { results: { part: string; body: string }[] },
-    ),
-  );
-  for (const r of got) for (const row of r.results) out.set(row.part, JSON.parse(row.body) as T);
-  return out;
-}

@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
+import { screenAnswers } from "../../panekit/screenstub";
 import { WordsProvider } from "../../words";
 import { FlowsSection } from "./Flows";
 import { MoversSection } from "./Movers";
@@ -51,10 +52,7 @@ const MOVERS = {
 };
 
 function show(ui: ReactElement, body: unknown, lang: "en" | "bn" = "en") {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => Response.json(body, { headers: { etag: '"d"' } })),
-  );
+  vi.stubGlobal("fetch", vi.fn(screenAnswers({ market: body })));
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
     lang,

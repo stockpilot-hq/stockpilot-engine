@@ -24,12 +24,12 @@ def quarters(store, symbol):
 
 
 def built(store):
-    [sec] = results.STOCK_SECTIONS
+    [sec] = results.SECTIONS
     return sec.build(ModelReader(store))
 
 
 def close_of(store, symbol):
-    rows = pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    rows = read_table(store, "prices_raw")
     return next(r["close"] for r in sorted(rows, key=lambda r: r["date"], reverse=True) if r["symbol"] == symbol and r["series"] == "EQ")
 
 

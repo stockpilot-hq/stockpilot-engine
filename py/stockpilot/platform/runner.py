@@ -29,6 +29,7 @@ from .publish import (
     merge_existing,
     publish_payloads,
     publish_screen_payloads,
+    publish_screens,
     publish_stock_sections,
     publish_table,
     read_table,
@@ -238,16 +239,16 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         if rows and job.output.door:
             rep.rows_written = job.output.door(rows)
         elif rows:
-            pub = publish_table(ctx["store"], job.output, rows)
+            pub = publish_table(ctx["store"], job.output, rows, known_from=window.end)
             rep.rows_written = len(rows) if pub.written else 0
         if extra:
             for output, more in extra.tables:
                 check_rows(more, output, raw)
-                if (more or not output.cumulative) and publish_table(ctx["store"], output, more).written:
+                if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=window.end).written:
                     rep.rows_written += len(more)
             rep.rows_written += publish_payloads(ctx["store"], dict(extra.payloads))
             rep.notes.update(extra.notes)
-        if job.payloads:
+        if job.screen_sections:
             rep.payloads_sent = publish_screen_payloads(ctx["store"], job, merge_existing(ctx["store"], job.output, []), ctx["payload_sink"], lambda: ist_now().isoformat(timespec="seconds"))
         if job.stock_sections:
             rep.payloads_sent += publish_stock_sections(ctx["store"], job, ctx["payload_sink"])
@@ -306,6 +307,8 @@ def run(
         reports[job.name] = _run_job(job, ctx, wm, http, failed)
     if not leg:
         _save_state(releases, wm, http)
+        if hasattr(payload_sink, "put") and any(j.screen_sections or j.stock_sections for j in jobs):  # a sink that takes no screens (a test's counter) is skipped
+            publish_screens(releases, payload_sink, payload_sink.run_id)
     out = [reports[j.name] for j in jobs]
     if door is not None and not leg:
         post_summaries(door, out)

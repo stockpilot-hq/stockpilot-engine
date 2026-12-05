@@ -24,10 +24,10 @@ it("C-052-1 a star is one watchlist row and no Job row; a stock and a fund both 
   expect((await post({ id: MADE_UP_FUND, kind: "fund", name: "A fund" })).status).toBe(200);
   await post({ id: "ABC", kind: "stock" });
   expect(await count(t.db, "watchlist")).toBe(2);
-  const list = (await (await t.app.request("/api/watchlist")).json()) as {
-    items: { id: string; kind: string }[];
+  const list = (await (await t.app.request("/api/owner-data")).json()) as {
+    watch: { id: string; kind: string }[];
   };
-  expect(list.items.map((i) => i.id).sort()).toEqual(["ABC", MADE_UP_FUND]);
+  expect(list.watch.map((i) => i.id).sort()).toEqual(["ABC", MADE_UP_FUND]);
   // un-star, then Undo is a second star
   await t.app.request("/api/watchlist/abc", { method: "DELETE" });
   expect(await count(t.db, "watchlist")).toBe(1);

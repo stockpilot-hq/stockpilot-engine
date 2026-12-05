@@ -2,20 +2,16 @@
 
 This repo is public and so are its Action logs. A Job whose items come from the owners' own lists (the stocks they hold)
 prints counts only: read, missed, held back. The names reach the owner through the signed door, in the Job's health report,
-which Admin shows. A kind that is not listed here is treated as private, so a new Job is quiet until someone classes it."""
+which Admin shows. A kind that is not in the registry is treated as private, so it is quiet until someone registers it."""
 PUBLIC = "public"
 PRIVATE = "private"
 
-ITEM_CLASS = {
-    # Items from the owners' own files: the documents they upload.
-    "documents": PRIVATE,
-    # Items from public lists, files and feeds.
-    "analyse": PUBLIC, "feeds": PUBLIC,
-}
-
 
 def item_class(kind: str) -> str:
-    return ITEM_CLASS.get(kind, PRIVATE)
+    """The class the Job registry gives a kind (`config/jobs.json`)."""
+    from stockpilot.platform import registry
+
+    return registry.privacy(kind)
 
 
 class PrivateItemsError(RuntimeError):

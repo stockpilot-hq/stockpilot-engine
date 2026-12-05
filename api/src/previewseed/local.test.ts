@@ -40,7 +40,9 @@ it("seeds a portfolio, watchlist, calls and news", async () => {
   const { t } = await seeded();
   expect(await count(t, "select count(*) as n from holdings")).toBeGreaterThan(50);
   expect(await count(t, "select count(*) as n from watchlist")).toBeGreaterThan(20);
-  expect(await count(t, "select count(*) as n from calls")).toBeGreaterThan(100);
+  expect(
+    await count(t, "select count(*) as n from parts where dataset = 'calls_runs'"),
+  ).toBeGreaterThan(0);
   expect(await count(t, "select count(*) as n from news_impact")).toBeGreaterThan(20);
 });
 

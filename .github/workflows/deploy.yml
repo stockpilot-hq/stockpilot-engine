@@ -1,8 +1,15 @@
-# Deploys to production (Cloudflare account 2) by hand only: apply the pending migrations, then a plain `wrangler deploy`.
-# The Worker also applies pending migrations on its first request (api/migrate/run.ts), the same steps on the same
-# bookkeeping table, so running them first is a convenience, not a second path.
+# A green push to main goes live (ADR 0021, #400): apply the pending migrations, deploy the Worker to Cloudflare account 2, rerun the
+# `morning` group when the Python Jobs or the registry changed (the daily-budget ledger, enforced by ci, already keeps that group
+# within half of each free limit), then run the live-site check. A merge that touches neither skips the rerun and says so.
+# It starts when `ci` finishes green on a push to main, never from a pull request, so pull-request checks stay off Cloudflare.
+# Each job holds one environment: deploy and check hold account2; the rerun is morning.yml, which holds models. No automatic rollback.
+# The Worker also applies pending migrations on its first request (api/migrate/run.ts), the same steps on the same bookkeeping table.
 name: deploy
 on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 concurrency:
   group: deploy
@@ -11,20 +18,42 @@ permissions:
   contents: read
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: account2
+    outputs:
+      morning: ${{ steps.what.outputs.morning }}
+      previous_run: ${{ steps.before.outputs.run }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      APP_URL: ${{ vars.APP_URL }}
+      SP_BOT_KEY: ${{ secrets.SP_BOT_KEY }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm
+      - name: What changed
+        id: what
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then echo "morning=no" >> "$GITHUB_OUTPUT"; echo "Dispatched deploy: no Job rerun." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          changed=$(git diff --name-only HEAD^ HEAD || true)
+          if echo "$changed" | grep -qE '^(py/|config/jobs\.json$)'; then
+            echo "morning=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "morning=no" >> "$GITHUB_OUTPUT"
+            echo "Skipped the morning rerun: no Python Job or registry file changed in this merge." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Note the run the site holds now
+        id: before
+        run: echo "run=$(node tools/live-check/live-check.mjs --print-run)" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen
         env:
@@ -37,3 +66,28 @@ jobs:
         run: pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.account2.toml
       - name: Deploy
         run: pnpm exec wrangler deploy --config wrangler.account2.toml
+  rerun:
+    needs: deploy
+    if: needs.deploy.outputs.morning == 'yes'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/morning.yml
+    secrets: inherit
+  check:
+    needs: [deploy, rerun]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && (needs.rerun.result == 'success' || needs.rerun.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: account2
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+      SP_BOT_KEY: ${{ secrets.SP_BOT_KEY }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Live-site check
+        run: node tools/live-check/live-check.mjs ${{ needs.rerun.result == 'success' && needs.deploy.outputs.previous_run != '' && format('--previous-run {0}', needs.deploy.outputs.previous_run) || '' }} | tee -a "$GITHUB_STEP_SUMMARY"

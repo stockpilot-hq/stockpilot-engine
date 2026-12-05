@@ -1,4 +1,4 @@
-"""news_tag: Haiku tags each new story of the `news_feed` table to the listed stocks it affects, with a one-line impact in English
+"""news_tag: Haiku tags each new news story of the `events` table to the listed stocks it affects, with a one-line impact in English
 and Bengali -> model table `news_tags` (one row per tagged story), the `news` section of the `market` payload (Market & News
 tiles) and the `news` section of each stock's payload (that stock's own stories). A Job on the platform (ADR 0018).
 
@@ -16,11 +16,11 @@ from stockpilot.io.clock import ist_now, ist_text
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
-from stockpilot.platform.job import Extra, Output, Payload, StockSection
+from stockpilot.platform.job import Extra, Output, Section
 from stockpilot.prompts import load
 
-AFTER = ("news_feed", "prices_nse", "master")  # the stories, the price day the stock Parts join, the master list
-READS = ("master", "news_feed", "news_tags")
+AFTER = ("events", "prices_nse", "master")  # the stories, the price day the stock Parts join, the master list
+READS = ("master", "events", "news_tags")
 SOURCES: list = []
 KIND = "news_tag"  # the model kind (py/stockpilot/model/kinds.py)
 
@@ -51,6 +51,11 @@ def asker():
         raise NoModelToken("no Worker to ask through")
     client = JobClient(Door.from_env())
     return lambda brief: model_client.ask(KIND, brief, client=client).text
+
+
+def _news(rows: list[dict]) -> list[dict]:
+    """The events that are news: an exchange filing is not a story (Today's Events section shows those)."""
+    return [r for r in rows if not r["filing_kind"]]
 
 
 def _at(row: dict) -> datetime:
@@ -104,7 +109,7 @@ def _tags_of(touches, board: dict[str, dict]) -> list[dict]:
 
 def tag_rows(tables, ask) -> list[dict]:
     """The `news_tags` rows after tagging the stories not yet tagged: those still in the feed, kept ones first."""
-    feed = {r["id"]: r for r in tables["news_feed"]}
+    feed = {r["id"]: r for r in _news(tables["events"])}
     board = _main_board(tables["master"])
     by_isin = {s["isin"]: s for s in board.values()}
     rows = [r for r in tables["news_tags"] if r["id"] in feed]
@@ -163,7 +168,7 @@ def also(rows, raw, tables):
 def _story(r: dict, tags: list[dict], by_isin: dict[str, dict]) -> dict:
     named = [{"symbol": by_isin[t["isin"]]["symbol"], "name": by_isin[t["isin"]]["name"], "direction": t["direction"],
               "why_en": t["why_en"], "why_bn": t["why_bn"]} for t in tags if t["isin"] in by_isin]
-    return {"id": r["id"], "title": r["title"], "link": r["link"], "source": r["source"], "source_count": len(r["sources"].split(SEP)),
+    return {"id": r["id"], "title": r["title"], "link": r["url"], "source": r["source"], "source_count": len(r["sources"].split(SEP)),
             "published_at": r["published_at"], "thumbnail": r["thumbnail"], "stocks": sorted(named, key=lambda s: s["symbol"])}
 
 
@@ -184,10 +189,7 @@ def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[s
 
 
 def _market(_rows, model) -> dict:
-    return build_section(model.rows("news_feed"), _tag_map(model), _by_isin(model))
-
-
-PAYLOADS = (Payload("market", "news", _market),)
+    return build_section(_news(model.rows("events")), _tag_map(model), _by_isin(model))
 
 
 def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], day: str) -> dict[str, dict]:
@@ -203,7 +205,7 @@ def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[
 
 
 def _stock_news(model) -> dict[str, dict]:
-    rows = model.rows("news_feed")
+    rows = _news(model.rows("events"))
     if not rows:
         return {}
     newest = max(_at(r) for r in rows).date()
@@ -211,4 +213,4 @@ def _stock_news(model) -> dict[str, dict]:
     return stock_sections(rows, _tag_map(model), _by_isin(model), days[-1]) if days else {}
 
 
-STOCK_SECTIONS = (StockSection("news", _stock_news),)
+SECTIONS = (Section("market", "news", _market), Section("stock", "news", _stock_news, stock=True))

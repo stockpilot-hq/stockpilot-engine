@@ -14,7 +14,7 @@ sys.path.insert(0, "py/tests")
 
 from stockpilot.jobs import stock_call
 from stockpilot.jobs.stock_call import calls, method
-from stockpilot.platform.publish import ModelReader
+from stockpilot.platform.publish import ModelReader, read_table
 
 DAY = "2026-12-03"
 
@@ -111,7 +111,7 @@ def panel(recorded):
 
 def adjusted_closes(store, symbol):
     """The recorded closes with the exchange's own ex-date corrections taken out: each day moves by close / prev_close."""
-    rows = pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    rows = read_table(store, "prices_raw")
     mine = sorted((r for r in rows if r["symbol"] == symbol and r["series"] == "EQ"), key=lambda r: r["date"])
     out = [mine[0]["close"]]
     for r in mine[1:]:
@@ -124,7 +124,7 @@ def test_the_panel_holds_every_recorded_day_and_stock_with_the_nifty_beside_it(r
     assert len(panel.symbols) == 30 and panel.close.shape == (394, 30) == panel.value.shape
     assert np.isfinite(panel.bench).all() and panel.bench[-1] > 10_000  # the Nifty 50 level
     i = panel.symbols.index("RELIANCE")
-    last = [r for r in pq.read_table(io.BytesIO(recorded[0].get("model", "prices_raw.parquet"))).to_pylist() if r["symbol"] == "RELIANCE" and r["series"] == "EQ"]
+    last = [r for r in read_table(recorded[0], "prices_raw") if r["symbol"] == "RELIANCE" and r["series"] == "EQ"]
     assert panel.close[-1, i] == max(last, key=lambda r: r["date"])["close"]  # the latest adjusted close is the real one
     a = adjusted_closes(recorded[0], "RELIANCE")
     assert panel.close[:, i] / panel.close[-1, i] == pytest.approx(np.array(a) / a[-1])
@@ -172,7 +172,7 @@ def test_a_forecast_is_refused_when_its_universe_is_thin_or_its_range_missed_its
 # -- the Job on the platform
 
 def test_every_recorded_stock_has_a_call_that_says_no_view_yet_because_a_year_is_too_thin(recorded):
-    built = stock_call.STOCK_SECTIONS[0].build(recorded[1])
+    built = stock_call.SECTIONS[0].build(recorded[1])
     assert len(built) == 30 and {"RELIANCE", "HDFCBANK", "TCS", "INFY", "APOLLOHOSP"} <= set(built)
     for symbol, b in built.items():
         assert (b["symbol"], b["as_of"], b["verdict"], b["chance"], b["could_rise_to"]) == (symbol, DAY, "No view yet", None, None)
@@ -194,7 +194,7 @@ def test_the_call_is_the_same_stocks_as_the_chart_and_the_sink_gets_a_part_each(
     env = sink.parts["reliance.call"]
     assert (env["key"], env["symbol"], env["section"], env["as_of"]) == ("stock", "RELIANCE", "call", DAY) and len(env["hash"]) == 64
     assert env["body"]["verdict"] == "No view yet"
-    assert set(stock_chart.STOCK_SECTIONS[1].build(recorded[1])) == set(stock_call.STOCK_SECTIONS[0].build(recorded[1]))
+    assert set(stock_chart.SECTIONS[1].build(recorded[1])) == set(stock_call.SECTIONS[0].build(recorded[1]))
 
 
 def test_the_platform_runs_the_job_after_its_prices_and_indices(recorded):
@@ -224,14 +224,38 @@ def test_a_job_that_finds_a_thin_fitted_forecast_fails_instead_of_publishing_it(
     thin = method.Forecast(DAY, 800, 0.5, 0.8, {"TCS": (0.6, (90.0, 100.0, 110.0))})
     monkeypatch.setattr(method, "forecast", lambda panel, s=method.V2: thin)
     with pytest.raises(RuntimeError, match="only 1 stocks forecast"):
-        stock_call.STOCK_SECTIONS[0].build(recorded[1])
+        stock_call.SECTIONS[0].build(recorded[1])
 
 
 def test_a_fitted_forecast_becomes_calls_with_a_band_and_the_walk_forward_cases(monkeypatch, recorded):
     stocks = {s: (0.6, (90.0, 100.0, 110.0)) for s in ("TCS", "INFY")}
     monkeypatch.setattr(method, "forecast", lambda panel, s=method.V2: method.Forecast(DAY, 800, 0.5, 0.8, stocks))
     monkeypatch.setattr(method, "refusal", lambda f, s=method.V2: None)
-    built = stock_call.STOCK_SECTIONS[0].build(recorded[1])
+    built = stock_call.SECTIONS[0].build(recorded[1])
     tcs = built["TCS"]
     assert (tcs["verdict"], tcs["chance"], tcs["could_rise_to"], tcs["sell_at_once_at"], tcs["base_cases"]) == ("Buy", 0.6, 110.0, 90.0, 800)
     assert built["RELIANCE"]["verdict"] == "No view yet"  # a stock the model could not score
+
+
+# -- the calls history: each run appends the day's calls (ADR 0024)
+
+def test_two_consecutive_runs_leave_two_dates_of_calls_from_stock_call_and_rank():
+    """The Jobs run on the recorded prices to the day before the last, then to the last: the history holds both dates."""
+    from helpers import REAL_END, REAL_ENV, REAL_START
+
+    from stockpilot.jobs import indices, master, prices_nse, rank
+    from stockpilot.platform import Job, calls_history, run
+    from stockpilot.platform.releases import DirReleases
+
+    store, before = DirReleases(tempfile.mkdtemp()), "2026-12-02"
+    mods = {"prices_nse": prices_nse, "master": master, "indices": indices, "stock_call": stock_call, "rank": rank}
+    for end in (before, REAL_END):
+        reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=end)
+        assert all(r.ok for r in reports), [r.error for r in reports]
+    kept = read_table(store, "calls")
+    assert sorted({str(r["date"]) for r in kept}) == [before, REAL_END]
+    for day in (before, REAL_END):
+        today = [r for r in kept if str(r["date"]) == day]
+        assert sum(r["kind"] == "forecast" for r in today) == 30 and sum(r["kind"] == "rank" for r in today) > 0
+        assert all(r["isin"].startswith("IN") for r in today)
+    assert {c["date"] for c in calls_history.scorecard(store)} == {before, REAL_END}

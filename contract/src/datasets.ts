@@ -1,24 +1,14 @@
 import type { z } from "zod";
 import { CalendarRow, calendarRowCheck } from "./calendar/calendar";
-import { CallsRun, SCREEN_MIN, ScreenRow } from "./calls/calls";
+import { CallsRun } from "./calls/calls";
 import type { JobKind } from "./core/jobs";
 import { PingRow } from "./core/ping";
 import { FACTS_MIN, FactsRow, factsRowCheck } from "./facts/facts";
 import { FeedbackRow } from "./feedback/feedback";
-import { FUND_CALLS_MIN, FundCallRow, fundCallRowCheck } from "./fundcalls/fundcalls";
-import {
-  FUND_HOLDINGS_MIN,
-  FundHoldingsRow,
-  fundHoldingsRowCheck,
-} from "./fundholdings/fundholdings";
 import { FUNDS_MIN, FundRow, fundRowCheck } from "./funds/funds";
 import { RawTrade } from "./kite/kite";
-import { LISTS_MIN_TOP, ListRow, listRowCheck } from "./lists/lists";
-import { DividendsRun, UsPricesRun } from "./money/money";
-import { NewsItemRow } from "./news/news";
 import { PayloadEnvelope, StockPartEnvelope } from "./payload/payload";
-import { RecordRun } from "./record/record";
-import { HistoryRun, MechanicalRun, UniverseRow, universeRowCheck } from "./stocks/stocks";
+import { HistoryRun, UniverseRow, universeRowCheck } from "./stocks/stocks";
 import { MarketRow, marketRowCheck } from "./today/today";
 
 /** One line per dataset (decisions §2 Publishing). Python validates rows against `row`'s generated
@@ -40,8 +30,6 @@ export type Dataset = {
   visibility?: "public" | "private";
   recomputable: boolean;
   row: z.ZodType;
-  /** `rows` (default): Parts. `file`: one content-hashed file per run, only its run record in D1. */
-  delivery?: "rows" | "file";
   /** Extra row check beyond `row`'s schema, run over the rows of the run's Parts at its finish: rows that fail count as held back. */
   rowCheck?: (row: Record<string, unknown>) => string | null;
   /** Run check: a reason fails the run. `rows` (read back from the run's Parts) is present for a dataset that has a row or run check and is not a file. */
@@ -102,45 +90,6 @@ export const datasets = {
     rowCheck: fundRowCheck,
     runCheck: (run) => (run.rowCount < FUNDS_MIN ? "fewer than 100 funds" : null),
   },
-  fund_calls: {
-    name: "fund_calls",
-    job: "funds",
-    schedule: "every night at 21:00 IST, with the funds it is built from",
-    freshnessHours: 72,
-    checks: {
-      row: ["a call row has a call", "a chance has its cases"],
-      run: ["at least 5 rows"],
-    },
-    visibility: "private",
-    recomputable: true,
-    row: FundCallRow,
-    rowCheck: fundCallRowCheck,
-    runCheck: (run) => (run.rowCount < FUND_CALLS_MIN ? "fewer than 5 rows" : null),
-  },
-  fund_call_record: {
-    name: "fund_call_record",
-    job: "funds",
-    table: "fund_call_days",
-    schedule: "every night at 21:00 IST, with the fund calls it records",
-    freshnessHours: 72,
-    checks: { row: ["a call row has a call", "a chance has its cases"], run: [] },
-    visibility: "private",
-    recomputable: false,
-    row: FundCallRow,
-  },
-  fund_holdings: {
-    name: "fund_holdings",
-    job: "fundholdings",
-    schedule:
-      "every night at 22:00 IST (houses publish monthly; a night with nothing new republishes the same month)",
-    freshnessHours: 24 * 45,
-    checks: { row: ["at least one holding"], run: ["at least 20 funds"] },
-    visibility: "private",
-    recomputable: true,
-    row: FundHoldingsRow,
-    rowCheck: fundHoldingsRowCheck,
-    runCheck: (run) => (run.rowCount < FUND_HOLDINGS_MIN ? "fewer than 20 funds" : null),
-  },
   facts: {
     name: "facts",
     job: "facts",
@@ -156,18 +105,6 @@ export const datasets = {
     rowCheck: factsRowCheck,
     runCheck: (run) => (run.rowCount < FACTS_MIN ? "fewer than 100 stocks" : null),
   },
-  screen: {
-    name: "screen",
-    job: "screen",
-    schedule: "every trading day at 22:30 IST",
-    freshnessHours: 72,
-    checks: { row: [], run: ["at least 100 stocks"] },
-    visibility: "public",
-    recomputable: true,
-    row: ScreenRow,
-    delivery: "file",
-    runCheck: (run) => (run.rowCount < SCREEN_MIN ? "fewer than 100 stocks" : null),
-  },
   calls_runs: {
     name: "calls_runs",
     job: "forecast",
@@ -177,34 +114,6 @@ export const datasets = {
     visibility: "public",
     recomputable: true,
     row: CallsRun,
-  },
-  lists: {
-    name: "lists",
-    job: "lists",
-    schedule: "every 30 minutes in market hours, and after the nightly screen",
-    freshnessHours: 72,
-    checks: {
-      row: ["every row has a reason", "every reason has Bengali"],
-      run: ["the Top 10 list has 10 stocks"],
-    },
-    visibility: "public",
-    recomputable: true,
-    row: ListRow,
-    rowCheck: listRowCheck,
-    runCheck: (run) =>
-      (run.rows ?? []).filter((r) => r.list === "top10").length < LISTS_MIN_TOP
-        ? "the Top 10 list has fewer than 10 stocks"
-        : null,
-  },
-  record_runs: {
-    name: "record_runs",
-    job: "record",
-    schedule: "every trading day at 23:30 IST",
-    freshnessHours: 72,
-    checks: { row: ["id is not empty"], run: [] },
-    visibility: "public",
-    recomputable: true,
-    row: RecordRun,
   },
   market: {
     name: "market",
@@ -229,7 +138,7 @@ export const datasets = {
   },
   payload_events: {
     name: "payload_events",
-    job: "announcements",
+    job: "events",
     schedule: "after each Job that feeds Today's Events section, when its content changed",
     freshnessHours: 96,
     checks: { row: ["hash is present"], run: [] },
@@ -258,36 +167,6 @@ export const datasets = {
     recomputable: true,
     row: StockPartEnvelope,
   },
-  dividends: {
-    name: "dividends",
-    job: "dividends",
-    schedule: "every day at 06:45 IST",
-    freshnessHours: 72,
-    checks: { row: ["id is not empty"], run: [] },
-    visibility: "public",
-    recomputable: true,
-    row: DividendsRun,
-  },
-  usprices: {
-    name: "usprices",
-    job: "usprices",
-    schedule: "every day at 06:30 IST",
-    freshnessHours: 72,
-    checks: { row: ["id is not empty"], run: [] },
-    visibility: "public",
-    recomputable: true,
-    row: UsPricesRun,
-  },
-  news_items: {
-    name: "news_items",
-    job: "news",
-    schedule: "every 15 minutes, all day",
-    freshnessHours: 2,
-    checks: { row: ["id, link and title are present"], run: [] },
-    visibility: "public",
-    recomputable: true,
-    row: NewsItemRow,
-  },
   history: {
     name: "history",
     job: "history",
@@ -297,16 +176,6 @@ export const datasets = {
     visibility: "public",
     recomputable: true,
     row: HistoryRun,
-  },
-  mechanical: {
-    name: "mechanical",
-    job: "mechanical",
-    schedule: "every trading day at 21:30 IST",
-    freshnessHours: 72,
-    checks: { row: ["id is not empty"], run: [] },
-    visibility: "public",
-    recomputable: true,
-    row: MechanicalRun,
   },
   universe: {
     name: "universe",

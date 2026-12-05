@@ -47,8 +47,14 @@ it("C-115-1 a Job takes a date range and a rerun of the range is allowed and lea
     ).toBe(200);
     await t.signed("POST", "/api/publish/finish", { ...prov(run_id), rows: rows.length });
     await t.end(run_id, "done");
-    const res = await t.app.request("/api/data/calendar");
-    return (await res.json()) as { run_id: string; rows: unknown[] };
+    const pointer = (await t.db
+      .prepare("select run_id from pointers where dataset = 'calendar'")
+      .first()) as { run_id: string };
+    const part = (await t.db
+      .prepare("select body from parts where dataset = 'calendar' and run_id = ?")
+      .bind(pointer.run_id)
+      .first()) as { body: string };
+    return { run_id: pointer.run_id, rows: (JSON.parse(part.body) as { rows: unknown[] }).rows };
   };
   const first = await runOnce("a1", false);
   // Without rerun the same day's Job is refused; Admin's Recompute reruns it.

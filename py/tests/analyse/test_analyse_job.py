@@ -40,3 +40,16 @@ def test_with_no_model_the_codes_own_call_stands_and_says_why(monkeypatch):
     row = stored(monkeypatch, fake=False)
     assert (row["source"], row["call"], row["chance_pct"]) == ("code", "avoid", 31)
     assert row["summary_en"] is None and row["note"] == "no model token"
+
+
+def test_a_finished_run_writes_its_answer_as_the_stocks_overlay_in_one_store_write(monkeypatch):
+    import json
+
+    monkeypatch.setenv("STOCKPILOT_FAKE_MODEL", "1")
+    w = AnalyseWorker(inputs=INPUTS)
+    run_job("analyse", lambda ctx: run(ctx), door=door(w), subject="abc", day=DAY, out=io.StringIO())
+    (put,) = w.screens_put
+    assert put["key"] == "pointer:overlay:analyse.ABC"
+    body = json.loads(put["body"])
+    assert (body["symbol"], body["day"], body["call"], body["chance_pct"]) == ("ABC", DAY, "avoid", 31)
+    assert body["summary_bn"] and body["stored_at"]

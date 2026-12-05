@@ -7,6 +7,7 @@ import io
 import zipfile
 from datetime import date, datetime
 
+from stockpilot.platform.aliases import alias_table, with_isin
 from stockpilot.platform.job import Item, Output, Policy, Source, Window
 
 ARCHIVES = "https://nsearchives.nseindia.com"
@@ -100,7 +101,10 @@ def _delivery(raw):
     return out
 
 
-def transform(raw):
+READS = ("master",)  # a row with no ISIN (before about 2010) gets it from the master list's symbols, old ones included
+
+
+def transform(raw, tables):
     delivery = {}
     for f in raw.get("n1", []):
         delivery.update(_delivery(f))
@@ -109,7 +113,7 @@ def transform(raw):
         for r in _n2_rows(f):
             r["delivery_qty"], r["delivery_pct"] = delivery.get((r["symbol"], r["series"], r["date"]), (None, None))
             rows.append(r)
-    return rows
+    return with_isin(rows, alias_table(tables["master"], [r for r in rows if r["isin"]]))[0]  # a symbol nobody can place is dropped, never keyed by symbol
 
 
 def _prices_ordered(rows, raw):
@@ -134,5 +138,5 @@ def _row_count_near_source(rows, raw):
     return None
 
 
-OUTPUT = Output(table="prices_raw", key=("date", "symbol", "series"), columns=COLUMNS,
+OUTPUT = Output(table="prices_raw", key=("date", "isin", "series"), columns=COLUMNS, by_year=True,
                 invariants=(_prices_ordered, _volume_not_negative, _row_count_near_source))

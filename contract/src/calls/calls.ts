@@ -174,9 +174,6 @@ export type CallView = z.infer<typeof CallView>;
 export const CallsResponse = z.object({ as_of: z.string().nullable(), calls: z.array(CallView) });
 export type CallsResponse = z.infer<typeof CallsResponse>;
 
-export const CallHistoryResponse = z.object({ symbol: z.string(), calls: z.array(CallView) });
-export type CallHistoryResponse = z.infer<typeof CallHistoryResponse>;
-
 export const CompareResponse = z.object({
   a: CallView.nullable(),
   b: CallView.nullable(),

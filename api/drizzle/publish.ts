@@ -8,7 +8,6 @@ export const pointers = sqliteTable("pointers", {
   asOf: text("as_of").notNull(),
   publishedAt: text("published_at").notNull(),
   rows: integer("rows").notNull(),
-  file: text("file"),
   summary: text("summary").notNull(),
 });
 

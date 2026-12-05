@@ -52,10 +52,9 @@ export const OWNER_TABLES = [
   "layout",
 ] as const;
 
-/** The record tables: never dropped, renamed or emptied, like the owner tables. */
+/** The record tables: never dropped, renamed or emptied, like the owner tables. Calls and their scores are not here: they are
+ * the model store's history (ADR 0024). */
 export const RECORD_TABLES = [
-  "calls",
-  "call_scores",
   "analyse_calls",
   "fund_analyse_calls",
   "postmortems",
@@ -75,24 +74,14 @@ export const datasetKinds = {
   documents: "owner_data",
   calendar: "published_data",
   funds: "published_data",
-  fund_calls: "published_data",
-  fund_call_record: "record",
-  fund_holdings: "published_data",
   facts: "published_data",
-  screen: "published_data",
   calls_runs: "published_data",
-  lists: "published_data",
-  record_runs: "published_data",
   market: "published_data",
   payload_market: "published_data",
   payload_events: "published_data",
   payload_ideas: "published_data",
   payload_stock: "published_data",
-  dividends: "published_data",
-  usprices: "published_data",
-  news_items: "published_data",
   history: "published_data",
-  mechanical: "published_data",
   universe: "published_data",
   feedback: "owner_data",
 } as const satisfies Record<string, DataKind>;

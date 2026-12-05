@@ -43,9 +43,5 @@ export default function routes(ctx: Ctx) {
     return c.json({ date, ...isTradingDay(await loadCalendar(ctx), date) });
   });
 
-  app.get("/api/calendar/status", ctx.guard.secret, async (c) =>
-    c.json(calendarStatus(await loadCalendar(ctx), istDay(ctx.now()))),
-  );
-
   return app;
 }

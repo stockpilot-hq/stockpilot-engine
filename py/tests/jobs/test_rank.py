@@ -13,7 +13,7 @@ from stockpilot.jobs import rank
 from stockpilot.jobs.rank import framework
 from stockpilot.jobs.stock_call import method
 from stockpilot.platform import Job
-from stockpilot.platform.publish import ModelReader, publish_screen_payloads, publish_stock_sections
+from stockpilot.platform.publish import ModelReader, read_table, publish_screen_payloads, publish_stock_sections
 
 DAY = "2026-12-03"
 nan = float("nan")
@@ -75,15 +75,15 @@ def test_a_stock_under_the_liquidity_floor_or_without_history_is_not_ranked():
 # -- the Job on the real recordings
 
 def prices(store):
-    return pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    return read_table(store, "prices_raw")
 
 
 @pytest.fixture(scope="module")
 def built(real_run):
     store, reports = real_run
     assert reports["rank"].ok, reports["rank"].error
-    body = rank.PAYLOADS[0].build([], ModelReader(store))
-    return store, body, rank.STOCK_SECTIONS[0].build(ModelReader(store))
+    body = rank.SECTIONS[0].build([], ModelReader(store))
+    return store, body, rank.SECTIONS[1].build(ModelReader(store))
 
 
 def adjusted(store, symbol):
@@ -102,7 +102,7 @@ def rows_of(body):
 
 def test_the_rank_is_the_same_on_every_run_over_the_recordings(built):
     store, body, _ = built
-    assert rank.PAYLOADS[0].build([], ModelReader(store)) == body
+    assert rank.SECTIONS[0].build([], ModelReader(store)) == body
     assert body["as_of"] == DAY and body["universe"] == 30 and 20 <= body["ranked"] <= 30
 
 
@@ -150,7 +150,7 @@ def test_the_best_stock_is_the_one_the_three_momentum_methods_agree_on(built):
 def test_the_ideas_list_is_the_top_of_the_table_with_one_plain_sentence_each(built):
     _, body, _ = built
     top = body["top"]
-    assert 1 <= len(top) <= rank.TOP and [t["symbol"] for t in top] == body["table"]["symbol"][: len(top)]
+    assert rank.TOP == 50 and 1 <= len(top) <= rank.TOP and [t["symbol"] for t in top] == body["table"]["symbol"][: len(top)]
     for t in top:
         why = t["why"]
         assert re.search("[ঀ-৿]", why["bn"]) and why["en"].endswith(".") and why["en"].count(".") == 1
@@ -188,5 +188,5 @@ def test_a_full_market_still_fits_one_part_under_200_kb(built):
 
 def test_the_job_names_what_it_reads_and_runs_after_it(real_run):
     assert rank.AFTER == ("prices_nse", "master") and rank.SOURCES == []
-    assert [p.key for p in rank.PAYLOADS] == ["ideas"] and [s.section for s in rank.STOCK_SECTIONS] == ["rank"]
+    assert [s.key for s in rank.SECTIONS] == ["ideas", "stock"] and [s.section for s in rank.SECTIONS] == ["ranking", "rank"]
     assert method.rank01(np.array([3.0, 1.0, 2.0])).tolist() == [1.0, 0.0, 0.5]  # the percentile the framework builds on

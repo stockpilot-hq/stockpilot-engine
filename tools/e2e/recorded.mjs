@@ -10,6 +10,7 @@
 //             (a screen's List / Table switch, the chart's range buttons and layer menu);
 //   attrs     [{ selector, name, expect: regex }]: an element's attribute must match (the chart's data-markers);
 //   hover     a selector inside the section to move the mouse over (the chart's readout shows the bar under it);
+//   requests  { "<url part>": n }: exactly n responses came from urls holding the part (a stored screen opens in one request);
 //   widths    sizes to run at (default both);  visible / hidden: { "<size>": [selector] } that must (not) show at that size.
 // jobs.json may add `backfill` ({ jobs, from, to }: a run of the long-history recordings before the main one) and `trades` (INVENTED buys and sells the chart draws as dots, like `holdings`) and `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
 // and `analyse` ({ day, stocks }): the Analyse Job runs for each stock after the platform Jobs, on the fake model (STOCKPILOT_FAKE_MODEL),
@@ -181,7 +182,11 @@ async function openSection(browser, base, c, [size, width, height], lang) {
   const page = await ctx.newPage();
   const bad = [];
   page.on("pageerror", (e) => bad.push(e.message));
-  page.on("response", (r) => r.status() >= 500 && bad.push(`${r.status()} ${r.url()}`));
+  const asked = [];
+  page.on("response", (r) => {
+    asked.push(r.url());
+    if (r.status() >= 500) bad.push(`${r.status()} ${r.url()}`);
+  });
   let t0 = Date.now();
   await page.goto(`${base}${c.path ?? `/${c.screen}`}`);
   const sel = c.selector ?? `[data-pane="${c.section}"]`;
@@ -255,6 +260,10 @@ async function openSection(browser, base, c, [size, width, height], lang) {
       `${tag}: ${a.selector} ${a.name}="${got}" matches /${a.expect}/`,
     );
   }
+  for (const [part, n] of Object.entries(c.requests ?? {})) {
+    const got = asked.filter((u) => u.includes(part)).length;
+    check(got === n, `${tag}: ${got} request(s) to ${part} (want ${n})`);
+  }
   for (const q of c.visible?.[size] ?? [])
     check(await page.locator(q).first().isVisible(), `${tag}: ${q} is visible`);
   for (const q of c.hidden?.[size] ?? [])
@@ -279,6 +288,50 @@ async function openSection(browser, base, c, [size, width, height], lang) {
   await ctx.close();
 }
 
+/** The browser keeps stored screens: a tab opened a second time asks the run pointer and never the screen, and the app's fonts load. */
+async function warmOpen(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const asked = [];
+  const fonts = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname));
+  page.on("response", (r) => {
+    if (r.url().endsWith(".woff2")) fonts.push(r.status());
+  });
+  await page.goto(`${base}/market`, { waitUntil: "networkidle" });
+  const screens = () => asked.filter((u) => u.startsWith("/api/screen/") && u.endsWith("/market"));
+  check(
+    screens().length === 1,
+    `first open of Market: ${screens().length} screen request(s) (want 1)`,
+  );
+  await page.click('a[href="/today"]');
+  await page.waitForLoadState("networkidle");
+  await page.click('a[href="/market"]');
+  await page.waitForSelector("[data-pane=indices]");
+  await page.waitForLoadState("networkidle");
+  check(
+    screens().length === 1,
+    `second open of Market: ${screens().length} screen request(s) in all (want 1)`,
+  );
+  check(
+    asked.filter((u) => u === "/api/pointer/run").length >= 2,
+    "the second open asks the run pointer again",
+  );
+  await page.evaluate(() => document.fonts.ready);
+  const loaded = await page.evaluate(() =>
+    [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family),
+  );
+  check(
+    loaded.some((f) => f.includes("Google Sans Flex")),
+    `the Latin font loads (${loaded.join(", ") || "none"})`,
+  );
+  check(
+    fonts.length > 0 && fonts.every((c) => c === 200),
+    `font files answered ${fonts.join(", ")}`,
+  );
+  await ctx.close();
+}
+
 async function main() {
   if (!existsSync(join(root, "web/dist/index.html")))
     throw new Error("build the web first: pnpm --filter @stockpilot/web build");
@@ -297,6 +350,7 @@ async function main() {
       for (const c of read("checks.json").checks)
         for (const size of SIZES)
           for (const lang of ["en", "bn"]) await openSection(browser, app.base, c, size, lang);
+      await warmOpen(browser, app.base);
     }
   } finally {
     await browser.close();

@@ -1,11 +1,14 @@
-// Today: the approved layout, fed by GET /api/today. A headline that says what to do (or "Nothing to do today."), the
+// Today: the approved layout, made in the browser from the `today` screen (every stock, the filings, the indices) and the owner-data call
+// (what is held, watched and hidden, and the money left). A headline that says what to do (or "Nothing to do today."), the
 // holdings date, the calls grouped Sell, Trim and Buy with why each is there, and the stock pane on the right. Under them:
 // the market line and the filings that touch stocks we hold or watch. A part with no data is left out.
 import {
-  screenRoutes,
+  type StockListRow,
   type TodayAction,
   type TodayCall,
   type TodayResponse,
+  type TodayScreen as TodayScreenPayload,
+  todayView,
 } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { shortDay } from "../../format";
@@ -15,6 +18,8 @@ import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { todayLine } from "../_kit/hooks";
 import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
+import { OwnerGate } from "../_kit/OwnerGate";
+import { useOwnerData } from "../_kit/ownerData";
 import type { StockView, Verdict } from "../_kit/types";
 import { EventsSection } from "./Events";
 import "./today.css";
@@ -71,6 +76,8 @@ export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date
     </p>
   );
 }
+
+const NO_STOCKS: StockListRow[] = [];
 
 function Body({ d }: { d: TodayResponse }) {
   const t = useWords();
@@ -137,18 +144,23 @@ function Body({ d }: { d: TodayResponse }) {
 
 export function TodayScreen() {
   const t = useWords();
+  useOwnerData(); // starts beside the screen read; the body shares its answer
   return (
     <section className="td-wrap">
-      <Pane<TodayResponse>
+      <Pane<TodayScreenPayload>
         bare="titled"
         id="today"
         title={t("today.heading")}
-        route={screenRoutes.today}
+        screen="today"
         asOf="panes.asof.calls"
         updatedAt={(d) => (d.as_of ? `${d.as_of}T15:30:00+05:30` : null)}
         windowHours={72}
       >
-        {(d) => <Body d={d} />}
+        {(screen) => (
+          <OwnerGate list={screen.body.sections.stocks?.stocks ?? NO_STOCKS}>
+            {(owner) => <Body d={todayView(screen, owner)} />}
+          </OwnerGate>
+        )}
       </Pane>
     </section>
   );

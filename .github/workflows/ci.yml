@@ -71,6 +71,8 @@ jobs:
       - run: pnpm gen
       - run: uv sync --frozen --project py
       - run: pnpm --filter @stockpilot/web build
+      - name: App download size
+        run: node tools/bundle-size/report.mjs
       - name: Chromium for the check
         run: |
           npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0

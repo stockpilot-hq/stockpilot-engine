@@ -24,7 +24,6 @@ def problems(files, kind):
 
 
 def test_a_job_with_a_schedule_fails():
-    assert problems({"documents.yml": wf("documents", ["30 1 * * *"])}, "schedule")
     assert problems({"run.yml": wf("run", ["0 * * * *"])}, "schedule")
 
 
@@ -33,7 +32,7 @@ def test_a_workflow_nobody_classified_fails():
 
 
 def test_a_manual_job_needs_no_schedule():
-    assert problems({"analyse.yml": wf("analyse")}, "schedule") == []
+    assert problems({"run.yml": wf("run")}, "schedule") == []
 
 
 def test_a_nested_job_asking_for_more_permission_than_its_caller_gives_fails():
@@ -44,34 +43,7 @@ def test_a_nested_job_asking_for_more_permission_than_its_caller_gives_fails():
     assert problems({"_job.yml": job, "x.yml": caller_ok}, "permission") == []
 
 
-FEEDS = {"on": {"schedule": [{"cron": "30 14 * * *"}], "workflow_dispatch": None}, "permissions": {"contents": "write"}}
-
-
-def feeds(**over):
-    return yaml.safe_dump({"name": "feeds", **{**FEEDS, **over}, "jobs": {"a": {"runs-on": "x", "steps": [{"run": "true"}]}}})
-
-
-def test_feeds_may_have_the_one_schedule():
-    assert wt.check({"feeds.yml": feeds()}) == []
-
-
-def test_a_second_workflow_with_a_schedule_fails():
-    assert problems({"feeds.yml": feeds(), "documents.yml": wf("documents", ["30 1 * * *"])}, "documents.yml")
-
-
-def test_feeds_fails_on_cloudflare_or_production_reads_or_wider_permissions():
-    bad = yaml.safe_dump({"name": "feeds", **FEEDS, "jobs": {"a": {"runs-on": "x", "steps": [{"run": "curl https://x.workers.dev/api/status", "env": {"K": "${{ secrets.CF_TOKEN }}"}}]}}})
-    found = wt.check({"feeds.yml": bad})
-    assert any("Cloudflare" in p for p in found) and any("reads production" in p for p in found)
-    assert wt.check({"feeds.yml": feeds(permissions={"contents": "write", "actions": "write"})})
-
-
-def test_the_repo_has_no_schedule_problems():
-    files = {p.name: p.read_text() for p in WORKFLOWS.glob("*.y*ml")}
-    assert [p for p in wt.check(files) if any(k in p for k in ("schedule", "cron", "classified", "permission"))] == []
-
-
-MORNING = {"on": {"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None}, "permissions": {"contents": "write"}}
+MORNING = {"on": {"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None, "workflow_call": None}, "permissions": {"contents": "write"}}
 
 
 def morning(step="uv run python -m stockpilot.platform --jobs rank", **over):
@@ -95,16 +67,46 @@ def test_morning_needs_dispatch_and_nothing_else():
     assert wt.check(morning(on={"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None, "push": {"branches": ["main"]}}))
 
 
-def test_the_morning_run_is_the_second_timer_after_feeds():
+def test_the_morning_run_is_the_one_timer():
     crons = {}
     for p in WORKFLOWS.glob("*.y*ml"):
         found = wt._crons(yaml.safe_load(p.read_text()))
         if found:
             crons[p.name] = found
-    assert crons == {"feeds.yml": ["30 14 * * *"], "morning.yml": ["10 2 * * *"]}
+    assert crons == {"morning.yml": ["10 2 * * *"]}
 
 
 def test_no_job_workflow_has_a_schedule():
     for name in sorted(wt.MANUAL):
         on = yaml.safe_load((WORKFLOWS / name).read_text()).get(True)
         assert "schedule" not in on, name
+
+
+def test_a_job_that_may_need_the_model_token_runs_on_main_only():
+    """run.yml picks the `models` environment from the registry at run time; its job must still be limited to main."""
+    job = {"runs-on": "x", "environment": "${{ needs.plan.outputs.environment == 'models' && 'models' || '' }}", "steps": [{"run": "true"}]}
+    bad = yaml.safe_dump({"name": "run", "on": {"workflow_dispatch": None}, "jobs": {"merge": job}})
+    assert problems({"run.yml": bad}, "models")
+    good = yaml.safe_dump({"name": "run", "on": {"workflow_dispatch": None}, "jobs": {"merge": {**job, "if": "github.ref == 'refs/heads/main'"}}})
+    assert problems({"run.yml": good}, "models") == []
+
+
+def _deploy(run=None, cond="github.event.workflow_run.conclusion == 'success'"):
+    on = {"workflow_dispatch": None, "workflow_run": run or {"workflows": ["ci"], "types": ["completed"], "branches": ["main"]}}
+    return yaml.safe_dump({"on": on, "jobs": {"deploy": {"if": cond, "runs-on": "x", "steps": [{"run": "true"}]}}})
+
+
+def test_deploy_may_start_when_ci_finishes_on_main():
+    assert wt.check({"deploy.yml": _deploy()}) == []
+
+
+def test_deploy_must_not_start_from_any_other_branch_or_workflow():
+    assert problems({"deploy.yml": _deploy({"workflows": ["ci"], "branches": ["**"]})}, "pull request never deploys")
+
+
+def test_deploy_must_wait_for_a_green_ci():
+    assert problems({"deploy.yml": _deploy(cond="true")}, "concluded `success`")
+
+
+def test_the_real_workflows_pass_the_gate():
+    assert wt.check_dir(WORKFLOWS) == []

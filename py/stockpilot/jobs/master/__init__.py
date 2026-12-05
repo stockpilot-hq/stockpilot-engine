@@ -10,6 +10,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
+from stockpilot.platform.aliases import span
 from stockpilot.platform.job import Extra, Item, Output, Policy, Source, Window
 
 AFTER = ("prices_nse",)
@@ -50,7 +51,7 @@ SOURCES = [
 
 COLUMNS = {"isin": "string", "kind": "string", "name": "string", "nse_symbol": "string", "bse_code": "string", "bse_symbol": "string",
            "amfi_code": "string", "yahoo_ticker": "string", "series": "string", "industry": "string", "listed_on": "date",
-           "delisted_on": "date", "name_variants": "string_list"}
+           "delisted_on": "date", "name_variants": "string_list", "symbol_spans": "string_list", "known_from": "date"}
 MISMATCH_COLUMNS = {"kind": "string", "isin": "string", "symbol": "string", "date": "string", "nse_value": "float64", "bse_value": "float64", "detail": "string"}
 
 
@@ -58,7 +59,7 @@ def _unique_isin(rows, raw):
     return None  # the key `isin` already makes a duplicate a failed run
 
 
-OUTPUT = Output(table="master", key=("isin",), columns=COLUMNS, invariants=(_unique_isin,))
+OUTPUT = Output(table="master", key=("isin",), columns=COLUMNS, invariants=(_unique_isin,), revisable=True)  # append-only: a change to a stock's row appends one (ADR 0012)
 MISMATCHES = Output(table="master_mismatches", key=("kind", "isin", "symbol"), columns=MISMATCH_COLUMNS, cumulative=False)
 
 
@@ -132,16 +133,17 @@ def _history(prices):
     for r in prices:
         if not r.get("isin"):
             continue
-        h = by.setdefault(r["isin"], {"last": "", "symbol": "", "series": "", "symbols": {}})
+        h = by.setdefault(r["isin"], {"last": "", "symbol": "", "series": "", "symbols": {}, "firsts": {}})
         d = _iso(r["date"])
         h["symbols"][r["symbol"]] = max(h["symbols"].get(r["symbol"], ""), d)
+        h["firsts"][r["symbol"]] = min(h["firsts"].get(r["symbol"], d), d)
         if d >= h["last"]:
             h["last"], h["symbol"], h["series"] = d, r["symbol"], r["series"]
     return by
 
 
 def _row(**kw):
-    return {**{c: None for c in COLUMNS}, "name_variants": [], **kw}
+    return {**{c: None for c in COLUMNS}, "name_variants": [], "symbol_spans": [], **kw}
 
 
 def transform(raw, tables):
@@ -175,6 +177,7 @@ def transform(raw, tables):
     for isin, row in rows.items():
         h = hist.get(isin)
         if h:
+            row["symbol_spans"] = sorted(span(s, h["firsts"][s], last) for s, last in h["symbols"].items())  # the days each symbol meant this stock
             row["name_variants"] += [s for s in h["symbols"] if s != row["nse_symbol"] and s not in row["name_variants"]]
     for isin, old in before.items():
         if isin not in rows:

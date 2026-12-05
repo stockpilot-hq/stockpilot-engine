@@ -15,6 +15,7 @@ import { Bannered, installErrorReporting } from "./panekit";
 import { morePane, Shell } from "./shell";
 import "./shell/shell.css";
 import { registerApp } from "./sw/register";
+import "./theme/fonts.css";
 import "./theme/tokens.css";
 import { applyStored, getLang } from "./theme/theme";
 import { WordsProvider } from "./words";

@@ -4,6 +4,7 @@ import io
 from datetime import date
 
 import pyarrow.parquet as pq
+from stockpilot.platform.publish import read_table
 
 from stockpilot.jobs import prices_nse
 from stockpilot.platform.job import Window
@@ -11,7 +12,7 @@ from stockpilot.platform.report import render
 
 
 def prices(store):
-    return pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    return read_table(store, "prices_raw")
 
 
 def test_both_bhavcopy_formats_parse_over_twenty_years_on_the_long_recordings(long_run):
@@ -31,7 +32,7 @@ def test_an_old_format_row_reads_as_published(long_run):
     [hdfc] = [r for r in prices(store) if r["symbol"] == "HDFCBANK" and r["date"].isoformat() == "2006-01-02"]
     assert (hdfc["open"], hdfc["high"], hdfc["low"], hdfc["close"], hdfc["prev_close"]) == (708.75, 719.95, 707.0, 713.45, 708.75)
     assert (hdfc["volume"], hdfc["turnover"], hdfc["series"]) == (268552, 191731436.85, "EQ")
-    assert hdfc["isin"] is None and hdfc["trades"] is None  # the 2006 file has neither column
+    assert hdfc["isin"].startswith("INE") and hdfc["trades"] is None  # the 2006 file has neither column: the ISIN comes from the master list's symbol history
     assert hdfc["delivery_qty"] is None and hdfc["delivery_pct"] is None  # no delivery file that early
 
 
@@ -65,12 +66,13 @@ def test_the_run_report_names_earliest_day_per_source_and_the_gaps_as_ranges(lon
     assert "gaps n2:" in text and ".." in text
 
 
-def test_a_later_daily_run_appends_from_the_watermark(tmp_path):
+def test_a_later_daily_run_appends_from_the_watermark(tmp_path, with_master):
     from helpers import REAL_ENV
 
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
     store = DirReleases(tmp_path / "rel")
+    with_master(store)
     job = Job.from_module("prices_nse", prices_nse)
     run([job], releases=store, env=REAL_ENV, start="2006-01-02", end="2006-01-06")
     first = store.assets("raw-n2-2006")

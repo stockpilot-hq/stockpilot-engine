@@ -68,6 +68,7 @@ export const actionTerms = sqliteTable(
     kind: text("kind").notNull(),
     newIsin: text("new_isin"),
     newSymbol: text("new_symbol"),
+    isin: text("isin"),
     costFraction: real("cost_fraction"),
     price: real("price"),
   },

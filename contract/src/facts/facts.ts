@@ -69,18 +69,6 @@ export const factFigures = (t: string): Figure[] => list(t, Figure);
 
 export const factSimilar = (t: string): string[] => list(t, z.string());
 
-export const FactsResponse = z.object({
-  as_of: z.string().nullable(),
-  facts: FactsRow.omit({ sentences_json: true, figures_json: true, similar_json: true })
-    .extend({
-      sentences: z.array(Sentence),
-      figures: z.array(Figure),
-      similar: z.array(z.string()),
-    })
-    .nullable(),
-});
-export type FactsResponse = z.infer<typeof FactsResponse>;
-
 /** The first reason a row cannot be used, or null. */
 export function factsRowCheck(r: Record<string, unknown>): string | null {
   if (!r.symbol || !r.exchange) return "symbol and exchange are required";
