@@ -110,3 +110,14 @@ def test_deploy_must_wait_for_a_green_ci():
 
 def test_the_real_workflows_pass_the_gate():
     assert wt.check_dir(WORKFLOWS) == []
+
+
+def test_every_job_that_runs_the_platform_generates_the_contract_schemas_first():
+    """The section schemas are generated, not committed: a Job refuses to load without them (found by the first live deploy, 5 Dec)."""
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        for job_id, job in (yaml.safe_load(path.read_text()).get("jobs") or {}).items():
+            steps = job.get("steps") or []
+            runs = [i for i, s in enumerate(steps) if "stockpilot.platform" in str(s.get("run", ""))]
+            gens = [i for i, s in enumerate(steps) if s.get("uses") == "./.github/actions/contract" or "pnpm gen" in str(s.get("run", ""))]
+            for i in runs:
+                assert any(g < i for g in gens), f"{path.name}: job {job_id} runs the platform without generating the schemas first"

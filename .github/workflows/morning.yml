@@ -37,6 +37,7 @@ jobs:
           node-version: 24
       - run: npm install -g @anthropic-ai/claude-code
       - run: uv sync --frozen --project py
+      - uses: ./.github/actions/contract
       - name: Run the Jobs
         shell: bash
         run: uv run --frozen --project py python -m stockpilot.platform --jobs morning | tee -a "$GITHUB_STEP_SUMMARY"
