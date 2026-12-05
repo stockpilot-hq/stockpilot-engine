@@ -51,7 +51,7 @@ SOURCES = [
 
 COLUMNS = {"isin": "string", "kind": "string", "name": "string", "nse_symbol": "string", "bse_code": "string", "bse_symbol": "string",
            "amfi_code": "string", "yahoo_ticker": "string", "series": "string", "industry": "string", "listed_on": "date",
-           "delisted_on": "date", "name_variants": "string_list", "symbol_spans": "string_list"}
+           "delisted_on": "date", "name_variants": "string_list", "symbol_spans": "string_list", "known_from": "date"}
 MISMATCH_COLUMNS = {"kind": "string", "isin": "string", "symbol": "string", "date": "string", "nse_value": "float64", "bse_value": "float64", "detail": "string"}
 
 
@@ -59,7 +59,7 @@ def _unique_isin(rows, raw):
     return None  # the key `isin` already makes a duplicate a failed run
 
 
-OUTPUT = Output(table="master", key=("isin",), columns=COLUMNS, invariants=(_unique_isin,))
+OUTPUT = Output(table="master", key=("isin",), columns=COLUMNS, invariants=(_unique_isin,), revisable=True)  # append-only: a change to a stock's row appends one (ADR 0012)
 MISMATCHES = Output(table="master_mismatches", key=("kind", "isin", "symbol"), columns=MISMATCH_COLUMNS, cumulative=False)
 
 

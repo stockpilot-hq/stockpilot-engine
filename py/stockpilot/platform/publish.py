@@ -12,9 +12,11 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from stockpilot.io.clock import ist_now
 from stockpilot.io.schemas import validate_section
 
 from .job import Output
+from .known_from import IDENTITY, KNOWN_FROM, append_revisions, latest
 
 MODEL_TAG = "model"
 _TYPES = {"string": pa.string(), "int64": pa.int64(), "float64": pa.float64(), "date": pa.date32(), "string_list": pa.list_(pa.string())}
@@ -66,9 +68,18 @@ def _by_key(rows: list[dict], output: Output) -> dict:
     return {tuple(r[c] for c in output.key): r for r in rows}
 
 
-def merge_existing(store, output: Output, rows: list[dict]) -> list[dict]:
+def _history(store, output: Output, rows: list[dict], known_from: str | None) -> list[dict]:
+    """A revisable table's whole history with this run's changed rows appended (ADR 0012): nothing already stored is touched."""
+    have = [r for raw in _files(store, output.table) if raw for r in pq.read_table(io.BytesIO(raw)).to_pylist()]
+    return append_revisions(have, [_norm(r, output) for r in rows], output.key, known_from or ist_now().date().isoformat())
+
+
+def merge_existing(store, output: Output, rows: list[dict], known_from: str | None = None) -> list[dict]:
     """The published table is cumulative: this run's rows replace rows with the same key, all others stay. A year-file
-    table is merged only over the years this run's rows fall in, so only those files are read and returned."""
+    table is merged only over the years this run's rows fall in, so only those files are read and returned. A revisable
+    table appends instead (`known_from`, the run's day) and returns the newest row per key."""
+    if output.revisable:
+        return latest(_history(store, output, rows, known_from), output.key)
     new = [_norm(r, output) for r in rows]
     if not output.cumulative:
         return new
@@ -82,8 +93,11 @@ def merge_existing(store, output: Output, rows: list[dict]) -> list[dict]:
 
 
 def to_parquet(rows: list[dict], output: Output) -> bytes:
-    rows = sorted((_norm(r, output) for r in rows), key=lambda r: tuple(r[c] for c in output.key))
+    order = (*output.key, KNOWN_FROM) if output.revisable else output.key
+    rows = sorted((_norm(r, output) for r in rows), key=lambda r: tuple(r[c] for c in order))
     schema = pa.schema([(c, _TYPES[t]) for c, t in output.columns.items()])
+    if output.revisable:
+        schema = schema.with_metadata({IDENTITY: ",".join(output.key).encode()})
     cols = {c: [_cell(r.get(c), t) for r in rows] for c, t in output.columns.items()}
     buf = io.BytesIO()
     pq.write_table(pa.table(cols, schema=schema), buf, compression="zstd", use_dictionary=False)
@@ -101,8 +115,9 @@ class Published:
     rows: int
 
 
-def publish_table(store, output: Output, rows: list[dict]) -> Published:
-    rows = merge_existing(store, output, rows)
+def publish_table(store, output: Output, rows: list[dict], known_from: str | None = None) -> Published:
+    """`known_from` is the run's day: the day a revisable table's new or changed rows became knowable."""
+    rows = _history(store, output, rows, known_from) if output.revisable else merge_existing(store, output, rows)
     if output.by_year:
         files = {_year_name(output.table, y): [r for r in rows if r["date"].year == y] for y in sorted({r["date"].year for r in rows})}
     else:
@@ -118,9 +133,22 @@ def publish_table(store, output: Output, rows: list[dict]) -> Published:
     return Published(written, digest.hexdigest(), len(rows))
 
 
-def read_table(store, table: str, since: str | None = None) -> list[dict]:
-    """A published model table's rows (from the year of `since` for a year-file table); [] when it has not been published yet."""
-    return [r for raw in _files(store, table, since) if raw for r in pq.read_table(io.BytesIO(raw)).to_pylist()]
+def _identity(schema: pa.Schema) -> tuple[str, ...] | None:
+    meta = (schema.metadata or {}).get(IDENTITY)
+    return tuple(meta.decode().split(",")) if meta else None
+
+
+def read_table(store, table: str, since: str | None = None, as_of: str | None = None, history: bool = False) -> list[dict]:
+    """A published model table's rows (from the year of `since` for a year-file table); [] when it has not been published yet.
+    A revisable table gives the newest row per key known on `as_of` (the newest of all when None), or every row with `history`."""
+    out: list[dict] = []
+    for raw in _files(store, table, since):
+        if not raw:
+            continue
+        t = pq.read_table(io.BytesIO(raw))
+        rows, identity = t.to_pylist(), _identity(t.schema)
+        out += rows if (history or not identity) else latest(rows, identity, as_of)
+    return out
 
 
 PAYLOAD_TAG = "payloads"
@@ -149,14 +177,25 @@ class ModelReader:
     def __init__(self, store):
         self.store = store
 
-    def table(self, table: str, columns: list[str] | None = None, since: str | None = None) -> pa.Table:
-        """The model table as an Arrow table (compact for the wide ones); empty before the first run."""
+    def table(self, table: str, columns: list[str] | None = None, since: str | None = None, as_of: str | None = None) -> pa.Table:
+        """The model table as an Arrow table (compact for the wide ones); empty before the first run. A revisable table
+        gives the newest row per key known on `as_of` (the newest of all when None)."""
         filters = [("date", ">=", date.fromisoformat(since))] if since else None
-        parts = [pq.read_table(io.BytesIO(raw), columns=columns, filters=filters) for raw in _files(self.store, table, since) if raw]
+        parts = []
+        for raw in _files(self.store, table, since):
+            if not raw:
+                continue
+            identity = _identity(pq.read_schema(io.BytesIO(raw)))
+            if identity is None:
+                parts.append(pq.read_table(io.BytesIO(raw), columns=columns, filters=filters))
+                continue
+            full = pq.read_table(io.BytesIO(raw))
+            keep = latest(full.to_pylist(), identity, as_of)
+            parts.append(pa.Table.from_pylist(keep, schema=full.schema).select(columns or full.column_names))
         return pa.concat_tables(parts) if parts else pa.table({c: [] for c in columns or []})
 
-    def rows(self, table: str, columns: list[str] | None = None, since: str | None = None) -> list[dict]:
-        return self.table(table, columns, since).to_pylist()
+    def rows(self, table: str, columns: list[str] | None = None, since: str | None = None, as_of: str | None = None) -> list[dict]:
+        return self.table(table, columns, since, as_of).to_pylist()
 
 
     def days(self, table: str, since: str | None = None) -> list[str]:

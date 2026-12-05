@@ -79,6 +79,7 @@ class Output:
     # changed the database (a row already there with the same values counts none). An empty `key` skips the duplicate check.
     door: Callable[[list[dict]], int] | None = None
     cumulative: bool = True  # False: each run's rows replace the whole table (a report, not a history)
+    revisable: bool = False  # append-only with `known_from` (ADR 0012, 0024): `key` is the row's identity, a revision appends a row, a reader may ask "as of" a day
     by_year: bool = False  # a long table: one parquet file per year of its `date` column (ADR 0024); a run rewrites only the years it adds rows to
 
 

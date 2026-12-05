@@ -239,12 +239,12 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         if rows and job.output.door:
             rep.rows_written = job.output.door(rows)
         elif rows:
-            pub = publish_table(ctx["store"], job.output, rows)
+            pub = publish_table(ctx["store"], job.output, rows, known_from=window.end)
             rep.rows_written = len(rows) if pub.written else 0
         if extra:
             for output, more in extra.tables:
                 check_rows(more, output, raw)
-                if (more or not output.cumulative) and publish_table(ctx["store"], output, more).written:
+                if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=window.end).written:
                     rep.rows_written += len(more)
             rep.rows_written += publish_payloads(ctx["store"], dict(extra.payloads))
             rep.notes.update(extra.notes)
