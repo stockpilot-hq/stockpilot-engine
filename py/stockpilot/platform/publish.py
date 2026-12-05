@@ -261,8 +261,8 @@ def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Calla
         digest = hashlib.sha256(_canonical(body)).hexdigest()
         if digest != state.get("built_hash"):
             state["built_hash"], state["built_at"] = digest, now()
-        if sink is not None and key in PARTS_KEYS and digest != state.get("sent_hash"):
-            as_of = max((v["as_of"] for v in state["sections"].values() if v["as_of"]), default=None)
+        as_of = max((v["as_of"] for v in state["sections"].values() if v["as_of"]), default=None)
+        if sink is not None and key in PARTS_KEYS and as_of and digest != state.get("sent_hash"):  # a payload with no day is kept, not sent
             sink.publish(key, {"key": key, "as_of": as_of, "built_at": now(), "hash": digest, "body": body})
             state["sent_hash"] = digest
             sent += 1

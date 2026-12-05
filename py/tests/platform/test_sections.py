@@ -73,3 +73,12 @@ def test_a_stock_section_that_breaks_its_schema_fails_before_it_is_sent(tmp_path
 def test_a_stock_section_that_keeps_its_schema_is_sent(tmp_path):
     job = Job.from_module("j", module(Section("stock", "rank", lambda model: {"TCS": GOOD_RANK}, stock=True)))
     assert publish_stock_sections(DirReleases(tmp_path), job, Sink()) == 1
+
+
+def test_a_payload_with_no_day_is_kept_but_not_sent(tmp_path):
+    """A Job with nothing to build yet (a weekend with no index levels) has no `as_of`; the Worker refuses a Part with no day,
+    so the send is skipped (found by the first live morning run, 5 Dec)."""
+    job = Job.from_module("j", module(Section("market", "sector", lambda rows, model: {"as_of": None, "sectors": []})))
+    sink = Sink()
+    assert publish_screen_payloads(DirReleases(tmp_path), job, [], sink, lambda: "now") == 0
+    assert sink.sent == []
