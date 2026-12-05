@@ -1,0 +1,75 @@
+"""The Job registry (ADR 0026 B2): one file, `config/jobs.json`, maps every Job to its group, privacy class and environment.
+Adding a Job is its module plus one registry line. These checks fail on drift in either direction, and on a bad AFTER."""
+import pytest
+
+from stockpilot.platform import registry as R
+
+PUBLIC_NONE = {"group": "g", "privacy": "public", "environment": "none"}
+
+
+def entries(**names):
+    return {n: R.Entry(n, **{**PUBLIC_NONE, **over}) for n, over in names.items()}
+
+
+def test_a_job_module_nobody_registered_fails():
+    found = R.problems(entries(a={}), modules={"a", "b"}, after={})
+    assert any("b" in p and "no registry entry" in p for p in found)
+
+
+def test_a_registry_entry_with_no_module_fails():
+    found = R.problems(entries(a={}, ghost={}), modules={"a"}, after={})
+    assert any("ghost" in p and "no module" in p for p in found)
+
+
+def test_an_after_naming_an_unknown_job_fails():
+    found = R.problems(entries(a={}), modules={"a"}, after={"a": ("nope",)})
+    assert any("nope" in p and "unknown" in p for p in found)
+
+
+def test_an_after_cycle_fails():
+    found = R.problems(entries(a={}, b={}), modules={"a", "b"}, after={"a": ("b",), "b": ("a",)})
+    assert any("cycle" in p for p in found)
+
+
+def test_a_bad_privacy_class_or_environment_fails():
+    assert R.problems(entries(a={"privacy": "secret"}), modules={"a"}, after={})
+    assert R.problems(entries(a={"environment": "prod"}), modules={"a"}, after={})
+
+
+def test_a_job_listed_before_the_job_it_follows_is_a_problem():
+    # the registry order is the run order (and the email's order), so it must put a Job after the ones it follows
+    assert any("order" in p for p in R.problems(entries(b={}, a={}), modules={"a", "b"}, after={"b": ("a",)}))
+
+
+def test_a_consistent_registry_has_no_problems():
+    assert R.problems(entries(a={}, b={}), modules={"a", "b"}, after={"b": ("a",)}) == []
+
+
+def test_the_repo_registry_matches_the_job_modules_on_disk():
+    assert R.check() == []
+
+
+def test_a_group_runs_every_job_in_it_in_registry_order():
+    reg = entries(a={"group": "morning"}, b={"group": "other"}, c={"group": "morning"})
+    assert R.expand(["morning"], reg) == ["a", "c"]
+
+
+def test_job_names_and_groups_mix_without_repeats():
+    reg = entries(a={"group": "morning"}, b={"group": "other"}, c={"group": "morning"})
+    assert R.expand(["b", "morning", "a"], reg) == ["a", "b", "c"]
+
+
+def test_a_name_that_is_neither_a_job_nor_a_group_is_refused():
+    with pytest.raises(R.Unregistered, match="nope"):
+        R.expand(["nope"], entries(a={}))
+
+
+def test_the_morning_group_is_the_jobs_the_email_checks_plus_the_flows_saver():
+    assert R.expand(["morning"]) == ["feeds", "prices_nse", "master", "indices", "announcements", "flows", "movers",
+                                      "news_feed", "news_tag", "stock_chart", "stock_call", "rank"]
+
+
+def test_privacy_and_environment_come_from_the_registry():
+    assert R.privacy("documents") == "private" and R.privacy("analyse") == "public"
+    assert R.environment_for(["rank", "analyse"]) == "models" and R.environment_for(["rank"]) == "none"
+    assert R.privacy("not_registered") == "private"  # unknown stays quiet

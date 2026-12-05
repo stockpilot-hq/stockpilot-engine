@@ -1,37 +1,19 @@
-"""Every Job is classed as reading public items or items from the owners' private lists (#281). The class decides what a
-Job's log may carry: a private-list Job prints counts, never a name."""
-import re
-from pathlib import Path
-
+"""Every Job's items are public or private (#281), and the class comes from the Job registry (config/jobs.json): a private-list
+Job prints counts, never a name."""
+from stockpilot.platform import registry
 from stockpilot.runtime.itemclass import PRIVATE, PUBLIC, item_class
 
-REPO = Path(__file__).resolve().parents[3]
-JOBS = REPO / "py" / "stockpilot" / "jobs"
-WORKFLOWS = REPO / ".github" / "workflows"
 
-
-def job_kinds() -> set[str]:
-    """Every kind that can run: a jobs package that defines `run`, or a kind a workflow names."""
-    kinds = {p.parent.name for p in JOBS.glob("*/__init__.py") if re.search(r"^def run\(", p.read_text(), re.MULTILINE)}
-    for wf in WORKFLOWS.glob("*.yml"):
-        text = wf.read_text()
-        kinds |= set(re.findall(r"^\s+kind: ([a-z0-9_]+)\s*$", text, re.MULTILINE))
-        kinds |= set(re.findall(r"stockpilot\.runtime ([a-z0-9_]+)", text))
-    return kinds
-
-
-def test_every_job_kind_is_classed():
-    kinds = job_kinds()
-    assert "analyse" in kinds
-    for kind in kinds:
-        assert item_class(kind) in (PUBLIC, PRIVATE), kind
+def test_every_registered_job_has_a_class():
+    for name in registry.entries():
+        assert item_class(name) in (PUBLIC, PRIVATE), name
 
 
 def test_jobs_whose_items_come_from_the_owners_lists_are_private():
     assert item_class("documents") == PRIVATE
 
 
-def test_a_kind_nobody_classed_is_treated_as_private():
+def test_a_kind_nobody_registered_is_treated_as_private():
     assert item_class("a-new-job") == PRIVATE
 
 

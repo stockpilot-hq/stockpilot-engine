@@ -80,6 +80,9 @@ _Avoid_: performance, history
 One unit of work with a kind, payload, who asked, status (queued, running, done, failed), progress lines and a result summary. Every button and scheduled task is a Job; the page shows its progress. Replaces the v1 Request queue.
 _Avoid_: task, request, ticket
 
+**Job registry**:
+`config/jobs.json`: one line per Job giving its group (`morning`), privacy class and environment (`models` when it needs the model token). The platform runs a Job or a whole group by name through the one run workflow and refuses a name that is not listed. Adding a Job is its module plus one line; a check fails when a module and its line do not match, or an AFTER names an unknown Job or forms a cycle (ADR 0026).
+
 **Ask**:
 (1) An owner's question about one stock, answered by the analyst. (2) One separate wish split out of a feedback message, with its original words, a plain line in English and Bengali, a tag and a status.
 _Avoid_: query, request

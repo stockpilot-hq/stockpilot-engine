@@ -5,15 +5,16 @@ import { istText } from "../app";
 import type { Core, JobRow } from "../jobs/runtime";
 
 export const ENGINE_REPO = "stockpilot-hq/stockpilot-engine";
+export const RUN_WORKFLOW = "run.yml";
 export const PRIVATE_REPO = "stockpilot-hq/stockpilot";
-/** Button Jobs whose workflow is not `<kind>.yml` in the engine repo. `documents` (Refresh) runs privately. */
+/** Button Jobs that run in the private repo, not through the engine's run workflow. `documents` (Refresh) runs privately. */
 export const BUTTON_JOBS: Record<string, { repo: string; workflow: string }> = {
   documents: { repo: PRIVATE_REPO, workflow: "documents.yml" },
 };
 
 export type DispatchDeps = {
   github: GithubBot;
-  /** The workflow file that runs a kind (default `<kind>.yml`). */
+  /** The workflow file that runs a kind (default `run.yml`, the one workflow every Job starts from: ADR 0026 B2). */
   workflowFor?: (kind: string) => string;
   ref?: string;
 };
@@ -24,10 +25,10 @@ export async function dispatchJob(
   const button = BUTTON_JOBS[job.kind];
   await deps.github.dispatchWorkflow({
     repo: button?.repo ?? ENGINE_REPO,
-    workflow: button?.workflow ?? (deps.workflowFor ?? ((k) => `${k}.yml`))(job.kind),
+    workflow: button?.workflow ?? (deps.workflowFor ?? (() => RUN_WORKFLOW))(job.kind),
     ref: deps.ref ?? "main",
     inputs: {
-      kind: job.kind,
+      ...(button ? { kind: job.kind } : { jobs: job.kind }),
       subject: job.subject,
       day: job.day,
       from: job.range_from,

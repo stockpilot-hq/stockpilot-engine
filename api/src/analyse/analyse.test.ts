@@ -117,7 +117,8 @@ describe("analyse routes", () => {
     const first = await app.request("/api/analyse/abc/run", { method: "POST" });
     expect(first.status).toBe(202);
     expect(github.dispatched).toHaveLength(1);
-    expect(github.dispatched[0]?.workflow).toBe("analyse.yml");
+    expect(github.dispatched[0]?.workflow).toBe("run.yml");
+    expect(github.dispatched[0]?.inputs.jobs).toBe("analyse");
     expect(github.dispatched[0]?.inputs.subject).toBe("ABC");
     const second = await app.request("/api/analyse/abc/run", { method: "POST" });
     expect(second.status).toBe(200);
