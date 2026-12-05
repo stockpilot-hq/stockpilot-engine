@@ -11,7 +11,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-RAW_LIMIT = 365  # assets per raw release (GitHub allows 1000; one per day-file keeps a year readable)
+RAW_LIMIT = 900  # assets per raw release (GitHub allows 1000); a source with more files a year than this splits them by Item.part
 
 
 @dataclass(frozen=True)
@@ -21,8 +21,8 @@ class Asset:
     size: int
 
 
-def raw_tag(source: str, day: str) -> str:
-    return f"raw-{source}-{day[:4]}"
+def raw_tag(source: str, day: str, part: str = "") -> str:
+    return f"raw-{source}-{day[:4]}" + (f"-{part}" if part else "")
 
 
 def raw_name(url: str, day: str) -> str:

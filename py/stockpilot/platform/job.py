@@ -25,6 +25,7 @@ class Item:
 
     url: str
     day: str  # YYYY-MM-DD
+    part: str = ""  # splits one year's raw files over several releases (`raw-<source>-<year>-<part>`) where a year holds more than RAW_LIMIT
 
 
 @dataclass(frozen=True)
@@ -39,16 +40,25 @@ class Window:
 
 @dataclass(frozen=True)
 class Source:
-    """`urls` is a list of urls, or a function of the Window yielding urls or Items."""
+    """`urls` is a list of urls, or a function of the Window yielding urls or Items. Two other ways to name files:
+    `symbol_urls(symbol, window)` is asked for every stock on the master list (or the run's own symbol list), and
+    `follow(fetched, window)` names files found inside the answers of the sources listed before it (`fetched` is {source: [Raw]})."""
 
     name: str
-    urls: Iterable[str] | Callable[[Window], Iterable[str | Item]]
+    urls: Iterable[str] | Callable[[Window], Iterable[str | Item]] = ()
     policy: Policy = Policy()
     private: bool = False  # owner data: fetched, used and dropped; never kept in the raw layer (a public release)
     first_day: str | None = None  # the earliest day the source has files for: a run with no `from` and no watermark starts at the earliest of its Job's sources
+    symbol_urls: Callable[[str, Window], Iterable[str | Item]] | None = None
+    follow: Callable[[Mapping[str, list], Window], Iterable[Item]] | None = None
 
-    def items(self, window: Window) -> list[Item]:
-        got = self.urls(window) if callable(self.urls) else self.urls
+    def items(self, window: Window, symbols: Iterable[str] = (), fetched: Mapping[str, list] | None = None) -> list[Item]:
+        if self.follow:
+            got = self.follow(fetched or {}, window)
+        elif self.symbol_urls:
+            got = [i for s in symbols for i in self.symbol_urls(s, window)]
+        else:
+            got = self.urls(window) if callable(self.urls) else self.urls
         return [i if isinstance(i, Item) else Item(i, window.end) for i in got]
 
 

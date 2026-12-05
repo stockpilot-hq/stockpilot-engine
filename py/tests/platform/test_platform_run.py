@@ -143,11 +143,11 @@ def test_raw_files_are_kept_compressed_one_release_per_source_per_year(store):
     assert len(names) == 2 and all(n.endswith(".gz") for n in names)
 
 
-def test_raw_release_holds_at_most_365_files(store):
-    for i in range(365):
+def test_raw_release_holds_at_most_900_files(store):
+    for i in range(900):
         store.put("raw-feed-2026", f"f{i}.gz", b"x")
     [rep] = go([feed_job()], store, FakeSource(GOOD))
-    assert not rep.ok and "365" in rep.error
+    assert not rep.ok and "900" in rep.error
 
 
 def test_replay_answers_from_recordings_and_fails_without_one(store, tmp_path):
