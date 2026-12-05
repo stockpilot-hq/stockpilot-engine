@@ -15,45 +15,108 @@
     "tax_itr": 5
   },
   "screens": {
-    "today": ["auth", "today", "stock_payload", "record", "feedback", "marks", "trades"],
-    "watchlist": ["auth", "watchlist", "marks", "trades"],
-    "ideas": ["auth", "payload", "marks", "trades"],
-    "stock": ["auth", "stock_page", "stock_payload", "analyse", "marks", "trades"],
-    "market": ["auth", "payload"],
-    "portfolio": ["auth", "portfolio", "trades"],
-    "funds": ["auth", "funds_list", "fund_page"],
-    "tax_itr": ["auth", "tax_itr"]
+    "today": [
+      "auth",
+      "today",
+      "stock_payload",
+      "record",
+      "feedback",
+      "marks",
+      "trades"
+    ],
+    "watchlist": [
+      "auth",
+      "watchlist",
+      "marks",
+      "trades"
+    ],
+    "ideas": [
+      "auth",
+      "payload",
+      "marks",
+      "trades"
+    ],
+    "stock": [
+      "auth",
+      "stock_page",
+      "stock_payload",
+      "analyse",
+      "marks",
+      "trades"
+    ],
+    "market": [
+      "auth",
+      "payload"
+    ],
+    "portfolio": [
+      "auth",
+      "portfolio",
+      "trades"
+    ],
+    "funds": [
+      "auth",
+      "funds_list",
+      "fund_page"
+    ],
+    "tax_itr": [
+      "auth",
+      "tax_itr"
+    ]
   },
   "routes": {
     "auth": {
       "ceiling": 2,
-      "paths": ["/api/me"],
+      "paths": [
+        "/api/me"
+      ],
       "probe": []
     },
     "payload": {
       "ceiling": 4,
-      "paths": ["/api/payload/:key"],
-      "probe": ["/api/payload/market"]
+      "paths": [
+        "/api/payload/:key"
+      ],
+      "probe": [
+        "/api/payload/market"
+      ]
     },
     "today": {
       "ceiling": 1000,
-      "paths": ["/api/today"],
-      "probe": ["/api/today"],
+      "paths": [
+        "/api/today"
+      ],
+      "probe": [
+        "/api/today"
+      ],
       "_why": "#378: the owner's small tables (about 30 holdings, 40 watched, the month's budget and buys) plus a head Part and a call Part for each held or watched stock (about 70 stocks x 2 x 2 rows) and the events and market payload Parts: about 600 rows, under this ceiling"
     },
     "watchlist": {
       "ceiling": 1000,
-      "paths": ["/api/watchlist"],
-      "probe": ["/api/watchlist"]
+      "paths": [
+        "/api/watchlist"
+      ],
+      "probe": [
+        "/api/watchlist"
+      ]
     },
     "stock_page": {
       "ceiling": 600,
-      "paths": ["/api/stocks/:symbol", "/api/facts/:symbol", "/api/calls/:symbol"],
-      "probe": ["/api/stocks/ARTX", "/api/facts/ARTX", "/api/calls/ARTX"]
+      "paths": [
+        "/api/stocks/:symbol",
+        "/api/facts/:symbol",
+        "/api/calls/:symbol"
+      ],
+      "probe": [
+        "/api/stocks/ARTX",
+        "/api/facts/ARTX",
+        "/api/calls/ARTX"
+      ]
     },
     "stock_payload": {
       "ceiling": 8,
-      "paths": ["/api/payload/stock/:symbol/:section"],
+      "paths": [
+        "/api/payload/stock/:symbol/:section"
+      ],
       "probe": [
         "/api/payload/stock/ARTX/head",
         "/api/payload/stock/ARTX/chart",
@@ -65,55 +128,99 @@
     "analyse": {
       "_why": "#386: the stock pane's Analyse section reads the newest stored answer (analyse_calls, indexed by symbol and day: 1 row), today's Job run (1 row) and the usual run time (the last 5 finished runs of the kind, by index)",
       "ceiling": 12,
-      "paths": ["/api/analyse/:symbol"],
-      "probe": ["/api/analyse/ARTX"]
+      "paths": [
+        "/api/analyse/:symbol"
+      ],
+      "probe": [
+        "/api/analyse/ARTX"
+      ]
     },
     "trades": {
       "_why": "#381: the stock pane's chart draws our buys and sells as dots, so every stock open reads the trades",
       "ceiling": 500,
-      "paths": ["/api/portfolio/trades"],
-      "probe": ["/api/portfolio/trades"]
+      "paths": [
+        "/api/portfolio/trades"
+      ],
+      "probe": [
+        "/api/portfolio/trades"
+      ]
     },
     "portfolio": {
       "ceiling": 6000,
-      "paths": ["/api/portfolio/overview", "/api/portfolio/holdings"],
-      "probe": ["/api/portfolio/overview", "/api/portfolio/holdings"]
+      "paths": [
+        "/api/portfolio/overview",
+        "/api/portfolio/holdings"
+      ],
+      "probe": [
+        "/api/portfolio/overview",
+        "/api/portfolio/holdings"
+      ]
     },
     "tax_itr": {
       "ceiling": 6000,
-      "paths": ["/api/itr/pack", "/api/money/tax"],
-      "probe": ["/api/itr/pack", "/api/money/tax"]
+      "paths": [
+        "/api/itr/pack",
+        "/api/money/tax"
+      ],
+      "probe": [
+        "/api/itr/pack",
+        "/api/money/tax"
+      ]
     },
     "fund_page": {
       "ceiling": 300,
-      "paths": ["/api/funds/:id"],
-      "probe": ["/api/funds/MADE0001"]
+      "paths": [
+        "/api/funds/:id"
+      ],
+      "probe": [
+        "/api/funds/MADE0001"
+      ]
     },
     "funds_list": {
       "ceiling": 20,
-      "paths": ["/api/funds"],
-      "probe": ["/api/funds?limit=1000"]
+      "paths": [
+        "/api/funds"
+      ],
+      "probe": [
+        "/api/funds?limit=1000"
+      ]
     },
     "record": {
       "ceiling": 2320,
-      "paths": ["/api/record"],
-      "probe": ["/api/record"]
+      "paths": [
+        "/api/record"
+      ],
+      "probe": [
+        "/api/record"
+      ]
     },
     "feedback": {
       "ceiling": 100,
-      "paths": ["/api/feedback"],
-      "probe": ["/api/feedback"]
+      "paths": [
+        "/api/feedback"
+      ],
+      "probe": [
+        "/api/feedback"
+      ]
     },
     "marks": {
       "ceiling": 300,
-      "paths": ["/api/marks"],
-      "probe": ["/api/marks"]
+      "paths": [
+        "/api/marks"
+      ],
+      "probe": [
+        "/api/marks"
+      ]
     },
     "email": {
       "_why": "#384: the morning email page builds Today (the same reads as the today route) for the Apps Script at 08:45 (secret-guarded, /api/email/owner and /api/email/father: the same build, not probed twice) and for the owner's Admin preview; once a day by the sender plus a few previews, counted in the 'morning email' Jobs line",
       "ceiling": 1000,
-      "paths": ["/api/email/preview/:who"],
-      "probe": ["/api/email/preview/owner"]
+      "paths": [
+        "/api/email/preview/:who"
+      ],
+      "probe": [
+        "/api/email/preview/owner"
+      ]
     }
   },
   "not_on_a_screen_open": {
@@ -209,6 +316,18 @@
       "rows_written": 0,
       "_why": "its Parts (a call per stock, about 2,600) and the run record are counted in the 'stock payloads' line below, which holds a head, a chart and a call per stock (about 7,800)"
     },
+    "corporate_actions": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#388: keeps the `corporate_actions` model table (a release asset); no payload, no D1 row"
+    },
+    "results": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#388: keeps the `results` model table (a release asset, quarterly results read from XBRL); no payload, no D1 row"
+    },
     "rank": {
       "platform": true,
       "rows_read": 0,
@@ -257,6 +376,16 @@
     "all Jobs together": {
       "rows_read": 60000,
       "rows_written": 0
+    }
+  },
+  "one_time": {
+    "_why": "#388: writes made once, on the day the backfill's payloads first go out, not every day. They are not in the daily totals above; the day they happen still has to fit the free D1 day (100,000 rows written) together with that day's normal writes.",
+    "backfill payload publish": {
+      "stocks": 2600,
+      "parts_per_stock": 2,
+      "run_record": 1,
+      "rows_written": 5201,
+      "_why": "stock_chart sends one head Part and one chart Part per stock and one run record. A stock's whole series is one chart Part (under 200 KB): days older than two years are weekly, so this publish is the same size as a daily one, and a later run's unchanged Parts write nothing"
     }
   }
 }

@@ -73,3 +73,16 @@ def test_a_recorded_run_reports_no_more_d1_rows_than_its_line(real_run):
         d1_written = rep.payloads_sent * 2  # a payload's Part and the run record
         line = BUDGET["jobs"][name]
         assert d1_written <= line["rows_written"], f"{name} wrote {d1_written} D1 rows, its line allows {line['rows_written']}"
+
+
+def test_the_one_time_backfill_payload_publish_writes_fit_the_free_day_with_the_normal_day(full_run):
+    """#388: the first publish after the backfill sends every stock's head and chart Part once. It is one-off, so it is not in the daily
+    totals, but that day's writes (the normal day plus this) must stay inside the free 100,000 rows a day."""
+    _, reports, parts = full_run
+    line = BUDGET["one_time"]["backfill payload publish"]
+    stocks = len({k.split(".")[0] for k in parts})
+    assert len(parts) == line["parts_per_stock"] * stocks == 60  # the recorded run: 30 stocks, a head and a chart each
+    assert line["stocks"] * line["parts_per_stock"] + line["run_record"] == line["rows_written"]
+    _, written = totals()
+    assert line["rows_written"] + written <= 2 * BUDGET["caps"]["rows_written"], "the backfill day would pass the free D1 day"
+    assert reports["stock_chart"].payloads_sent == len(parts)
