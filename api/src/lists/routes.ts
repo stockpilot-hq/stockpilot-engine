@@ -1,13 +1,9 @@
-// Lists: Worth following (the lists dataset with each stock's call), the screen's counts, the watchlist, star and
-// Not now. A star and a Not now are direct row writes here, with no Job row (checks/C-052-1); Not now rows end after
+// Lists: the watchlist, star and Not now. A star and a Not now are direct row writes here, with no Job row (checks/C-052-1); Not now rows end after
 // a week or a month and Undo removes them (checks/C-053-1).
 import {
   type CallView,
-  type ListRow,
-  type ListsResponse,
   NOT_NOW_FOR,
   NotNowRequest,
-  PUBLIC_LISTS,
   StarRequest,
   type StockHeadPayload,
   type StockRankPayload,
@@ -19,10 +15,9 @@ import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
 import { changesOf } from "../calls/change";
 import { currentCall, latestCallsFrom, readCallParts } from "../calls/latest";
-import { currentPointer } from "../publish/lib";
 import { readCurrentMany } from "../publish/parts";
-import { readDataset, warmStocks } from "../publish/read";
-import { NO_INFO, readInfoParts, stockInfo, stockInfoFrom } from "../stocks/info";
+import { warmStocks } from "../publish/read";
+import { NO_INFO, readInfoParts, stockInfoFrom } from "../stocks/info";
 
 const DAY_MS = 86400_000;
 
@@ -114,56 +109,6 @@ export default function routes(ctx: Ctx) {
       [...calls].map(([symbol, x]) => [symbol, { ...x, change: changes.get(symbol) ?? null }]),
     );
   };
-
-  app.get("/api/lists", ctx.guard.person, async (c) => {
-    const symbolsOf = (r: ListRow[]) => [...new Set(r.map((x) => x.symbol))];
-    const rows = await readDataset<ListRow>(ctx, "lists");
-    const calls = await callsOf(symbolsOf(rows));
-    const info = await stockInfo(ctx, symbolsOf(rows));
-    const screen = await currentPointer(ctx, "screen");
-    const analysed = Number(screen?.summary.analysed);
-    const passed = Number(screen?.summary.passed);
-    const out: ListsResponse = {
-      counts:
-        screen && Number.isFinite(analysed) && Number.isFinite(passed)
-          ? { analysed, passed, as_of: screen.asOf }
-          : null,
-      lists: PUBLIC_LISTS.map((list) => {
-        const mine = rows.filter((r) => r.list === list).sort((a, b) => a.position - b.position);
-        return {
-          list,
-          updated_at: mine.reduce<ListRow["updated_at"] | null>(
-            (m, r) => (m && m > r.updated_at ? m : r.updated_at),
-            null,
-          ),
-          rows: mine.map((r) => ({
-            ...r,
-            ...(info.get(r.symbol.toUpperCase()) ?? NO_INFO),
-            call: calls.get(r.symbol) ?? null,
-          })),
-        };
-      }),
-    };
-    return c.json(out);
-  });
-
-  /** What the lists Job reads (Job only): the latest screen file, and the latest calls. */
-  app.get("/api/lists/inputs", ctx.guard.ingest, async (c) => {
-    const screen = await currentPointer(ctx, "screen");
-    const calls = (
-      (await ctx.d1
-        .prepare(
-          "select c.symbol, c.exchange, c.verdict, c.chance from calls c join (select exchange, symbol, max(made_on) as m from calls group by exchange, symbol) l on l.exchange = c.exchange and l.symbol = c.symbol and l.m = c.made_on where c.horizon_days = 63",
-        )
-        .all()) as {
-        results: { symbol: string; exchange: string; verdict: string; chance: number | null }[];
-      }
-    ).results;
-    return c.json({
-      screen: screen?.file ? { file: `/data/${screen.file}`, as_of: screen.asOf } : null,
-      calls,
-    });
-  });
 
   app.get("/api/watchlist", ctx.guard.person, async (c) => {
     const now = istText(ctx.now());

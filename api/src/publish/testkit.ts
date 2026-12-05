@@ -1,13 +1,13 @@
-// Test helpers for the publishing checks: the real app over SQLite with the publish and data areas
-// pointed at small test datasets (a file dataset, row and run checks).
+// Test helpers for the publishing checks: the real app over SQLite with the publish area
+// pointed at small test datasets (row and run checks).
 import { type Dataset, kindOf } from "@stockpilot/contract";
 import { z } from "zod";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry } from "../../migrate/discover";
-import { createApp, sign } from "../app";
-import { dataRoutes } from "../data/routes";
+import { type Ctx, createApp, sign } from "../app";
 import { KEY } from "../testkit";
-import { type Datasets, defaultDatasets } from "./lib";
+import { currentPointer, type Datasets, defaultDatasets } from "./lib";
+import { readList } from "./read";
 import { publishRoutes } from "./routes";
 
 export const Item = z.object({ id: z.string().min(1), n: z.number() });
@@ -34,13 +34,12 @@ const testOnly = {
     name: "big",
     checks: { row: [], run: ["at least two rows"] },
     row: Item,
-    delivery: "file",
     runCheck: (run) => (run.rowCount < 2 ? "too few rows" : null),
   },
 } satisfies Record<string, Dataset>;
 export const testDatasets: Datasets = { ...defaultDatasets, ...testOnly };
 
-export async function publishApp(opts: { now?: () => Date; fetch?: typeof fetch } = {}) {
+export async function publishApp(opts: { now?: () => Date } = {}) {
   const db = new SqliteD1();
   const sql: string[] = [];
   const prepare = db.prepare.bind(db);
@@ -51,11 +50,7 @@ export async function publishApp(opts: { now?: () => Date; fetch?: typeof fetch 
   const registry = await loadRegistry();
   const kindFor = (n: string) => (n in testOnly ? "published_data" : kindOf(n));
   registry.areas = registry.areas.map((a) =>
-    a.name === "publish"
-      ? { ...a, routes: (ctx) => publishRoutes(ctx, testDatasets, kindFor) }
-      : a.name === "data"
-        ? { ...a, routes: (ctx) => dataRoutes(ctx, { datasets: testDatasets, fetch: opts.fetch }) }
-        : a,
+    a.name === "publish" ? { ...a, routes: (ctx) => publishRoutes(ctx, testDatasets, kindFor) } : a,
   );
   const env = { INGEST_HMAC_KEY: KEY, HEALTH_SECRET: "h".repeat(24), SP_ENV: "dev" } as never;
   const app = createApp({ d1: db, env, registry, version: "v1", now: opts.now });
@@ -84,8 +79,19 @@ export async function publishApp(opts: { now?: () => Date; fetch?: typeof fetch 
     await parts(dataset, run_id, rs);
     return finish(dataset, run_id, { rows: rs.length, ...extra });
   };
-  const read = (dataset: string, headers: Record<string, string> = {}) =>
-    app.request(`/api/data/${dataset}`, { headers });
+  /** What readers see of a dataset now: its current run's rows and summary (no run: no rows). */
+  const read = async (dataset: string) => {
+    const ctx = { d1: db, now: opts.now ?? (() => new Date()) } as unknown as Ctx;
+    const p = await currentPointer(ctx, dataset);
+    return Response.json({
+      dataset,
+      run_id: p?.runId ?? null,
+      as_of: p?.asOf ?? null,
+      published_at: p?.publishedAt ?? null,
+      rows: p ? (await readList(ctx, dataset)).rows : [],
+      summary: p?.summary ?? {},
+    });
+  };
   return { app, db, parts, finish, publish, read, signed, prov, sql };
 }
 export const items = (n: number, from = 0) =>

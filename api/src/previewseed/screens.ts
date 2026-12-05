@@ -315,7 +315,6 @@ export async function seedScreens(
   // Replace every table this seed owns.
   for (const t of [
     "stock_history",
-    "stock_series",
     "calls",
     "holdings",
     "trades",
@@ -399,24 +398,6 @@ export async function seedScreens(
       c: histDates.map((d) => tail.find((h) => h.date === d)?.close ?? null),
       p: tail.at(-1)?.prev_close ?? null,
     });
-    // Held and watched stocks also carry the long series as one blob (what the history Job's `series` subject stores),
-    // ending five days before the newest day; the newer days come from stock_history.
-    if (heldSymbols.has(c.symbol) || watchedSymbols.has(c.symbol)) {
-      const cut = series.at(-6)?.date ?? "";
-      out.push(
-        q(
-          "insert into stock_series (symbol, exchange, as_of, body) values (?,?,?,?)",
-          c.symbol,
-          "NSE",
-          cut,
-          JSON.stringify(
-            series
-              .filter((h) => h.date <= cut)
-              .map((h) => [h.date, h.open, h.high, h.low, h.close, h.prev_close, h.volume]),
-          ),
-        ),
-      );
-    }
     for (const h of series)
       out.push(
         q(

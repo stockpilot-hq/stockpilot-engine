@@ -1,9 +1,7 @@
 // C-025-4: the call line is one money function; Today and the email render the same line from fixtures.
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { makeApp } from "../api/src/testkit";
 import { callLine } from "../money/src/callline/callline";
-import { callBase } from "./calls-fixture";
 
 const call = (symbol: string, verdict: string, chance: number | null) => ({
   symbol,

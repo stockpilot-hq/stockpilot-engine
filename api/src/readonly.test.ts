@@ -3,8 +3,6 @@
 import { expect, it } from "vitest";
 import { SqliteD1 } from "../../adapters/src/core";
 import { makeAuthApp, OWNER } from "./auth/testkit";
-import { seedScreens } from "./previewseed/screens";
-import { makeApp } from "./testkit";
 
 const WRITE = /^\s*(insert|update|delete|replace|create|drop|alter)\b/i;
 
@@ -46,21 +44,6 @@ class RefusingD1 extends SqliteD1 {
     });
   }
 }
-
-const NOW = () => new Date("2026-11-28T06:00:00Z");
-
-it("GET /api/stocks/:symbol still answers when recording the watch is refused", async () => {
-  const db = new RefusingD1();
-  const t = await makeApp({ now: NOW, db });
-  await t.app.request("/api/ping");
-  await seedScreens(db as never, { now: NOW });
-  db.refuse = true;
-  const res = await t.app.request("/api/stocks/ARTX");
-  expect(res.status).toBe(200);
-  const body = (await res.json()) as { known: boolean; entry: { name: string } | null };
-  expect(body.known).toBe(true);
-  expect(body.entry?.name).toBeTruthy();
-});
 
 it("POST /login says sign-in is unavailable until 5:30 am when writes are refused", async () => {
   const db = new RefusingD1();

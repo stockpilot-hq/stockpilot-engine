@@ -44,8 +44,9 @@
     },
     "stock_page": {
       "ceiling": 600,
-      "paths": ["/api/stocks/:symbol", "/api/facts/:symbol", "/api/calls/:symbol"],
-      "probe": ["/api/stocks/ARTX", "/api/facts/ARTX", "/api/calls/ARTX"]
+      "paths": ["/api/facts/:symbol", "/api/calls/:symbol"],
+      "probe": ["/api/facts/ARTX", "/api/calls/ARTX"],
+      "_why": "the stock pane's facts and call history reads (the stock itself comes from its payload Parts)"
     },
     "stock_payload": {
       "ceiling": 8,
@@ -88,25 +89,16 @@
     }
   },
   "not_on_a_screen_open": {
-    "_why": "Person-facing GET routes that read D1 but no screen opens as part of its normal load (menus, admin, one-off tools, routes the old Market and News panes still call until their tickets rebuild them). A ticket that puts one on a screen moves it into `routes` with a ceiling.",
+    "_why": "Person-facing GET routes that read D1 but no screen opens as part of its normal load (menus, admin, one-off tools). A ticket that puts one on a screen moves it into `routes` with a ceiling.",
     "paths": [
       "/api/admin/state",
-      "/api/calls",
-      "/api/calls/compare",
-      "/api/data/:dataset",
       "/api/documents/:id",
       "/api/errors",
       "/api/flags",
       "/api/job/run",
       "/api/layout",
-      "/api/lists",
       "/api/market/indices",
-      "/api/og",
       "/api/ping",
-      "/api/portfolio/corporate-actions",
-      "/api/portfolio/settings",
-      "/api/publish/runs",
-      "/api/stocks/:symbol/history",
       "/api/stocks/info",
       "/api/sync",
       "/api/whatsnew",

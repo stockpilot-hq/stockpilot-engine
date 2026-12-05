@@ -1,12 +1,9 @@
 // Serving a screen payload (ADR 0019): one session check, one pointer-plus-Part read, ETag = content hash, 304 on a
-// match, and a cache seam that takes the payload read to zero when it holds the answer.
+// match.
 import { type MarketPayload, payloadDataset, stockPart } from "@stockpilot/contract";
-import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import type { Ctx } from "../app";
 import { MeasuredD1 } from "../db/rowsread";
 import { makeApp } from "../testkit";
-import { type PayloadCache, payloadApp } from "./routes";
 
 const HASH = "a".repeat(64);
 const ENVELOPE: MarketPayload = {
@@ -176,49 +173,5 @@ describe("stockPart", () => {
     expect(stockPart("M&M", "head")).toBe("m-and-m.head");
     expect(stockPart("TCS", "call")).toBe("tcs.call");
     expect(stockPart("BAJAJ-AUTO", "head")).toBe("bajaj-auto.head");
-  });
-});
-
-describe("the cache seam", () => {
-  function fakeCache(): PayloadCache & { puts: number; hits: number } {
-    const kept = new Map<string, Response>();
-    return {
-      puts: 0,
-      hits: 0,
-      async match(k) {
-        const r = kept.get(k);
-        if (r) this.hits++;
-        return r?.clone();
-      },
-      async put(k, r) {
-        this.puts++;
-        kept.set(k, r.clone());
-      },
-    };
-  }
-  const withCache = async (cache: PayloadCache) => {
-    const t = await withPayload();
-    const ctx = {
-      guard: { person: async (_c: unknown, next: () => Promise<void>) => next() },
-      d1: t.db,
-      now: () => new Date("2026-11-21T06:00:00Z"),
-    };
-    const app = new Hono().route("/", payloadApp(ctx as unknown as Ctx, cache));
-    return { app, db: t.db };
-  };
-
-  it("the second open reads no payload row and says how long the answer may be reused", async () => {
-    const cache = fakeCache();
-    const { app, db } = await withCache(cache);
-    const first = await app.request("/api/payload/market");
-    expect(first.headers.get("cache-control")).toBe(
-      "public, max-age=60, stale-while-revalidate=600",
-    );
-    expect(cache.puts).toBe(1);
-    db.reset();
-    const second = await app.request("/api/payload/market");
-    expect(await second.json()).toEqual(ENVELOPE);
-    expect(cache.hits).toBe(1);
-    expect(db.log).toHaveLength(0); // 0 statements for the payload on a hit
   });
 });

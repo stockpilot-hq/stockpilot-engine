@@ -1,7 +1,7 @@
 // One stock shows one verdict everywhere (v3.1 S4): Today, the lists, the watchlist and the Stock pane read the same call.
 // The night's `calls_runs` parts hold every stock's newest call; the `calls` table keeps only what was shown, so it can
 // hold an older day. A screen that read the table said Hold where Today, reading the parts, said Buy.
-import type { CallHistoryResponse, ListsResponse, WatchlistResponse } from "@stockpilot/contract";
+import type { CallHistoryResponse, WatchlistResponse } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { seedScreens } from "../previewseed/screens";
 import { makeApp } from "../testkit";
@@ -20,7 +20,7 @@ const json = async <T>(t: Awaited<ReturnType<typeof seeded>>, path: string) =>
 const stored = (id: string, day: string, verdict: string, chance: number, horizon: number) =>
   `insert into calls values ('${id}','CHPH','NSE','${day}','${verdict}',${chance},${horizon},240,0.5,0.4,0.6,900,800,700,0,'[]',60,30,'m');`;
 
-it("a stock has the same verdict on Watchlist, the lists and the Stock pane, whatever the calls table holds", async () => {
+it("a stock has the same verdict on Watchlist and the Stock pane, whatever the calls table holds", async () => {
   const t = await seeded();
   // The `delete from calls` below only sets up fixtures in a throwaway test database; no product code deletes calls
   // (check C-035-1 scans api/src/calls/ for that, and this file sits outside it for that reason).
@@ -32,10 +32,6 @@ it("a stock has the same verdict on Watchlist, the lists and the Stock pane, wha
   );
   const wl = await json<WatchlistResponse>(t, "/api/watchlist");
   expect(wl.items.find((i) => i.id === "CHPH")?.call?.verdict).toBe("Buy");
-
-  const lists = await json<ListsResponse>(t, "/api/lists");
-  for (const l of lists.lists)
-    for (const r of l.rows) if (r.symbol === "CHPH") expect(r.call?.verdict).toBe("Buy");
 
   const pane = await json<CallHistoryResponse>(t, "/api/calls/CHPH");
   const newest = pane.calls.reduce((m, c) => (c.made_on > m ? c.made_on : m), "");
