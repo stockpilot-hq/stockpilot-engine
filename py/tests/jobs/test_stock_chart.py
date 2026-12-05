@@ -4,6 +4,7 @@ import io
 import json
 
 import pyarrow.parquet as pq
+from helpers import list_stocks
 
 from stockpilot.jobs import stock_chart
 from stockpilot.platform.publish import ModelReader, read_table
@@ -138,6 +139,7 @@ def test_a_stock_that_stopped_trading_long_before_the_newest_day_has_no_payload(
 
     store = DirReleases(tmp_path)
     publish_table(store, OUTPUT, [r("LIVE", "2026-10-01"), r("LIVE", "2026-12-03"), r("GONE", "2026-10-01")])
+    list_stocks(store, "INELIVE", "INEGONE")
     assert set(built(store)["head"]) == {"LIVE"} == set(built(store)["chart"])
 
 

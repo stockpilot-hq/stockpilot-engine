@@ -12,7 +12,7 @@ from stockpilot.platform.publish import (
     publish_table,
     stock_shard,
 )
-from stockpilot.platform.calls_history import CALLS  # after publish: calls_history imports it
+from stockpilot.platform.calls_history import CALLS
 from stockpilot.platform.job import Job, Output, Section
 from stockpilot.platform.releases import DirReleases
 

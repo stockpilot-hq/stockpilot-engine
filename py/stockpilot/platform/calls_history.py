@@ -14,11 +14,9 @@ import sqlite3
 import sys
 import tempfile
 
-from stockpilot.jobs.stock_call import calls as call_text
-
 from .aliases import alias_table, isin_on
 from .job import Output
-from .publish import publish_table, read_table
+from .publish import ModelReader, publish_table, read_table
 
 EXCHANGE = "NSE"
 MODEL_VERSION = "stock_call-1"  # D1 rows keep the version they were made with
@@ -42,38 +40,18 @@ def call_id(call: dict) -> str:
     return f"{call['exchange']}:{call['symbol']}:{call['date']}:{call['horizon_days']}"
 
 
-def _isins(bodies: dict[str, dict], master: list[dict]) -> dict[str, str]:
-    aliases = alias_table(master)
-    got = {s: isin_on(aliases, s, b["as_of"]) for s, b in bodies.items()}
-    missing = sorted(s for s, i in got.items() if not i)
-    if missing:
-        raise RuntimeError(f"{len(missing)} calls name a symbol the master list cannot place ({', '.join(missing[:5])}); a call is never kept without its ISIN")
-    return got
-
-
-def _row(**given) -> dict:
+def row(**given) -> dict:
+    """One row of the calls table; a column not given is empty."""
     return {c: given.get(c) for c in CALLS.columns}
 
 
-def forecast_rows(bodies: dict[str, dict], master: list[dict]) -> list[dict]:
-    """The day's `call` sections (symbol -> body) as rows of the calls table."""
-    isin = _isins(bodies, master)
-    out = []
-    for symbol, b in bodies.items():
-        n, rate = b["base_cases"], b["base_rate"]
-        out.append(_row(
-            date=b["as_of"], isin=isin[symbol], symbol=symbol, exchange=EXCHANGE, kind="forecast", horizon_days=b["horizon_days"], verdict=b["verdict"],
-            chance=b["chance"], base_cases=n, base_rate=rate, sell_line=call_text.SELL_AT, buy_line=call_text.BUY_AT, could_rise_to=b["could_rise_to"],
-            would_buy_at=None, sell_at_once_at=b["sell_at_once_at"], limited=int(b["limited"]), sentences_json=json.dumps(b["sentences"], ensure_ascii=False),
-            similar_n=n, similar_beat=round(rate * n) if rate is not None else 0, model_version=MODEL_VERSION, low=b["low"], likely=b["likely"], high=b["high"]))
-    return out
-
-
-def rank_rows(bodies: dict[str, dict], master: list[dict]) -> list[dict]:
-    """The day's `rank` sections (symbol -> body) as rows of the calls table: the rank is the call, there is no verdict."""
-    isin = _isins(bodies, master)
-    return [_row(date=b["as_of"], isin=isin[s], symbol=s, exchange=EXCHANGE, kind="rank", horizon_days=0, rank=b["rank"], of=b["of"], score=b["score"])
-            for s, b in bodies.items()]
+def place(bodies: dict[str, dict], isins: dict[str, str]) -> dict[str, str]:
+    """Each body's ISIN by its symbol. The ISINs come from the price rows the call was made from, which always carry one, so a
+    symbol with none is a bug in the caller: a call is never kept without its ISIN."""
+    missing = sorted(s for s in bodies if not isins.get(s))
+    if missing:
+        raise RuntimeError(f"{len(missing)} calls name a symbol with no ISIN ({', '.join(missing[:5])}); a call is never kept without its ISIN")
+    return {s: isins[s] for s in bodies}
 
 
 def scorecard(store, since: str | None = None) -> list[dict]:
@@ -100,20 +78,31 @@ def _dicts(db: sqlite3.Connection, sql: str) -> list[dict]:
     return [dict(zip(names, row)) for row in cur.fetchall()]
 
 
-def import_d1(store, db: sqlite3.Connection, master: list[dict]) -> dict:
-    """Copy every row of the D1 `calls` and `call_scores` tables into the history. A call whose symbol the master list cannot place
-    is kept with an empty ISIN (a record is never dropped) and named in `unplaced`. Copying again adds nothing."""
-    aliases = alias_table(master)
+def price_days(store) -> list[dict]:
+    """The first and last day each (symbol, ISIN) pair has a price, as two rows each: the days an exchange-traded fund or any other
+    symbol that is not on the master list's stocks was seen under its ISIN. Reads three columns of `prices_raw` only."""
+    t = ModelReader(store).table("prices_raw", ["symbol", "isin", "date"])
+    if not t.num_rows:
+        return []
+    spans = t.group_by(["symbol", "isin"]).aggregate([("date", "min"), ("date", "max")]).to_pylist()
+    return [{"symbol": r["symbol"], "isin": r["isin"], "date": d} for r in spans for d in (r["date_min"], r["date_max"])]
+
+
+def import_d1(store, db: sqlite3.Connection, master: list[dict], prices: list[dict] = ()) -> dict:
+    """Copy every row of the D1 `calls` and `call_scores` tables into the history. A symbol is placed through the master list, then
+    through `prices` (rows of symbol, ISIN and day: an ETF is priced but not on the master list). A call neither can place is kept
+    with an empty ISIN (a record is never dropped) and named in `unplaced`. Copying again adds nothing."""
+    aliases = alias_table(master, prices)
     calls, unplaced, isin_of = [], set(), {}
     for r in _dicts(db, "select * from calls order by made_on, id"):
         isin = isin_on(aliases, r["symbol"], r["made_on"]) or ""
         if not isin:
             unplaced.add(r["symbol"])
-        row = _row(date=r["made_on"], isin=isin, symbol=r["symbol"], exchange=r["exchange"], kind="forecast",
+        made = row(date=r["made_on"], isin=isin, symbol=r["symbol"], exchange=r["exchange"], kind="forecast",
                    **{c: r[c] for c in ("horizon_days", "verdict", "chance", "base_cases", "base_rate", "sell_line", "buy_line", "could_rise_to",
                                         "would_buy_at", "sell_at_once_at", "limited", "sentences_json", "similar_n", "similar_beat", "model_version")})
         isin_of[r["id"]] = isin
-        calls.append(row)
+        calls.append(made)
     scores = [{"date": r["scored_on"], "call_id": r["call_id"], "isin": isin_of.get(r["call_id"], ""), **{f: r[f] for f in SCORE_FIELDS}}
               for r in _dicts(db, "select * from call_scores order by scored_on, call_id")]
     if calls:
@@ -134,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     imp.add_argument("--local", default=None, help="a folder to use instead of GitHub releases")
     a = ap.parse_args(argv)
     store = DirReleases(a.local) if a.local else SharedFolder(GithubReleases(os.environ["GITHUB_REPOSITORY"]), tempfile.mkdtemp(prefix="model-"))
-    report = import_d1(store, sqlite3.connect(a.sqlite), read_table(store, "master"))
+    report = import_d1(store, sqlite3.connect(a.sqlite), read_table(store, "master"), price_days(store))
     print(json.dumps(report))
     return 0
 

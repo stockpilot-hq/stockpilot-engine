@@ -64,3 +64,12 @@ def test_an_error_or_empty_feed_is_reported_and_does_not_fail(reply):
     summary = feeds.save(answer(reply), store)
     assert store.assets == {}
     assert "no flows saved" in summary
+
+
+def test_a_replayed_run_reads_the_recorded_feed_and_reaches_no_network(monkeypatch):
+    """STOCKPILOT_REPLAY: the Job answers from the recordings (the same feed the flows Job replays) and keeps nothing."""
+    from helpers import REAL
+
+    monkeypatch.setenv("STOCKPILOT_REPLAY", str(REAL))
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)  # the real store needs it; a replayed run must not ask for it
+    assert feeds.run(None).startswith(("saved flows/", "no flows saved: the feed answered"))

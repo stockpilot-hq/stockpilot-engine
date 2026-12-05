@@ -437,7 +437,7 @@ def publish_stock_sections(store, job, sink) -> int:
     for sec in job.stock_sections:
         built = sec.build(reader)
         if sec.record and built:  # the day's calls join the history (one file per date), sink or not
-            publish_table(store, CALLS, sec.record(built, reader.rows("master")))
+            publish_table(store, CALLS, sec.record(built, reader))
         _keep_in_shards(store, sec.section, built)
         for symbol, body in built.items():
             validate_section(sec.key, sec.section, body)

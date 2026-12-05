@@ -1,5 +1,5 @@
 {
-  "_why": "The Jobs the recorded whole-app run executes (with the fake model: Haiku tagging and Analyse make no Claude call; `analyse` lists the stocks whose Analyse Job runs after them, for the given day), in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are the real ones in py/tests/fixtures/real, replayed over their whole window (see its MANIFEST.json). `watchlist` is the stocks the run stars in the app before it opens any page, oldest first: the last one is the Watchlist's top row. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `trades` are INVENTED too: the buys and sells the chart draws as dots (two buys and a sell of INFY, one buy of TCS).",
+  "_why": "`jobs` names the `morning` group of config/jobs.json, so a Job added to the registry runs here with no edit here, and `results`. The Jobs the recorded whole-app run executes (with the fake model: Haiku tagging and Analyse make no Claude call; `analyse` lists the stocks whose Analyse Job runs after them, for the given day), in any order (the platform orders them by `after`). Every data ticket adds its Job here and its sections to checks.json. The recordings are the real ones in py/tests/fixtures/real, replayed over their whole window (see its MANIFEST.json). `watchlist` is the stocks the run stars in the app before it opens any page, oldest first: the last one is the Watchlist's top row. `holdings` are INVENTED (owner data never enters the public repo): one stock far above the single-stock cap, so Today has a Trim to show; they are written as one Kite sync dated 2 Dec. `trades` are INVENTED too: the buys and sells the chart draws as dots (two buys and a sell of INFY, one buy of TCS).",
   "backfill": {
     "_why": "#388: the five long-history stocks (RELIANCE, HDFCBANK, TCS, INFY, ITC) from the first recorded day, the old bhavcopy of 2006 to the UDiFF one of 2025, before the recent set is run on top",
     "jobs": ["prices_nse"],
@@ -8,20 +8,7 @@
   },
   "from": "2025-05-02",
   "to": "2026-12-03",
-  "jobs": [
-    "prices_nse",
-    "master",
-    "indices",
-    "events",
-    "flows",
-    "movers",
-    "stock_chart",
-    "stock_call",
-    "news_tag",
-    "rank",
-    "stock_list",
-    "results"
-  ],
+  "jobs": ["morning", "results"],
   "analyse": {
     "day": "2026-12-03",
     "stocks": ["TCS"]
@@ -78,6 +65,15 @@
       "date": "2026-03-02",
       "quantity": 10,
       "price": 3000
+    }
+  ],
+  "etfs": [
+    {
+      "_why": "an exchange-traded fund as production holds them: priced as EQ under an INF ISIN, absent from the master list's equity file; the first morning run on the full market failed on 366 of them (#394)",
+      "symbol": "ABSLLIQUID",
+      "isin": "INF000ETF001",
+      "close": 100.0,
+      "days": ["2026-12-02", "2026-12-03"]
     }
   ]
 }
