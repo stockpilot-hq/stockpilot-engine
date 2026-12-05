@@ -11,7 +11,7 @@
 //   attrs     [{ selector, name, expect: regex }]: an element's attribute must match (the chart's data-markers);
 //   hover     a selector inside the section to move the mouse over (the chart's readout shows the bar under it);
 //   widths    sizes to run at (default both);  visible / hidden: { "<size>": [selector] } that must (not) show at that size.
-// jobs.json may add `trades` (INVENTED buys and sells the chart draws as dots, like `holdings`) and `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
+// jobs.json may add `backfill` ({ jobs, from, to }: a run of the long-history recordings before the main one) and `trades` (INVENTED buys and sells the chart draws as dots, like `holdings`) and `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
 // and `analyse` ({ day, stocks }): the Analyse Job runs for each stock after the platform Jobs, on the fake model (STOCKPILOT_FAKE_MODEL),
 // and `holdings` (with `holdings_synced_at`): INVENTED holdings written as one Kite sync before the pages open (owner data never
 // enters the public repo, so a run has none of its own).
@@ -281,7 +281,8 @@ async function main() {
   const browser = await chromium.launch();
   try {
     const spec = read("jobs.json");
-    if (runJobs(dir, spec)) {
+    // the one-time backfill first (the long-history recordings), then the recent window on top, as production runs them
+    if ((!spec.backfill || runJobs(dir, spec.backfill)) && runJobs(dir, spec)) {
       runAnalyse(spec);
       seedHoldings(dir, spec.holdings ?? [], spec.holdings_synced_at);
       seedTrades(dir, spec.trades ?? []);

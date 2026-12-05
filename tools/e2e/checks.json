@@ -221,7 +221,7 @@
     {
       "screen": "watchlist",
       "section": "stock-chart",
-      "_why": "#381: the 1M range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "_why": "#381: the 1M range button is pressed and the chart still draws the recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
       "pick": "INFY",
       "click": "^1M$",
       "selector": "[data-pane=\"stock-chart\"]",
@@ -244,7 +244,7 @@
     {
       "screen": "watchlist",
       "section": "stock-chart",
-      "_why": "#381: the 3M range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "_why": "#381: the 3M range button is pressed and the chart still draws the recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
       "pick": "INFY",
       "click": "^3M$",
       "selector": "[data-pane=\"stock-chart\"]",
@@ -267,7 +267,7 @@
     {
       "screen": "watchlist",
       "section": "stock-chart",
-      "_why": "#381: the 6M range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "_why": "#381: the 6M range button is pressed and the chart still draws the recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
       "pick": "INFY",
       "click": "^6M$",
       "selector": "[data-pane=\"stock-chart\"]",
@@ -290,7 +290,7 @@
     {
       "screen": "watchlist",
       "section": "stock-chart",
-      "_why": "#381: the 1Y range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "_why": "#381: the 1Y range button is pressed and the chart still draws the recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
       "pick": "INFY",
       "click": "^1Y$",
       "selector": "[data-pane=\"stock-chart\"]",
@@ -313,7 +313,7 @@
     {
       "screen": "watchlist",
       "section": "stock-chart",
-      "_why": "#381: the 5Y range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "_why": "#381: the 5Y range button is pressed and the chart still draws the recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
       "pick": "INFY",
       "click": "^5Y$",
       "selector": "[data-pane=\"stock-chart\"]",
@@ -336,7 +336,7 @@
     {
       "screen": "watchlist",
       "section": "stock-chart",
-      "_why": "#381: the All range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "_why": "#381: the All range button is pressed and the chart still draws the recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
       "pick": "INFY",
       "click": "^(All|সব)$",
       "selector": "[data-pane=\"stock-chart\"]",
@@ -353,6 +353,38 @@
           "selector": "[data-testid=\"chart\"]",
           "name": "data-layers",
           "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#388: the All range of a backfilled stock shows its full history, the weekly candles from January 2006 on (a stock recorded for the recent set only starts in May 2025)",
+      "pick": "RELIANCE",
+      "click": "^(All|সব)$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [
+          ".sk-sg[aria-pressed=true]:text-is(\"All\"), .sk-sg[aria-pressed=true]:text-is(\"সব\")"
+        ],
+        "400px": [
+          ".sk-sg[aria-pressed=true]:text-is(\"All\"), .sk-sg[aria-pressed=true]:text-is(\"সব\")"
+        ]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-first",
+          "expect": "^2006-01-"
+        },
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-from",
+          "expect": "^2006-01-"
         }
       ],
       "expect": ["1M"],
