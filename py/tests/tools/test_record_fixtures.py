@@ -171,3 +171,26 @@ def test_groups_limit_what_a_run_records():
     assert [g["name"] for g in rf.select_groups(plan, "")] == ["n8", "x1", "if"]
     with pytest.raises(ValueError):
         rf.select_groups(plan, "x1,nope")
+
+
+def test_merge_needs_the_shard_count_and_a_bad_part_name_is_a_refusal(tmp_path, monkeypatch):
+    root, parts = tmp_path / "real", tmp_path / "parts"
+    _existing(root)
+    _make_part(parts, 0, [_entry("x1", "TCS", "u-new", "h/new")], {"h/new": b"new"})
+    plan = tmp_path / "real" / "PLAN.json"
+    plan.write_text(json.dumps(_merge_plan()))
+    assert rf.main(["record_fixtures.py", "merge", str(plan), str(parts)]) == 1  # no --shards: refused, nothing merged
+    assert not (root / "h" / "new").exists()
+    (parts / "part-0" / "MANIFEST.part-x.json").write_text("[]")
+    with pytest.raises(rf.IncompleteParts):
+        rf.merge(_merge_plan(), root, parts, shards=1)
+
+
+def test_the_budget_never_deletes_a_file_a_kept_entry_still_reads(tmp_path):
+    root, parts = tmp_path / "real", tmp_path / "parts"
+    _existing(root)
+    plan = {**_merge_plan(), "budget_mb": 0.000004, "drop_order": ["x1"]}
+    a, b = _entry("x1", "A", "u-a", "h/shared", 3), _entry("n1", "B", "u-b", "h/shared", 3)
+    _make_part(parts, 0, [a, b], {"h/shared": b"abc"})
+    rf.merge(plan, root, parts, shards=1)
+    assert (root / "h" / "shared").exists()

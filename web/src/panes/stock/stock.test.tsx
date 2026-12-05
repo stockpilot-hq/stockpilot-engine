@@ -5,7 +5,9 @@ import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
 import { barsOfChart, pickCall, StockDetail, verdictKey } from "./StockDetail";
 
-vi.mock("../../charts/StockChart", () => ({ StockChart: () => <div data-testid="chart" /> }));
+vi.mock("../../charts/StockChart", () => ({
+  StockChart: () => <div data-testid="chart" />,
+}));
 window.matchMedia ??= (() => ({
   matches: false,
   addEventListener() {},
@@ -44,7 +46,10 @@ const call = (o: Record<string, unknown>) => ({
   similar_n: 24,
   similar_beat: 15,
   model_version: "m1",
-  confidence: { en: "Our last 24 calls like this: 15 beat the Nifty.", bn: "বাংলা" },
+  confidence: {
+    en: "Our last 24 calls like this: 15 beat the Nifty.",
+    bn: "বাংলা",
+  },
   ...o,
 });
 
@@ -107,10 +112,24 @@ const resultsPart = (body: Record<string, unknown> = {}) => ({
       quarter("2026-09-30", "2026-10-20", 7350, 11.2),
       quarter("2026-06-30", "2026-07-20", 7000, null),
     ],
-    valuation: { price: 100, price_on: "2026-11-27", eps_ttm: 17, pe: 5.9, through: "2026-09-30" },
+    valuation: {
+      price: 100,
+      price_on: "2026-11-27",
+      eps_ttm: 17,
+      pe: 5.9,
+      through: "2026-09-30",
+    },
     sentences: [
-      { key: "revenue", en: "Revenue was in the quarter to Sep 2026, up 11%.", bn: "আয় বেড়েছে।" },
-      { key: "pe", en: "The price is 6 times what it earned per share.", bn: "দাম ৬ গুণ।" },
+      {
+        key: "revenue",
+        en: "Revenue was in the quarter to Sep 2026, up 11%.",
+        bn: "আয় বেড়েছে।",
+      },
+      {
+        key: "pe",
+        en: "The price is 6 times what it earned per share.",
+        bn: "দাম ৬ গুণ।",
+      },
     ],
     ...body,
   },
@@ -139,8 +158,16 @@ const callPart = (body: Record<string, unknown>) => ({
     base_cases: 800,
     limited: false,
     sentences: [
-      { key: "why_buy", en: "Our model gives it a 63 in 100 chance.", bn: "আমাদের মডেল ৬৩।" },
-      { key: "sell_if", en: "Sell at once if it falls to ₹1,200.", bn: "₹1,200-এ নামলে বিক্রি করুন।" },
+      {
+        key: "why_buy",
+        en: "Our model gives it a 63 in 100 chance.",
+        bn: "আমাদের মডেল ৬৩।",
+      },
+      {
+        key: "sell_if",
+        en: "Sell at once if it falls to ₹1,200.",
+        bn: "₹1,200-এ নামলে বিক্রি করুন।",
+      },
     ],
     ...body,
   },
@@ -221,7 +248,12 @@ describe("stock pane", () => {
       "/api/flags": { flags: OPEN },
       "/api/payload/stock/DEMO/call": callPart({}),
       "/api/calls/DEMO": { symbol: "DEMO", calls: [call({})] },
-      "/api/analyse/DEMO": { symbol: "DEMO", call: null, job: null, expected_seconds: null },
+      "/api/analyse/DEMO": {
+        symbol: "DEMO",
+        call: null,
+        job: null,
+        expected_seconds: null,
+      },
       "/api/facts/DEMO": { as_of: "2026-11-20", facts: null },
       "/api/payload/stock/DEMO/results": resultsPart(),
       "/api/payload/stock/DEMO/news": newsPart([
@@ -270,13 +302,56 @@ describe("stock pane", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("hides the results section for a priced stock that has no filing", async () => {
+    serve({
+      "/api/payload/stock/DEMO/head": {
+        key: "stock",
+        symbol: "DEMO",
+        section: "head",
+        as_of: "2026-11-27",
+        hash: "a".repeat(64),
+        body: {
+          as_of: "2026-11-27",
+          symbol: "DEMO",
+          name: "Demo Ltd",
+          isin: "INE000000000",
+          exchange: "NSE",
+          close: 100,
+          prev_close: 98,
+          delivery_pct: 41.2,
+        },
+      },
+      "/api/portfolio/holdings": { holdings: [] },
+      "/api/portfolio/trades": { trades: [] },
+      "/api/flags": { flags: OPEN },
+      "/api/calls/DEMO": { symbol: "DEMO", calls: [] },
+      "/api/analyse/DEMO": {
+        symbol: "DEMO",
+        call: null,
+        job: null,
+        expected_seconds: null,
+      },
+      "/api/facts/DEMO": { as_of: null, facts: null },
+    });
+    show();
+    await screen.findByText("Demo Ltd");
+    await waitFor(() => expect(screen.getByTestId("stock-facts-empty")).toBeTruthy());
+    expect(document.querySelector("[data-pane=stock-results]")).toBeNull();
+    expect(screen.queryByText("Quarterly results")).toBeNull();
+  });
+
   it("shows empty states, not errors, for a stock with no history and no call", async () => {
     serve({
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
       "/api/flags": { flags: OPEN },
       "/api/calls/NEW": { symbol: "NEW", calls: [] },
-      "/api/analyse/NEW": { symbol: "NEW", call: null, job: null, expected_seconds: null },
+      "/api/analyse/NEW": {
+        symbol: "NEW",
+        call: null,
+        job: null,
+        expected_seconds: null,
+      },
       "/api/facts/NEW": { as_of: null, facts: null },
     });
     const words = discoverWords(
@@ -415,7 +490,10 @@ describe("the call section", () => {
   it("says limited evidence when few cases stand behind the chance", async () => {
     serve({
       ...routes,
-      "/api/payload/stock/DEMO/call": callPart({ limited: true, base_cases: 12 }),
+      "/api/payload/stock/DEMO/call": callPart({
+        limited: true,
+        base_cases: 12,
+      }),
     });
     show();
     expect((await screen.findByTestId("stock-call")).textContent).toContain("Limited evidence");
@@ -470,7 +548,10 @@ describe("the call section", () => {
           delivery_pct: 41.2,
         },
       },
-      "/api/payload/stock/DEMO/call": callPart({ verdict: "Sell", chance: 0.2 }),
+      "/api/payload/stock/DEMO/call": callPart({
+        verdict: "Sell",
+        chance: 0.2,
+      }),
     });
     show();
     await screen.findByTestId("stock-call");
@@ -501,7 +582,13 @@ describe("helpers", () => {
       ma2: [null],
       ma10: [null],
     });
-    expect(b[0]).toMatchObject({ open: 5, high: 5, low: 5, close: 5, volume: 0 });
+    expect(b[0]).toMatchObject({
+      open: 5,
+      high: 5,
+      low: 5,
+      close: 5,
+      volume: 0,
+    });
   });
 });
 
@@ -546,7 +633,11 @@ describe("the Analyse section", () => {
     summary_en: "Weak trend and a plant shut for repairs.",
     summary_bn: "দুর্বল ধারা।",
     reasons: [
-      { text_en: "It fell below its average.", text_bn: "গড়ের নিচে নেমেছে।", evidence: ["call"] },
+      {
+        text_en: "It fell below its average.",
+        text_bn: "গড়ের নিচে নেমেছে।",
+        evidence: ["call"],
+      },
     ],
     risks: [{ text_en: "A sharp rebound.", text_bn: "হঠাৎ উত্থান।" }],
     model: "haiku",
@@ -581,7 +672,9 @@ describe("the Analyse section", () => {
       "/api/analyse/DEMO/run": { state: "queued" },
     });
     show();
-    const button = await screen.findByRole("button", { name: "Analyse this stock" });
+    const button = await screen.findByRole("button", {
+      name: "Analyse this stock",
+    });
     button.click();
     await waitFor(() => expect(posts()).toEqual(["/api/analyse/DEMO/run"]));
     await screen.findByRole("button", { name: "Analysing…" });
@@ -621,7 +714,10 @@ describe("the Analyse section", () => {
   });
 
   it("a run that is working shows the bar and no button to press", async () => {
-    serve({ ...base, "/api/analyse/DEMO": answer({ job: { state: "running", error: null } }) });
+    serve({
+      ...base,
+      "/api/analyse/DEMO": answer({ job: { state: "running", error: null } }),
+    });
     show();
     await screen.findByRole("progressbar");
     expect(screen.getByRole("button", { name: "Analysing…" }).hasAttribute("disabled")).toBe(true);

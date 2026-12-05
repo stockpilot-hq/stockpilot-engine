@@ -447,7 +447,10 @@ class IncompleteParts(Exception):
 def read_parts(parts_dir: Path, shards: int) -> list[tuple[Path, list[dict]]]:
     found: dict[int, tuple[Path, list[dict]]] = {}
     for f in parts_dir.rglob("MANIFEST.part-*.json"):
-        n = int(f.name.removeprefix("MANIFEST.part-").removesuffix(".json"))
+        try:
+            n = int(f.name.removeprefix("MANIFEST.part-").removesuffix(".json"))
+        except ValueError as e:
+            raise IncompleteParts(f"{f.name}: not a shard's part") from e
         try:
             entries = json.loads(f.read_text())
         except json.JSONDecodeError as e:
@@ -475,6 +478,8 @@ def merge(plan: dict, root: Path, parts_dir: Path, shards: int) -> dict:
                 dest.write_bytes(f.read_bytes())
     entries = merge_entries([e for _, e in parts] + [before])
     for e in fit_budget(entries, plan["budget_mb"] * 1_000_000, plan.get("drop_order", [])):
+        if any(o.get("path") == e["path"] for o in entries):  # another kept entry reads the same file
+            continue
         (root / e["path"]).unlink(missing_ok=True)
         (root / (e["path"] + ".status")).unlink(missing_ok=True)
     return {
@@ -505,7 +510,10 @@ def main(argv: list[str]) -> int:
         (where / f"MANIFEST.part-{shard}.json").write_text(json.dumps(rec.entries, ensure_ascii=False))
         print(json.dumps(summary(rec.entries), indent=1))
         return 0
-    shards = int(argv[argv.index("--shards") + 1]) if "--shards" in argv else 1
+    if "--shards" not in argv:
+        print("NOT MERGED: --shards is required (the number of runners whose parts must all be there)", file=sys.stderr)
+        return 1
+    shards = int(argv[argv.index("--shards") + 1])
     try:
         m = merge(plan, plan_path.parent, where, shards)
     except IncompleteParts as e:
