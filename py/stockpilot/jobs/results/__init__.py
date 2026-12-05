@@ -23,13 +23,15 @@ from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
 from stockpilot.jobs.announcements import NSE_POLICY
-from stockpilot.jobs.stock_chart import one_per_day, stocks_by_symbol
+from stockpilot.jobs.stock_chart import one_per_day, stocks_by_isin
+from stockpilot.platform.aliases import alias_table, isin_on
 from stockpilot.platform.job import Item, Output, Policy, Source, StockSection, Window
 from stockpilot.sources.filing_pick import pick_xbrl
 
 from . import section, xbrl
 
 AFTER = ("prices_nse", "master")
+READS = ("master",)  # a filing is listed by symbol; the master list gives its stock's ISIN
 X1 = "https://www.nseindia.in/api/corporates-financial-results?index=equities&symbol={symbol}&period=Quarterly"
 IF = "https://www.nseindia.in/api/integrated-filing-results?index=equities&symbol={symbol}&from_date={start}&to_date={end}&period_ended=all"
 FIRST_DAY = "2012-01-01"  # XBRL results begin in 2012 (the report names the earliest quarter that answered)
@@ -133,11 +135,12 @@ SOURCES = [Source("x1", symbol_urls=x1_urls, policy=NSE_POLICY, private=True, fi
            Source("if_pages", follow=if_page_urls, policy=NSE_POLICY, private=True),
            Source("xbrl", follow=xbrl_urls, policy=XBRL_POLICY)]
 
-COLUMNS = {"symbol": "string", "period_end": "date", "basis": "string", "filed_on": "date", "source": "string", "version": "string",
+COLUMNS = {"isin": "string", "symbol": "string", "period_end": "date", "basis": "string", "filed_on": "date", "source": "string", "version": "string",
            "audited": "string", "revenue_cr": "float64", "profit_cr": "float64", "pbt_cr": "float64", "eps": "float64", "xbrl": "string"}
 
 
-def transform(raw):
+def transform(raw, tables):
+    aliases = alias_table(tables["master"])
     meta = {f["xbrl"]: f for f in _filings({s: raw.get(s, []) for s in ("x1", "if", "if_pages")})}
     best: dict[tuple, tuple] = {}
     for f in raw.get("xbrl", []):
@@ -146,9 +149,12 @@ def transform(raw):
         if not got:
             continue
         rank = (m["basis"] == "consolidated", m["filed_on"] or "")
-        key = (m["symbol"], m["period_end"])
+        isin = isin_on(aliases, m["symbol"], m["period_end"])
+        if not isin:  # a symbol the master list cannot place is dropped, never keyed by symbol
+            continue
+        key = (isin, m["period_end"])
         if key not in best or rank > best[key][0]:
-            best[key] = (rank, {**m, **got})
+            best[key] = (rank, {**m, **got, "isin": isin})
     return [row for _, row in best.values()]
 
 
@@ -159,20 +165,20 @@ def _valid(rows, raw):
     return None
 
 
-OUTPUT = Output(table="results", key=("symbol", "period_end"), columns=COLUMNS, invariants=(_valid,))
+OUTPUT = Output(table="results", key=("isin", "period_end"), columns=COLUMNS, invariants=(_valid,))
 
 
 def _results(model) -> dict[str, dict]:
     filed: dict[str, list[dict]] = {}
     for r in model.rows("results"):
-        filed.setdefault(r["symbol"], []).append(r)
-    last = {}  # symbol -> (close, day) of the newest price, for the stocks that filed
-    for symbol, prices in stocks_by_symbol(model):
-        if symbol in filed:
+        filed.setdefault(r["isin"], []).append(r)
+    last = {}  # isin -> (symbol, close, day) of the newest price, for the stocks that filed
+    for isin, symbol, prices in stocks_by_isin(model):
+        if isin in filed:
             day = one_per_day(prices)[-1]
-            last[symbol] = (day["close"], str(day["date"]))
-    as_of = max((d for _, d in last.values()), default=None)  # the price day: every Part of the run joins it
-    return {s: section.build(filed[s], close=close, price_on=on, as_of=as_of, symbol=s) for s, (close, on) in last.items()}
+            last[isin] = (symbol, day["close"], str(day["date"]))
+    as_of = max((d for _, _, d in last.values()), default=None)  # the price day: every Part of the run joins it
+    return {symbol: section.build(filed[isin], close=close, price_on=on, as_of=as_of, symbol=symbol) for isin, (symbol, close, on) in last.items()}
 
 
 STOCK_SECTIONS = (StockSection("results", _results),)
