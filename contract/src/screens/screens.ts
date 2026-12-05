@@ -1,4 +1,5 @@
 import { z } from "zod";
+import screensConfig from "../../../config/screens.json" with { type: "json" };
 import { AnalyseResponse } from "../analyse/analyse";
 import { IsoDate, IstTime } from "../core/time";
 import {
@@ -50,9 +51,9 @@ export type ScreenOf<N extends AnyScreenName> = N extends ScreenName
 export const screenShape = (name: AnyScreenName): z.ZodType =>
   name.startsWith("stock-") ? StockShardScreen : SCREENS[name as ScreenName];
 
-/** How many bundles the stocks are hash-sharded into (spec #394; the production measurement may change it). The Job's
- *  `STOCK_SHARDS` (py/stockpilot/platform/publish.py) is the same number. */
-export const STOCK_SHARDS = 32;
+/** How many bundles the stocks are hash-sharded into (spec #394; the production measurement may change it). One number in
+ *  `config/screens.json`, read here and by the Jobs (py/stockpilot/platform/publish.py). */
+export const STOCK_SHARDS: number = screensConfig.stock_shards;
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
   let c = n;

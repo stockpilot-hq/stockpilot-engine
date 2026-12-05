@@ -6,6 +6,7 @@ import io
 import json
 import re
 import zlib
+from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -295,7 +296,7 @@ def current_screens(store) -> dict[str, dict]:
     return {**screens, **stock_screens(store)}
 
 
-STOCK_SHARDS = 32  # the stocks' bundles; the client's `STOCK_SHARDS` (contract/src/screens) is the same number
+STOCK_SHARDS = json.loads((Path(__file__).resolve().parents[3] / "config" / "screens.json").read_text())["stock_shards"]  # the stocks' bundles; the client reads the same file
 STOCK_CALL_DAYS = 30  # a stock's shard carries its calls of the last month
 
 
