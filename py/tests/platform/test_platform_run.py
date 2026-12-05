@@ -212,3 +212,40 @@ def test_matrix_legs_fetch_their_share_then_merge_reroutes_what_was_refused(stor
     assert all(r[0].ok for r in legs) and "feed_t.parquet" not in store.assets("model")  # legs publish nothing
     [rep] = go([feed_job()], store, src, runner="merge")
     assert rep.ok and rep.rows_written == 2 and rep.gaps == [] and ("merge", "https://feed.test/a") in src.calls
+
+
+def two_hop_job():
+    """An index source whose lines name the files a second source fetches (an index, then the files it lists)."""
+    from stockpilot.platform.job import Item, Job, Output, Source
+
+    pol = Policy(retries=1, backoff=0.01, breaker=50)
+    listed = lambda window, index: [Item(f"https://feed.test/{ln}", "2026-09-30") for f in index for ln in f.body.decode().split()]
+    return Job(
+        name="hop",
+        sources={"index": Source("index", ["https://feed.test/index"], pol), "files": Source("files", listed, pol, follows="index")},
+        transform=lambda raw: [{"key": f.url.rsplit("/", 1)[-1], "value": len(f.body)} for f in raw["files"]],
+        output=Output(table="hop_t", key=("key",), columns={"key": "string", "value": "int64"}),
+    )
+
+
+HOP = {"https://feed.test/index": [ok(b"a b")], "https://feed.test/a": [ok(b"xx")], "https://feed.test/b": [ok(b"yyy")]}
+
+
+def test_a_source_that_follows_another_fetches_the_files_the_first_one_lists(store):
+    [rep] = go([two_hop_job()], store, FakeSource(HOP))
+    assert rep.ok and rep.rows_written == 2 and rep.coverage == 1.0 and rep.gaps == []
+
+
+def test_a_followed_file_that_is_missing_is_a_gap_not_a_failed_run(store):
+    src = FakeSource({k: v for k, v in HOP.items() if not k.endswith("/b")})
+    [rep] = go([two_hop_job()], store, src)
+    assert rep.ok and rep.rows_written == 1 and [g.what for g in rep.gaps] == ["https://feed.test/b"]
+
+
+def test_matrix_legs_leave_a_following_source_to_the_merge_run(store):
+    src = FakeSource(HOP)
+    for i in (0, 1):
+        go([two_hop_job()], store, src, leg=(i, 2))
+    assert not any(u.endswith(("/a", "/b")) for _, u in src.calls)
+    [rep] = go([two_hop_job()], store, src, runner="merge")
+    assert rep.ok and rep.rows_written == 2

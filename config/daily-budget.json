@@ -215,15 +215,21 @@
       "rows_written": 0,
       "_why": "the `ideas` payload (2 rows: its Part and the run record) is counted in 'screen payloads' and its rank Part per ranked stock (at most about 2,000, the stocks above the liquidity floor) in 'stock payloads'"
     },
+    "results": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#382: it keeps the `results` model table (a release asset) and the filings it fetched (raw files, release assets); its `results` Part for each followed stock (at most 30 today, the stocks of `SYMBOLS`) and the run record are counted in the 'stock payloads' line below, with the old Parts dropped at the next finish"
+    },
     "morning run": {
-      "_why": "#384: morning.yml (07:40 IST) runs prices_nse, master, indices, announcements, flows, movers, news_feed, news_tag, stock_chart, stock_call and rank once a day. Every row they write is in the Jobs lines above and the payload lines below; the workflow adds none of its own. Its reads are the email page (the 'email' route, twice a day with one preview) and the Haiku answers' cache rows, counted in 'records'",
+      "_why": "#384: morning.yml (07:40 IST) runs prices_nse, master, indices, announcements, flows, movers, news_feed, news_tag, stock_chart, stock_call, rank and results once a day. Every row they write is in the Jobs lines above and the payload lines below; the workflow adds none of its own. Its reads are the email page (the 'email' route, twice a day with one preview) and the Haiku answers' cache rows, counted in 'records'",
       "rows_read": 3000,
       "rows_written": 0
     },
     "stock payloads": {
-      "_why": "a head, a chart, a call and (for ranked stocks) a rank per stock, a row each: about 7,800 for 2,600 stocks and 2,000 more for the ranks, plus a news Part for each stock a recent story names (#380, about 400 and at most 600)",
+      "_why": "a head, a chart, a call and (for ranked stocks) a rank per stock, a row each: about 7,800 for 2,600 stocks and 2,000 more for the ranks, plus a news Part for each stock a recent story names (#380, about 400 and at most 600) and a results Part for each followed stock (#382, at most 30, and the same number of old Parts dropped)",
       "rows_read": 0,
-      "rows_written": 10600
+      "rows_written": 10700
     },
     "fund payloads": {
       "rows_read": 0,

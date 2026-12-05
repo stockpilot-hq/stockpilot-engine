@@ -281,5 +281,12 @@
   "newsL": "In the news",
   "yourHold": "Your holding",
   "compare": "Against its sector",
-  "d.newsAsOf": "Stories up to {day}."
+  "d.newsAsOf": "Stories up to {day}.",
+  "resultsH": "Quarterly results",
+  "resultsP": "What the company told the exchange, and what the price means against it.",
+  "res.quarter": "Quarter ended",
+  "res.revenue": "Revenue (₹ crore)",
+  "res.profit": "Profit (₹ crore)",
+  "res.eps": "Profit per share (₹)",
+  "d.resAsOf": "Latest quarter ended {q}, filed {f}. Price of {p}."
 }

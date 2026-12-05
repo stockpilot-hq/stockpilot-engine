@@ -73,3 +73,14 @@ def test_a_recorded_run_reports_no_more_d1_rows_than_its_line(real_run):
         d1_written = rep.payloads_sent * 2  # a payload's Part and the run record
         line = BUDGET["jobs"][name]
         assert d1_written <= line["rows_written"], f"{name} wrote {d1_written} D1 rows, its line allows {line['rows_written']}"
+
+
+def test_the_results_job_sends_a_part_for_each_followed_stock_and_no_more(real_run):
+    from stockpilot.jobs import results
+
+    _, reports = real_run
+    rep = reports["results"]
+    assert rep.ok, rep.error
+    assert 0 < rep.payloads_sent <= len(results.SYMBOLS)
+    line = BUDGET["jobs"]["results"]
+    assert line["platform"] and line["rows_written"] == 0 and "30" in line["_why"]  # its Parts are in the 'stock payloads' line

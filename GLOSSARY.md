@@ -195,6 +195,14 @@ _Avoid_: gold, view
 A Screen payload split by stock and section: one Part of the dataset `payload_stock` per stock and section (`reliance.chart`), all in one run a price day, served by `GET /api/payload/stock/:symbol/:section`. The stock pane draws only the sections that exist.
 _Avoid_: stock file, chart file
 
+**Quarterly results**:
+What a company filed with the exchange for one quarter (NSE's integrated financial filing): revenue, profit and basic earnings per share, consolidated before standalone and the latest revision over the original. The `results` Job keeps one row per stock and quarter and feeds the `results` section of the Stock payload.
+_Avoid_: financials, earnings report
+
+**Price-to-earnings**:
+The close divided by the last four quarters' earnings per share added up; it needs four quarters in a row on one basis and a profit, and says "no figure" otherwise. The owners read it as how many years of this profit the price pays for.
+_Avoid_: P/E ratio, multiple, valuation
+
 **Master list**:
 The table, built by one Job, that maps every alias of a stock or fund to its ISIN (ADR 0014).
 _Avoid_: symbol map, universe file

@@ -31,7 +31,7 @@ describe("banner flags", () => {
     ).toBe(false);
     for (const parked of ["changed", "holding", "facts", "similar"])
       expect(isBannered({}, "stock", parked)).toBe(true);
-    for (const live of ["head", "chart", "call", "news"])
+    for (const live of ["head", "chart", "call", "results", "news"])
       expect(isBannered({}, "stock", live)).toBe(false);
   });
 });

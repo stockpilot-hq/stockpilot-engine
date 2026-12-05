@@ -238,7 +238,7 @@ export const IdeasPayload = PayloadEnvelope.extend({
 export type IdeasPayload = z.infer<typeof IdeasPayload>;
 
 /** The sections of a stock's payload: a Part each in the dataset `payload_stock`, one run a price day. */
-export const STOCK_SECTIONS = ["head", "chart", "call", "rank", "news"] as const;
+export const STOCK_SECTIONS = ["head", "chart", "call", "rank", "news", "results"] as const;
 export const StockSection = z.enum(STOCK_SECTIONS);
 export type StockSection = z.infer<typeof StockSection>;
 
@@ -310,6 +310,44 @@ export const StockRank = z.object({
 });
 export type StockRank = z.infer<typeof StockRank>;
 
+/** `stock.results` (the results Job): the stock's filed quarters newest first, each with its rise or fall in percent on the same
+ *  quarter a year earlier (null when that quarter was not filed), the price-to-earnings figure from the close over the last four
+ *  quarters' EPS (null when there are not four quarters in a row or the year was a loss), and the plain sentences. Money is in rupees
+ *  crore, as filed. `as_of` is the price day the Part joins; each quarter carries its own end and filing day. A stock with no filing
+ *  has no results Part. */
+export const StockResults = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  quarters: z
+    .array(
+      z.object({
+        period_end: IsoDate,
+        filed_on: IsoDate,
+        basis: z.enum(["consolidated", "standalone"]),
+        revenue_cr: z.number().nullable(),
+        revenue_yoy: z.number().nullable(),
+        profit_cr: z.number().nullable(),
+        profit_yoy: z.number().nullable(),
+        eps: z.number().nullable(),
+      }),
+    )
+    .min(1)
+    .max(8),
+  valuation: z
+    .object({
+      price: z.number(),
+      price_on: IsoDate,
+      eps_ttm: z.number(),
+      pe: z.number(),
+      through: IsoDate,
+    })
+    .nullable(),
+  sentences: z.array(
+    z.object({ key: z.string().min(1), en: z.string().min(1), bn: z.string().min(1) }),
+  ),
+});
+export type StockResults = z.infer<typeof StockResults>;
+
 const stockEnvelope = <S extends StockSection, B extends z.ZodType>(section: S, body: B) =>
   z.object({
     key: z.literal("stock"),
@@ -328,6 +366,8 @@ export const StockCallPayload = stockEnvelope("call", StockCall);
 export type StockCallPayload = z.infer<typeof StockCallPayload>;
 export const StockNewsPayload = stockEnvelope("news", StockNews);
 export type StockNewsPayload = z.infer<typeof StockNewsPayload>;
+export const StockResultsPayload = stockEnvelope("results", StockResults);
+export type StockResultsPayload = z.infer<typeof StockResultsPayload>;
 export const StockRankPayload = stockEnvelope("rank", StockRank);
 export type StockRankPayload = z.infer<typeof StockRankPayload>;
 /** A Part of the dataset `payload_stock`, whatever its section. */

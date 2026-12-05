@@ -14,6 +14,7 @@ import {
   type StockHeadPayload,
   type StockInfoResponse,
   type StockNewsPayload,
+  type StockResultsPayload,
   screenRoutes,
   type TradesResponse,
 } from "@stockpilot/contract";
@@ -603,6 +604,80 @@ function NewsSec({ symbol }: { symbol: string }) {
   );
 }
 
+const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
+const crore = (v: number | null, t: (k: string) => string) =>
+  v === null ? t("stock.na.fig") : v.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+
+/** The stock's filed quarters and what its price means against them (the results Job's `results` Part): the plain sentences first,
+ * then the quarters newest first. Absent, title and all, while the stock has no filing. */
+function ResultsSec({ symbol }: { symbol: string }) {
+  const t = useWords();
+  const lang = getLang();
+  const res = usePaneRead<StockResultsPayload | null>(screenRoutes.stockResults, symbol, orNothing);
+  if (!res) return null;
+  return (
+    <Sec icon="facts" title={t("stock.resultsH")} sub={t("stock.resultsP")}>
+      <Pane<StockResultsPayload | null>
+        bare
+        id="stock-results"
+        title={t("stock.resultsH")}
+        route={screenRoutes.stockResults}
+        params={{ symbol }}
+        fetcher={orNothing}
+        updatedAt={(d) => (d ? atClose(d.as_of) : null)}
+        windowHours={72}
+      >
+        {(d) => {
+          if (!d) return null;
+          const r = d.body;
+          const latest = r.quarters[0];
+          return (
+            <>
+              {r.sentences.length ? (
+                <ul className="k-ul" data-testid="stock-results-say">
+                  {r.sentences.map((s) => (
+                    <li key={s.key}>{s[lang] || s.en}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className="k-scroll">
+                <table className="k-table k-raw" data-testid="stock-results-table">
+                  <thead>
+                    <tr>
+                      <th>{t("stock.res.quarter")}</th>
+                      <th className="r">{t("stock.res.revenue")}</th>
+                      <th className="r">{t("stock.res.profit")}</th>
+                      <th className="r">{t("stock.res.eps")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.quarters.map((q) => (
+                      <tr key={q.period_end}>
+                        <td>{dayYear(q.period_end)}</td>
+                        <td className="r num">{crore(q.revenue_cr, t)}</td>
+                        <td className="r num">{crore(q.profit_cr, t)}</td>
+                        <td className="r num">
+                          {q.eps === null ? t("stock.na.fig") : q.eps.toFixed(2)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="note" data-testid="stock-results-asof">
+                {t("stock.d.resAsOf")
+                  .replace("{q}", dayYear(latest?.period_end ?? r.as_of))
+                  .replace("{f}", dayYear(latest?.filed_on ?? r.as_of))
+                  .replace("{p}", dayYear(r.valuation?.price_on ?? r.as_of))}
+              </p>
+            </>
+          );
+        }}
+      </Pane>
+    </Sec>
+  );
+}
+
 /** What we hold of this stock across every account: shares, the average we paid, what it is worth, the gain. */
 export function holdingOf(rows: HoldingsResponse["holdings"], symbol: string) {
   const mine = rows.filter((r) => r.kind === "stock" && r.symbol === symbol && r.quantity > 0);
@@ -806,6 +881,9 @@ export function StockDetail({ symbol }: { symbol: string }) {
         <Sec icon="hold" title={t("stock.yourHold")}>
           <HoldingSec symbol={sym} />
         </Sec>
+      </Bannered>
+      <Bannered screen="stock" section="results" quiet>
+        <ResultsSec symbol={sym} />
       </Bannered>
       <Bannered screen="stock" section="facts" quiet>
         <Sec icon="facts" title={t("stock.facts")} sub={t("stock.compare")}>

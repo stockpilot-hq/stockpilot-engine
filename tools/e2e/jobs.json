@@ -13,7 +13,8 @@
     "stock_call",
     "news_feed",
     "news_tag",
-    "rank"
+    "rank",
+    "results"
   ],
   "analyse": {
     "day": "2026-12-03",

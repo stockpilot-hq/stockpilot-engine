@@ -41,7 +41,18 @@ export const SCREEN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["analysis", "tax", "plan"],
   market: ["funds", "exposure"],
   watchlist: ["added"],
-  stock: ["head", "chart", "call", "analyse", "changed", "holding", "facts", "news", "similar"],
+  stock: [
+    "head",
+    "chart",
+    "call",
+    "analyse",
+    "changed",
+    "holding",
+    "results",
+    "facts",
+    "news",
+    "similar",
+  ],
 };
 
 export function isBannered(

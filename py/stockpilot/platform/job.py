@@ -39,15 +39,17 @@ class Window:
 
 @dataclass(frozen=True)
 class Source:
-    """`urls` is a list of urls, or a function of the Window yielding urls or Items."""
+    """`urls` is a list of urls, or a function of the Window yielding urls or Items. `follows` names an earlier source of the Job:
+    its raw files are handed to `urls` as a second argument, for files only an index can name (the index, then the files it lists)."""
 
     name: str
-    urls: Iterable[str] | Callable[[Window], Iterable[str | Item]]
+    urls: Iterable[str] | Callable[..., Iterable[str | Item]]
     policy: Policy = Policy()
     private: bool = False  # owner data: fetched, used and dropped; never kept in the raw layer (a public release)
+    follows: str | None = None
 
-    def items(self, window: Window) -> list[Item]:
-        got = self.urls(window) if callable(self.urls) else self.urls
+    def items(self, window: Window, upstream: list | None = None) -> list[Item]:
+        got = self.urls(window, upstream or []) if self.follows else self.urls(window) if callable(self.urls) else self.urls
         return [i if isinstance(i, Item) else Item(i, window.end) for i in got]
 
 

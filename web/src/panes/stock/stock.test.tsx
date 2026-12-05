@@ -18,7 +18,10 @@ afterEach(() => {
 
 /** The owner has switched the parked sections on (Admin, Screens): their own tests draw them. */
 const OPEN = Object.fromEntries(
-  ["changed", "holding", "facts", "news", "similar"].map((k) => [`banner.stock.${k}`, false]),
+  ["changed", "holding", "facts", "results", "news", "similar"].map((k) => [
+    `banner.stock.${k}`,
+    false,
+  ]),
 );
 
 const call = (o: Record<string, unknown>) => ({
@@ -73,6 +76,44 @@ const newsPart = (stories: unknown[]) => ({
   as_of: "2026-11-27",
   hash: "e".repeat(64),
   body: { as_of: "2026-11-27", symbol: "DEMO", stories },
+});
+
+/** The `results` Part of a stock's payload (the results Job): its filed quarters, newest first, and the price-to-earnings figure. */
+const quarter = (
+  period_end: string,
+  filed_on: string,
+  revenue_cr: number,
+  revenue_yoy: number | null,
+) => ({
+  period_end,
+  filed_on,
+  basis: "consolidated",
+  revenue_cr,
+  revenue_yoy,
+  profit_cr: revenue_cr / 10,
+  profit_yoy: revenue_yoy,
+  eps: 4.25,
+});
+const resultsPart = (body: Record<string, unknown> = {}) => ({
+  key: "stock",
+  symbol: "DEMO",
+  section: "results",
+  as_of: "2026-11-27",
+  hash: "f".repeat(64),
+  body: {
+    as_of: "2026-11-27",
+    symbol: "DEMO",
+    quarters: [
+      quarter("2026-09-30", "2026-10-20", 7350, 11.2),
+      quarter("2026-06-30", "2026-07-20", 7000, null),
+    ],
+    valuation: { price: 100, price_on: "2026-11-27", eps_ttm: 17, pe: 5.9, through: "2026-09-30" },
+    sentences: [
+      { key: "revenue", en: "Revenue was in the quarter to Sep 2026, up 11%.", bn: "আয় বেড়েছে।" },
+      { key: "pe", en: "The price is 6 times what it earned per share.", bn: "দাম ৬ গুণ।" },
+    ],
+    ...body,
+  },
 });
 
 /** The `call` Part of a stock's payload (the stock_call Job). */
@@ -182,6 +223,7 @@ describe("stock pane", () => {
       "/api/calls/DEMO": { symbol: "DEMO", calls: [call({})] },
       "/api/analyse/DEMO": { symbol: "DEMO", call: null, job: null, expected_seconds: null },
       "/api/facts/DEMO": { as_of: "2026-11-20", facts: null },
+      "/api/payload/stock/DEMO/results": resultsPart(),
       "/api/payload/stock/DEMO/news": newsPart([
         story("n1", { title: "Demo wins order", source: "Wire" }),
         story("n2", {
@@ -206,6 +248,15 @@ describe("stock pane", () => {
     expect(news?.textContent).not.toContain("Demo Ltd:");
     expect(news?.querySelector("a[href='https://news.example/n2']")?.textContent).toBe(
       "Brokers like Demo",
+    );
+    const results = (await screen.findByTestId("stock-results-asof")).closest(
+      "[data-pane=stock-results]",
+    );
+    expect(results?.textContent).toContain("The price is 6 times what it earned per share.");
+    expect(results?.textContent).toContain("30 Sep 2026");
+    expect(results?.textContent).toContain("7,350");
+    expect(results?.textContent).toContain(
+      "Latest quarter ended 30 Sep 2026, filed 20 Oct 2026. Price of 27 Nov 2026.",
     );
     // Facts have none yet: an empty state, not an error.
     await waitFor(() => expect(screen.getByTestId("stock-facts-empty")).toBeTruthy());
@@ -249,6 +300,9 @@ describe("stock pane", () => {
     // No story names the stock: the news section is absent, title and all.
     expect(document.querySelector("[data-pane=stock-news]")).toBeNull();
     expect(screen.queryByText("In the news")).toBeNull();
+    // No filing: the results section is absent too, title and all.
+    expect(document.querySelector("[data-pane=stock-results]")).toBeNull();
+    expect(screen.queryByText("Quarterly results")).toBeNull();
     expect(document.body.textContent).not.toContain("Nothing here today");
     await waitFor(() =>
       expect(
@@ -260,6 +314,7 @@ describe("stock pane", () => {
       "/api/payload/stock/NEW/chart",
       "/api/payload/stock/NEW/head",
       "/api/payload/stock/NEW/news",
+      "/api/payload/stock/NEW/results",
     ]); // the 404s that mean "nothing yet"
     expect(screen.queryByRole("alert")).toBeNull();
   });

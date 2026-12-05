@@ -161,7 +161,9 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         raw: dict[str, list[Raw]] = {}
         planned = got = 0
         for name, source in job.sources.items():
-            items = source.items(window)
+            if ctx["leg"] and source.follows:  # its files are named by another source's whole answer: the merge run fetches them
+                continue
+            items = source.items(window, raw.get(source.follows))
             outcomes: list[_Outcome] = []
             retry: list[tuple[int, Item]] = []
             if ctx["leg"]:  # one matrix leg: fetch its share into the raw layer and stop; the merge run does the rest

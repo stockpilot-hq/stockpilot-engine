@@ -38,4 +38,4 @@ jobs:
       - run: uv sync --frozen --project py
       - name: Run the Jobs
         shell: bash
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs prices_nse,master,indices,announcements,flows,movers,news_feed,news_tag,stock_chart,stock_call,rank | tee -a "$GITHUB_STEP_SUMMARY"
+        run: uv run --frozen --project py python -m stockpilot.platform --jobs prices_nse,master,indices,announcements,flows,movers,news_feed,news_tag,stock_chart,stock_call,rank,results | tee -a "$GITHUB_STEP_SUMMARY"

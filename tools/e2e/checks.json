@@ -593,6 +593,93 @@
       "max_open_ms": 1000
     },
     {
+      "screen": "watchlist",
+      "section": "stock-results",
+      "_why": "#382: TCS's results from its recorded integrated filings: the seven quarters to Sep 2026 (consolidated, the latest filing of each), revenue and profit against the same quarter a year earlier, and the price over the last four quarters' EPS (29.45 + 37.92 + 36.9 + 38.37 = 142.64) against the 3 Dec close",
+      "selector": "section.sk-sec:has([data-pane=stock-results])",
+      "expect": [
+        "Quarterly results",
+        "Revenue was ₹73,188 crore in the quarter to Sep 2026, up 11% on the same quarter a year earlier\\.",
+        "Profit was ₹13,934 crore in the quarter to Sep 2026, up 15% on the same quarter a year earlier\\.",
+        "The price is 18 times what the company earned per share over the last four quarters \\(₹142\\.64\\)\\.",
+        "Quarter ended",
+        "30 Sep 2026\\s*73,188\\s*13,934\\s*38\\.37",
+        "31 Mar 2025\\s*64,479\\s*12,293\\s*33\\.79",
+        "Latest quarter ended 30 Sep 2026, filed 8 Oct 2026\\. Price of 3 Dec 2026\\."
+      ],
+      "expect_bn": [
+        "ত্রৈমাসিক ফলাফল",
+        "সেপ্টেম্বর 2026 শেষের ত্রৈমাসিকে আয় ₹73,188 কোটি টাকা, এক বছর আগের একই ত্রৈমাসিকের চেয়ে 11% বেশি।",
+        "মুনাফা ₹13,934 কোটি টাকা",
+        "₹142\\.64\\) 18 গুণ",
+        "ত্রৈমাসিক শেষ",
+        "সর্বশেষ ত্রৈমাসিক শেষ 30 সেপ্টে 2026, জমা 8 অক্টো 2026"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "Reliance", "Infosys"],
+      "as_of": true,
+      "max_open_ms": 1000,
+      "pick": "TCS"
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-results",
+      "_why": "#382: Infosys's results: the quarter to Sep 2026 against the year before, and 15 times the last four quarters' EPS (16.17 + 21.01 + 19.19 + 19.32 = 75.69)",
+      "selector": "section.sk-sec:has([data-pane=stock-results])",
+      "expect": [
+        "Quarterly results",
+        "Revenue was ₹49,244 crore in the quarter to Sep 2026, up 11% on the same quarter a year earlier\\.",
+        "Profit was ₹7,838 crore in the quarter to Sep 2026, up 6% on the same quarter a year earlier\\.",
+        "The price is 15 times what the company earned per share over the last four quarters \\(₹75\\.69\\)\\.",
+        "30 Sep 2026\\s*49,244\\s*7,838\\s*19\\.32",
+        "Latest quarter ended 30 Sep 2026, filed 23 Oct 2026\\. Price of 3 Dec 2026\\."
+      ],
+      "expect_bn": [
+        "ত্রৈমাসিক ফলাফল",
+        "সেপ্টেম্বর 2026 শেষের ত্রৈমাসিকে আয় ₹49,244 কোটি টাকা",
+        "মুনাফা ₹7,838 কোটি টাকা",
+        "₹75\\.69\\) 15 গুণ",
+        "সর্বশেষ ত্রৈমাসিক শেষ 30 সেপ্টে 2026, জমা 23 অক্টো 2026"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "Reliance", "Tata Consultancy"],
+      "as_of": true,
+      "max_open_ms": 1000,
+      "pick": "INFY"
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-results",
+      "_why": "#382: Reliance shows its results too, with big money grouped the Indian way",
+      "selector": "section.sk-sec:has([data-pane=stock-results])",
+      "expect": [
+        "Quarterly results",
+        "Revenue was ₹3,32,861 crore in the quarter to Sep 2026, up 29% on the same quarter a year earlier\\.",
+        "Profit was ₹29,550 crore in the quarter to Sep 2026, up 34% on the same quarter a year earlier\\.",
+        "The price is 22 times what the company earned per share over the last four quarters \\(₹60\\.68\\)\\.",
+        "Latest quarter ended 30 Sep 2026, filed 30 Oct 2026\\. Price of 3 Dec 2026\\."
+      ],
+      "expect_bn": [
+        "ত্রৈমাসিক ফলাফল",
+        "সেপ্টেম্বর 2026 শেষের ত্রৈমাসিকে আয় ₹3,32,861 কোটি টাকা",
+        "₹60\\.68\\) 22 গুণ"
+      ],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000,
+      "pick": "RELIANCE"
+    },
+    {
+      "screen": "stock",
+      "section": "stock-results-absent",
+      "_why": "#382: HCL Technologies is on the master list but outside the stocks the recorder followed, so no filing of it was read and it has no price Part either: its page has no results section at all, title included",
+      "selector": "[data-testid=stock-detail]",
+      "widths": [1440],
+      "expect": ["We do not know this stock"],
+      "forbid": ["Quarterly results", "Revenue was", "Later", "sample", "under maintenance"],
+      "max_open_ms": 1000,
+      "path": "/stock?s=HCLTECH",
+      "expect_bn": ["আমরা চিনি না"]
+    },
+    {
       "screen": "ideas",
       "section": "ideas",
       "_why": "#379: the momentum list on the 3 Dec close: all 30 recorded stocks are ranked (the 5:1 split the exchange left uncorrected is adjusted), best first, each with one plain sentence",

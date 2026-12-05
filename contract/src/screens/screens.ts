@@ -13,6 +13,7 @@ import {
   StockChartPayload,
   StockHeadPayload,
   StockNewsPayload,
+  StockResultsPayload,
 } from "../payload/payload";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
 import { RecordResponse } from "../record/record";
@@ -52,6 +53,10 @@ export const screenRoutes = {
   stockCalls: { path: "/api/calls/:symbol", response: CallHistoryResponse },
   stockFacts: { path: "/api/facts/:symbol", response: FactsResponse },
   stockNews: { path: "/api/payload/stock/:symbol/news", response: StockNewsPayload.nullable() },
+  stockResults: {
+    path: "/api/payload/stock/:symbol/results",
+    response: StockResultsPayload.nullable(),
+  },
   /** The stock pane's Analyse section: the newest stored answer and today's run (the Analyse Job, started by its button). */
   stockAnalyse: { path: "/api/analyse/:symbol", response: AnalyseResponse },
   funds: { path: "/api/funds?limit=1000", response: FundsResponse },
