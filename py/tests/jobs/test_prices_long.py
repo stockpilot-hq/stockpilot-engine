@@ -63,3 +63,20 @@ def test_the_run_report_names_earliest_day_per_source_and_the_gaps_as_ranges(lon
     text = render([rep])
     assert "earliest day: n2 2006-01-02, n1 2019-08-23" in text
     assert "gaps n2:" in text and ".." in text
+
+
+def test_a_later_daily_run_appends_from_the_watermark(tmp_path):
+    from helpers import REAL_ENV
+
+    from stockpilot.platform import Job, run
+    from stockpilot.platform.releases import DirReleases
+    store = DirReleases(tmp_path / "rel")
+    job = Job.from_module("prices_nse", prices_nse)
+    run([job], releases=store, env=REAL_ENV, start="2006-01-02", end="2006-01-06")
+    first = store.assets("raw-n2-2006")
+    days_before = {r["date"].isoformat() for r in prices(store)}
+    [rep] = run([job], releases=store, env=REAL_ENV, end="2006-01-13")  # no `from`: the day after the watermark
+    assert rep.ok, rep.error
+    added = set(store.assets("raw-n2-2006")) - set(first)
+    assert added and all(name[:10] > "2006-01-06" for name in added)  # only the days after the watermark were fetched
+    assert {r["date"].isoformat() for r in prices(store)} > days_before
