@@ -69,3 +69,14 @@ def run(ctx: JobContext, *, inputs: dict | None = None, runner=None) -> str:
     ctx.client._ok("/api/analyse/call", {"symbol": symbol, "day": day, **row})
     ctx.progress.line(f"{symbol}: {row['call']} ({row['source']})", "ok" if row["source"] == "model" else "info")
     return f"{symbol} {row['call']}, {row['chance_pct']}%, from {row['source']}"
+
+
+def main(args) -> int:
+    """The Job entry the platform calls: one stock (`args.subject`) through the Job runtime."""
+    from stockpilot.runtime.entry import main as runtime_main
+
+    argv = [KIND, "--subject", args.subject]
+    for flag, value in (("--day", args.day), ("--from", args.start), ("--to", args.end)):
+        if value:
+            argv += [flag, value]
+    return runtime_main(argv + (["--rerun"] if args.rerun else []))

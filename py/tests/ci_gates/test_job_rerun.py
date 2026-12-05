@@ -15,9 +15,9 @@ def dispatch_inputs(path):
     return (load(path)[True].get("workflow_dispatch") or {}).get("inputs") or {}
 
 
-# A Job dispatch workflow runs a Job, through stockpilot.runtime. A locked Job is re-run by hand from its own workflow.
+# The Job dispatch workflow runs registered Jobs that reach the runtime (the models environment). A locked Job is re-run by hand from it.
 JOBS = sorted(p for p in WORKFLOWS.glob("*.yml")
-              if "stockpilot.runtime" in p.read_text())
+              if "stockpilot.platform --env models" in p.read_text())
 
 
 def test_there_are_job_workflows_to_check():

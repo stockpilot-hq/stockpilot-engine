@@ -1,18 +1,40 @@
-# The morning run (v3.3 #384): the second timer, approved by the owner with the daily flows feed (#327). At about 07:40 IST it runs the
-# Jobs Today needs, in dependency order, and sends their payloads through the signed ingest door; the owner's Apps Script then
-# fetches the email page at 08:45. The list below is the same as api/src/email/jobs.ts (a test keeps them equal).
+# The morning run (v3.3 #384) and every Job that needs a secret: the `models` environment (main only). One workflow, no per-Job
+# workflow: Jobs are registered in config/jobs.json and the platform runs them by name or by group.
+#  - The timer (07:40 IST) runs the `feeds` group (saves NSE's latest-day flows), then the `morning` group in dependency order, and
+#    sends their payloads through the signed ingest door; the owner's Apps Script then fetches the email page at 08:45.
+#  - The Analyse button and the Documents refresh dispatch it with `jobs` (and `subject`, `day`, `from`, `to`, `rerun`).
 # One platform run: a Job that fails is reported and named in the owner's email, and the Jobs that do not depend on it still run.
-# News tagging needs the model token, the secret of the protected `models` environment (main only). It writes through the door
-# and releases only; it never reads production (no curl, no status or check call).
+# News tagging and Analyse need the model token. The run writes through the door and releases only; it never reads production
+# (no curl, no status or check call).
 name: morning
 on:
   schedule:
     - cron: "10 2 * * *"   # 07:40 IST
   workflow_dispatch:
+    inputs:
+      jobs:
+        description: Registered Jobs to run, comma separated (empty = the feeds group, then the morning group)
+        default: ""
+      subject:
+        description: The stock's symbol (Analyse) or the upload id (documents)
+        default: ""
+      day:
+        description: The Job's day, YYYY-MM-DD (empty = today, IST)
+        default: ""
+      from:
+        description: First day of the range, YYYY-MM-DD
+        default: ""
+      to:
+        description: Last day of the range, YYYY-MM-DD
+        default: ""
+      rerun:
+        description: Run again a Job locked as failed and out of tries (after a fix, same day). Off unless you set it
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
-  group: job-morning
+  group: job-${{ inputs.jobs || 'morning' }}
   cancel-in-progress: false
 jobs:
   morning:
@@ -25,6 +47,9 @@ jobs:
       STOCKPILOT_API_URL: ${{ vars.APP_URL }}
       STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      OWNER_PAN: ${{ secrets.OWNER_PAN }}
+      JOB_DAY: ${{ inputs.day }}
+      STOCKPILOT_VERSION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
@@ -38,4 +63,21 @@ jobs:
       - run: uv sync --frozen --project py
       - name: Run the Jobs
         shell: bash
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs prices_nse,master,indices,announcements,flows,movers,news_feed,news_tag,stock_chart,stock_call,rank | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          JOBS: ${{ inputs.jobs }}
+          SUBJECT: ${{ inputs.subject }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          RERUN: ${{ inputs.rerun }}
+        run: |
+          platform=(uv run --frozen --project py python -m stockpilot.platform --env models)
+          args=(--subject "$SUBJECT")
+          [ -n "$FROM" ] && args+=(--from "$FROM")
+          [ -n "$TO" ] && args+=(--to "$TO")
+          [ "$RERUN" = "true" ] && args+=(--rerun)
+          if [ -n "$JOBS" ]; then
+            "${platform[@]}" --jobs "$JOBS" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            "${platform[@]}" --group feeds | tee -a "$GITHUB_STEP_SUMMARY"
+            "${platform[@]}" --group morning | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
