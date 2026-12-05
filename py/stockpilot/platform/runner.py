@@ -137,6 +137,26 @@ def _order(jobs: list[Job]) -> list[Job]:
     return done
 
 
+def _window(job: Job, start: str | None, end: str | None, wm: Watermarks) -> Window:
+    """The run's days: `start` if given, else the day after the watermark; a source with no watermark yet starts at its first day."""
+    end = end or ist_now().date().isoformat()
+    start = start or min((wm.next_day(s) or job.sources[s].first_day or end for s in job.sources), default=end)
+    return Window(min(start, end), end)
+
+
+def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | None = None) -> list[str]:
+    """Every raw release the run writes: one per source per year of its files. The plan job creates them before the legs start,
+    so twenty legs never race to create the same one."""
+    wm, _ = _load_state(releases)
+    tags: set[str] = set()
+    for job in jobs:
+        window = _window(job, start, end, wm)
+        for name, source in job.sources.items():
+            if not source.private:
+                tags.update(raw_tag(name, i.day) for i in source.items(window))
+    return sorted(tags)
+
+
 def _note_earliest(rep: JobReport, source: str, outcomes: list[_Outcome]) -> None:
     days = [o.item.day for o in outcomes if o.raw]
     if days:
@@ -159,9 +179,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
     try:
         if deps_failed:
             raise RuntimeError(f"blocked by failed Job {', '.join(deps_failed)}")
-        end = ctx["end"] or ist_now().date().isoformat()
-        start = ctx["start"] or min((wm.next_day(s) or job.sources[s].first_day or end for s in job.sources), default=end)
-        window = Window(min(start, end), end)
+        window = _window(job, ctx["start"], ctx["end"], wm)
         f = _Fetch(job, ctx["store"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
         legs, workers = ctx["legs"], ctx["workers"]
         raw: dict[str, list[Raw]] = {}

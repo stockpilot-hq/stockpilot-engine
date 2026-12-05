@@ -8,6 +8,7 @@ from . import Job, run
 from .fanout import parse_leg
 from .releases import DirReleases, GithubReleases
 from .report import render
+from .runner import plan_tags
 
 
 def load(names: list[str]) -> list[Job]:
@@ -21,10 +22,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--to", dest="end", default=None)
     ap.add_argument("--leg", default=None, help="i/n: fetch this matrix leg's share into the raw layer and stop")
     ap.add_argument("--merge", action="store_true", help="the run after the legs: fetch what is missing, transform, publish")
+    ap.add_argument("--ensure-releases", action="store_true", help="create every raw release the run writes, then stop (the plan job, before the legs)")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--local", default=None, help="a folder to use instead of GitHub releases (full local run)")
     a = ap.parse_args(argv)
     store = DirReleases(a.local) if a.local else GithubReleases(os.environ["GITHUB_REPOSITORY"])
+    if a.ensure_releases:
+        tags = plan_tags(load([j for j in a.jobs.split(",") if j]), store, a.start or None, a.end or None)
+        store.ensure_all(tags)
+        print(f"{len(tags)} raw releases ready")
+        return 0
     door = sink = None
     if os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY") and not a.leg:
         from stockpilot.io.door import Door
