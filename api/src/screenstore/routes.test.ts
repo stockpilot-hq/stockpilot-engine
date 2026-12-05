@@ -88,3 +88,39 @@ it("gives the owner's watched and held symbols in one small call", async () => {
   expect([...body.watched].sort()).toEqual(["AAA", "BBB"]);
   expect(body.held).toEqual(["CCC"]);
 });
+
+it("a signed Job write puts a screen and the pointer, and they are then served", async () => {
+  const { app, signed } = await appWithScreens();
+  const screen = '{"key":"market","hash":"h"}';
+  const put = (key: string, body: string) => signed("POST", "/api/screens/put", { key, body });
+  expect((await put("screen:r1:market", screen)).status).toBe(200);
+  expect((await put("pointer:run", '{"run":"r1"}')).status).toBe(200);
+  expect(await (await app.request("/api/screen/r1/market")).text()).toBe(screen);
+  expect(await (await app.request("/api/pointer/run")).text()).toBe('{"run":"r1"}');
+});
+
+it("an unsigned write is refused", async () => {
+  const { app } = await appWithScreens();
+  const res = await app.request("/api/screens/put", {
+    method: "POST",
+    body: JSON.stringify({ key: "pointer:run", body: "{}" }),
+  });
+  expect(res.status).toBe(401);
+});
+
+it.each([
+  ["screen:r1", "{}"],
+  ["screen:../x:market", "{}"],
+  ["other:key", "{}"],
+  ["screen:r1:market", "not json"],
+])("refuses a write of %s with body %s", async (key, body) => {
+  const { signed } = await appWithScreens();
+  expect((await signed("POST", "/api/screens/put", { key, body })).status).toBe(400);
+});
+
+it("writes the D1 fallback when no namespace is bound", async () => {
+  const { app, signed } = await makeApp();
+  await app.request("/api/ping");
+  await signed("POST", "/api/screens/put", { key: "pointer:run", body: '{"run":"r3"}' });
+  expect(await (await app.request("/api/pointer/run")).text()).toBe('{"run":"r3"}');
+});

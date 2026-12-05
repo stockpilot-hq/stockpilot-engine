@@ -6,4 +6,5 @@ export { fill, freshness } from "./freshness";
 export { IndicesStrip } from "./IndicesStrip";
 export { Pane, type PaneProps } from "./Pane";
 export { FreshnessChip, NumberSlot, PaneRow } from "./parts";
+export { readScreen } from "./readScreen";
 export { installErrorReporting, reportError, resetReports } from "./report";

@@ -188,6 +188,8 @@ def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Calla
             state["sections"][p.section] = {"as_of": body["as_of"], "body": body}
         body = {"version": PAYLOAD_VERSION, "sections": {k: v["body"] for k, v in sorted(state["sections"].items())}}
         digest = hashlib.sha256(_canonical(body)).hexdigest()
+        if digest != state.get("built_hash"):
+            state["built_hash"], state["built_at"] = digest, now()
         if sink is not None and digest != state.get("sent_hash"):
             as_of = max((v["as_of"] for v in state["sections"].values() if v["as_of"]), default=None)
             sink.publish(key, {"key": key, "as_of": as_of, "built_at": now(), "hash": digest, "body": body})
@@ -197,6 +199,50 @@ def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Calla
         if out != raw:
             store.put(MODEL_TAG, name, out)
     return sent
+
+
+SCREENS_SENT = "screens_sent.json"
+RUN_POINTER = "pointer:run"
+
+
+def screen_key(run: str, name: str) -> str:
+    return f"screen:{run}:{name}"
+
+
+def current_screens(store) -> dict[str, dict]:
+    """Every screen as it stands now, by name: the payload files' sections (a Job that did not run keeps the section it built
+    last, so a failed Job shows its older data) wrapped in the envelope the client checks."""
+    screens = {}
+    for name in sorted(store.assets(MODEL_TAG)):
+        if not (name.startswith("payload_") and name.endswith(".json")):
+            continue
+        state = json.loads(store.get(MODEL_TAG, name))
+        sections = {k: v["body"] for k, v in sorted(state["sections"].items())}
+        body = {"version": PAYLOAD_VERSION, "sections": sections}
+        key = name[len("payload_"):-len(".json")]
+        screens[key] = {"key": key, "as_of": max((v["as_of"] for v in state["sections"].values() if v["as_of"]), default=None),
+                        "built_at": state.get("built_at"), "hash": hashlib.sha256(_canonical(body)).hexdigest(), "body": body}
+    return screens
+
+
+def publish_run(sink, run: str, screens: dict[str, dict]) -> None:
+    """Send a run's screens to the screen store, then the run pointer last: a crash anywhere before the pointer leaves the
+    previous run live. `sink.put(key, json_text)` is the store's write (the signed door, or a fake in tests)."""
+    for name in sorted(screens):
+        sink.put(screen_key(run, name), json.dumps(screens[name], sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+    sink.put(RUN_POINTER, json.dumps({"run": run}))
+
+
+def publish_screens(store, sink, run: str) -> bool:
+    """Publish the current screens as run `run` unless they are what the last published run held. Returns whether it wrote."""
+    screens = current_screens(store)
+    digest = hashlib.sha256(_canonical({n: s["hash"] for n, s in screens.items()})).hexdigest()
+    sent = store.get(MODEL_TAG, SCREENS_SENT)
+    if not screens or (sent and json.loads(sent)["hash"] == digest):
+        return False
+    publish_run(sink, run, screens)
+    store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": digest, "run": run}).encode())
+    return True
 
 
 STOCK_DATASET = "payload_stock"
@@ -237,6 +283,10 @@ class DoorSink:
         out = self.client.publish_finish(dataset, run_id, source="platform", fetched_at=self.fetched_at(), as_of=envelope["as_of"] or "", rows=1)
         if not out.get("published"):
             raise RuntimeError(f"{dataset} was not published: {out.get('reason')}")
+
+    def put(self, key: str, body: str) -> None:
+        """One write to the screen store, through the signed door."""
+        self.client.put_screen(key, body)
 
     def publish_stock(self, as_of: str, parts: dict[str, dict]) -> None:
         """Parts of the `payload_stock` dataset under the run of the price day `as_of`, then the run finishes (its pointer moves)."""

@@ -34,6 +34,7 @@
       "expect_bn": ["Nifty 50", "25,648\\.50", "সমাপনী"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": true,
+      "requests": { "/api/screen/": 1, "/api/payload/market": 0 },
       "max_open_ms": 1000
     },
     {

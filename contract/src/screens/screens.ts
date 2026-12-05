@@ -56,8 +56,6 @@ export const screenRoutes = {
   /** The stock pane's Analyse section: the newest stored answer and today's run (the Analyse Job, started by its button). */
   stockAnalyse: { path: "/api/analyse/:symbol", response: AnalyseResponse },
   indices: { path: "/api/market/indices", response: IndicesResponse },
-  /** The Market screen's one read (ADR 0019): every section of the Market screen comes from this payload. */
-  marketPayload: { path: "/api/payload/market", response: MarketPayload },
   /** Today's Events section: company filings of the last three days (#337). */
   eventsPayload: { path: "/api/payload/events", response: EventsPayload },
   /** Ideas: the momentum ranking, its list and screener table (#379). */
@@ -69,3 +67,15 @@ export type ScreenRoute = { path: string; response: z.ZodType };
 export function routePath(route: Pick<ScreenRoute, "path">, params: Record<string, string> = {}) {
   return route.path.replace(/:(\w+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
 }
+
+/** The screens a run holds (ADR 0020), each with the shape a client checks it against. A screen is stored at `screenPath(run, name)`;
+ *  the run it belongs to is named by the run pointer. `readScreen(name, run?)` (web/src/panekit) is the one typed read. */
+export const SCREENS = { market: MarketPayload } as const satisfies Record<string, z.ZodType>;
+export type ScreenName = keyof typeof SCREENS;
+export type ScreenOf<N extends ScreenName> = z.infer<(typeof SCREENS)[N]>;
+
+export const RunPointer = z.object({ run: z.string().min(1) });
+export type RunPointer = z.infer<typeof RunPointer>;
+export const RUN_POINTER_PATH = "/api/pointer/run";
+export const screenPath = (run: string, name: ScreenName) =>
+  `/api/screen/${encodeURIComponent(run)}/${name}`;

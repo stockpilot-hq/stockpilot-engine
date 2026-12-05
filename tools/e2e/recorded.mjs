@@ -10,6 +10,7 @@
 //             (a screen's List / Table switch, the chart's range buttons and layer menu);
 //   attrs     [{ selector, name, expect: regex }]: an element's attribute must match (the chart's data-markers);
 //   hover     a selector inside the section to move the mouse over (the chart's readout shows the bar under it);
+//   requests  { "<url part>": n }: exactly n responses came from urls holding the part (a stored screen opens in one request);
 //   widths    sizes to run at (default both);  visible / hidden: { "<size>": [selector] } that must (not) show at that size.
 // jobs.json may add `backfill` ({ jobs, from, to }: a run of the long-history recordings before the main one) and `trades` (INVENTED buys and sells the chart draws as dots, like `holdings`) and `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
 // and `analyse` ({ day, stocks }): the Analyse Job runs for each stock after the platform Jobs, on the fake model (STOCKPILOT_FAKE_MODEL),
@@ -181,7 +182,11 @@ async function openSection(browser, base, c, [size, width, height], lang) {
   const page = await ctx.newPage();
   const bad = [];
   page.on("pageerror", (e) => bad.push(e.message));
-  page.on("response", (r) => r.status() >= 500 && bad.push(`${r.status()} ${r.url()}`));
+  const asked = [];
+  page.on("response", (r) => {
+    asked.push(r.url());
+    if (r.status() >= 500) bad.push(`${r.status()} ${r.url()}`);
+  });
   let t0 = Date.now();
   await page.goto(`${base}${c.path ?? `/${c.screen}`}`);
   const sel = c.selector ?? `[data-pane="${c.section}"]`;
@@ -254,6 +259,10 @@ async function openSection(browser, base, c, [size, width, height], lang) {
       new RegExp(a.expect).test(got),
       `${tag}: ${a.selector} ${a.name}="${got}" matches /${a.expect}/`,
     );
+  }
+  for (const [part, n] of Object.entries(c.requests ?? {})) {
+    const got = asked.filter((u) => u.includes(part)).length;
+    check(got === n, `${tag}: ${got} request(s) to ${part} (want ${n})`);
   }
   for (const q of c.visible?.[size] ?? [])
     check(await page.locator(q).first().isVisible(), `${tag}: ${q} is visible`);

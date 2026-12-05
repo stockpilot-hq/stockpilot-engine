@@ -35,7 +35,7 @@
       "screen",
       "owner_data"
     ],
-    "market": ["auth", "payload", "pointer", "screen"],
+    "market": ["auth", "pointer", "screen"],
     "portfolio": ["auth", "portfolio", "trades", "pointer", "screen", "owner_data"]
   },
   "routes": {
@@ -282,7 +282,7 @@
       "rows_read": 0,
       "rows_written": 0,
       "kv_writes": 50,
-      "_why": "#408 (ADR 0020): the morning run's built screens and its run pointer, at most about 50 KV writes a day; overlay updates are in `overlays`"
+      "_why": "#408, #409 (ADR 0020): a platform run writes each screen it holds (market, ideas, events: about 3) and then the run pointer through the signed `POST /api/screens/put`, one KV write each, and only when a screen changed; at most about 50 KV writes a day. Overlay updates are in `overlays`"
     }
   },
   "overlays": {

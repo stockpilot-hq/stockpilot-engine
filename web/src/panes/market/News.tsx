@@ -1,11 +1,6 @@
 // Market & News, "Latest stories": one tile for each news story, newest first, with its picture, the story's link, its
 // source and the stocks it names. Read from the Market payload, section `news` (the news_feed Job). Absent when no story is held.
-import {
-  type MarketPayload,
-  type NewsStory,
-  type StoryStock,
-  screenRoutes,
-} from "@stockpilot/contract";
+import type { MarketPayload, NewsStory, StoryStock } from "@stockpilot/contract";
 import { plainText, shortDay, stamp } from "../../format";
 import { Pane } from "../../panekit";
 import { getLang } from "../../theme/theme";
@@ -88,7 +83,7 @@ export function NewsSection() {
     <Pane<MarketPayload>
       id="news"
       title={t("mk.news.title")}
-      route={screenRoutes.marketPayload}
+      screen="market"
       updatedAt={(d) => d.body.sections.news?.stories[0]?.published_at ?? null}
       windowHours={48}
       isEmpty={(d) => !d.body.sections.news?.stories.length}

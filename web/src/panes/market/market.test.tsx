@@ -41,49 +41,45 @@ function show(answer: (url: string) => Response) {
   );
 }
 
+const story = {
+  id: "a",
+  title: "Story a",
+  link: "https://news.example/a",
+  source: "Wire",
+  source_count: 1,
+  published_at: "2026-12-04T13:00:00+05:30",
+  thumbnail: "",
+  stocks: [],
+};
+
+/** The Worker as the Market screen sees it: the pointer, the screen at its run, and the flags the banners read. */
+const store =
+  (flags: Record<string, boolean>, sections: Record<string, unknown>) => (url: string) =>
+    url === "/api/pointer/run"
+      ? Response.json({ run: "r1" })
+      : url === "/api/screen/r1/market"
+        ? Response.json(market(sections))
+        : Response.json({ flags });
+
 describe("the Market screen", () => {
-  it("draws the news tiles beside the other sections, all from the one market payload", async () => {
+  it("draws every section from the one stored screen: a pointer and a screen, nothing else", async () => {
     const asked: string[] = [];
     show((url) => {
       asked.push(url);
-      return url.includes("/api/payload/market")
-        ? Response.json(
-            market({
-              news: {
-                as_of: "2026-12-04",
-                stories: [
-                  {
-                    id: "a",
-                    title: "Story a",
-                    link: "https://news.example/a",
-                    source: "Wire",
-                    source_count: 1,
-                    published_at: "2026-12-04T13:00:00+05:30",
-                    thumbnail: "",
-                    stocks: [],
-                  },
-                ],
-              },
-            }),
-          )
-        : Response.json({ flags: {} });
+      return store({}, { news: { as_of: "2026-12-04", stories: [story] } })(url);
     });
     await waitFor(() => expect(screen.getAllByTestId("news-tile")).toHaveLength(1));
-    expect(asked.some((u) => u.includes("/api/news"))).toBe(false);
+    expect(asked.filter((u) => u.startsWith("/api/screen/"))).toEqual(["/api/screen/r1/market"]);
+    expect(asked.filter((u) => u === "/api/pointer/run")).toHaveLength(1);
+    expect(asked.some((u) => u.includes("/api/payload") || u.includes("/api/news"))).toBe(false);
   });
 
   it("the two later sections answer plainly, each under its own banner flag", async () => {
-    show((url) =>
-      url.includes("/api/flags") ? Response.json({ flags: {} }) : Response.json(market({})),
-    );
+    show(store({}, {}));
     await waitFor(() => expect(screen.getByTestId("market-funds-empty")).toBeTruthy());
     expect(screen.getByTestId("market-exposure-empty")).toBeTruthy();
     cleanup();
-    show((url) =>
-      url.includes("/api/flags")
-        ? Response.json({ flags: { "banner.market.funds": true } })
-        : Response.json(market({})),
-    );
+    show(store({ "banner.market.funds": true }, {}));
     await waitFor(() => expect(screen.getByTestId("banner-market-funds")).toBeTruthy());
     expect(screen.queryByTestId("market-funds-empty")).toBeNull();
   });
