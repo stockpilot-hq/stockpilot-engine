@@ -65,8 +65,8 @@ def test_a_name_that_is_neither_a_job_nor_a_group_is_refused():
 
 
 def test_the_morning_group_is_the_jobs_the_email_checks_plus_the_flows_saver():
-    assert R.expand(["morning"]) == ["feeds", "prices_nse", "master", "indices", "announcements", "flows", "movers",
-                                      "news_feed", "news_tag", "stock_chart", "stock_call", "rank"]
+    assert R.expand(["morning"]) == ["feeds", "prices_nse", "master", "indices", "events", "flows", "movers",
+                                      "news_tag", "stock_chart", "stock_call", "rank"]
 
 
 def test_privacy_and_environment_come_from_the_registry():

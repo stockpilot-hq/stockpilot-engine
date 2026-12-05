@@ -22,7 +22,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
-from stockpilot.jobs.announcements import NSE_POLICY
+from stockpilot.jobs.events.exchange import NSE_POLICY
 from stockpilot.jobs.stock_chart import one_per_day, stocks_by_isin
 from stockpilot.platform.aliases import alias_table, isin_on
 from stockpilot.platform.job import Item, Output, Policy, Section, Source, Window

@@ -138,7 +138,7 @@ export const datasets = {
   },
   payload_events: {
     name: "payload_events",
-    job: "announcements",
+    job: "events",
     schedule: "after each Job that feeds Today's Events section, when its content changed",
     freshnessHours: 96,
     checks: { row: ["hash is present"], run: [] },

@@ -9,7 +9,7 @@ from stockpilot.platform.known_from import RewriteError, revisable_problem
 from stockpilot.platform.publish import publish_table, read_table
 from stockpilot.platform.releases import DirReleases
 
-REVISABLE_TABLES = {"master", "results"}  # calls and events join when their tables land (ADR 0024)
+REVISABLE_TABLES = {"master", "results", "events"}  # calls join when their table lands (ADR 0024)
 
 
 def test_every_revisable_table_carries_known_from_and_none_is_missing():

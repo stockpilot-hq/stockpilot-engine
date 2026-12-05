@@ -7,7 +7,7 @@ def real_run(tmp_path_factory):
     """The platform Jobs run once over the whole recorded window on the real recordings: (releases, reports by Job name)."""
     from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS
 
-    from stockpilot.jobs import announcements, flows, indices, master, movers, prices_nse, rank, results, stock_chart
+    from stockpilot.jobs import events, flows, indices, master, movers, prices_nse, rank, results, stock_chart
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
 
@@ -19,7 +19,7 @@ def real_run(tmp_path_factory):
             pass
 
     store = DirReleases(tmp_path_factory.mktemp("real_run"))
-    mods = dict(prices_nse=prices_nse, master=master, indices=indices, announcements=announcements, flows=flows, movers=movers, stock_chart=stock_chart, rank=rank, results=results)
+    mods = dict(prices_nse=prices_nse, master=master, indices=indices, events=events, flows=flows, movers=movers, stock_chart=stock_chart, rank=rank, results=results)
     reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, payload_sink=Sink(), symbols=REAL_SYMBOLS)
     return store, {r.name: r for r in reports}
 

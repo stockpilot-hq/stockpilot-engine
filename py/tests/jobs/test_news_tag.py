@@ -5,16 +5,18 @@ and what is refused). No network, no Claude."""
 import io
 import json
 import shutil
+from pathlib import Path
 
 import pyarrow.parquet as pq
 import pytest
 from helpers import REAL_ENV, REAL_START
-from stockpilot.jobs import news_feed, news_tag
+from stockpilot.jobs import news_tag
 from stockpilot.model import fake
 from stockpilot.platform import Job, run
 from stockpilot.platform.releases import DirReleases
 
 DAY = "2026-12-03"
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 MASTER = [
     {"isin": "ISIN-A", "nse_symbol": "ALFA", "name": "Alfa Motors Limited", "series": "EQ", "kind": "stock", "delisted_on": None},
     {"isin": "ISIN-B", "nse_symbol": "BETA", "name": "Beta Bank Limited", "series": "EQ", "kind": "stock", "delisted_on": None},
@@ -22,8 +24,8 @@ MASTER = [
 
 
 def story(sid, title, at="2026-12-04T10:00:00+05:30", isins=""):
-    return {"id": sid, "title": title, "link": "https://x.example/" + sid, "source": "Mint", "sources": "Mint", "published_at": at,
-            "thumbnail": "", "isins": isins}
+    return {"id": sid, "title": title, "url": "https://x.example/" + sid, "source": "Mint", "sources": "Mint", "published_at": at,
+            "thumbnail": "", "isins": isins, "filing_kind": ""}
 
 
 def answer(*items):
@@ -44,7 +46,7 @@ class Scripted:
 
 
 def tag(stories, ask, known=()):
-    return news_tag.tag_rows({"master": MASTER, "news_feed": stories, "news_tags": list(known)}, ask)
+    return news_tag.tag_rows({"master": MASTER, "events": stories, "news_tags": list(known)}, ask)
 
 
 def tags_of(row):
@@ -133,7 +135,7 @@ def ran(real_run, tmp_path_factory):
     store, sink = DirReleases(dst), Sink()
     mp = pytest.MonkeyPatch()
     mp.setattr(news_tag, "asker", lambda: fake.answer)
-    jobs = [Job.from_module(n, m) for n, m in (("news_feed", news_feed), ("news_tag", news_tag))]
+    jobs = [Job.from_module("news_tag", news_tag)]  # `events` already ran in the recorded run
     try:
         reports = run(jobs, releases=store, env=REAL_ENV, start=REAL_START, end=DAY, payload_sink=sink)
     finally:
@@ -165,3 +167,22 @@ def test_a_stocks_news_part_holds_only_stories_tagged_to_it(ran):
         body = part["body"]
         assert 0 < len(body["stories"]) <= 20
         assert all(any(x["symbol"] == body["symbol"] for x in s["stocks"]) for s in body["stories"])
+
+
+def test_a_filing_is_not_a_story_and_is_never_tagged():
+    filing = {**story("f1", "Alfa Motors: Change in Management"), "filing_kind": "management"}
+    ask = Scripted(answer(("s1", [])))
+    assert [r["id"] for r in tag([filing, story("s1", "Markets end flat")], ask)] == ["s1"]
+    assert "f1" not in ask.briefs[0]
+
+
+def test_market_news_on_the_recorded_data_shows_the_same_stories_as_before_the_events_table(ran):
+    """The golden file is the section as the news_feed table built it, dumped before that table was replaced."""
+    _, sink, _ = ran
+    [(_, env)] = [s for s in sink.screens if s[0] == "market"]
+    section = env["body"]["sections"]["news"]
+    golden = json.loads((FIXTURES / "market_news_before_events.json").read_text())
+    keys = ("title", "link", "source", "source_count", "published_at", "thumbnail")
+    order = lambda stories: sorted(({k: s[k] for k in keys} for s in stories), key=lambda s: (s["published_at"], s["title"]))
+    assert section["as_of"] == golden["as_of"] and len(section["stories"]) == 100
+    assert order(section["stories"]) == order(golden["stories"])

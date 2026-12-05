@@ -60,14 +60,14 @@ def platform_jobs():
 
 def test_every_platform_job_has_a_line():
     names = platform_jobs()
-    assert {"prices_nse", "indices", "flows", "movers", "announcements"} <= set(names)
+    assert {"prices_nse", "indices", "flows", "movers", "events"} <= set(names)
     missing = [n for n in names if not BUDGET["jobs"].get(n, {}).get("platform")]
     assert not missing, f"platform Jobs with no line in config/daily-budget.json: {missing}"
 
 
 def test_a_recorded_run_reports_no_more_d1_rows_than_its_line(real_run):
     _, reports = real_run
-    for name in ("prices_nse", "master", "indices", "flows", "movers", "announcements"):
+    for name in ("prices_nse", "master", "indices", "flows", "movers", "events"):
         rep = reports[name]
         assert rep.ok, rep.error
         d1_written = rep.payloads_sent * 2  # a payload's Part and the run record
