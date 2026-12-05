@@ -34,7 +34,7 @@ async function big() {
     r.prepare(
       "insert into stock_history (symbol,exchange,date,close,prev_close) values (?,?,?,?,?)",
     ).run(s, "NSE", "2026-11-27", 100 + i, 99 + i);
-    r.prepare("insert into watchlist values (?, 'stock', null, ?)").run(
+    r.prepare("insert into watchlist (id, kind, name, added_at) values (?, 'stock', null, ?)").run(
       s,
       `2026-11-0${(i % 9) + 1}`,
     );
