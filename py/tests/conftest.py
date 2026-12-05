@@ -26,6 +26,20 @@ def real_run(tmp_path_factory):
     return store, {r.name: r for r in reports}
 
 
+@pytest.fixture(scope="session")
+def long_run(tmp_path_factory):
+    """prices_nse over every recorded day before the recent set (old and new bhavcopy, the five long-history stocks): (releases, report)."""
+    from helpers import LONG_END, LONG_START, REAL_ENV
+
+    from stockpilot.jobs import prices_nse
+    from stockpilot.platform import Job, run
+    from stockpilot.platform.releases import DirReleases
+
+    store = DirReleases(tmp_path_factory.mktemp("long_run"))
+    [rep] = run([Job.from_module("prices_nse", prices_nse)], releases=store, env=REAL_ENV, start=LONG_START, end=LONG_END)
+    return store, rep
+
+
 @pytest.fixture
 def db(tmp_path):
     return store.open(tmp_path / "sp.duckdb")

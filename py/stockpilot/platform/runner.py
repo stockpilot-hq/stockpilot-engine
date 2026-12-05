@@ -137,6 +137,12 @@ def _order(jobs: list[Job]) -> list[Job]:
     return done
 
 
+def _note_earliest(rep: JobReport, source: str, outcomes: list[_Outcome]) -> None:
+    days = [o.item.day for o in outcomes if o.raw]
+    if days:
+        rep.earliest[source] = min(days)
+
+
 def _complete_through(outcomes: list[_Outcome]) -> str | None:
     """The latest day with every earlier item either fetched or genuinely missing."""
     last = None
@@ -154,7 +160,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         if deps_failed:
             raise RuntimeError(f"blocked by failed Job {', '.join(deps_failed)}")
         end = ctx["end"] or ist_now().date().isoformat()
-        start = ctx["start"] or min((wm.next_day(s) or end for s in job.sources), default=end)
+        start = ctx["start"] or min((wm.next_day(s) or job.sources[s].first_day or end for s in job.sources), default=end)
         window = Window(min(start, end), end)
         f = _Fetch(job, ctx["store"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
         legs, workers = ctx["legs"], ctx["workers"]
@@ -167,9 +173,10 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             if ctx["leg"]:  # one matrix leg: fetch its share into the raw layer and stop; the merge run does the rest
                 i, n = ctx["leg"]
                 mine = f.pass_over(name, leg_items(items, i, n), f"leg{i}", workers)
-                rep.gaps += [Gap(o.item.url, o.gap) for o in mine if o.gap]
+                rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in mine if o.gap]
                 planned += len(mine)
                 got += sum(1 for o in mine if o.raw)
+                _note_earliest(rep, name, mine)
                 continue
             for leg in range(legs):
                 for o in f.pass_over(name, leg_items(items, leg, legs), ctx["runner"] or f"leg{leg}", workers):
@@ -182,7 +189,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             planned += len(items)
             kept = [o.raw for o in outcomes if o.raw]
             got += len(kept)
-            rep.gaps += [Gap(o.item.url, o.gap) for o in outcomes if o.gap]
+            _note_earliest(rep, name, outcomes)
+            rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in outcomes if o.gap]
             raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
             through = _complete_through(outcomes)
             if through:

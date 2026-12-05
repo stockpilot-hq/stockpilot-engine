@@ -45,6 +45,7 @@ class Source:
     urls: Iterable[str] | Callable[[Window], Iterable[str | Item]]
     policy: Policy = Policy()
     private: bool = False  # owner data: fetched, used and dropped; never kept in the raw layer (a public release)
+    first_day: str | None = None  # the earliest day the source has files for: a run with no `from` and no watermark starts at the earliest of its Job's sources
 
     def items(self, window: Window) -> list[Item]:
         got = self.urls(window) if callable(self.urls) else self.urls

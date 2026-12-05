@@ -1,4 +1,6 @@
-"""prices_nse: NSE full bhavcopy (source N2, UDiFF zip) plus delivery (N1) -> model table `prices_raw`.
+"""prices_nse: NSE daily bhavcopy (source N2) plus delivery (N1) -> model table `prices_raw`, for every day back to the earliest file.
+N2 is the UDiFF zip from 2024-07-08 (NEW_FORMAT_FROM) and the old bhavcopy zip before it; both give the same rows. N1, the full
+bhavcopy with delivery, exists from 2019-08-23 (DELIVERY_FROM): earlier rows have no delivery (None, never a zero).
 A Job on the platform (ADR 0018): it declares SOURCES, transform and OUTPUT and nothing else."""
 import csv
 import io
@@ -8,6 +10,11 @@ from datetime import date, datetime
 from stockpilot.platform.job import Item, Output, Policy, Source, Window
 
 ARCHIVES = "https://nsearchives.nseindia.com"
+NEW_FORMAT_FROM = date(2024, 7, 8)  # the first day NSE publishes the UDiFF bhavcopy; every earlier day is the old format
+DELIVERY_FROM = date(2019, 8, 23)  # the first day sec_bhavdata_full exists (every earlier day recorded as a 404)
+FIRST_DAY = "1994-11-03"  # the exchange's first trading day: a first run with no `from` asks back to here; the report names the earliest file that answered
+MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+BAD_ROW_SHARE = 0.001  # old files carry a few bad prints; the run fails only when more than this share of rows breaks an order check
 STOCK_SERIES = ("EQ", "BE")  # rolling and trade-for-trade segments, best first; SME, bonds and gold bonds are other things
 POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,
                 reject=lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None)
@@ -17,17 +24,25 @@ def _weekdays(window: Window) -> list[date]:
     return [date.fromisoformat(d) for d in window.days() if date.fromisoformat(d).weekday() < 5]
 
 
+def n2_url(d: date) -> str:
+    if d >= NEW_FORMAT_FROM:
+        return f"{ARCHIVES}/content/cm/BhavCopy_NSE_CM_0_0_0_{d:%Y%m%d}_F_0000.csv.zip"
+    return f"{ARCHIVES}/content/historical/EQUITIES/{d.year}/{MONTHS[d.month - 1]}/cm{d:%d}{MONTHS[d.month - 1]}{d.year}bhav.csv.zip"
+
+
 def n2_urls(window: Window):
     for d in _weekdays(window):
-        yield Item(f"{ARCHIVES}/content/cm/BhavCopy_NSE_CM_0_0_0_{d:%Y%m%d}_F_0000.csv.zip", d.isoformat())
+        yield Item(n2_url(d), d.isoformat())
 
 
 def n1_urls(window: Window):
     for d in _weekdays(window):
+        if d < DELIVERY_FROM:
+            continue
         yield Item(f"{ARCHIVES}/products/content/sec_bhavdata_full_{d:%d%m%Y}.csv", d.isoformat())
 
 
-SOURCES = [Source("n2", n2_urls, POLICY), Source("n1", n1_urls, POLICY)]
+SOURCES = [Source("n2", n2_urls, POLICY, first_day=FIRST_DAY), Source("n1", n1_urls, POLICY, first_day=DELIVERY_FROM.isoformat())]
 
 COLUMNS = {"isin": "string", "symbol": "string", "series": "string", "date": "date", "open": "float64", "high": "float64",
            "low": "float64", "close": "float64", "prev_close": "float64", "volume": "int64", "turnover": "float64",
@@ -39,21 +54,48 @@ def _num(text, cast):
     return None if text in ("", "-") else cast(text)
 
 
-def _n2_rows(raw):
+def _csv_in_zip(raw):
     with zipfile.ZipFile(io.BytesIO(raw.body)) as z:
-        text = z.read(z.namelist()[0]).decode("utf-8-sig")
-    for r in csv.DictReader(io.StringIO(text)):
+        text = z.read(z.namelist()[0]).decode("utf-8-sig", errors="replace")  # a few old files hold a stray byte in a name
+    return csv.DictReader(io.StringIO(text))
+
+
+def _old_rows(raw):
+    """The old bhavcopy: SYMBOL,SERIES,OPEN,...,TIMESTAMP, and from about 2010 TOTALTRADES and ISIN (earlier files have neither)."""
+    for r in _csv_in_zip(raw):
+        if not (r.get("SYMBOL") or "").strip():
+            continue
+        yield {"isin": (r.get("ISIN") or "").strip() or None, "symbol": r["SYMBOL"].strip(), "series": r["SERIES"].strip(),
+               "date": _day(r["TIMESTAMP"]),
+               "open": float(r["OPEN"]), "high": float(r["HIGH"]), "low": float(r["LOW"]), "close": float(r["CLOSE"]),
+               "prev_close": _num(r["PREVCLOSE"], float), "volume": int(float(r["TOTTRDQTY"])), "turnover": float(r["TOTTRDVAL"]),
+               "trades": _num(r.get("TOTALTRADES"), int)}
+
+
+def _n2_rows(raw):
+    if date.fromisoformat(raw.day) < NEW_FORMAT_FROM:
+        yield from _old_rows(raw)
+        return
+    for r in _csv_in_zip(raw):
         yield {"isin": r["ISIN"].strip(), "symbol": r["TckrSymb"].strip(), "series": r["SctySrs"].strip(), "date": r["TradDt"].strip(),
                "open": float(r["OpnPric"]), "high": float(r["HghPric"]), "low": float(r["LwPric"]), "close": float(r["ClsPric"]),
                "prev_close": _num(r["PrvsClsgPric"], float), "volume": int(float(r["TtlTradgVol"])), "turnover": float(r["TtlTrfVal"]),
                "trades": _num(r["TtlNbOfTxsExctd"], int)}
 
 
+def _day(text):
+    """`23-Aug-2019`, or `13-Jul-20` in some delivery files."""
+    text = text.strip()
+    return datetime.strptime(text, "%d-%b-%y" if len(text.rsplit("-", 1)[-1]) == 2 else "%d-%b-%Y").date().isoformat()
+
+
 def _delivery(raw):
     out = {}
-    for r in csv.DictReader(io.StringIO(raw.body.decode("utf-8-sig")), skipinitialspace=True):
+    if not raw.body.lstrip().startswith(b"SYMBOL"):
+        return out  # a day the exchange put a spreadsheet where the csv belongs (8 Aug 2022): no delivery that day, never a failed run
+    for r in csv.DictReader(io.StringIO(raw.body.decode("utf-8-sig", errors="replace")), skipinitialspace=True):
         r = {k.strip(): v for k, v in r.items()}
-        day = datetime.strptime(r["DATE1"].strip(), "%d-%b-%Y").date().isoformat()
+        day = _day(r["DATE1"])
         out[(r["SYMBOL"].strip(), r["SERIES"].strip(), day)] = (_num(r["DELIV_QTY"], int), _num(r["DELIV_PER"], float))
     return out
 
@@ -72,7 +114,7 @@ def transform(raw):
 
 def _prices_ordered(rows, raw):
     bad = [r for r in rows if r["series"] != "T0" and not (r["low"] <= r["close"] <= r["high"])]  # T0 (the same-day settlement session) closes outside the day range
-    return f"{len(bad)} rows break low <= close <= high, first {bad[0]['symbol']} {bad[0]['date']}" if bad else None
+    return f"{len(bad)} rows break low <= close <= high, first {bad[0]['symbol']} {bad[0]['date']}" if bad and len(bad) > BAD_ROW_SHARE * len(rows) else None
 
 
 def _volume_not_negative(rows, raw):
