@@ -128,9 +128,12 @@ HANDOVER_DAYS = 10  # an ISIN that ends and another that starts within this many
 def stocks_by_isin(model):
     """(isin, newest symbol, its rows oldest first), by symbol, for stocks still trading at the newest priced day. A renamed stock
     is one history under its newest symbol (ADR 0024); so is a stock whose ISIN changed under the same symbol (the history then
-    reports the newest ISIN)."""
+    reports the newest ISIN). Only stocks the master list holds: the exchange also prices funds and ETFs as EQ, and a fund is not a stock
+    to chart, call or rank."""
     t = model.table("prices_raw", COLUMNS)
-    t = t.filter(pc.is_in(t["series"], value_set=pa.array(STOCK_SERIES)))
+    master = model.table("master", ["isin", "kind"])
+    stocks = pa.array(master.filter(pc.equal(master["kind"], "stock"))["isin"].to_pylist() if master.num_rows else [], pa.string())
+    t = t.filter(pc.and_(pc.is_in(t["series"], value_set=pa.array(STOCK_SERIES)), pc.is_in(t["isin"], value_set=stocks)))
     if t.num_rows == 0:
         return
     t = t.sort_by([("isin", "ascending"), ("date", "ascending")])
@@ -153,6 +156,12 @@ def stocks_by_isin(model):
         if (newest - last["date"]).days <= STALE_DAYS:
             rows = sorted(pa.concat_tables(parts).to_pylist(), key=lambda r: r["date"])
             yield last["isin"], last["symbol"], rows
+
+
+def isin_by_symbol(model) -> dict[str, str]:
+    """{newest symbol: its newest ISIN} for the stocks `stocks_by_isin` yields: the ISIN the stock's own price rows carry, so a call or a
+    rank is keyed by it with no second lookup."""
+    return {symbol: isin for isin, symbol, _ in stocks_by_isin(model)}
 
 
 def stocks_by_symbol(model):

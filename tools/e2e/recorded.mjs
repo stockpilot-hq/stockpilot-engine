@@ -60,6 +60,26 @@ async function startApp(dir) {
   throw new Error("the local app did not start");
 }
 
+/** Model data production holds and the recordings do not (tools/e2e/prefill.py): priced funds the master list has never heard of. */
+function prefill(dir) {
+  const r = spawnSync(
+    "uv",
+    [
+      "run",
+      "--frozen",
+      "--project",
+      "py",
+      "python",
+      "tools/e2e/prefill.py",
+      join(dir, "releases"),
+      join(root, "tools/e2e/jobs.json"),
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
+  console.log(`${r.stdout}${r.stderr}`.trimEnd());
+  check(r.status === 0, "the model store holds the priced funds");
+}
+
 function runJobs(dir, spec) {
   const args = [
     "run",
@@ -98,6 +118,17 @@ function runJobs(dir, spec) {
   if (r.stderr.trim()) console.log(r.stderr.trimEnd());
   check(r.status === 0, `the Jobs ran on the recordings: ${spec.jobs.join(", ")}`);
   return r.status === 0;
+}
+
+/** The deploy's own live-site check (tools/live-check) against this local app: the morning group must leave a run every tab answers at. */
+function runLiveCheck(base) {
+  const r = spawnSync("node", ["tools/live-check/live-check.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, APP_URL: base, SP_BOT_KEY: "local-bot-key-".repeat(3) }, // api/src/previewseed/local.ts
+  });
+  console.log(`${r.stdout}${r.stderr}`.trimEnd());
+  check(r.status === 0, "the live-site check passes on the morning group's run");
 }
 
 /** The Analyse Job for each stock jobs.json names, once the stock payloads are in (the fake model answers; no Claude runs). */
@@ -342,7 +373,9 @@ async function main() {
   try {
     const spec = read("jobs.json");
     // the one-time backfill first (the long-history recordings), then the recent window on top, as production runs them
+    prefill(dir);
     if ((!spec.backfill || runJobs(dir, spec.backfill)) && runJobs(dir, spec)) {
+      runLiveCheck(app.base);
       runAnalyse(spec);
       seedHoldings(dir, spec.holdings ?? [], spec.holdings_synced_at);
       seedTrades(dir, spec.trades ?? []);

@@ -106,9 +106,9 @@ class Section:
     section: str
     build: Callable[..., dict]
     stock: bool = False
-    # A stock section whose bodies are calls (ADR 0024): `record(bodies, master_rows)` makes the day's rows of the calls table, which
+    # A stock section whose bodies are calls (ADR 0024): `record(bodies, model)` makes the day's rows of the calls table, which
     # publish appends to the history whether or not a sink is set.
-    record: Callable[[dict[str, dict], list[dict]], list[dict]] | None = None
+    record: Callable[[dict[str, dict], object], list[dict]] | None = None
 
     def __post_init__(self):
         if self.stock != (self.key == "stock"):

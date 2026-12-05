@@ -2,7 +2,7 @@
 // and what Today says about the stocks that are held or watched. Pure: no screen, no fetch.
 
 import { describe, expect, it } from "vitest";
-import type { EventRow, StockListRow, TodayScreen } from "../payload/payload";
+import { type EventRow, listChange, type StockListRow, type TodayScreen } from "../payload/payload";
 import type { OwnerData } from "../screens/screens";
 import { ourEvents, ownerLens, todayCalls, todayView } from "./view";
 
@@ -240,5 +240,23 @@ describe("what Today says for one owner", () => {
     expect(view.calls).toEqual([]);
     expect(view.as_of).toBeNull();
     expect(view.events.rows).toEqual([]);
+  });
+});
+
+describe("the changed-call mark (R29)", () => {
+  it("is the row's change with the call it moved to, and Today carries it to its rows", () => {
+    const moved = stock("AAA", "INE000AAA000", {
+      verdict: "Buy",
+      chance: 0.62,
+      change: { since: "2026-12-02", from_verdict: "Hold", from_chance: 0.5 },
+    });
+    expect(listChange(moved)).toEqual({
+      since: "2026-12-02",
+      from_verdict: "Hold",
+      verdict: "Buy",
+      from_chance: 0.5,
+      chance: 0.62,
+    });
+    expect(listChange(stock("BBB", "INE000BBB000"))).toBeNull();
   });
 });

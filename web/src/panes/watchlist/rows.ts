@@ -1,5 +1,5 @@
 // Turns the shared stock list and the owner's watchlist into the rows the list page draws. Pure, so it is tested without a screen.
-import { type OwnerData, type StockListRow, stockOf } from "@stockpilot/contract";
+import { listChange, type OwnerData, type StockListRow, stockOf } from "@stockpilot/contract";
 import type { StockView, Verdict } from "../_kit/types";
 
 type Watched = OwnerData["watch"][number];
@@ -36,7 +36,7 @@ export function rowOf(s: StockListRow): StockView {
     priceOn: s.price_on,
     delivery: s.delivery_pct,
     spark: s.spark,
-    change: null,
+    change: listChange(s),
     rank: s.rank,
   };
 }

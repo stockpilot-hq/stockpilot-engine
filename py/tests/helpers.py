@@ -43,3 +43,12 @@ def hold_lock(path, seconds):
     return proc
 
 
+
+
+def list_stocks(store, *isins, day="2026-12-03"):
+    """Puts these ISINs on the store's master list as stocks: the charts, calls and ranks cover only stocks the master list holds."""
+    from stockpilot.jobs import master
+    from stockpilot.platform.publish import publish_table
+
+    rows = [{**{c: None for c in master.OUTPUT.columns}, "isin": i, "kind": "stock", "name": f"Stock {i}", "name_variants": [], "symbol_spans": []} for i in isins]
+    publish_table(store, master.OUTPUT, rows, known_from=day)

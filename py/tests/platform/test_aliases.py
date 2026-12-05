@@ -1,6 +1,8 @@
 """Symbol to ISIN through the master list (ADR 0014, 0024): a renamed stock keeps one continuous price history."""
 from types import SimpleNamespace
 
+from helpers import list_stocks
+
 from stockpilot.jobs import master, prices_nse, stock_chart
 from stockpilot.platform.aliases import alias_table, isin_on, with_isin
 from stockpilot.platform.publish import ModelReader, publish_table
@@ -58,6 +60,7 @@ def test_a_renamed_stock_is_one_chart_under_its_newest_symbol(tmp_path):
     store = DirReleases(tmp_path)
     resolved, _ = with_isin(HISTORY, alias_table(master_of(HISTORY)))
     publish_table(store, prices_nse.OUTPUT, resolved)
+    list_stocks(store, ISIN, OTHER_ISIN)
     stocks = {isin: (symbol, rows) for isin, symbol, rows in stock_chart.stocks_by_isin(ModelReader(store))}
     symbol, rows = stocks[ISIN]
     assert symbol == NEW and [str(r["date"]) for r in rows] == ["2005-01-03", "2012-01-02", "2016-01-04"]
@@ -67,5 +70,6 @@ def test_a_stock_whose_isin_changed_under_one_symbol_is_one_chart(tmp_path):
     store = DirReleases(tmp_path)
     rows = [price("2019-09-02", NEW, ISIN), price("2019-09-05", NEW, OTHER_ISIN), price("2019-09-06", NEW, OTHER_ISIN)]
     publish_table(store, prices_nse.OUTPUT, rows)
+    list_stocks(store, ISIN, OTHER_ISIN)
     [(isin, symbol, got)] = list(stock_chart.stocks_by_isin(ModelReader(store)))
     assert (isin, symbol, len(got)) == (OTHER_ISIN, NEW, 3)

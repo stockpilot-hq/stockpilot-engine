@@ -10,7 +10,7 @@ from datetime import datetime
 
 import zstandard
 
-from stockpilot.sources.nse_api import Session
+from stockpilot.sources.nse_api import HOST, Session
 
 PATH = "/api/fiidiiTradeReact"
 REPO = "stockpilot-hq/stockpilot-engine"
@@ -85,6 +85,37 @@ class ReleaseStore:
         self._call(f"{upload}?name={flat}", "POST", data, "application/zstd")
 
 
+class MemoryStore:
+    """The same two calls on a dict: a replayed run keeps nothing."""
+
+    def __init__(self):
+        self.assets: dict[str, bytes] = {}
+
+    def get(self, name):
+        return self.assets.get(name)
+
+    def put(self, name, data):
+        self.assets[name] = data
+
+
+def replayed(folder: str):
+    """`fetch_json` answered from the recordings under `folder` (the feed's own URL), so a replayed run reaches no network."""
+    from stockpilot.platform.client import Request, replay_transport
+
+    transport = replay_transport(folder)
+
+    def fetch_json(path: str):
+        res = transport(Request(HOST + path))
+        if res.status != 200:
+            raise OSError(f"HTTP {res.status}")
+        return json.loads(res.body)
+
+    return fetch_json
+
+
 def run(ctx) -> str:
-    """The Job: part of the morning group (config/jobs.json), run through the Job runtime. The summary is the run's result."""
+    """The Job: part of the morning group (config/jobs.json), run through the Job runtime. The summary is the run's result.
+    With STOCKPILOT_REPLAY it reads the recorded feed and saves to memory: the whole morning group then runs with no network."""
+    if os.environ.get("STOCKPILOT_REPLAY"):
+        return save(replayed(os.environ["STOCKPILOT_REPLAY"]), MemoryStore())
     return save(Session().fetch_json, ReleaseStore(os.environ["GITHUB_TOKEN"]))
