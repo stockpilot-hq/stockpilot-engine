@@ -91,7 +91,8 @@ def _morning_problems(name, doc, text):
 
 
 def _deploy_problems(name, doc):
-    run = (doc.get("on", doc.get(True)) or {}).get("workflow_run") or {}
+    on = doc.get("on", doc.get(True))
+    run = (on.get("workflow_run") if isinstance(on, dict) else None) or {}
     out = []
     if run.get("workflows") != ["ci"] or run.get("branches") != ["main"]:
         out.append(f"{name}: workflow_run must be exactly `workflows: [ci]` on `branches: [main]`; a pull request never deploys")

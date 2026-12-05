@@ -33,8 +33,11 @@ def test_a_schedule_fails_even_beside_dispatch():
 def test_only_ci_is_exempt_and_deploy_is_manual_only():
     assert check({"ci.yml": wf({"push": {}})}) == []
     assert check({"ci.yaml": wf({"push": {}})})
-    assert check({"deploy.yml": wf("workflow_dispatch")}) == []
-    assert check({"deploy.yml": wf({"push": {}})})  # a deploy never starts itself
+    deploy_on = {"workflow_dispatch": None, "workflow_run": {"workflows": ["ci"], "types": ["completed"], "branches": ["main"]}}
+    deploy_jobs = {"deploy": {"runs-on": "x", "if": "github.event.workflow_run.conclusion == 'success'"}}
+    assert check({"deploy.yml": wf(deploy_on, deploy_jobs)}) == []  # #400: a green ci on main deploys
+    assert check({"deploy.yml": wf("workflow_dispatch", deploy_jobs)})  # deploy starts from ci, not by hand alone
+    assert check({"deploy.yml": wf({"push": {}})})  # never from a push or pull request
     assert check({"promote.yml": wf("workflow_dispatch")})  # the old promote workflow is gone, so it is unclassified
 
 
