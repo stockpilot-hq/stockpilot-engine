@@ -238,6 +238,11 @@ def _canonical(body) -> bytes:
     return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 
 
+# The payload keys the old Parts path still serves (the morning email and the payload routes read them) until #414 deletes it; every other
+# screen goes only through the screen store (`publish_screens`).
+PARTS_KEYS = frozenset({"market", "events", "ideas"})
+
+
 def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Callable[[], str]) -> int:
     """Rebuild this Job's sections, merge them into each payload's file in the release, and send the envelope through
     `sink` only when its content hash differs from the one last sent. Returns how many payloads were sent."""
@@ -255,7 +260,7 @@ def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Calla
         digest = hashlib.sha256(_canonical(body)).hexdigest()
         if digest != state.get("built_hash"):
             state["built_hash"], state["built_at"] = digest, now()
-        if sink is not None and digest != state.get("sent_hash"):
+        if sink is not None and key in PARTS_KEYS and digest != state.get("sent_hash"):
             as_of = max((v["as_of"] for v in state["sections"].values() if v["as_of"]), default=None)
             sink.publish(key, {"key": key, "as_of": as_of, "built_at": now(), "hash": digest, "body": body})
             state["sent_hash"] = digest

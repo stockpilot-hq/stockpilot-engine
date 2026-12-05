@@ -1,4 +1,5 @@
 // The screen routes (ADR 0020, 0023): immutable screens, pointers with an ETag, one small owner-data call.
+import { OwnerData } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { memoryKv } from "../controls/controls";
 import { makeApp } from "../testkit";
@@ -12,7 +13,10 @@ import {
 
 async function appWithScreens() {
   const kv = memoryKv();
-  const made = await makeApp({ env: { SCREENS: kv } as never });
+  const made = await makeApp({
+    env: { SCREENS: kv } as never,
+    now: () => new Date("2026-12-04T05:00:00Z"),
+  });
   return { ...made, store: kvScreenStore(kv) };
 }
 
@@ -95,37 +99,46 @@ it("reads from D1 when no KV namespace is bound", async () => {
   expect(await res.text()).toBe('{"run":"r9"}');
 });
 
-it("gives the owner's watched and held symbols in one small call", async () => {
+it("gives the owner's watchlist, holdings, hidden stocks and money left in one small call", async () => {
   const { app, db } = await appWithScreens();
   await app.request("/api/ping");
+  const trade = `insert into trades (trade_key,account,source,source_ref,kind,symbol,isin,side,trade_date,quantity,price,currency,status)
+    values ('t1','a','tradebook','r','stock','CCC',null,'buy','2026-12-02',10,100,'INR','confirmed');`;
   await db.exec(
-    `insert into watchlist (id, kind, name, added_at) values ('AAA','stock',null,'2026-11-10T10:00:00+05:30'),('BBB','stock',null,'2026-11-11T10:00:00+05:30');
+    `insert into watchlist (id, kind, name, added_at, isin) values ('AAA','stock',null,'2026-11-10T10:00:00+05:30','INE000A01010'),('FUND1','fund','A fund','2026-11-11T10:00:00+05:30',null);
      insert into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values
        ('a','kite','2026-11-01T10:00:00+05:30','stock','OLD',null,1,1),
-       ('a','kite','2026-11-02T10:00:00+05:30','stock','CCC',null,1,1);`,
+       ('a','kite','2026-11-02T10:00:00+05:30','stock','CCC','INE000C01010',3,1),
+       ('b','kite','2026-11-02T10:00:00+05:30','stock','CCC','INE000C01010',2,1);
+     insert into not_now (symbol, isin, until, created_at) values ('DDD','INE000D01010','2999-01-01T00:00:00+05:30','2026-11-12T10:00:00+05:30');
+     insert into money_budgets (month, amount_inr, updated_at) values ('2026-12', 10000, '2026-12-01T10:00:00+05:30');
+     ${trade}`,
   );
   const res = await app.request("/api/owner-data");
   expect(res.headers.get("cache-control")).toBe("private, no-cache");
-  const body = (await res.json()) as { watched: string[]; held: string[] };
-  expect([...body.watched].sort()).toEqual(["AAA", "BBB"]);
-  expect(body.held).toEqual(["CCC"]);
+  const body = OwnerData.parse(await res.json());
+  expect(body.watch.map((w) => [w.id, w.kind, w.isin]).sort()).toEqual([
+    ["AAA", "stock", "INE000A01010"],
+    ["FUND1", "fund", null],
+  ]);
+  expect(body.held).toEqual([{ symbol: "CCC", isin: "INE000C01010", quantity: 5 }]);
+  expect(body.held_as_of).toBe("2026-11-02");
+  expect(body.not_now.map((n) => [n.symbol, n.isin])).toEqual([["DDD", "INE000D01010"]]);
+  expect(body.back_from_snooze).toEqual([]);
+  expect(body.money_left).toBe(9000);
 });
 
-it("gives the owner's data by ISIN too, so a renamed symbol keeps its star and its holding", async () => {
-  const { app, db } = await appWithScreens();
-  await app.request("/api/ping");
-  await db.exec(
-    `insert into watchlist (id, kind, name, added_at, isin) values ('NEW','stock',null,'2026-11-10T10:00:00+05:30','INE000A01010'),('NOID','stock',null,'2026-11-11T10:00:00+05:30',null);
-     insert into holdings (account, source, snapshot_at, kind, symbol, isin, quantity, avg_price) values
-       ('a','kite','2026-11-02T10:00:00+05:30','stock','CCC','INE000C01010',1,1),
-       ('a','kite','2026-11-02T10:00:00+05:30','stock','DDD',null,1,1);`,
-  );
-  const body = (await (await app.request("/api/owner-data")).json()) as {
-    watched_isins: string[];
-    held_isins: string[];
-  };
-  expect(body.watched_isins).toEqual(["INE000A01010"]);
-  expect(body.held_isins).toEqual(["INE000C01010"]);
+it("says nothing when the owner has nothing, and no money left to count without a budget", async () => {
+  const { app } = await appWithScreens();
+  const body = OwnerData.parse(await (await app.request("/api/owner-data")).json());
+  expect(body).toEqual({
+    watch: [],
+    held: [],
+    held_as_of: null,
+    not_now: [],
+    back_from_snooze: [],
+    money_left: null,
+  });
 });
 
 it("a signed Job write puts a screen and the pointer, and they are then served", async () => {

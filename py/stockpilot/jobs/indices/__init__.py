@@ -118,4 +118,4 @@ def build_sector_section(levels: list[dict]) -> dict:
     return {"as_of": as_of, "sectors": sectors}
 
 
-SECTIONS = (Section("market", "indices", _section), Section("market", "sector", lambda levels, model: build_sector_section(levels)))
+SECTIONS = (Section("market", "indices", _section), Section("today", "indices", _section), Section("market", "sector", lambda levels, model: build_sector_section(levels)))

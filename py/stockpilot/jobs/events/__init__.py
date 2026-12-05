@@ -87,4 +87,4 @@ def build_section(rows: list[dict]) -> dict:
     return {"as_of": as_of, "since": since, "missing_sources": [s for s in SOURCES_SHOWN if s not in told], "events": inside}
 
 
-SECTIONS = (Section("events", "events", lambda rows, model: build_section(rows)),)
+SECTIONS = (Section("events", "events", lambda rows, model: build_section(rows)), Section("today", "events", lambda rows, model: build_section(rows)))

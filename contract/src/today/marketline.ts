@@ -1,6 +1,6 @@
 // The market line on Today: the Nifty 50's close and day move, then how many stocks rose and fell, in plain words in both
 // languages. Built from the indices section only; null when the section is absent or has no Nifty 50 close.
-import type { MarketIndices } from "@stockpilot/contract";
+import type { MarketIndices } from "../payload/payload";
 
 const BENCHMARK = "Nifty 50";
 const fixed = (n: number, digits = 2) =>

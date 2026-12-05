@@ -279,7 +279,14 @@ describe("stock pane", () => {
       }),
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
-      "/api/watchlist": { items: [], not_now: [] },
+      "/api/owner-data": {
+        watch: [],
+        held: [],
+        held_as_of: null,
+        not_now: [],
+        back_from_snooze: [],
+        money_left: null,
+      },
       "/api/flags": { flags: OPEN },
       "/api/analyse/DEMO": {
         symbol: "DEMO",
@@ -430,7 +437,14 @@ describe("stock pane", () => {
     serve({
       ...stock({ head: HEAD, chart: CHART, news: newsPart([story("n1")]).body }),
       "/api/portfolio/trades": { trades: [] },
-      "/api/watchlist": { items: [], not_now: [] },
+      "/api/owner-data": {
+        watch: [],
+        held: [],
+        held_as_of: null,
+        not_now: [],
+        back_from_snooze: [],
+        money_left: null,
+      },
       "/api/flags": { flags: {} },
     });
     show();
@@ -449,7 +463,14 @@ describe("the call section", () => {
   const routes = {
     "/api/flags": { flags: {} },
     "/api/portfolio/trades": { trades: [] },
-    "/api/watchlist": { items: [], not_now: [] },
+    "/api/owner-data": {
+      watch: [],
+      held: [],
+      held_as_of: null,
+      not_now: [],
+      back_from_snooze: [],
+      money_left: null,
+    },
   };
 
   it("shows the verdict, chance, range, reasons and levels of the stock's call part", async () => {
@@ -655,7 +676,14 @@ describe("the Analyse section", () => {
   const base = {
     "/api/flags": { flags: {} },
     "/api/portfolio/trades": { trades: [] },
-    "/api/watchlist": { items: [], not_now: [] },
+    "/api/owner-data": {
+      watch: [],
+      held: [],
+      held_as_of: null,
+      not_now: [],
+      back_from_snooze: [],
+      money_left: null,
+    },
   };
   const answer = (over: Record<string, unknown>) => ({
     symbol: "DEMO",

@@ -110,6 +110,7 @@
       "expect_bn": ["LT", "আপনার মোট শেয়ারের \\d+%", "ফিরতে প্রায় \\d+টি শেয়ার বিক্রি করুন", "2 ডিসে"],
       "forbid": ["Later", "sample", "under maintenance", "Nothing to do today", "Sell LT"],
       "as_of": false,
+      "requests": { "/api/owner-data": 1, "/api/today": 0, "/api/payload/events": 0 },
       "max_open_ms": 1000
     },
     {
@@ -183,7 +184,12 @@
       "expect_bn": ["Reliance Industries Limited", "RELIANCE · NSE", "₹1,336", "3 ডিসে"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
-      "requests": { "/api/screen/": 1, "/api/payload/stock/": 0 },
+      "requests": {
+        "/api/owner-data": 1,
+        "/api/watchlist": 0,
+        "/api/screen/": 2,
+        "/api/payload/stock/": 0
+      },
       "max_open_ms": 1000
     },
     {
@@ -739,13 +745,14 @@
       ],
       "forbid": ["Later", "sample", "under maintenance", "Closest to a buy", "Worth following"],
       "as_of": true,
+      "requests": { "/api/owner-data": 1, "/api/payload/ideas": 0 },
       "max_open_ms": 1000
     },
     {
       "screen": "ideas",
       "section": "ideas",
       "click": "^(Table|ছক)$",
-      "_why": "#379: the screener table lists every ranked stock (the list shows only the top 20), with the six- and twelve-month rise and the gap to the year high",
+      "_why": "#379: the screener table lists every ranked stock (the list shows the top 50), with the six- and twelve-month rise and the gap to the year high",
       "expect": [
         "Rank",
         "Below 1-year high",

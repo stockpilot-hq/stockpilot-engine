@@ -6,7 +6,7 @@ import { IsoDate } from "../core/time";
 import { ChartResponse } from "../stocks/stocks";
 
 /** The payload keys. A later ticket adds its screen's key here and a section schema below. */
-export const PAYLOAD_KEYS = ["market", "events", "ideas"] as const;
+export const PAYLOAD_KEYS = ["market", "events", "ideas", "today", "watchlist"] as const;
 export const PayloadKey = z.enum(PAYLOAD_KEYS);
 export type PayloadKey = z.infer<typeof PayloadKey>;
 
@@ -290,6 +290,60 @@ export const StockCall = z.object({
 });
 export type StockCall = z.infer<typeof StockCall>;
 
+/** One stock on the shared stock list: who it is, its last two closes and the day, the share of the day's volume taken for delivery,
+ * the month of closes behind the row's small chart, its momentum rank and its latest call. Public data only; the client picks the
+ * held and watched stocks out of it by ISIN. A stock with no call has a null `verdict`. */
+export const StockListRow = z.object({
+  symbol: z.string().min(1),
+  isin: z.string().min(1),
+  name: z.string().min(1),
+  sector: z.string().nullable(),
+  price: z.number(),
+  prev_close: z.number().nullable(),
+  price_on: IsoDate,
+  delivery_pct: z.number().nullable(),
+  spark: z.array(z.number()),
+  rank: z.number().int().min(1).nullable(),
+  verdict: z.enum(CALL_VERDICTS).nullable(),
+  chance: z.number().min(0).max(1).nullable(),
+  /** The call's stop: where it says to sell at once; null with no view. */
+  stop_at: z.number().nullable(),
+  call_on: IsoDate.nullable(),
+});
+export type StockListRow = z.infer<typeof StockListRow>;
+
+/** `today.stocks` and `watchlist.stocks`: every stock the newest price day priced, best known first by symbol. */
+export const StockList = z.object({
+  as_of: IsoDate.nullable(),
+  stocks: z.array(StockListRow),
+});
+export type StockList = z.infer<typeof StockList>;
+
+/** The Today screen: the stock list, the last filing days (public) and the indices the market line is built from. Today's calls are
+ * made in the browser from these and the owner-data call. */
+export const TodayScreen = PayloadEnvelope.extend({
+  key: z.literal("today"),
+  body: z.object({
+    version: z.literal(1),
+    sections: z.object({
+      stocks: StockList.optional(),
+      events: EventsSection.optional(),
+      indices: MarketIndices.optional(),
+    }),
+  }),
+});
+export type TodayScreen = z.infer<typeof TodayScreen>;
+
+/** The Watchlist screen: the same stock list; the browser keeps the starred stocks. */
+export const WatchlistScreen = PayloadEnvelope.extend({
+  key: z.literal("watchlist"),
+  body: z.object({
+    version: z.literal(1),
+    sections: z.object({ stocks: StockList.optional() }),
+  }),
+});
+export type WatchlistScreen = z.infer<typeof WatchlistScreen>;
+
 /** `stock.news`: the newest 20 stories of the last 14 days that name this stock, newest first. `as_of` is the price day the Part
  *  joins (every stock Part of a run shares it); each story carries its own time. */
 export const StockNews = z.object({
@@ -390,6 +444,10 @@ export const PAYLOAD_SECTIONS = {
   "market.news": MarketNews,
   "events.events": EventsSection,
   "ideas.ranking": IdeasRanking,
+  "today.stocks": StockList,
+  "today.events": EventsSection,
+  "today.indices": MarketIndices,
+  "watchlist.stocks": StockList,
   "stock.head": StockHead,
   "stock.chart": StockChart,
   "stock.call": StockCall,

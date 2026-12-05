@@ -1,5 +1,6 @@
 // The search box reads the `search` payload (Parts of master rows) once, then searches in the browser: a stock by name,
 // symbol or ISIN, a fund by name; one search makes no request.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +20,15 @@ function net(opts: { fail?: boolean } = {}) {
   const calls: string[] = [];
   const fetcher = vi.fn(async (url: string) => {
     calls.push(url);
+    if (url === "/api/owner-data")
+      return Response.json({
+        watch: [],
+        held: [],
+        held_as_of: null,
+        not_now: [],
+        back_from_snooze: [],
+        money_left: null,
+      });
     if (opts.fail) return new Response("{}", { status: 500 });
     const part = Number(new URL(url, "http://x").searchParams.get("part") ?? 0);
     const body = { part, parts: 2, as_of: "2026-11-20", rows: rows[part] };
@@ -47,7 +57,11 @@ describe("search box", () => {
     const real = globalThis.fetch;
     globalThis.fetch = n.fetcher;
     try {
-      render(<SearchBox />);
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <SearchBox />
+        </QueryClientProvider>,
+      );
       await act(async () => {
         await new Promise((r) => setTimeout(r, 30));
       });

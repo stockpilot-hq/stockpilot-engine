@@ -1,6 +1,10 @@
 // A tiny shared store so the star, "Hide for 30 days" and "Never show" agree on every screen. Star and Hide write to the API (/api/watchlist, /api/not-now); the Watchlist pane loads the saved sets.
+import type { OwnerData, StockListRow } from "@stockpilot/contract";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { useWords } from "../../words";
+import { stockOf } from "./owner";
+import { OWNER_KEY, useOwnerData } from "./ownerData";
 
 type S = {
   star: Set<string>;
@@ -9,7 +13,7 @@ type S = {
   back: Set<string>;
   never: Set<string>;
   seen: Set<string>;
-  /** True once the saved stars have been read (by `ensureLoaded` or the Watchlist pane). */
+  /** True once the saved stars have been read (by `useStarsLoaded` or a screen). */
   loaded: boolean;
   toast: { text: string; undo: () => void } | null;
 };
@@ -54,48 +58,21 @@ async function send(method: "POST" | "DELETE", url: string, body: unknown, undo:
     emit();
   }
 }
-let loading: Promise<void> | null = null;
 export const watch = {
-  /** Read the saved stars and hidden stocks once, so a star is right on every screen that draws one, not only after
-   * Watchlist has been opened. A second call, or a call after Watchlist's own load, does nothing. Rejects when the
-   * read fails, so the caller can say the stars did not load. */
-  ensureLoaded(): Promise<void> {
-    if (s.loaded) return Promise.resolve();
-    loading ??= fetch("/api/watchlist")
-      .then((r) => {
-        if (!r.ok) throw new Error(`GET /api/watchlist failed: ${r.status}`);
-        return r.json();
-      })
-      .then(
-        (j: {
-          items?: { id: string }[];
-          not_now?: { symbol: string }[];
-          back_from_snooze?: string[];
-        }) => {
-          if (s.loaded) return;
-          s.star = new Set((j.items ?? []).map((i) => i.id));
-          s.snooze = new Set((j.not_now ?? []).map((n) => n.symbol));
-          s.back = new Set(j.back_from_snooze ?? []);
-          s.loaded = true;
-          emit();
-        },
-      )
-      .finally(() => {
-        loading = null;
-      });
-    return loading;
-  },
-  /** The Watchlist pane gives the saved sets, a refresh to call after a write, and the words for a failed save. */
-  hydrate(
-    star: string[],
-    snooze: string[],
-    onSaved: () => void,
-    failed: string,
-    back: string[] = [],
+  /** Take the owner's data into the store. A pane that has the screen's stock list gives it, so a star saved under an old symbol
+   * is kept under the stock's current one (they join by ISIN). `onSaved` is a refresh to call after a write; `failed` the words
+   * for a failed save. */
+  load(
+    owner: OwnerData,
+    list: readonly StockListRow[],
+    onSaved: () => void = saved,
+    failed: string = failedText,
   ) {
-    s.star = new Set(star);
-    s.snooze = new Set(snooze);
-    s.back = new Set(back);
+    const current = (id: string, isin: string | null) =>
+      stockOf(list, { symbol: id, isin })?.symbol ?? id;
+    s.star = new Set(owner.watch.map((w) => (w.kind === "stock" ? current(w.id, w.isin) : w.id)));
+    s.snooze = new Set(owner.not_now.map((n) => current(n.symbol, n.isin)));
+    s.back = new Set(owner.back_from_snooze);
     s.loaded = true;
     saved = onSaved;
     failedText = failed;
@@ -158,11 +135,20 @@ export function useWatch() {
   );
 }
 
-/** Call where a star is drawn: loads the saved stars once. */
+/** Call where a star is drawn: reads the owner's data (one shared query) and loads the saved stars once, so a star is right on every
+ * screen that draws one, not only after Today or Watchlist has been opened. A screen that has its stock list loads them itself, by
+ * ISIN (`OwnerGate`). */
 export function useStarsLoaded() {
   const t = useWords();
+  const qc = useQueryClient();
+  const q = useOwnerData();
   // biome-ignore lint/correctness/useExhaustiveDependencies: load once; the words only matter if the read fails
   useEffect(() => {
-    watch.ensureLoaded().catch(() => watch.say(t("watchlist.loadFailed")));
-  }, []);
+    if (q.data && !s.loaded)
+      watch.load(q.data, [], () => void qc.invalidateQueries({ queryKey: OWNER_KEY }));
+  }, [q.data]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: say it once per failure
+  useEffect(() => {
+    if (q.isError && !s.loaded) watch.say(t("watchlist.loadFailed"));
+  }, [q.isError]);
 }

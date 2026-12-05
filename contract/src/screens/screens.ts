@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { AnalyseResponse } from "../analyse/analyse";
 import { IsoDate, IstTime } from "../core/time";
-import { WatchlistResponse } from "../lists/lists";
 import {
-  EventsPayload,
   IdeasPayload,
   MarketPayload,
   PayloadEnvelope,
@@ -13,10 +11,11 @@ import {
   StockNews,
   StockRank,
   StockResults,
+  TodayScreen,
+  WatchlistScreen,
 } from "../payload/payload";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
 import { StockInfoResponse } from "../stocks/stocks";
-import { TodayResponse } from "../today/today";
 
 /** One market index (the broad ones Market and news shows at the top). A figure the source did not give is null. */
 export const IndexRow = z.object({
@@ -35,19 +34,13 @@ export type IndicesResponse = z.infer<typeof IndicesResponse>;
 /** The one read each live screen's pane makes. `:name` in a path is filled by `routePath`. A pane reads
  * through `<Pane route=...>` (web/src/panekit), which checks the answer against `response`. */
 export const screenRoutes = {
-  today: { path: "/api/today", response: TodayResponse },
   holdings: { path: "/api/portfolio/holdings", response: HoldingsResponse },
   overview: { path: "/api/portfolio/overview", response: OverviewResponse },
   stockTrades: { path: "/api/portfolio/trades", response: TradesResponse },
-  watchlist: { path: "/api/watchlist", response: WatchlistResponse },
   stockInfo: { path: "/api/stocks/info", response: StockInfoResponse },
   /** The stock pane's Analyse section: the newest stored answer and today's run (the Analyse Job, started by its button). */
   stockAnalyse: { path: "/api/analyse/:symbol", response: AnalyseResponse },
   indices: { path: "/api/market/indices", response: IndicesResponse },
-  /** Today's Events section: company filings of the last three days (#337). */
-  eventsPayload: { path: "/api/payload/events", response: EventsPayload },
-  /** Ideas: the momentum ranking, its list and screener table (#379). */
-  ideasPayload: { path: "/api/payload/ideas", response: IdeasPayload },
 } as const;
 export type ScreenRouteId = keyof typeof screenRoutes;
 export type ScreenRoute = { path: string; response: z.ZodType };
@@ -58,7 +51,12 @@ export function routePath(route: Pick<ScreenRoute, "path">, params: Record<strin
 
 /** The screens a run holds (ADR 0020), each with the shape a client checks it against. A screen is stored at `screenPath(run, name)`;
  *  the run it belongs to is named by the run pointer. `readScreen(name, run?)` (web/src/panekit) is the one typed read. */
-export const SCREENS = { market: MarketPayload } as const satisfies Record<string, z.ZodType>;
+export const SCREENS = {
+  today: TodayScreen,
+  watchlist: WatchlistScreen,
+  ideas: IdeasPayload,
+  market: MarketPayload,
+} as const satisfies Record<string, z.ZodType>;
 export type ScreenName = keyof typeof SCREENS;
 /** Every screen a client can read: the named ones and the stock shards. */
 export type AnyScreenName = ScreenName | StockScreenName;
@@ -149,5 +147,39 @@ export type AnalyseOverlay = z.infer<typeof AnalyseOverlay>;
 export const RunPointer = z.object({ run: z.string().min(1) });
 export type RunPointer = z.infer<typeof RunPointer>;
 export const RUN_POINTER_PATH = "/api/pointer/run";
+
+/** What the browser needs to turn a shared screen into this owner's view: the watchlist, the stocks held now (summed over accounts), the
+ *  stocks hidden for a while, and the rupees left to invest this month. A screen holds none of it; the client joins it to the screen by
+ *  ISIN, falling back to the symbol for a row saved without one. */
+export const OwnerData = z.object({
+  watch: z.array(
+    z.object({
+      id: z.string().min(1),
+      kind: z.enum(["stock", "fund"]),
+      name: z.string().nullable(),
+      isin: z.string().nullable(),
+      added_at: IstTime,
+    }),
+  ),
+  held: z.array(
+    z.object({ symbol: z.string().min(1), isin: z.string().nullable(), quantity: z.number() }),
+  ),
+  /** The day of the latest Kite sync the holdings come from; null with none. */
+  held_as_of: z.string().nullable(),
+  not_now: z.array(
+    z.object({
+      symbol: z.string().min(1),
+      isin: z.string().nullable(),
+      until: IstTime,
+      created_at: IstTime,
+    }),
+  ),
+  /** Stocks whose 30-day snooze ended within the last week and that are not hidden again. */
+  back_from_snooze: z.array(z.string()),
+  /** The month's budget less what was bought this month; null when no budget is set. */
+  money_left: z.number().nullable(),
+});
+export type OwnerData = z.infer<typeof OwnerData>;
+export const OWNER_DATA_PATH = "/api/owner-data";
 export const screenPath = (run: string, name: AnyScreenName) =>
   `/api/screen/${encodeURIComponent(run)}/${name}`;

@@ -19,6 +19,7 @@
     "stock_call",
     "news_tag",
     "rank",
+    "stock_list",
     "results"
   ],
   "analyse": {

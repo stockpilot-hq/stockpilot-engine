@@ -1,0 +1,63 @@
+// The owner's small tables as the browser needs them (`OwnerData`): watchlist, holdings, hidden stocks, money left. One read for the
+// owner-data call and for the morning email's Today build.
+import type { OwnerData } from "@stockpilot/contract";
+import { type Ctx, istDay, istText } from "../app";
+import { latestHoldings } from "../portfolio/store";
+
+const WEEK_MS = 7 * 86400_000;
+type Rows<T> = Promise<{ results: T[] }>;
+
+export async function readOwner(ctx: Ctx): Promise<OwnerData> {
+  const now = istText(ctx.now());
+  const month = istDay(ctx.now()).slice(0, 7);
+  const [watch, notNow, back, holdings, budget, spent] = await Promise.all([
+    ctx.d1
+      .prepare("select id, kind, name, isin, added_at from watchlist order by added_at desc")
+      .all() as Rows<OwnerData["watch"][number]>,
+    ctx.d1
+      .prepare("select symbol, isin, until, created_at from not_now where until > ? order by until")
+      .bind(now)
+      .all() as Rows<OwnerData["not_now"][number]>,
+    // A snooze that ended in the last week and was not set again: the row says "back from snooze".
+    ctx.d1
+      .prepare(
+        "select symbol from not_now where until <= ? and until > ? and symbol not in (select symbol from not_now where until > ?) order by symbol",
+      )
+      .bind(now, istText(new Date(ctx.now().getTime() - WEEK_MS)), now)
+      .all() as Rows<{ symbol: string }>,
+    latestHoldings(ctx),
+    ctx.d1
+      .prepare("select amount_inr from money_budgets where month = ?")
+      .bind(month)
+      .first() as Promise<{ amount_inr: number } | null>,
+    ctx.d1
+      .prepare(
+        "select coalesce(sum(quantity * price), 0) as s from trades where side = 'buy' and kind = 'stock' and trade_date >= ? and trade_date < ?",
+      )
+      .bind(`${month}-01`, `${month}-32`)
+      .first() as Promise<{ s: number } | null>,
+  ]);
+  const held = new Map<string, OwnerData["held"][number]>();
+  let heldAsOf: string | null = null;
+  for (const h of holdings) {
+    if (h.kind !== "stock") continue;
+    const symbol = String(h.symbol);
+    const row = held.get(symbol) ?? {
+      symbol,
+      isin: (h.isin as string | null) ?? null,
+      quantity: 0,
+    };
+    row.quantity += Number(h.quantity);
+    held.set(symbol, row);
+    const at = String(h.snapshot_at).slice(0, 10);
+    if (!heldAsOf || at > heldAsOf) heldAsOf = at;
+  }
+  return {
+    watch: watch.results,
+    held: [...held.values()],
+    held_as_of: heldAsOf,
+    not_now: notNow.results,
+    back_from_snooze: back.results.map((r) => r.symbol),
+    money_left: budget ? budget.amount_inr - (spent?.s ?? 0) : null,
+  };
+}

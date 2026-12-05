@@ -150,7 +150,7 @@ def test_the_best_stock_is_the_one_the_three_momentum_methods_agree_on(built):
 def test_the_ideas_list_is_the_top_of_the_table_with_one_plain_sentence_each(built):
     _, body, _ = built
     top = body["top"]
-    assert 1 <= len(top) <= rank.TOP and [t["symbol"] for t in top] == body["table"]["symbol"][: len(top)]
+    assert rank.TOP == 50 and 1 <= len(top) <= rank.TOP and [t["symbol"] for t in top] == body["table"]["symbol"][: len(top)]
     for t in top:
         why = t["why"]
         assert re.search("[ঀ-৿]", why["bn"]) and why["en"].endswith(".") and why["en"].count(".") == 1

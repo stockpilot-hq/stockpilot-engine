@@ -4,8 +4,6 @@
   "saveFailed": "Could not save that. It was put back.",
   "loadFailed": "Could not load your stars. They may not show.",
   "added": "Added {day}",
-  "since": "{move} since added",
-  "sinceNone": "No price from that day",
   "setHidden": "Hidden for now",
   "remWl": "Remove from watchlist",
   "watchlist": "Watchlist",

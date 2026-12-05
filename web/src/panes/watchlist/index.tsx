@@ -1,25 +1,36 @@
-// Watchlist: the stocks we chose to watch, read from /api/watchlist. Star on and off, and Hide for 30 days
-// (with Undo), write to the API through the shared watch store (/api/watchlist, /api/not-now).
+// Watchlist: the stocks we chose to watch, picked out of the `watchlist` screen (every stock) by the owner-data call. Star on and off,
+// and Hide for 30 days (with Undo), write to the API through the shared watch store (/api/watchlist, /api/not-now).
 
-import { isBannered, screenRoutes, type WatchlistResponse } from "@stockpilot/contract";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import {
+  isBannered,
+  type OwnerData,
+  type StockListRow,
+  type WatchlistScreen,
+} from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { dayMove, pct, shortDay } from "../../format";
 import { Pane, useFlags } from "../../panekit";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
+import { OwnerGate } from "../_kit/OwnerGate";
+import { stockOf } from "../_kit/owner";
+import { useOwnerData } from "../_kit/ownerData";
 import { Toast } from "../_kit/Toast";
-import type { StockView, Verdict } from "../_kit/types";
+import type { Verdict } from "../_kit/types";
 import { useWatch, watch } from "../_kit/watch";
-import { addedLine, fundRows, stockRows } from "./rows";
+import { fundRows, watchedRows } from "./rows";
 import "./watchlist.css";
 import { meta } from "./meta";
 
-function Hidden({ data }: { data: WatchlistResponse }) {
+function Hidden({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
   const t = useWords();
   const w = useWatch();
-  const names = new Map(data.items.map((i) => [i.id, i.name ?? i.id]));
+  const names = new Map(
+    owner.not_now.map((n) => [
+      n.symbol,
+      stockOf(list, n)?.name ?? owner.watch.find((i) => i.id === n.symbol)?.name ?? n.symbol,
+    ]),
+  );
   const ids = [...w.snooze];
   if (!ids.length) return null;
   return (
@@ -37,10 +48,10 @@ function Hidden({ data }: { data: WatchlistResponse }) {
   );
 }
 
-function Funds({ data }: { data: WatchlistResponse }) {
+function Funds({ owner }: { owner: OwnerData }) {
   const t = useWords();
   const w = useWatch();
-  const funds = fundRows(data).filter((f) => w.star.has(f.id));
+  const funds = fundRows(owner).filter((f) => w.star.has(f.id));
   if (!funds.length) return null;
   return (
     <section className="k-tile card wl-funds">
@@ -63,28 +74,15 @@ function Funds({ data }: { data: WatchlistResponse }) {
   );
 }
 
-function Body({ data }: { data: WatchlistResponse }) {
+function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
   const t = useWords();
-  const qc = useQueryClient();
   const w = useWatch();
   const flags = useFlags();
-  // Date added and the move since: a part of the screen the owner switches on (Admin, Screens); hidden until then.
+  // The date added: a part of the screen the owner switches on (Admin, Screens); hidden until then.
   const showAdded = !isBannered(flags, "watchlist", "added");
-  const items = new Map(data.items.map((i) => [i.id, i]));
-  // `t` is a new function each render; the effect must run once per answer, not once per render.
-  const say = useRef(t);
-  say.current = t;
-  // Load the saved stars and hidden stocks into the shared store; a later write re-reads the answer.
-  useEffect(() => {
-    watch.hydrate(
-      data.items.map((i) => i.id),
-      data.not_now.map((n) => n.symbol),
-      () => void qc.invalidateQueries({ queryKey: ["pane", screenRoutes.watchlist.path] }),
-      say.current("watchlist.saveFailed"),
-      data.back_from_snooze ?? [],
-    );
-  }, [data, qc]);
-  const rows: StockView[] = stockRows(data).filter((s) => w.star.has(s.id));
+  const { rows: all, added } = watchedRows(list, owner);
+  // A star taken off, or a stock hidden, leaves the list at once, before the owner call is read again.
+  const rows = all.filter((s) => w.star.has(s.id));
   const best = [...rows].sort((a, b) => b.strength - a.strength)[0];
   const near = rows.filter((s) => s.verdict === "buy").length;
   const sub = t("watchlist.line")
@@ -127,54 +125,45 @@ function Body({ data }: { data: WatchlistResponse }) {
                 {shortDay(s.priceOn)}
               </p>
             );
-          const i = showAdded ? items.get(s.id) : undefined;
-          const a = i ? addedLine(i) : null;
-          if (!a) return quote;
+          const addedOn = showAdded ? added.get(s.id) : undefined;
+          if (!addedOn) return quote;
           return (
             <>
               {quote}
               <p className="k-note wl-added" data-testid="wl-added">
-                {t("watchlist.added").replace("{day}", shortDay(a.day))}
-                {" · "}
-                {a.move === null ? (
-                  // A blank move says why: we hold no close from that day.
-                  <span>{t("watchlist.sinceNone")}</span>
-                ) : (
-                  <b className={a.move >= 0 ? "up" : "dn"}>
-                    {t("watchlist.since").replace("{move}", pct(a.move))}
-                  </b>
-                )}
+                {t("watchlist.added").replace("{day}", shortDay(addedOn))}
               </p>
             </>
           );
         }}
       />
-      <Funds data={data} />
-      <Hidden data={data} />
+      <Funds owner={owner} />
+      <Hidden list={list} owner={owner} />
       <Toast />
     </>
   );
 }
 
+const NO_STOCKS: StockListRow[] = [];
+
 function Watchlist() {
   const t = useWords();
+  useOwnerData(); // starts beside the screen read; the body shares its answer
   return (
-    <Pane<WatchlistResponse>
+    <Pane<WatchlistScreen>
       bare="titled"
       id="watchlist"
       title={t("watchlist.watchlist")}
-      route={screenRoutes.watchlist}
+      screen="watchlist"
       asOf="panes.asof.list"
-      // The list has no time of its own; the newest thing on it is when it last changed.
-      updatedAt={(d) =>
-        d.items
-          .map((i) => i.added_at)
-          .sort()
-          .at(-1) ?? null
-      }
-      windowHours={24 * 365}
+      // The prices are as fresh as the day the screen was built from.
+      updatedAt={(d) => (d.as_of ? `${d.as_of}T15:30:00+05:30` : null)}
+      windowHours={96}
     >
-      {(d) => <Body data={d} />}
+      {(screen) => {
+        const list = screen.body.sections.stocks?.stocks ?? NO_STOCKS;
+        return <OwnerGate list={list}>{(owner) => <Body list={list} owner={owner} />}</OwnerGate>;
+      }}
     </Pane>
   );
 }
