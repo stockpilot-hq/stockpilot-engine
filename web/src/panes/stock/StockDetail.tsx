@@ -17,10 +17,11 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo } from "react";
 import { type ChartTrade, StockChart } from "../../charts/StockChart";
-import { callFromViews, type Ohlc } from "../../charts/series";
+import { callFromViews, type Ohlc, withLatestClose } from "../../charts/series";
 import { dayMove, money, pct, plainText, shortDay, stamp } from "../../format";
 import { Bannered, Pane, type PaneProps } from "../../panekit";
 import { fetchPane, type PaneFetcher } from "../../panekit/fetchPane";
+import { priceNow, usePrices } from "../../panekit/overlay";
 import { readScreen } from "../../panekit/readScreen";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
@@ -191,6 +192,7 @@ function Section({ symbol, children, updatedAt, isEmpty, ...rest }: SectionProps
 
 function Head({ symbol }: { symbol: string }) {
   const t = useWords();
+  const prices = usePrices();
   return (
     <Section
       bare
@@ -209,7 +211,8 @@ function Head({ symbol }: { symbol: string }) {
             </p>
           );
         const verdict = e.call ? verdictKey(e.call.verdict) : null;
-        const day = dayMove(h.close, h.prev_close);
+        const now = priceNow(h, symbol, prices);
+        const day = dayMove(now.close, now.prev_close);
         return (
           <>
             <header className="sk-head">
@@ -219,7 +222,7 @@ function Head({ symbol }: { symbol: string }) {
                 <p className="note">{[h.symbol, h.exchange].join(" · ")}</p>
               </div>
               <div className="sk-hr">
-                <p className="px num">{money(h.close)}</p>
+                <p className="px num">{money(now.close)}</p>
                 <p className="sk-pl">
                   {day === null ? null : (
                     <span className={day >= 0 ? "up" : "dn"}>
@@ -227,7 +230,7 @@ function Head({ symbol }: { symbol: string }) {
                     </span>
                   )}
                   {day === null ? "" : " · "}
-                  {t("stock.d.priceOn").replace("{day}", shortDay(h.as_of))}
+                  {t("stock.d.priceOn").replace("{day}", shortDay(now.as_of))}
                 </p>
               </div>
             </header>
@@ -250,8 +253,22 @@ export function chartTradesOf(rows: TradesResponse["trades"], symbol: string): C
     );
 }
 
-function ChartBody({ symbol, bars, calls }: { symbol: string; bars: Ohlc[]; calls: CallLine[] }) {
+function ChartBody({
+  symbol,
+  screenBars,
+  calls,
+}: {
+  symbol: string;
+  screenBars: Ohlc[];
+  calls: CallLine[];
+}) {
   const tr = useOwnerRead<TradesResponse>(screenRoutes.stockTrades);
+  const prices = usePrices();
+  const latest = prices?.prices[symbol];
+  const bars = useMemo(
+    () => (prices && latest ? withLatestClose(screenBars, prices.as_of, latest.close) : screenBars),
+    [screenBars, prices, latest],
+  );
   const last = bars[bars.length - 1];
   const day = pickCall(calls)?.made_on ?? null;
   const call =
@@ -283,7 +300,7 @@ function ChartSec({ symbol }: { symbol: string }) {
             <p className="note">{t("stock.d.noChartP")}</p>
           </div>
         ) : (
-          <ChartBody symbol={symbol} bars={barsOfChart(e.chart)} calls={e.calls} />
+          <ChartBody symbol={symbol} screenBars={barsOfChart(e.chart)} calls={e.calls} />
         )
       }
     </Section>

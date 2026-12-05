@@ -38,25 +38,47 @@ it("rejects a run or name that is not a plain token", async () => {
   expect((await app.request("/api/screen/r1/..%2Fx")).status).toBe(404);
 });
 
-it.each([
-  ["/api/pointer/run", RUN_POINTER_KEY],
-  ["/api/pointer/overlay/prices", overlayPointerKey("prices")],
-])("%s is no-cache with an ETag and answers 304 on a match", async (path, key) => {
+it.each([["/api/pointer/run", RUN_POINTER_KEY]])(
+  "%s is no-cache with an ETag and answers 304 on a match",
+  async (path, key) => {
+    const { app, store } = await appWithScreens();
+    await store.put(key, '{"run":"r1"}');
+    const first = await app.request(path);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("cache-control")).toBe("no-cache");
+    const etag = first.headers.get("etag") as string;
+    expect(etag).toBeTruthy();
+    const again = await app.request(path, { headers: { "if-none-match": etag } });
+    expect(again.status).toBe(304);
+    expect(again.headers.get("etag")).toBe(etag);
+    // The pointer moves: the old tag no longer matches.
+    await store.put(key, '{"run":"r2"}');
+    const moved = await app.request(path, { headers: { "if-none-match": etag } });
+    expect(moved.status).toBe(200);
+    expect(await moved.text()).toBe('{"run":"r2"}');
+  },
+);
+
+it("serves an overlay with a short cache and an ETag, 304 on a match, and one write moves it", async () => {
   const { app, store } = await appWithScreens();
-  await store.put(key, '{"run":"r1"}');
+  const path = "/api/pointer/overlay/analyse.M-and-M";
+  expect((await app.request(path)).status).toBe(404);
+  await store.put(overlayPointerKey("analyse.M-and-M"), '{"day":"2026-12-04"}');
   const first = await app.request(path);
-  expect(first.status).toBe(200);
-  expect(first.headers.get("cache-control")).toBe("no-cache");
+  expect(first.headers.get("cache-control")).toBe("private, max-age=30");
   const etag = first.headers.get("etag") as string;
-  expect(etag).toBeTruthy();
-  const again = await app.request(path, { headers: { "if-none-match": etag } });
-  expect(again.status).toBe(304);
-  expect(again.headers.get("etag")).toBe(etag);
-  // The pointer moves: the old tag no longer matches.
-  await store.put(key, '{"run":"r2"}');
+  expect((await app.request(path, { headers: { "if-none-match": etag } })).status).toBe(304);
+  await store.put(overlayPointerKey("analyse.M-and-M"), '{"day":"2026-12-05"}');
   const moved = await app.request(path, { headers: { "if-none-match": etag } });
-  expect(moved.status).toBe(200);
-  expect(await moved.text()).toBe('{"run":"r2"}');
+  expect(await moved.text()).toBe('{"day":"2026-12-05"}');
+});
+
+it("lets a Job write an overlay in one signed call and refuses a key that is not one", async () => {
+  const { signed, store } = await appWithScreens();
+  const put = (key: string, body: string) => signed("POST", "/api/screens/put", { key, body });
+  expect((await put("pointer:overlay:analyse.M-and-M", '{"a":1}')).status).toBe(200);
+  expect(await store.get(overlayPointerKey("analyse.M-and-M"))).toBe('{"a":1}');
+  expect((await put("pointer:overlay:a/b", "{}")).status).toBe(400);
 });
 
 it("answers 404 for a pointer not yet written", async () => {

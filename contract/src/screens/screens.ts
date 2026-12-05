@@ -128,6 +128,24 @@ export const StockShardScreen = PayloadEnvelope.omit({
 });
 export type StockShardScreen = z.infer<typeof StockShardScreen>;
 
+/** An overlay (ADR 0023) is one bundle at its own pointer, `pointer:overlay:<name>`, read at `overlayPath(name)`. The Jobs'
+ *  `overlay_key` and `analyse_overlay_name` (py/stockpilot/platform/publish.py) make the same names. */
+export const overlayPath = (name: string) => `/api/pointer/overlay/${encodeURIComponent(name)}`;
+
+/** The latest price of every stock, laid over the screens by the client. */
+export const PRICES_OVERLAY = "prices";
+export const PricesOverlay = z.object({
+  as_of: IsoDate,
+  prices: z.record(z.string(), z.object({ close: z.number(), prev_close: z.number().nullable() })),
+});
+export type PricesOverlay = z.infer<typeof PricesOverlay>;
+
+/** The Analyse overlay of one stock: the answer the run just stored, the same shape the pane reads from `/api/analyse/:symbol`. */
+export const analyseOverlayName = (symbol: string) =>
+  `analyse.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
+export const AnalyseOverlay = AnalyseResponse.shape.call.unwrap();
+export type AnalyseOverlay = z.infer<typeof AnalyseOverlay>;
+
 export const RunPointer = z.object({ run: z.string().min(1) });
 export type RunPointer = z.infer<typeof RunPointer>;
 export const RUN_POINTER_PATH = "/api/pointer/run";

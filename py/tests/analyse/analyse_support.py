@@ -34,10 +34,13 @@ def good_answer(**over):
 class AnalyseWorker(FakeRuntimeWorker):
     def __init__(self, inputs=None, **kw):
         super().__init__(**kw)
-        self.inputs, self.calls_stored = inputs or made_up_inputs(), []
+        self.inputs, self.calls_stored, self.screens_put = inputs or made_up_inputs(), [], []
 
     def transport(self, method, url, headers, body):
         route = "/" + url.split("/", 3)[3]
+        if route == "/api/screens/put":
+            self.screens_put.append(json.loads(body))
+            return 200, {"written": json.loads(body)["key"]}
         if route.startswith("/api/analyse/inputs/"):
             return 200, self.inputs
         if route == "/api/analyse/call":

@@ -186,3 +186,16 @@ export function monthLabel(iso: string): string {
     ? String(d.getUTCFullYear())
     : `${m} ’${String(d.getUTCFullYear()).slice(2)}`;
 }
+
+/** The bars with the latest price laid on the end: the last point's close moves on the same day (its range widens to hold it), a later
+ *  day adds a flat point, an earlier day changes nothing. */
+export function withLatestClose(bars: Ohlc[], day: string, close: number): Ohlc[] {
+  const last = bars[bars.length - 1];
+  if (!last || day < last.time) return bars;
+  if (day === last.time)
+    return [
+      ...bars.slice(0, -1),
+      { ...last, close, high: Math.max(last.high, close), low: Math.min(last.low, close) },
+    ];
+  return [...bars, { time: day, open: close, high: close, low: close, close, volume: 0 }];
+}
