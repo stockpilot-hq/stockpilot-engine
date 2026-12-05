@@ -3,11 +3,13 @@ import argparse
 import importlib
 import os
 import sys
+import tempfile
 
 from stockpilot.io.door import Door
 
 from . import Job, registry, run
 from .fanout import parse_leg
+from .model_store import SharedFolder
 from .releases import DirReleases, GithubReleases
 from .report import render
 from .runner import plan_tags
@@ -62,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.plan:
         print(f"environment={registry.environment_for(names)}\nfetches={'true' if on_platform else 'false'}")
         return 0
-    store = DirReleases(a.local) if a.local else GithubReleases(os.environ["GITHUB_REPOSITORY"])
+    store = DirReleases(a.local) if a.local else SharedFolder(GithubReleases(os.environ["GITHUB_REPOSITORY"]), os.environ.get("STOCKPILOT_MODEL_DIR") or tempfile.mkdtemp(prefix="model-"))
     symbols = [s for s in a.symbols.split(",") if s]
     if a.ensure_releases:
         tags = plan_tags(load(on_platform), store, a.start or None, a.end or None, symbols)
