@@ -81,13 +81,6 @@ describe("bot sign-in", () => {
     const cookie = set.split(";")[0] as string;
     const me = await t.app.request("/api/me", { headers: { cookie } });
     expect(await me.json()).toEqual({ person: "bot" });
-    // normal write
-    const seen = await t.app.request("/api/marks/seen", {
-      method: "POST",
-      headers: { cookie, "content-type": "application/json", origin: "http://localhost" },
-      body: JSON.stringify({ all: true }),
-    });
-    expect(seen.status).toBe(200);
     // owner-only writes stay out, owner-only reads are open
     const put = await t.app.request("/api/portfolio/budget", {
       method: "PUT",

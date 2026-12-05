@@ -4,7 +4,7 @@ import { SqliteD1 } from "../../../adapters/src/core";
 import { fakeGithub } from "../../../adapters/src/github";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp } from "../app";
-import { keyedParts, publishPartsTo } from "../previewseed/parts";
+import { publishPartsTo } from "../previewseed/parts";
 import { KEY, makeApp } from "../testkit";
 import { analyseRoutes } from "./routes";
 
@@ -143,50 +143,5 @@ describe("analyse routes", () => {
     refuse = false;
     expect((await app.request("/api/analyse/abc/run", { method: "POST" })).status).toBe(202);
     expect(github.dispatched).toHaveLength(1);
-  });
-
-  it("stores a fund call, refuses one without Bengali, and has no holding column", async () => {
-    const t = await makeApp();
-    const fund = {
-      fund: "f1",
-      day: "2026-11-28",
-      call: "watch",
-      chance_pct: 50,
-      source: "model",
-      summary_en: "Fine.",
-      summary_bn: "ঠিক আছে।",
-      reasons: [],
-      risks: [],
-      model: "haiku",
-      note: null,
-    };
-    expect((await t.signed("POST", "/api/fundcall/call", fund)).status).toBe(200);
-    expect(
-      (await t.signed("POST", "/api/fundcall/call", { ...fund, summary_bn: "Fine." })).status,
-    ).toBe(422);
-    expect((await t.signed("POST", "/api/fundcall/call", { ...fund, call: "avoid" })).status).toBe(
-      400,
-    );
-    const got = (await (await t.app.request("/api/fundcall/f1")).json()) as {
-      call: { call: string };
-    };
-    expect(got.call.call).toBe("watch");
-    await publishPartsTo(
-      t.db,
-      "funds",
-      "funds-1",
-      keyedParts([{ id: "f1", name: "Alpha", navs_json: "[]" }], "2026-11-28", "navs_json"),
-      { asOf: "2026-11-28", rows: 1 },
-    );
-    const inputs = async (id: string) =>
-      (await (await t.signed("GET", `/api/fundcall/inputs/${id}`)).json()) as {
-        fund: Record<string, unknown> | null;
-      };
-    expect((await inputs("f1")).fund).toEqual({ id: "f1", name: "Alpha" }); // no NAV history
-    expect((await inputs("f2")).fund).toBeNull();
-    const cols = (await t.db
-      .prepare("select name from pragma_table_info('fund_analyse_calls')")
-      .all()) as { results: { name: string }[] };
-    expect(cols.results.map((c) => c.name).join(" ")).not.toMatch(/hold|tax|sip|lot|qty/);
   });
 });

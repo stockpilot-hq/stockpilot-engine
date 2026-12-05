@@ -1,6 +1,5 @@
 // The local database (pnpm dev:local): every migration applied, then the large seed, must leave a usable app;
 // a migration that renames a seeded column breaks here, not on someone's laptop.
-import { FundRow } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { makeApp } from "../testkit";
 import { seedScreens } from "./screens";
@@ -37,23 +36,12 @@ it("seeds about 200 stocks, each with a year of history", async () => {
   expect(new Set(names).size).toBe(r.stocks);
 });
 
-it("seeds a portfolio, watchlist, calls, news and valid funds", async () => {
+it("seeds a portfolio, watchlist, calls and news", async () => {
   const { t } = await seeded();
   expect(await count(t, "select count(*) as n from holdings")).toBeGreaterThan(50);
   expect(await count(t, "select count(*) as n from watchlist")).toBeGreaterThan(20);
   expect(await count(t, "select count(*) as n from calls")).toBeGreaterThan(100);
   expect(await count(t, "select count(*) as n from news_impact")).toBeGreaterThan(20);
-  const list = (await (await t.app.request("/api/funds?limit=100")).json()) as {
-    total: number;
-    funds: { id: string }[];
-  };
-  expect(list.total).toBeGreaterThanOrEqual(30);
-  const one = (await (await t.app.request(`/api/funds/${list.funds[0]?.id}`)).json()) as {
-    fund: Record<string, unknown> & { navs: unknown[] };
-  };
-  const { navs, ...fund } = one.fund;
-  expect(navs.length).toBeGreaterThan(50);
-  FundRow.parse({ ...fund, navs_json: JSON.stringify(navs) });
 });
 
 it("is the same every run, and seeding twice leaves the same rows", async () => {

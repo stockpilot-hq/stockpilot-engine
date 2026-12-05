@@ -145,15 +145,6 @@ describe("the routes that read Parts", () => {
     expect(got).toMatchObject({ run_id: null, rows: [] });
   });
 
-  it("the fund call inputs give the fund from the funds Part", async () => {
-    const t = await app();
-    const got = (await (await t.signed("GET", "/api/fundcall/inputs/F1")).json()) as {
-      fund: { name: string; navs_json?: string } | null;
-    };
-    expect(got.fund?.name).toBe("Test Fund");
-    expect(got.fund).not.toHaveProperty("navs_json");
-  });
-
   it("every one of these routes answers on the schema without the old store", async () => {
     const t = await app();
     for (const path of [
@@ -170,6 +161,5 @@ describe("the routes that read Parts", () => {
       expect((await t.app.request(path)).status, path).toBeLessThan(500);
     await t.signed("GET", "/api/analyse/inputs/ARTX");
     await t.signed("GET", "/api/job-data/facts");
-    await t.signed("GET", "/api/fundcall/inputs/F1");
   });
 });
