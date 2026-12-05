@@ -101,3 +101,73 @@ def test_a_zipped_older_day_is_trimmed_like_its_csv():
     blob, note = rf.apply_trim({"csv": ["SC_CODE"]}, buf.getvalue(), {"500325"}, False)
     assert zipfile.ZipFile(io.BytesIO(blob)).read("EQ020106.CSV") == b"SC_CODE,SC_NAME,CLOSE\n500325,RELIANCE,10\n"
     assert note.startswith("1 of 2 rows")
+
+
+# ---- the merge never costs the recordings that are already there -------------------------------------------------------
+
+import pytest
+
+
+def _make_part(parts_dir, shard, entries, files):
+    d = parts_dir / f"part-{shard}"
+    d.mkdir(parents=True)
+    for rel, data in files.items():
+        (d / rel).parent.mkdir(parents=True, exist_ok=True)
+        (d / rel).write_bytes(data)
+    (d / f"MANIFEST.part-{shard}.json").write_text(json.dumps(entries))
+
+
+def _entry(group, key, url, path, n=3):
+    return {"set": "recent", "group": group, "job": None, "key": key, "url": url, "status": 200, "tries": 1, "path": path, "bytes": n}
+
+
+def _merge_plan():
+    return {"budget_mb": 60, "end": "2026-12-03", "symbols": [], "long_symbols": [], "drop_order": []}
+
+
+def _existing(root):
+    root.mkdir(parents=True)
+    (root / "h").mkdir()
+    (root / "h" / "old").write_bytes(b"old")
+    (root / "MANIFEST.json").write_text(json.dumps({"entries": [_entry("n1", "2026-12-01", "u-old", "h/old")]}))
+
+
+def test_merge_adds_to_what_is_there_and_deletes_nothing(tmp_path):
+    root, parts = tmp_path / "real", tmp_path / "parts"
+    _existing(root)
+    _make_part(parts, 0, [_entry("x1", "TCS", "u-new", "h/new")], {"h/new": b"new"})
+    manifest = rf.merge(_merge_plan(), root, parts, shards=1)
+    assert (root / "h" / "old").read_bytes() == b"old" and (root / "h" / "new").read_bytes() == b"new"
+    assert {e["url"] for e in manifest["entries"]} == {"u-old", "u-new"}
+
+
+@pytest.mark.parametrize("what", ["missing", "empty", "unreadable"])
+def test_merge_refuses_when_a_shard_is_missing_cancelled_or_empty(tmp_path, what):
+    root, parts = tmp_path / "real", tmp_path / "parts"
+    _existing(root)
+    _make_part(parts, 0, [_entry("x1", "TCS", "u-new", "h/new")], {"h/new": b"new"})
+    if what == "empty":
+        _make_part(parts, 1, [], {})
+    elif what == "unreadable":
+        _make_part(parts, 1, [], {})
+        (parts / "part-1" / "MANIFEST.part-1.json").write_text("{cut off")
+    with pytest.raises(rf.IncompleteParts):
+        rf.merge(_merge_plan(), root, parts, shards=2)
+    assert sorted(p.name for p in root.rglob("*") if p.is_file()) == ["MANIFEST.json", "old"]  # nothing written, nothing deleted
+
+
+def test_a_refusal_never_replaces_an_answer_already_recorded(tmp_path):
+    root, parts = tmp_path / "real", tmp_path / "parts"
+    _existing(root)
+    refused = {**_entry("n1", "2026-12-01", "u-old", None, 0), "refused": "HTTP 403", "path": None}
+    _make_part(parts, 0, [refused], {})
+    manifest = rf.merge(_merge_plan(), root, parts, shards=1)
+    assert manifest["entries"][0]["path"] == "h/old" and (root / "h" / "old").exists()
+
+
+def test_groups_limit_what_a_run_records():
+    plan = {"groups": [{"name": "n8", "phase": 1}, {"name": "x1"}, {"name": "if"}], "lanes": {}}
+    assert [g["name"] for g in rf.select_groups(plan, "x1,if")] == ["x1", "if"]
+    assert [g["name"] for g in rf.select_groups(plan, "")] == ["n8", "x1", "if"]
+    with pytest.raises(ValueError):
+        rf.select_groups(plan, "x1,nope")

@@ -260,11 +260,22 @@ class Lane:
         return status, body, why, RETRIES
 
 
+def select_groups(plan: dict, only: str) -> list[dict]:
+    """The plan's groups, or just the comma-separated names in `only` (a run that adds one source to the recordings)."""
+    if not only.strip():
+        return plan["groups"]
+    names = [n.strip() for n in only.split(",") if n.strip()]
+    unknown = [n for n in names if n not in {g["name"] for g in plan["groups"]}]
+    if unknown:
+        raise ValueError(f"not in the plan: {', '.join(unknown)}")
+    return [g for g in plan["groups"] if g["name"] in names]
+
+
 class Recorder:
     """One runner's share of the plan. Shard 0 also records every group that is not split (`shard` false) and phase 3."""
 
-    def __init__(self, plan: dict, out: Path, shard: int = 0, shards: int = 1):
-        self.plan, self.out, self.shard, self.shards = plan, out, shard, shards
+    def __init__(self, plan: dict, out: Path, shard: int = 0, shards: int = 1, only: str = ""):
+        self.plan, self.out, self.shard, self.shards, self.only = plan, out, shard, shards, only
         self.isin_of: dict[str, str] = {}  # symbol -> ISIN, from the NSE list (BSE files carry no NSE symbol)
         self.entries: list[dict] = []
         self.lock = threading.Lock()
@@ -360,7 +371,7 @@ class Recorder:
                         self.isin_of[r["SYMBOL"]] = r["ISIN NUMBER"]
 
     def run(self):
-        groups = self.plan["groups"]
+        groups = select_groups(self.plan, self.only)
         for g in groups:  # phase 1, on every runner: the lists (the BSE trim needs the ISINs)
             if g.get("phase") == 1:
                 self.run_group(g)
@@ -429,26 +440,43 @@ def summary(entries: list[dict]) -> dict:
     return counts
 
 
-def merge(plan: dict, root: Path, parts_dir: Path) -> dict:
-    for p in root.iterdir():  # a fresh recording replaces the last one
-        if p.is_dir():
-            for f in sorted(p.rglob("*"), reverse=True):
-                f.unlink() if f.is_file() else f.rmdir()
-            p.rmdir()
-    parts = []
-    for part in sorted(parts_dir.rglob("MANIFEST.part-*.json")):
-        parts.append(json.loads(part.read_text()))
-        base = part.parent
+class IncompleteParts(Exception):
+    """A runner's part is missing, cut off or empty (a cancelled or timed-out shard). Nothing is merged or committed."""
+
+
+def read_parts(parts_dir: Path, shards: int) -> list[tuple[Path, list[dict]]]:
+    found: dict[int, tuple[Path, list[dict]]] = {}
+    for f in parts_dir.rglob("MANIFEST.part-*.json"):
+        n = int(f.name.removeprefix("MANIFEST.part-").removesuffix(".json"))
+        try:
+            entries = json.loads(f.read_text())
+        except json.JSONDecodeError as e:
+            raise IncompleteParts(f"shard {n}: its part is unreadable ({e.msg})") from e
+        if not entries:
+            raise IncompleteParts(f"shard {n}: its part holds no recordings")
+        found[n] = (f.parent, entries)
+    missing = [n for n in range(shards) if n not in found]
+    if missing:
+        raise IncompleteParts(f"missing parts for shards {missing} (cancelled or timed out): refusing to merge")
+    return [found[n] for n in range(shards)]
+
+
+def merge(plan: dict, root: Path, parts_dir: Path, shards: int) -> dict:
+    """Add the runners' parts to the recordings already in `root`. Never deletes: a fresh answer replaces the same URL's
+    old one, a refusal never replaces an answer, and a part that is missing or empty stops everything before a file moves."""
+    parts = read_parts(parts_dir, shards)
+    old = root / "MANIFEST.json"
+    before = json.loads(old.read_text())["entries"] if old.exists() else []
+    for base, _ in parts:
         for f in base.rglob("*"):
             if f.is_file() and not f.name.startswith("MANIFEST."):
                 dest = root / f.relative_to(base)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(f.read_bytes())
-    entries = merge_entries(parts)
+    entries = merge_entries([e for _, e in parts] + [before])
     for e in fit_budget(entries, plan["budget_mb"] * 1_000_000, plan.get("drop_order", [])):
-        if not any(o.get("path") == e["path"] for o in entries):
-            (root / e["path"]).unlink(missing_ok=True)
-            (root / (e["path"] + ".status")).unlink(missing_ok=True)
+        (root / e["path"]).unlink(missing_ok=True)
+        (root / (e["path"] + ".status")).unlink(missing_ok=True)
     return {
         "about": "Real source answers in the replay layout: stockpilot.platform.client.replay_transport(<this folder>). "
                  "Each entry: url -> path (relative to this folder; a .status sidecar holds the HTTP status). set is recent "
@@ -471,12 +499,18 @@ def main(argv: list[str]) -> int:
         shard = int(argv[argv.index("--shard") + 1]) if "--shard" in argv else 0
         shards = int(argv[argv.index("--shards") + 1]) if "--shards" in argv else 1
         where.mkdir(parents=True, exist_ok=True)
-        rec = Recorder(plan, where, shard, shards)
+        only = argv[argv.index("--groups") + 1] if "--groups" in argv else ""
+        rec = Recorder(plan, where, shard, shards, only)
         rec.run()
         (where / f"MANIFEST.part-{shard}.json").write_text(json.dumps(rec.entries, ensure_ascii=False))
         print(json.dumps(summary(rec.entries), indent=1))
         return 0
-    m = merge(plan, plan_path.parent, where)
+    shards = int(argv[argv.index("--shards") + 1]) if "--shards" in argv else 1
+    try:
+        m = merge(plan, plan_path.parent, where, shards)
+    except IncompleteParts as e:
+        print(f"NOT MERGED: {e}", file=sys.stderr)
+        return 1
     (plan_path.parent / "MANIFEST.json").write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n")
     for name, c in m["counts"].items():
         print(f"{name:14} {c}")
