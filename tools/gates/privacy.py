@@ -100,36 +100,44 @@ def scan_diff(diff, deny_terms):
     return found
 
 
-def prose_lines(source):
-    """Line numbers of a Python file that are a comment or lie inside a docstring (found by Python's own parser)."""
-    lines = set()
+def prose_spans(source):
+    """{line: [(from_col, to_col)]} of a Python file that is comment or docstring text (found by Python's own parser)."""
+    spans = {}
+    lines = source.splitlines()
     try:
         for t in tokenize.generate_tokens(io.StringIO(source).readline):
             if t.type == tokenize.COMMENT:
-                lines.add(t.start[0])
+                spans.setdefault(t.start[0], []).append((t.start[1], len(t.line.rstrip("\n"))))
         for node in ast.walk(ast.parse(source)):
             body = getattr(node, "body", None)
             if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and body:
                 first = body[0]
                 if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
-                    lines.update(range(first.lineno, first.end_lineno + 1))
+                    for n in range(first.lineno, first.end_lineno + 1):
+                        start = first.col_offset if n == first.lineno else 0
+                        end = first.end_col_offset if n == first.end_lineno else len(lines[n - 1])
+                        spans.setdefault(n, []).append((start, end))
     except (SyntaxError, tokenize.TokenError, ValueError):
-        return set()  # a file that does not parse is forgiven nothing
-    return lines
+        return {}  # a file that does not parse is forgiven nothing
+    return spans
 
 
 def forgive_prose_rupees(findings, read):
-    """Owner's change (5 Dec 2026, second): a rupee figure in a Python comment or docstring is documentation, not data. Code,
-    strings and every other rule and file type are untouched. `read(path)` gives the file as the branch holds it."""
-    forgiven = {}
+    """Owner's change (5 Dec 2026, second): a rupee figure inside a Python comment or docstring is documentation, not data.
+    Judged by column: a figure in code or a string on the same line as a comment still fails. Every other rule and file
+    type is untouched. `read(path)` gives the file as the branch holds it."""
+    cache = {}
     kept = []
     for f in findings:
         if f.rule == "rupee-amount" and f.where.endswith(".py"):
-            if f.where not in forgiven:
+            if f.where not in cache:
                 text = read(f.where)
-                forgiven[f.where] = prose_lines(text) if text else set()
-            if f.line in forgiven[f.where]:
-                continue
+                cache[f.where] = (text.splitlines(), prose_spans(text)) if text else ([], {})
+            lines, spans = cache[f.where]
+            if 0 < f.line <= len(lines):
+                hits = list(RUPEES.finditer(lines[f.line - 1]))
+                if hits and all(any(a <= m.start() and m.end() <= b for a, b in spans.get(f.line, [])) for m in hits):
+                    continue
         kept.append(f)
     return kept
 

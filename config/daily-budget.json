@@ -228,7 +228,7 @@
       "_why": "#388: keeps the `corporate_actions` model table (a release asset); no payload, no D1 row"
     },
     "morning run": {
-      "_why": "#384: morning.yml (07:40 IST) runs prices_nse, master, indices, announcements, flows, movers, news_feed, news_tag, stock_chart, stock_call, rank and results once a day. Every row they write is in the Jobs lines above and the payload lines below; the workflow adds none of its own. Its reads are the email page (the 'email' route, twice a day with one preview) and the Haiku answers' cache rows, counted in 'records'",
+      "_why": "#384: morning.yml (07:40 IST) runs prices_nse, master, indices, announcements, flows, movers, news_feed, news_tag, stock_chart, stock_call and rank once a day. Every row they write is in the Jobs lines above and the payload lines below; the workflow adds none of its own. Its reads are the email page (the 'email' route, twice a day with one preview) and the Haiku answers' cache rows, counted in 'records'",
       "rows_read": 3000,
       "rows_written": 0
     },

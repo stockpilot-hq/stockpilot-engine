@@ -24,6 +24,7 @@ def urls(symbol: str, window: Window):
     yield Item(API.format(symbol=quote(symbol, safe=""), start=start, end=end), window.end, part=str(zlib.crc32(symbol.encode()) % PARTS))
 
 
+AFTER = ("master",)  # the per-stock requests are named from the master list
 SOURCES = [Source("x4", symbol_urls=urls, policy=NSE_POLICY, first_day=FIRST_DAY)]
 
 COLUMNS = {"symbol": "string", "isin": "string", "ex_date": "date", "record_date": "date", "kind": "string", "subject": "string",

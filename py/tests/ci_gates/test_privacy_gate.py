@@ -95,6 +95,7 @@ SOURCE = (
     "    x = 1  # an example of Rs 10\n"                            # 6: comment
     '    return "Rs 10"\n'                                          # 7: a string in code
     "    y = 5000 if x else Rs_10  # fine\n"                        # 8
+    '    amt = "Rs 5000"  # a trailing comment must not excuse the string\n'  # 9
 )
 
 
@@ -111,6 +112,10 @@ def test_a_rupee_figure_in_a_python_comment_or_docstring_passes():
 def test_a_rupee_figure_in_python_code_or_a_string_still_fails():
     assert scan_py("py/stockpilot/jobs/x.py", [7]) == {(7, "rupee-amount")}
     assert scan_py("py/stockpilot/jobs/x.py", [1, 7]) == {(7, "rupee-amount")}
+
+
+def test_a_string_followed_by_a_comment_is_still_code():
+    assert scan_py("py/stockpilot/jobs/x.py", [9]) == {(9, "rupee-amount")}
 
 
 def test_prose_is_only_forgiven_in_python_files_and_never_for_other_rules():
