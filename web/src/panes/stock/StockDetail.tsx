@@ -22,7 +22,7 @@ import { dayMove, money, pct, plainText, shortDay, stamp } from "../../format";
 import { Bannered, Pane, type PaneProps } from "../../panekit";
 import { fetchPane, type PaneFetcher } from "../../panekit/fetchPane";
 import { priceNow, usePrices } from "../../panekit/overlay";
-import { readScreen } from "../../panekit/readScreen";
+import { readScreenKept } from "../../panekit/readScreen";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { Analyse } from "../_kit/Analyse";
@@ -139,7 +139,6 @@ function useOwnerRead<T>(route: (typeof screenRoutes)[keyof typeof screenRoutes]
       const got = await fetchPane<T>(path, qc.getQueryData(["pane", path]));
       return { ...got, data: route.response.parse(got.data) as T };
     },
-    staleTime: 15_000,
     retry: false,
   }).data?.data;
 }
@@ -160,10 +159,10 @@ const emptyShard: PaneFetcher = async (url, init) => {
 /** The stock's entry in its shard screen, through the cache key every section's <Pane> uses: one read for all of them. */
 function useEntry(symbol: string): StockEntry | undefined {
   const name = stockScreenName(symbol);
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ["pane", `screen:${name}`],
-    queryFn: async () => ({ etag: null, data: await readScreen(name, undefined, emptyShard) }),
-    staleTime: 15_000,
+    queryFn: async () => ({ etag: null, data: await readScreenKept(qc, name, emptyShard) }),
     retry: false,
   }).data?.data.body.stocks[symbol];
 }

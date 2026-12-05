@@ -15,6 +15,6 @@ export const useOwnerData = () =>
     queryFn: readOwnerData,
     retry: 1,
     retryDelay: 300,
-    // Several parts of a screen ask at once and share the one answer; a write refreshes it by invalidating.
-    staleTime: 15_000,
+    // The parts of one screen open mount a moment apart and share the one answer (5 s, not a freshness window); a write refreshes it by invalidating.
+    staleTime: 5_000,
   });

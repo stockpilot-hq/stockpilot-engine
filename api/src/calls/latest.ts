@@ -31,32 +31,10 @@ export const currentCall = <T extends { made_on: string; exchange: string; horiz
   rows: T[],
 ): T | null => currentCalls(rows)[0] ?? null;
 
-/** Every call of these stocks in the night's parts, newest first. Older days live in the model store's history (ADR 0024). */
-export async function callHistory(ctx: Ctx, symbols: string[]): Promise<CallView[]> {
-  const list = [...new Set(symbols)];
-  if (!list.length) return [];
-  const parts = await readStocks<Raw>(ctx, "calls_runs", list);
-  return [...new Map(parts.map((r) => [r.id, r])).values()]
-    .sort(
-      (a, b) =>
-        (a.made_on < b.made_on ? 1 : a.made_on > b.made_on ? -1 : 0) ||
-        a.horizon_days - b.horizon_days,
-    )
-    .map(callView);
-}
-
 /** The current call (all its horizons) of each stock, by symbol. */
 export async function latestCalls(ctx: Ctx, symbols: string[]): Promise<Map<string, CallView[]>> {
-  return latestCallsFrom(await readCallParts(ctx, symbols));
-}
-
-/** The night's parts of these stocks. A screen that reads several things at once starts this with them, then hands the rows to
- * `latestCallsFrom`. */
-export const readCallParts = (ctx: Ctx, symbols: string[]): Promise<Raw[]> =>
-  symbols.length ? readStocks<Raw>(ctx, "calls_runs", [...new Set(symbols)]) : Promise.resolve([]);
-
-/** The current call of each stock the parts cover, by symbol. */
-export function latestCallsFrom(parts: Raw[]): Map<string, CallView[]> {
+  const list = [...new Set(symbols)];
+  const parts = list.length ? await readStocks<Raw>(ctx, "calls_runs", list) : [];
   const bySymbol = new Map<string, Raw[]>();
   for (const r of new Map(parts.map((r) => [r.id, r])).values())
     bySymbol.set(r.symbol, [...(bySymbol.get(r.symbol) ?? []), r]);

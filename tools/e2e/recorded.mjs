@@ -288,6 +288,50 @@ async function openSection(browser, base, c, [size, width, height], lang) {
   await ctx.close();
 }
 
+/** The browser keeps stored screens: a tab opened a second time asks the run pointer and never the screen, and the app's fonts load. */
+async function warmOpen(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const asked = [];
+  const fonts = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname));
+  page.on("response", (r) => {
+    if (r.url().endsWith(".woff2")) fonts.push(r.status());
+  });
+  await page.goto(`${base}/market`, { waitUntil: "networkidle" });
+  const screens = () => asked.filter((u) => u.startsWith("/api/screen/") && u.endsWith("/market"));
+  check(
+    screens().length === 1,
+    `first open of Market: ${screens().length} screen request(s) (want 1)`,
+  );
+  await page.click('a[href="/today"]');
+  await page.waitForLoadState("networkidle");
+  await page.click('a[href="/market"]');
+  await page.waitForSelector("[data-pane=indices]");
+  await page.waitForLoadState("networkidle");
+  check(
+    screens().length === 1,
+    `second open of Market: ${screens().length} screen request(s) in all (want 1)`,
+  );
+  check(
+    asked.filter((u) => u === "/api/pointer/run").length >= 2,
+    "the second open asks the run pointer again",
+  );
+  await page.evaluate(() => document.fonts.ready);
+  const loaded = await page.evaluate(() =>
+    [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family),
+  );
+  check(
+    loaded.some((f) => f.includes("Google Sans Flex")),
+    `the Latin font loads (${loaded.join(", ") || "none"})`,
+  );
+  check(
+    fonts.length > 0 && fonts.every((c) => c === 200),
+    `font files answered ${fonts.join(", ")}`,
+  );
+  await ctx.close();
+}
+
 async function main() {
   if (!existsSync(join(root, "web/dist/index.html")))
     throw new Error("build the web first: pnpm --filter @stockpilot/web build");
@@ -306,6 +350,7 @@ async function main() {
       for (const c of read("checks.json").checks)
         for (const size of SIZES)
           for (const lang of ["en", "bn"]) await openSection(browser, app.base, c, size, lang);
+      await warmOpen(browser, app.base);
     }
   } finally {
     await browser.close();

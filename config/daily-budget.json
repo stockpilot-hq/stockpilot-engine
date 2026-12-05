@@ -13,13 +13,11 @@
     "portfolio": 15
   },
   "screens": {
-    "today": ["auth", "stock_payload", "feedback", "trades", "pointer", "screen", "owner_data"],
+    "today": ["auth", "feedback", "trades", "pointer", "screen", "owner_data"],
     "watchlist": ["auth", "trades", "pointer", "screen", "owner_data"],
     "ideas": ["auth", "trades", "pointer", "screen", "owner_data"],
     "stock": [
       "auth",
-      "stock_page",
-      "stock_payload",
       "analyse",
       "trades",
       "pointer",
@@ -34,33 +32,6 @@
       "ceiling": 2,
       "paths": ["/api/me"],
       "probe": []
-    },
-    "payload": {
-      "ceiling": 4,
-      "paths": ["/api/payload/:key"],
-      "probe": ["/api/payload/market"]
-    },
-    "watchlist": {
-      "ceiling": 1000,
-      "paths": ["/api/watchlist"],
-      "probe": ["/api/watchlist"]
-    },
-    "stock_page": {
-      "ceiling": 600,
-      "paths": ["/api/facts/:symbol", "/api/calls/:symbol"],
-      "probe": ["/api/facts/ARTX", "/api/calls/ARTX"],
-      "_why": "the stock pane's facts and call history reads (the stock itself comes from its payload Parts)"
-    },
-    "stock_payload": {
-      "ceiling": 8,
-      "paths": ["/api/payload/stock/:symbol/:section"],
-      "probe": [
-        "/api/payload/stock/ARTX/head",
-        "/api/payload/stock/ARTX/chart",
-        "/api/payload/stock/ARTX/call",
-        "/api/payload/stock/ARTX/news"
-      ],
-      "_why": "a stock open reads its head, chart, call and news Parts: a pointer and a Part each (#380 adds news, and the call Part of #377 was not probed)"
     },
     "analyse": {
       "_why": "#386: the stock pane's Analyse section reads the newest stored answer (analyse_calls, indexed by symbol and day: 1 row), today's Job run (1 row) and the usual run time (the last 5 finished runs of the kind, by index)",
@@ -121,9 +92,7 @@
       "/api/flags",
       "/api/job/run",
       "/api/layout",
-      "/api/market/indices",
       "/api/ping",
-      "/api/stocks/info",
       "/api/sync",
       "/api/whatsnew",
       "/api/whatsnew/unseen",

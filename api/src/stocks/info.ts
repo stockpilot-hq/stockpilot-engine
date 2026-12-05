@@ -20,13 +20,13 @@ const nseFirst = <T extends { exchange?: string }>(rows: T[]): T[] =>
   [...rows].sort((a, b) => (a.exchange === "NSE" ? -1 : 0) - (b.exchange === "NSE" ? -1 : 0));
 
 type Fact = { symbol: string; name?: string; exchange?: string; sector?: string | null };
-export type InfoParts = { fac: Fact[]; hist: HistoryRow[] };
+type InfoParts = { fac: Fact[]; hist: HistoryRow[] };
 
 const wanted = (symbols: string[]) => [...new Set(symbols.map((s) => s.toUpperCase()))];
 
 /** The first wave of `stockInfo`: the slices of the facts and the history of these stocks, side by side. A screen that
  * reads several things at once starts this with them, then hands the rows to `stockInfoFrom`. */
-export async function readInfoParts(ctx: Ctx, symbols: string[]): Promise<InfoParts> {
+async function readInfoParts(ctx: Ctx, symbols: string[]): Promise<InfoParts> {
   const want = wanted(symbols);
   if (!want.length) return { fac: [], hist: [] };
   // Facts and history, each its own pointer and slices: read side by side.
@@ -42,7 +42,7 @@ export async function stockInfo(ctx: Ctx, symbols: string[]): Promise<Map<string
 }
 
 /** The second wave: what the Parts do not cover, and the lines built. */
-export async function stockInfoFrom(
+async function stockInfoFrom(
   ctx: Ctx,
   symbols: string[],
   { fac, hist }: InfoParts,
