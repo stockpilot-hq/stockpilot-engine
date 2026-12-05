@@ -122,20 +122,42 @@ def _weekly_before_the_last(full: dict, daily_days: int) -> dict:
     return out
 
 
-def stocks_by_symbol(model):
-    """{symbol: its rows}, for stocks still trading at the newest priced day."""
+HANDOVER_DAYS = 10  # an ISIN that ends and another that starts within this many days under one symbol are one stock (a face-value split)
+
+
+def stocks_by_isin(model):
+    """(isin, newest symbol, its rows oldest first), by symbol, for stocks still trading at the newest priced day. A renamed stock
+    is one history under its newest symbol (ADR 0024); so is a stock whose ISIN changed under the same symbol (the history then
+    reports the newest ISIN)."""
     t = model.table("prices_raw", COLUMNS)
     t = t.filter(pc.is_in(t["series"], value_set=pa.array(STOCK_SERIES)))
     if t.num_rows == 0:
         return
-    t = t.sort_by("symbol")
+    t = t.sort_by([("isin", "ascending"), ("date", "ascending")])
     newest = pc.max(t["date"]).as_py()
-    symbols = t["symbol"].to_numpy(zero_copy_only=False)
-    edges = [0, *(np.flatnonzero(symbols[1:] != symbols[:-1]) + 1).tolist(), len(symbols)]
+    isins = t["isin"].to_numpy(zero_copy_only=False)
+    edges = [0, *(np.flatnonzero(isins[1:] != isins[:-1]) + 1).tolist(), len(isins)]
+    runs = []  # one per ISIN: [slice, first row, last row]
     for a, b in zip(edges, edges[1:]):
-        rows = t.slice(a, b - a).to_pylist()
-        if (newest - max(r["date"] for r in rows)).days <= STALE_DAYS:
-            yield rows[0]["symbol"], rows
+        part = t.slice(a, b - a)
+        runs.append([[part], part.slice(0, 1).to_pylist()[0], part.slice(part.num_rows - 1).to_pylist()[0]])
+    runs.sort(key=lambda r: r[1]["date"])
+    heads: list[list] = []  # runs not yet taken over by a successor
+    for run in runs:
+        before = next((h for h in heads if h[2]["symbol"] == run[1]["symbol"] and 0 <= (run[1]["date"] - h[2]["date"]).days <= HANDOVER_DAYS), None)
+        if before:
+            run[0], run[1] = before[0] + run[0], before[1]
+            heads.remove(before)
+        heads.append(run)
+    for parts, first, last in sorted(heads, key=lambda r: r[2]["symbol"]):
+        if (newest - last["date"]).days <= STALE_DAYS:
+            rows = sorted(pa.concat_tables(parts).to_pylist(), key=lambda r: r["date"])
+            yield last["isin"], last["symbol"], rows
+
+
+def stocks_by_symbol(model):
+    """{newest symbol: rows} pairs, for the screens that are named by symbol."""
+    return ((symbol, rows) for _, symbol, rows in stocks_by_isin(model))
 
 
 def _chart(model) -> dict[str, dict]:
