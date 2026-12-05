@@ -31,6 +31,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from stockpilot.sources.filing_pick import pick_xbrl
+
 ROOT = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "real"
 BROWSER = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
@@ -186,31 +188,6 @@ def is_refusal(kind: str, status: int, body: bytes) -> str | None:
     if kind == "zip" and not body.startswith(b"PK"):
         return "not a zip"
     return None
-
-
-def pick_xbrl(rows: list[dict], type_contains: str = "", quarters: int | None = None, period: str = "qe_Date",
-              created: str = "creation_Date") -> list[dict]:
-    """Per period end, the one financial filing to keep (consolidated first, then the newest filing), newest `quarters`
-    (all when None). The new integrated filing names its fields qe_Date/creation_Date; the old results index toDate/broadCastDate."""
-    def when(r, k):
-        for fmt in ("%d-%b-%Y %H:%M:%S", "%d-%b-%Y %H:%M", "%d-%b-%Y"):
-            try:
-                return datetime.strptime((r.get(k) or "").strip().title(), fmt)  # noqa: DTZ007
-            except ValueError:
-                continue
-        return datetime(1970, 1, 1)  # noqa: DTZ001
-    best: dict[str, dict] = {}
-    for r in rows:
-        if type_contains.lower() not in str(r.get("type", "")).lower() or not r.get("xbrl") or not r.get(period):
-            continue
-        if not str(r["xbrl"]).startswith("http"):
-            continue
-        rank = (str(r.get("consolidated", "")).lower().startswith("consolidated"), when(r, created))
-        cur = best.get(r[period])
-        if cur is None or rank > cur[0]:
-            best[r[period]] = (rank, r)
-    order = sorted(best, key=lambda q: when({"q": q}, "q"), reverse=True)[:quarters]
-    return [best[q][1] for q in order]
 
 
 # ---- fetching ----------------------------------------------------------------------------------------------------------

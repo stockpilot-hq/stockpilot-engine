@@ -79,7 +79,7 @@ class _Fetch:
             return self._assets[tag]
 
     def _stored(self, source: str, item: Item) -> Raw | None:
-        tag, name = raw_tag(source, item.day), raw_name(item.url, item.day)
+        tag, name = raw_tag(source, item.day, item.part), raw_name(item.url, item.day)
         if name not in self._names(tag):
             return None
         data = self.store.get(tag, name)
@@ -108,11 +108,11 @@ class _Fetch:
             kept = self._stored(source, item)
             return _Outcome(item, kept) if kept else _Outcome(item, gap="304 with no raw file kept", refused=True)
         self.http.remember(item.url, res.headers)
-        tag, name = raw_tag(source, item.day), raw_name(item.url, item.day)
+        tag, name = raw_tag(source, item.day, item.part), raw_name(item.url, item.day)
         with self._lock:
             names = self._names(tag)
             if name not in names and len(names) >= RAW_LIMIT:
-                raise RawLimit(f"{tag} already holds {RAW_LIMIT} files (the 365 limit)")
+                raise RawLimit(f"{tag} already holds {RAW_LIMIT} files ")
             self.store.put(tag, name, compress(res.body))
             names[name] = True
         return _Outcome(item, Raw(source, item.url, item.day, res.body))
@@ -137,6 +137,42 @@ def _order(jobs: list[Job]) -> list[Job]:
     return done
 
 
+def _window(job: Job, start: str | None, end: str | None, wm: Watermarks) -> Window:
+    """The run's days: `start` if given, else the day after the watermark; a source with no watermark yet starts at its first day."""
+    end = end or ist_now().date().isoformat()
+    firsts = {s: wm.next_day(s) or src.first_day or end for s, src in job.sources.items()}
+    start = start or min((d for s, d in firsts.items() if not (job.sources[s].last_day and d > job.sources[s].last_day)), default=end)  # a source past its last day no longer sets the start
+    return Window(min(start, end), end)
+
+
+def _symbols(releases, given: list[str] | None) -> list[str]:
+    """The stocks a per-stock source asks for: the run's own list, else every NSE stock on the master list that is still listed."""
+    if given:
+        return sorted(given)
+    return sorted({r["nse_symbol"] for r in read_table(releases, "master") if r["kind"] == "stock" and r["nse_symbol"] and r["delisted_on"] is None})
+
+
+def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | None = None, symbols: list[str] | None = None) -> list[str]:
+    """Every raw release the run writes that is known before any file is fetched: one per source per year of its files (and per
+    part). The plan job creates them before the legs start, so twenty legs never race to create the same one. Files a source
+    finds inside other answers land in releases made on demand, which is safe because an existing release is done."""
+    wm, _ = _load_state(releases)
+    tags: set[str] = set()
+    symbols = _symbols(releases, symbols) if any(s.symbol_urls for j in jobs for s in j.sources.values()) else []
+    for job in jobs:
+        window = _window(job, start, end, wm)
+        for name, source in job.sources.items():
+            if not source.private and not source.follow:
+                tags.update(raw_tag(name, i.day, i.part) for i in source.items(window, symbols))
+    return sorted(tags)
+
+
+def _note_earliest(rep: JobReport, source: str, outcomes: list[_Outcome]) -> None:
+    days = [o.item.day for o in outcomes if o.raw]
+    if days:
+        rep.earliest[source] = min(days)
+
+
 def _complete_through(outcomes: list[_Outcome]) -> str | None:
     """The latest day with every earlier item either fetched or genuinely missing."""
     last = None
@@ -153,25 +189,25 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
     try:
         if deps_failed:
             raise RuntimeError(f"blocked by failed Job {', '.join(deps_failed)}")
-        end = ctx["end"] or ist_now().date().isoformat()
-        start = ctx["start"] or min((wm.next_day(s) or end for s in job.sources), default=end)
-        window = Window(min(start, end), end)
+        window = _window(job, ctx["start"], ctx["end"], wm)
         f = _Fetch(job, ctx["store"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
         legs, workers = ctx["legs"], ctx["workers"]
         raw: dict[str, list[Raw]] = {}
         planned = got = 0
+        symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.symbol_urls for s in job.sources.values()) else []
         for name, source in job.sources.items():
-            if ctx["leg"] and source.follows:  # its files are named by another source's whole answer: the merge run fetches them
-                continue
-            items = source.items(window, raw.get(source.follows))
+            items = source.items(window, symbols, raw)
             outcomes: list[_Outcome] = []
             retry: list[tuple[int, Item]] = []
             if ctx["leg"]:  # one matrix leg: fetch its share into the raw layer and stop; the merge run does the rest
                 i, n = ctx["leg"]
-                mine = f.pass_over(name, leg_items(items, i, n), f"leg{i}", workers)
-                rep.gaps += [Gap(o.item.url, o.gap) for o in mine if o.gap]
+                # a source that follows links is already this leg's share: the links come from the answers this leg fetched
+                mine = f.pass_over(name, items if source.follow else leg_items(items, i, n), f"leg{i}", workers)
+                raw[name] = sorted((o.raw for o in mine if o.raw), key=lambda r: (r.day, r.url))
+                rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in mine if o.gap]
                 planned += len(mine)
                 got += sum(1 for o in mine if o.raw)
+                _note_earliest(rep, name, mine)
                 continue
             for leg in range(legs):
                 for o in f.pass_over(name, leg_items(items, leg, legs), ctx["runner"] or f"leg{leg}", workers):
@@ -184,7 +220,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             planned += len(items)
             kept = [o.raw for o in outcomes if o.raw]
             got += len(kept)
-            rep.gaps += [Gap(o.item.url, o.gap) for o in outcomes if o.gap]
+            _note_earliest(rep, name, outcomes)
+            rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in outcomes if o.gap]
             raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
             through = _complete_through(outcomes)
             if through:
@@ -253,6 +290,7 @@ def run(
     sleep: Callable[[float], None] = time.sleep,
     door=None,
     payload_sink=None,
+    symbols: list[str] | None = None,
 ) -> list[JobReport]:
     """Run Jobs in dependency order. A failing Job never skips an unrelated one. With STOCKPILOT_REPLAY=<dir> every
     request answers from recordings and a missing one fails the Job."""
@@ -261,7 +299,7 @@ def run(
         transport, sleep = replay_transport(env["STOCKPILOT_REPLAY"]), (lambda _s: None)  # recordings never need cooling down
     transport = transport or urllib_transport
     wm, http = _load_state(releases)
-    ctx = dict(store=releases, transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch, sleep=sleep, payload_sink=payload_sink)
+    ctx = dict(store=releases, transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch, sleep=sleep, payload_sink=payload_sink, symbols=symbols)
     reports: dict[str, JobReport] = {}
     for job in _order(jobs):
         failed = [a for a in job.after if a in reports and not reports[a].ok]

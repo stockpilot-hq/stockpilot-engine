@@ -296,6 +296,11 @@ export function StockChart(props: {
       const li = dates.length - 1;
       const from = Math.max(0, dates.indexOf(rangeStart(r, dates)));
       showWithForecast(chart, li, from);
+      if (host.current) {
+        // what a whole-app check reads: the oldest day held and the first day the range shows
+        host.current.dataset.first = dates[0] ?? "";
+        host.current.dataset.from = dates[from] ?? "";
+      }
     };
     lastIdx.current = dates.length - 1;
     apiRef.current = { apply, setRange: setR };
