@@ -12,12 +12,11 @@
     "prices_nse",
     "master",
     "indices",
-    "announcements",
+    "events",
     "flows",
     "movers",
     "stock_chart",
     "stock_call",
-    "news_feed",
     "news_tag",
     "rank",
     "results"

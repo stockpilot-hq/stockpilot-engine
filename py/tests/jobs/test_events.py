@@ -1,0 +1,328 @@
+"""events on the Job platform, replayed from the real recordings: 12 Google News topic feeds, 6 publisher feeds (two of which the
+recorder saw refused), NSE filings (X9 JSON, one file a day) and the BSE RSS (B2). Seams: the platform's `run` (raw layer, `events`
+table, `events` payload), the merge step on reports, the section builder and the pure name matcher. No network.
+The recorded BSE feed names a company and a scrip code but no subject ("Company Ltd (500112)"), so none of its filings can be
+classified: BSE gives no events yet and the section names it as missing. The Market news section is `news_tag`'s (test_news_tag.py)."""
+import gzip
+import io
+import re
+from datetime import date
+
+import pyarrow.parquet as pq
+import pytest
+from helpers import ID, REAL_ENV
+from stockpilot.jobs import events
+from stockpilot.jobs.events import exchange, merge, rss, tags
+from stockpilot.platform import Job, run
+from stockpilot.platform.publish import publish_table, read_table
+from stockpilot.platform.releases import DirReleases
+
+DAY = "2026-12-03"
+
+
+class Sink:
+    def __init__(self):
+        self.sent: list[tuple[str, dict]] = []
+
+    def publish(self, key, envelope):
+        self.sent.append((key, envelope))
+
+
+def table(store):
+    return {r["id"]: r for r in pq.read_table(io.BytesIO(store.get("model", "events.parquet"))).to_pylist()}
+
+
+def news(store):
+    return {i: r for i, r in table(store).items() if not r["filing_kind"]}
+
+
+def filings(store):
+    return {i: r for i, r in table(store).items() if r["filing_kind"]}
+
+
+def by_title(store, start):
+    return next(r for r in news(store).values() if r["title"].startswith(start))
+
+
+# ---- the recorded run ----
+
+def test_the_recorded_window_becomes_events_with_the_allowed_filing_subjects_only(real_run):
+    store, reports = real_run
+    rep = reports["events"]
+    assert rep.ok, rep.error
+    rows = filings(store)
+    assert len(rows) == 133
+    assert {r["sources"] for r in rows.values()} == {"nse"}
+    kinds = sorted(r["filing_kind"] for r in rows.values())
+    assert [(k, kinds.count(k)) for k in sorted(set(kinds))] == [("board_meeting", 52), ("buy_back", 1), ("management", 43), ("orders", 26), ("results", 11)]
+
+
+def test_an_nse_filing_carries_its_isin_time_text_and_filing_link(real_run):
+    store, _ = real_run
+    [r] = [r for r in filings(store).values() if r["title"] == "Saksoft Limited: Change in Management"]
+    assert re.fullmatch(r"IN[A-Z0-9]{10}", r["isins"]) and r["filing_kind"] == "management" and r["source"] == "nse"
+    assert r["published_at"] == "2026-12-03T19:12:01+05:30"
+    assert r["summary"] == "Saksoft Limited has informed the Exchange about change in Management"
+    assert r["url"].endswith("SAKSOFT_03122026191146_IntimationtoSEforresignationofSMPfinalsigned.pdf") and r["text_ref"] == r["url"]
+
+
+def test_every_event_row_carries_known_from_the_run_day_and_an_empty_type(real_run):
+    store, _ = real_run
+    rows = table(store).values()
+    assert rows and {str(r["known_from"]) for r in rows} == {DAY}
+    assert {r["type"] for r in rows} == {""}
+
+
+def test_the_report_names_what_was_left_out_and_the_two_refused_feeds(real_run):
+    _, reports = real_run
+    rep = reports["events"]
+    assert rep.notes["nse"] == "1875 filings, 133 kept" and rep.notes["bse"] == "11165 filings, 0 kept"
+    assert rep.notes["feeds"] == "16 of 18 answered"
+    gaps = [g.what.split("//")[1].split("/")[0] for g in rep.gaps]
+    assert sorted(g for g in gaps if "business-standard" in g or "ndtvprofit" in g) == ["www.business-standard.com", "www.ndtvprofit.com"]
+
+
+def test_every_filing_is_kept_raw_whether_or_not_its_subject_is_allowed(real_run):
+    store, _ = real_run
+    assert len(store.assets("raw-x9-2026")) == 28  # one file a day for the last 28 days of the window
+    (name,) = store.assets("raw-b2-2026")
+    assert gzip.decompress(store.get("raw-b2-2026", name)).count(b"<item>") == 11165
+
+
+def test_a_publisher_story_keeps_its_link_time_source_and_thumbnail(real_run):
+    store, _ = real_run
+    mint = by_title(store, "AI breakthrough rattles Bitcoin")
+    assert mint["source"] == "Mint"
+    assert mint["url"].startswith("https://www.livemint.com/market/stock-market-news/ai-breakthrough-rattles-bitcoin")
+    assert mint["published_at"] == "2026-12-04T23:04:57+05:30"
+    assert mint["thumbnail"].startswith("https://www.livemint.com/lm-img/img/2026/12/04/1600x900/logo/Bitcoin_")
+    et = by_title(store, "Blackstone private credit fund redemption requests dip")
+    assert et["source"] == "Economic Times" and et["thumbnail"] == "https://img.etimg.com/photo/msid-136459616,imgsize-91474.cms"
+    bl = by_title(store, "BIS moves to ban Rhenium")
+    assert bl["source"] == "BusinessLine" and bl["thumbnail"].startswith("https://bl-i.thgim.com/public/incoming/")
+
+
+def test_a_google_story_takes_its_publisher_as_source_and_has_no_thumbnail(real_run):
+    store, _ = real_run
+    r = by_title(store, "Is the middle-class being taxed unfairly?")
+    assert r["source"] == "Scroll.in" and r["thumbnail"] == "" and not r["title"].endswith("Scroll.in")
+    assert r["url"].startswith("https://news.google.com/rss/articles/")
+
+
+def test_a_feed_that_is_months_stale_adds_no_story(real_run):
+    store, _ = real_run
+    assert not [r for r in news(store).values() if r["source"] == "Moneycontrol"]  # its recorded answer is 2024's
+
+
+def test_a_story_carried_by_two_feeds_is_one_event_with_two_sources(real_run):
+    store, _ = real_run
+    got = list(news(store).values())
+    assert len({r["id"] for r in got}) == len(got)
+    many = [r for r in got if len(r["sources"].split("|")) > 1]
+    assert many and all(r["source"] in r["sources"].split("|") for r in many)
+    titles = [r["title"] for r in got]
+    assert len(titles) == len(set(titles))
+
+
+def test_every_story_is_https_with_a_time_and_only_known_stocks(real_run):
+    store, _ = real_run
+    master = {r["isin"] for r in pq.read_table(io.BytesIO(store.get("model", "master.parquet"))).to_pylist()}
+    for r in news(store).values():
+        assert r["url"].startswith("https://") and (r["thumbnail"] == "" or r["thumbnail"].startswith("https://"))
+        assert r["published_at"][:4] == "2026" and r["published_at"].endswith("+05:30")
+        assert set(filter(None, r["isins"].split("|"))) <= master
+
+
+def test_no_quote_page_becomes_a_story(real_run):
+    store, _ = real_run
+    assert not [r["title"] for r in news(store).values() if rss.is_quote_page(r["title"])]
+
+
+def test_a_rerun_over_the_same_sources_appends_no_row_and_rewrites_none(tmp_path):
+    store = DirReleases(tmp_path / "rel")
+    go = lambda: run([Job.from_module("events", events)], releases=store, env=REAL_ENV, start="2026-12-01", end=DAY)[0]
+    assert go().ok
+    first = store.get("model", "events.parquet")
+    again = go()
+    assert again.ok, again.error
+    assert store.get("model", "events.parquet") == first
+
+
+def test_the_events_payload_is_sent_once_and_only_when_it_changed(tmp_path):
+    store, sink = DirReleases(tmp_path / "rel"), Sink()
+    go = lambda: run([Job.from_module("events", events)], releases=store, env=REAL_ENV, start="2026-12-01", end=DAY, payload_sink=sink)
+    go()
+    [(key, env)] = sink.sent
+    assert key == "events" and env["as_of"] == DAY and len(env["hash"]) == 64
+    sec = env["body"]["sections"]["events"]
+    assert sec["as_of"] == DAY and len(sec["events"]) == 92 and sec["missing_sources"] == ["bse"]
+    assert [e["disclosed_at"] for e in sec["events"]] == sorted((e["disclosed_at"] for e in sec["events"]), reverse=True)
+    assert set(sec["events"][0]) == {"id", "isin", "source", "kind", "headline", "summary", "url", "disclosed_at"}
+
+
+def test_a_second_source_arriving_later_appends_a_revision_and_an_earlier_day_still_sees_one_source(tmp_path):
+    store = DirReleases(tmp_path / "rel")
+    first = merge.merge([], [report("Bank stocks rally after RBI hikes repo rate", "Mint", "13:14")])
+    publish_table(store, events.OUTPUT, first, known_from="2026-12-04")
+    known = read_table(store, "events")
+    second = merge.merge(known, [report("Bank stocks rally after RBI hikes repo rate", "Zee Business", "09:00", day="2026-12-05")])
+    publish_table(store, events.OUTPUT, second, known_from="2026-12-05")
+    [then] = read_table(store, "events", as_of="2026-12-04")
+    [now] = read_table(store, "events")
+    assert then["sources"] == "Mint" and now["sources"] == "Mint|Zee Business" and str(now["known_from"]) == "2026-12-05"
+    assert len(read_table(store, "events", history=True)) == 2
+
+
+# ---- the events section ----
+
+def filing(day, source="nse", n=0, time="10:00:00", sources=None):
+    return {"id": f"{source}-{day}-{n}", "title": "h", "url": "u", "text_ref": "u", "source": source, "sources": sources or source, "isins": ID["FIXALPHA"],
+            "keys": "", "published_at": f"{day}T{time}+05:30", "type": "", "filing_kind": "dividend", "summary": "s", "thumbnail": ""}
+
+
+def test_the_section_holds_the_last_three_days_newest_first_and_at_most_300():
+    rows = [filing("2026-11-17"), filing("2026-11-18"), filing("2026-11-19", "bse"), filing("2026-11-20", "nse", 1, "09:00:00"), filing("2026-11-20", "nse", 2, "11:00:00")]
+    sec = events.build_section(rows)
+    assert sec["as_of"] == "2026-11-20"
+    assert [e["id"] for e in sec["events"]] == ["nse-2026-11-20-2", "nse-2026-11-20-1", "bse-2026-11-19-0", "nse-2026-11-18-0"]
+    many = [filing("2026-11-20", "nse", i, f"{i // 60:02d}:{i % 60:02d}:00") for i in range(350)]
+    assert len(events.build_section(many)["events"]) == 300
+
+
+def test_a_source_with_no_filing_in_the_window_is_named_and_no_data_says_so():
+    sec = events.build_section([filing("2026-11-20", "nse")])
+    assert sec["missing_sources"] == ["bse"]
+    empty = events.build_section([])
+    assert empty["as_of"] is None and empty["events"] == [] and empty["missing_sources"] == ["nse", "bse"]
+
+
+def test_a_filing_both_exchanges_gave_is_one_row_and_neither_exchange_is_missing():
+    sec = events.build_section([filing("2026-11-20", "nse", sources="bse|nse")])
+    assert len(sec["events"]) == 1 and sec["events"][0]["source"] == "nse" and sec["missing_sources"] == []
+
+
+def test_news_is_not_in_the_events_section():
+    story = {**filing("2026-11-20"), "filing_kind": "", "source": "Mint", "sources": "Mint"}
+    assert events.build_section([story])["events"] == []
+
+
+@pytest.mark.parametrize("subject,kind", [
+    ("Outcome of Board Meeting", "board_meeting"), ("Financial Results", "results"), ("Financial Result Updates", "results"),
+    ("Bagging/Receiving of orders/contracts", "orders"), ("Change in Management", "management"),
+    ("Change in Directors/ Key Managerial Personnel", "management"),
+    ("Analyst/Investor Meet", "analyst_meet"), ("Dividend", "dividend"), ("Buy Back", "buy_back"), ("Buyback of securities", "buy_back"),
+    ("Credit Rating", None), ("Trading Window", None), ("Allotment of Securities", None), ("Committee Meeting Updates", None)])
+def test_the_allow_list_maps_a_subject_to_a_kind(subject, kind):
+    assert exchange.kind_of(subject) == kind
+
+
+def test_a_bad_row_fails_the_job():
+    good = filing(DAY)
+    assert "isin" in events._valid([{**good, "isins": "not-an-isin"}], {})
+    assert events._valid([{**good, "isins": ID["FIXALPHA"]}], {}) is None
+    assert "published_at" in events._valid([{**good, "isins": ID["FIXALPHA"], "published_at": "yesterday"}], {})
+    assert "https" in events._valid([{**good, "isins": ID["FIXALPHA"], "filing_kind": "", "url": "http://x"}], {})
+
+
+# ---- one event or two ----
+
+UNIVERSE = tags.universe([
+    {"isin": "ISIN-A", "nse_symbol": "ALFA", "name": "Alfa Motors Limited", "series": "EQ", "kind": "stock", "delisted_on": None, "name_variants": []},
+    {"isin": "ISIN-B", "nse_symbol": "BETA", "name": "Beta Bank Limited", "series": "EQ", "kind": "stock", "delisted_on": None, "name_variants": ["BETA BANK LTD."]},
+    {"isin": "ISIN-C", "nse_symbol": "BSE", "name": "BSE Limited", "series": "EQ", "kind": "stock", "delisted_on": None, "name_variants": []},
+    {"isin": "ISIN-D", "nse_symbol": "GAMMA", "name": "Gamma Limited", "series": "SM", "kind": "stock", "delisted_on": None, "name_variants": []},
+    {"isin": "ISIN-E", "nse_symbol": "OLDCO", "name": "Old Company Limited", "series": "EQ", "kind": "stock", "delisted_on": date(2025, 1, 1), "name_variants": []},
+    {"isin": "ISIN-F", "nse_symbol": "FUNDX", "name": "Fund X Growth", "series": None, "kind": "fund", "delisted_on": None, "name_variants": []},
+])
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("Alfa Motors posts record sales in November", ["ISIN-A"]),
+    ("Brokerages upbeat on BETA after results", ["ISIN-B"]),
+    ("Beta Bank, Alfa Motors lead the Nifty gainers", ["ISIN-A", "ISIN-B"]),
+    ("Sensex ends flat as BSE volumes rise", []),            # the exchange's own name is not the stock
+    ("Alfa Motorsports league starts", []),                   # a name is matched as whole words
+    ("Gamma Limited wins an order", []),                      # SME board stocks are not tagged
+    ("Old Company Limited delisted last year", []),           # a stock that left the exchange is not tagged
+    ("Fund X Growth beats its peers", []),                    # funds are not stocks
+    ("alfa motors in the news", ["ISIN-A"]),
+    ("", []),
+])
+def test_a_headline_tags_the_listed_stocks_it_names_by_symbol_or_name(title, expected):
+    assert tags.match(title, UNIVERSE) == expected
+
+
+def report(title, source, at, isins="", thumbnail="", url=None, day="2026-12-04"):
+    url = url or f"https://{source.lower()}.example/{title[:5]}"
+    return {"title": title, "url": url, "text_ref": "", "source": source, "published_at": f"{day}T{at}:00+05:30", "isins": isins,
+            "thumbnail": thumbnail, "summary": "", "filing_kind": "", "key": merge.key_of(source, url)}
+
+
+def test_two_sources_reporting_one_event_become_one_event_led_by_the_publisher_with_a_picture():
+    google = report("Bank stocks rally after RBI hikes repo rate", "Zee Business", "13:14", url="https://news.google.com/rss/articles/abc")
+    mint = report("RBI hikes repo rate; bank stocks rally", "Mint", "13:40", thumbnail="https://img.example/m.jpg")
+    [event] = merge.merge([], [google, mint])
+    assert event["source"] == "Mint" and event["thumbnail"] == "https://img.example/m.jpg" and event["url"] == mint["url"]
+    assert event["sources"] == "Mint|Zee Business" and event["published_at"] == "2026-12-04T13:14:00+05:30"
+    assert event["id"] == merge.event_id(google), "an event keeps the id of its first report"
+
+
+def filed(source, key, at="16:00", title="Alfa Motors: Outcome of Board Meeting"):
+    return {**report(title, source, at, isins="ISIN-A", url=f"https://{source}.example/{key}.pdf"), "filing_kind": "board_meeting", "key": merge.key_of(source, key)}
+
+
+def test_a_filing_two_exchanges_gave_is_one_event_with_both_sources():
+    [event] = merge.merge([], [filed("bse", "9", "16:05"), filed("nse", "1")])
+    assert event["sources"] == "bse|nse" and event["filing_kind"] == "board_meeting" and len(event["keys"].split("|")) == 2
+
+
+def test_three_documents_one_exchange_filed_together_are_three_events():
+    merged = merge.merge([], [filed("nse", "1"), filed("nse", "2"), filed("nse", "3")])
+    assert len(merged) == 3 and len({e["id"] for e in merged}) == 3
+
+
+def test_a_filing_seen_again_on_the_next_run_is_not_added_twice():
+    known = merge.merge([], [filed("nse", "1"), filed("nse", "2"), filed("bse", "9", "16:05")])
+    assert len(known) == 2
+    assert merge.merge(known, [filed("nse", "1"), filed("nse", "2"), filed("bse", "9", "16:05")]) == known
+
+
+def test_an_event_seen_again_on_the_next_run_stays_one_event_and_does_not_count_its_source_twice():
+    first = report("Bank stocks rally after RBI hikes repo rate", "Mint", "13:14")
+    known = merge.merge([], [first])
+    assert merge.merge(known, [dict(first)]) == known
+
+
+def test_a_report_that_arrives_later_revises_the_event_it_joins():
+    first = report("Bank stocks rally after RBI hikes repo rate", "Mint", "13:14")
+    known = merge.merge([], [first])
+    [event] = merge.merge(known, [report("Bank stocks rally after RBI hikes the repo rate", "Zee Business", "14:00", url="https://news.google.com/rss/articles/x")])
+    assert event["id"] == known[0]["id"] and event["sources"] == "Mint|Zee Business" and event["url"] == first["url"]
+
+
+def test_titles_from_one_template_that_name_different_stocks_are_different_events():
+    a = report("Alfa Share Price Highlights: Alfa Stock Price History", "Economic Times", "10:02", isins="ISIN-A")
+    b = report("Beta Share Price Highlights: Beta Stock Price History", "Economic Times", "10:02", isins="ISIN-B")
+    assert len(merge.merge([], [a, b])) == 2
+
+
+def test_reports_more_than_two_days_apart_are_different_events_with_different_ids():
+    a = report("Bank stocks rally after RBI hikes repo rate", "Mint", "13:14")
+    b = report("Bank stocks rally after RBI hikes repo rate", "Zee Business", "13:14", day="2026-12-07")
+    merged = merge.merge([], [a, b])
+    assert len(merged) == 2 and len({e["id"] for e in merged}) == 2
+
+
+# ---- a quote page is not a story ----
+
+@pytest.mark.parametrize("title,page", [
+    ("Apollo Hospital Share Price Highlights: Apollo Hospital Stock Price History", True),
+    ("ITC Share Price", True),
+    ("Apollo Hospitals Share Price - Live NSE: APOLLOHOSP Stock Price & Chart", True),
+    ("HDFC Bank Limited (HDB) Stock Price, News, Quote & History", True),
+    ("Why Tata Motors share price jumped 5% today", False),
+    ("Stocks to watch: Infosys share price may react to the order win", False),
+    ("RBI hikes repo rate by 50 bps", False),
+])
+def test_a_stock_quote_page_is_told_from_a_headline(title, page):
+    assert rss.is_quote_page(title) is page

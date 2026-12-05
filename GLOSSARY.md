@@ -239,7 +239,7 @@ A rare, code-computed warning (at most 10% of the universe) that only caps a sto
 _Avoid_: alert, warning
 
 **Event**:
-A sudden move or disclosure, shown as news of the day and never counted as a flag (ADR 0016).
+One public happening that can move a stock: a news story or an exchange filing, one row in the append-only `events` table, listing every source that told it (ADR 0025). Shown as news of the day and never counted as a flag (ADR 0016).
 _Avoid_: spike, alert
 
 **Neighbour**:
