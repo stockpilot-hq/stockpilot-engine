@@ -86,3 +86,29 @@ def test_the_run_publishes_a_today_and_a_watchlist_screen_and_the_today_screen_h
     assert screens["today"]["body"]["sections"]["stocks"] == bodies["today"]
     assert {"stocks", "events", "indices"} <= set(screens["today"]["body"]["sections"])
     assert screens["watchlist"]["body"]["sections"] == {"stocks": bodies["watchlist"]}
+
+
+def test_a_row_names_what_moved_since_the_call_before_today_s(tmp_path):
+    """R29: the word changed or the chance moved 5 points: the row says since when, from what; a steady stock has none."""
+    from datetime import date
+
+    from helpers import list_stocks
+
+    from stockpilot.jobs import prices_nse
+    from stockpilot.platform import calls_history
+    from stockpilot.platform.publish import publish_table
+    from stockpilot.platform.releases import DirReleases
+
+    store = DirReleases(tmp_path)
+    days = ("2026-12-02", "2026-12-03")
+    prices = [{**{c: 1.0 for c in prices_nse.OUTPUT.columns}, "isin": f"INE00{n}", "symbol": s, "series": "EQ", "date": date.fromisoformat(d), "volume": 1, "trades": 1}
+              for n, s in enumerate(("MOVED", "SAME", "WORD"), 1) for d in days]
+    publish_table(store, prices_nse.OUTPUT, prices)
+    list_stocks(store, "INE001", "INE002", "INE003")
+    spec = {"MOVED": ("INE001", ("Hold", 0.50), ("Hold", 0.58)), "SAME": ("INE002", ("Hold", 0.50), ("Hold", 0.52)), "WORD": ("INE003", ("Hold", 0.50), ("Buy", 0.51))}
+    for sym, (isin, before, now) in spec.items():
+        for d, (verdict, chance) in zip(days, (before, now)):
+            publish_table(store, calls_history.CALLS, [calls_history.row(date=d, isin=isin, symbol=sym, exchange="NSE", kind="forecast", horizon_days=63, verdict=verdict, chance=chance, sell_at_once_at=1.0)])
+    got = rows_of(stock_list.build([], ModelReader(store)))
+    assert got["MOVED"]["change"] == {"since": "2026-12-02", "from_verdict": "Hold", "from_chance": 0.5}
+    assert got["WORD"]["change"]["from_verdict"] == "Hold" and got["SAME"]["change"] is None

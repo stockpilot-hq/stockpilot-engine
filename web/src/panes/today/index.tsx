@@ -54,7 +54,7 @@ const viewOf = (c: TodayCall): StockView => ({
   prev: c.prev_close,
   priceOn: c.price_on,
   spark: [],
-  change: null,
+  change: c.change ?? null,
 });
 
 /** The newest market day whose calls should exist: today after the close (4 pm IST) on a weekday, else the weekday before. */

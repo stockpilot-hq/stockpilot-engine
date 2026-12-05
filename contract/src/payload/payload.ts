@@ -2,6 +2,7 @@
 // hash changed. One payload per key; each key is one published dataset `payload_<key>` holding one Part, `body`.
 // Per-person data (watchlist, holdings, marks) never enters a payload.
 import { z } from "zod";
+import type { CallChange } from "../calls/calls";
 import { IsoDate } from "../core/time";
 import { ChartResponse } from "../stocks/stocks";
 
@@ -309,8 +310,29 @@ export const StockListRow = z.object({
   /** The call's stop: where it says to sell at once; null with no view. */
   stop_at: z.number().nullable(),
   call_on: IsoDate.nullable(),
+  /** What moved since the call before this one (R29): the earlier call's day, word and chance. Null or absent when nothing moved. */
+  change: z
+    .object({
+      since: IsoDate,
+      from_verdict: z.enum(CALL_VERDICTS),
+      from_chance: z.number().nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type StockListRow = z.infer<typeof StockListRow>;
+
+/** The row's change as the list marks it (the word and chance now, and what they were), or null. */
+export function listChange(s: StockListRow): CallChange | null {
+  if (!s.change || !s.verdict) return null;
+  return {
+    since: s.change.since,
+    from_verdict: s.change.from_verdict,
+    verdict: s.verdict,
+    from_chance: s.change.from_chance,
+    chance: s.chance,
+  };
+}
 
 /** `today.stocks` and `watchlist.stocks`: every stock the newest price day priced, best known first by symbol. */
 export const StockList = z.object({

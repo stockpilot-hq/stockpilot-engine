@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CallChange } from "../calls/calls";
 import { EventRow } from "../payload/payload";
 
 const num = z.number().nullable();
@@ -61,6 +62,8 @@ export const TodayCall = z.object({
   price: z.number(),
   prev_close: num,
   price_on: z.string(),
+  /** What moved since the call before this one (R29); null or absent when nothing moved. */
+  change: CallChange.nullable().optional(),
   /** Why the row is there, plain sentences in both languages. */
   why: z.array(said).min(1),
 });
