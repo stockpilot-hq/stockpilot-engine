@@ -31,14 +31,14 @@ describe("data rule: owner and record tables survive every migration", () => {
   it("the check sees a drop, a delete, a truncate and a rename", () => {
     for (const sql of [
       "drop table watchlist",
-      "DROP TABLE IF EXISTS calls",
+      "DROP TABLE IF EXISTS postmortems",
       "delete from trades where 1",
       "alter table holdings rename to holdings_old",
       "alter table smallcase_orders_tmp rename to smallcase_orders",
     ])
       expect(harmsKeptTable(sql), sql).toBeDefined();
     expect(harmsKeptTable("drop table parts")).toBeUndefined();
-    expect(harmsKeptTable("alter table calls add column x text")).toBeUndefined();
+    expect(harmsKeptTable("alter table postmortems add column x text")).toBeUndefined();
   });
   it("no migration harms one", () => {
     const harmed = migrationFiles().flatMap((m) =>
@@ -63,6 +63,14 @@ describe("data rule: owner and record tables survive every migration", () => {
 });
 
 describe("dead tables", () => {
+  it("the D1 calls tables are gone once all migrations have run: the history holds them (ADR 0024)", async () => {
+    const db = new SqliteD1();
+    await applyPending(db, migrationFiles());
+    const rows = (await db.prepare("select name from sqlite_master where type = 'table'").all())
+      .results as { name: string }[];
+    expect(rows.map((r) => r.name)).not.toContain("calls");
+    expect(rows.map((r) => r.name)).not.toContain("call_scores");
+  });
   it("preview_seed (no route or Job reads it) is gone once all migrations have run", async () => {
     const db = new SqliteD1();
     await applyPending(db, migrationFiles());

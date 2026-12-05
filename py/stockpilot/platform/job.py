@@ -81,6 +81,7 @@ class Output:
     cumulative: bool = True  # False: each run's rows replace the whole table (a report, not a history)
     revisable: bool = False  # append-only with `known_from` (ADR 0012, 0024): `key` is the row's identity, a revision appends a row, a reader may ask "as of" a day
     by_year: bool = False  # a long table: one parquet file per year of its `date` column (ADR 0024); a run rewrites only the years it adds rows to
+    by_date: bool = False  # a record kept per day: one parquet file per date of its `date` column (ADR 0024), append-only: a row whose key is already in the day's file is never replaced
 
 
 @dataclass(frozen=True)
@@ -105,10 +106,15 @@ class Section:
     section: str
     build: Callable[..., dict]
     stock: bool = False
+    # A stock section whose bodies are calls (ADR 0024): `record(bodies, master_rows)` makes the day's rows of the calls table, which
+    # publish appends to the history whether or not a sink is set.
+    record: Callable[[dict[str, dict], list[dict]], list[dict]] | None = None
 
     def __post_init__(self):
         if self.stock != (self.key == "stock"):
             raise ValueError(f"section {self.key}.{self.section}: a stock section has key 'stock' and the stock flag, and only it")
+        if self.record and not self.stock:
+            raise ValueError(f"section {self.key}.{self.section}: only a stock section records calls")
         if not has_section_schema(self.key, self.section):
             raise ValueError(f"section {self.key}.{self.section} has no schema in the contract (PAYLOAD_SECTIONS): add one and run `pnpm gen`")
 

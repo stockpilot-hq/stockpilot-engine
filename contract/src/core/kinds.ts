@@ -52,10 +52,9 @@ export const OWNER_TABLES = [
   "layout",
 ] as const;
 
-/** The record tables: never dropped, renamed or emptied, like the owner tables. */
+/** The record tables: never dropped, renamed or emptied, like the owner tables. Calls and their scores are not here: they are
+ * the model store's history (ADR 0024). */
 export const RECORD_TABLES = [
-  "calls",
-  "call_scores",
   "analyse_calls",
   "fund_analyse_calls",
   "postmortems",

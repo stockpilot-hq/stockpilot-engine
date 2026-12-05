@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -47,6 +48,10 @@ def _year_name(table: str, year: int) -> str:
     return f"{table}.{year}.parquet"
 
 
+def _date_name(table: str, day: str) -> str:
+    return f"{table}.{day}.parquet"
+
+
 def table_years(store, table: str) -> list[int]:
     """The years a year-file table has files for, oldest first; [] for a table kept as one file."""
     prefix = f"{table}."
@@ -54,14 +59,27 @@ def table_years(store, table: str) -> list[int]:
                   if n.startswith(prefix) and n.endswith(".parquet") and n[len(prefix):-len(".parquet")].isdigit())
 
 
+def _split_parts(store, table: str) -> list[tuple[str, str]]:
+    """(period, file name) of a split table's files, oldest first: the period is a year (`2026`) or a date (`2026-12-03`)."""
+    prefix = f"{table}."
+    out = []
+    for n in store.assets(MODEL_TAG):
+        period = n[len(prefix):-len(".parquet")] if n.startswith(prefix) and n.endswith(".parquet") else ""
+        if period.isdigit() or _DATE.fullmatch(period):
+            out.append((period, n))
+    return sorted(out)
+
+
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
 def _files(store, table: str, since: str | None = None) -> list[bytes]:
-    """The parquet files of a model table, only the years from `since` on when it is kept as year files."""
-    years = table_years(store, table)
-    if not years:
+    """The parquet files of a model table, only the years (or dates) from `since` on when it is kept as year or date files."""
+    parts = _split_parts(store, table)
+    if not parts:
         raw = store.get(MODEL_TAG, f"{table}.parquet")
         return [raw] if raw is not None else []
-    first = int(since[:4]) if since else years[0]
-    return [store.get(MODEL_TAG, _year_name(table, y)) for y in years if y >= first]
+    return [store.get(MODEL_TAG, n) for period, n in parts if not since or period >= since[:len(period)]]
 
 
 def _by_key(rows: list[dict], output: Output) -> dict:
@@ -85,10 +103,15 @@ def merge_existing(store, output: Output, rows: list[dict], known_from: str | No
         return new
     if output.by_year:
         files = [store.get(MODEL_TAG, _year_name(output.table, y)) for y in sorted({r["date"].year for r in new})]
+    elif output.by_date:
+        files = [store.get(MODEL_TAG, _date_name(output.table, r.isoformat())) for r in sorted({r["date"] for r in new})]
     else:
         files = _files(store, output.table)
     have = _by_key([r for raw in files if raw for r in pq.read_table(io.BytesIO(raw)).to_pylist()], output)
-    have.update(_by_key(new, output))
+    if output.by_date:  # a record: what is already in the day's file stays as it was
+        have = _by_key(new, output) | have
+    else:
+        have.update(_by_key(new, output))
     return list(have.values())
 
 
@@ -120,6 +143,8 @@ def publish_table(store, output: Output, rows: list[dict], known_from: str | Non
     rows = _history(store, output, rows, known_from) if output.revisable else merge_existing(store, output, rows)
     if output.by_year:
         files = {_year_name(output.table, y): [r for r in rows if r["date"].year == y] for y in sorted({r["date"].year for r in rows})}
+    elif output.by_date:
+        files = {_date_name(output.table, d.isoformat()): [r for r in rows if r["date"] == d] for d in sorted({r["date"] for r in rows})}
     else:
         files = {f"{output.table}.parquet": rows}
     have, written, digest = store.assets(MODEL_TAG), False, hashlib.sha256()
@@ -251,10 +276,15 @@ def publish_stock_sections(store, job, sink) -> int:
     """Rebuild this Job's stock sections and send them, one Part per stock and section, through `sink`. The run is the newest
     price day's (every Job of that day adds its Parts to it); a Part whose bytes did not change writes nothing in the app.
     Returns the Parts sent."""
+    from .calls_history import CALLS
+
     reader = ModelReader(store)
     parts: dict[str, dict] = {}
     for sec in job.stock_sections:
-        for symbol, body in sec.build(reader).items():
+        built = sec.build(reader)
+        if sec.record and built:  # the day's calls join the history (one file per date), sink or not
+            publish_table(store, CALLS, sec.record(built, reader.rows("master")))
+        for symbol, body in built.items():
             validate_section(sec.key, sec.section, body)
             hashed = hashlib.sha256(_canonical(body)).hexdigest()
             parts[stock_part_name(symbol, sec.section)] = {"key": "stock", "symbol": symbol, "section": sec.section, "as_of": body["as_of"], "hash": hashed, "body": body}

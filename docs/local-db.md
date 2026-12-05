@@ -86,8 +86,7 @@ its outcome (`ok` or `error`) and rows used to `/api/health/job`, which writes t
 - `universe` also writes the search index, `idx0000`.. : `{symbol, name, exchange, segment, aliases, status}` per stock.
 - Small datasets (`calendar`, `funds`, `fund_calls`, `fund_holdings`, `market`, `lists`): part `all`, body `{rows}`
   sorted by id; `all1`, `all2`.. only when the rows do not fit one part.
-- `calls_runs` parts hold the whole night's calls (one row per stock); `calls` rows are stored only for held stocks,
-  watched stocks and the day's top 50 by chance (brief D7). `GET /api/ingest/watched-symbols` is the Job's list of watched stocks.
+- `calls_runs` parts hold the whole night's calls (one row per stock); past days are the model store's `calls` history, one file per date (ADR 0024). `GET /api/ingest/watched-symbols` is the Job's list of watched stocks.
 - `history` parts carry `dates` (the last 50 trading days, oldest first) beside `rows`: `{symbol, exchange, c:[close per date, null where the stock did not trade], p: previous close of the last day}`.
 - A new dataset's Job gets parts by adding it to `LAYOUT` (and to `datasetKinds`).
 

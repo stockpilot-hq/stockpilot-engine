@@ -13,7 +13,6 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istText } from "../app";
-import { changesOf } from "../calls/change";
 import { currentCall, latestCallsFrom, readCallParts } from "../calls/latest";
 import { readCurrentMany } from "../publish/parts";
 import { warmStocks } from "../publish/read";
@@ -90,24 +89,16 @@ async function headsAndRanksOf(ctx: Ctx, symbols: string[]) {
 export default function routes(ctx: Ctx) {
   const app = new Hono();
 
-  /** The calls a screen shows with their change marks. The stored calls for the marks are read while the stored rows for
-   * uncovered stocks are (calls/change.ts takes the shown calls as a promise), so the two do not add up. */
+  /** The calls a screen shows, from the night's parts. A stock's change mark (R29) has no stored earlier call to compare with
+   * until screens carry it (ADR 0024: past calls are the model store's history), so it is null. */
   const callsOf = async (symbols: string[], parts?: Awaited<ReturnType<typeof readCallParts>>) => {
-    if (!symbols.length) return new Map<string, CallView>();
-    const shown = latestCallsFrom(ctx, symbols, parts ?? (await readCallParts(ctx, symbols))).then(
-      (current) => {
-        const m = new Map<string, CallView>();
-        for (const [symbol, rows] of current) {
-          const x = currentCall(rows);
-          if (x) m.set(symbol, x);
-        }
-        return m;
-      },
-    );
-    const [calls, changes] = await Promise.all([shown, changesOf(ctx, symbols, shown)]);
-    return new Map(
-      [...calls].map(([symbol, x]) => [symbol, { ...x, change: changes.get(symbol) ?? null }]),
-    );
+    const m = new Map<string, CallView & { change: null }>();
+    if (!symbols.length) return m;
+    for (const [symbol, rows] of latestCallsFrom(parts ?? (await readCallParts(ctx, symbols)))) {
+      const x = currentCall(rows);
+      if (x) m.set(symbol, { ...x, change: null });
+    }
+    return m;
   };
 
   app.get("/api/watchlist", ctx.guard.person, async (c) => {

@@ -235,3 +235,27 @@ def test_a_fitted_forecast_becomes_calls_with_a_band_and_the_walk_forward_cases(
     tcs = built["TCS"]
     assert (tcs["verdict"], tcs["chance"], tcs["could_rise_to"], tcs["sell_at_once_at"], tcs["base_cases"]) == ("Buy", 0.6, 110.0, 90.0, 800)
     assert built["RELIANCE"]["verdict"] == "No view yet"  # a stock the model could not score
+
+
+# -- the calls history: each run appends the day's calls (ADR 0024)
+
+def test_two_consecutive_runs_leave_two_dates_of_calls_from_stock_call_and_rank():
+    """The Jobs run on the recorded prices to the day before the last, then to the last: the history holds both dates."""
+    from helpers import REAL_END, REAL_ENV, REAL_START
+
+    from stockpilot.jobs import indices, master, prices_nse, rank
+    from stockpilot.platform import Job, calls_history, run
+    from stockpilot.platform.releases import DirReleases
+
+    store, before = DirReleases(tempfile.mkdtemp()), "2026-12-02"
+    mods = {"prices_nse": prices_nse, "master": master, "indices": indices, "stock_call": stock_call, "rank": rank}
+    for end in (before, REAL_END):
+        reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=end)
+        assert all(r.ok for r in reports), [r.error for r in reports]
+    kept = read_table(store, "calls")
+    assert sorted({str(r["date"]) for r in kept}) == [before, REAL_END]
+    for day in (before, REAL_END):
+        today = [r for r in kept if str(r["date"]) == day]
+        assert sum(r["kind"] == "forecast" for r in today) == 30 and sum(r["kind"] == "rank" for r in today) > 0
+        assert all(r["isin"].startswith("IN") for r in today)
+    assert {c["date"] for c in calls_history.scorecard(store)} == {before, REAL_END}

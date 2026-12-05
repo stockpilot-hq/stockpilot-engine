@@ -1,6 +1,7 @@
 // Watchlist: the close on the day a stock was added, for "move since added"; Worth following rows carry a name and price.
 import { expect, it } from "vitest";
 import { MeasuredD1 } from "../db/rowsread";
+import { publishParts, stockParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";
 
 it("gives the close on the added day, or the last one before it, and nothing when there is no history that far back", async () => {
@@ -55,11 +56,41 @@ it("reads the same number of sequential trips for 3 watched stocks as for 150, a
 
 it("sends each watched stock's call with only what the screen draws", async () => {
   const { app, db } = await makeApp();
-  await app.request("/api/watchlist");
+  await app.request("/api/ping");
   await db.exec(
-    `insert into watchlist (id, kind, name, added_at) values ('AAA','stock',null,'2026-11-10T10:00:00+05:30');
-     insert into calls (id,symbol,exchange,made_on,verdict,chance,horizon_days,base_cases,sell_line,buy_line,limited,sentences_json,similar_n,similar_beat,model_version)
-       values ('c1','AAA','NSE','2026-11-27','Buy',0.62,63,10,0.3,0.6,0,'[]',10,5,'m1');`,
+    `insert into watchlist (id, kind, name, added_at) values ('AAA','stock',null,'2026-11-10T10:00:00+05:30');`,
+  );
+  publishParts(
+    db.raw,
+    "calls_runs",
+    "k1",
+    stockParts(
+      [
+        {
+          id: "NSE:AAA:2026-11-27:63",
+          symbol: "AAA",
+          exchange: "NSE",
+          made_on: "2026-11-27",
+          verdict: "Buy",
+          chance: 0.62,
+          horizon_days: 63,
+          base_cases: 10,
+          base_rate: null,
+          sell_line: 0.3,
+          buy_line: 0.6,
+          could_rise_to: null,
+          would_buy_at: null,
+          sell_at_once_at: null,
+          limited: 0,
+          sentences_json: "[]",
+          similar_n: 10,
+          similar_beat: 5,
+          model_version: "m1",
+        },
+      ],
+      "2026-11-27",
+    ),
+    { asOf: "2026-11-27", rows: 1 },
   );
   const w = (await (await app.request("/api/watchlist")).json()) as {
     items: { call: Record<string, unknown> | null }[];

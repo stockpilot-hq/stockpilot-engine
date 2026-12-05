@@ -12,6 +12,7 @@ import numpy as np
 from stockpilot.jobs.movers import LIQUIDITY_FLOOR
 from stockpilot.jobs.stock_call import method, panel_of
 from stockpilot.jobs.stock_chart import head_of, stocks_by_symbol
+from stockpilot.platform.calls_history import rank_rows
 from stockpilot.platform.job import Output, Section
 
 from .framework import Family, Method, family_score, ranks_of, vote
@@ -107,4 +108,4 @@ def _rank(model) -> dict[str, dict]:
             for s in r["stocks"]}
 
 
-SECTIONS = (Section("ideas", "ranking", _ideas), Section("stock", "rank", _rank, stock=True))
+SECTIONS = (Section("ideas", "ranking", _ideas), Section("stock", "rank", _rank, stock=True, record=rank_rows))

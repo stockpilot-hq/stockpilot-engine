@@ -157,7 +157,7 @@ What a person entered or the owner's documents gave: watchlist, not-now list, ma
 _Avoid_: per-person data, user data
 
 **Record**:
-What was said on a day: calls, call scores, fund calls of each night, model analyses, postmortems, nightly notes, news judgements, archived days, long-term marks, past orders. Kept like owner data; never rebuilt (ADR 0011).
+What was said on a day: calls and call scores (kept in the model store's history, one file per date, ADR 0024), fund calls of each night, model analyses, postmortems, nightly notes, news judgements, archived days, long-term marks, past orders. Kept like owner data; never rebuilt (ADR 0011).
 _Avoid_: history (price history is a different kind)
 
 **Published data**:

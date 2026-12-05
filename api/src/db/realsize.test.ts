@@ -38,11 +38,33 @@ async function big() {
       s,
       `2026-11-0${(i % 9) + 1}`,
     );
-    r.prepare(
-      "insert into calls (id,symbol,exchange,made_on,verdict,chance,horizon_days,base_cases,sell_line,buy_line,limited,sentences_json,similar_n,similar_beat,model_version) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-    ).run(`c${i}`, s, "NSE", "2026-11-27", "Hold", 0.5, 63, 10, 120, 90, 0, "[]", 10, 5, "m1");
     r.prepare("insert into holdings values ('a','kite','2026-11-27','stock',?,null,1,100)").run(s);
   }
+  const nights = Array.from({ length: N }, (_, i) => ({
+    id: `NSE:${sym(i)}:2026-11-27:63`,
+    symbol: sym(i),
+    exchange: "NSE",
+    made_on: "2026-11-27",
+    verdict: "Hold",
+    chance: 0.5,
+    horizon_days: 63,
+    base_cases: 10,
+    base_rate: null,
+    sell_line: 120,
+    buy_line: 90,
+    could_rise_to: null,
+    would_buy_at: null,
+    sell_at_once_at: null,
+    limited: 0,
+    sentences_json: "[]",
+    similar_n: 10,
+    similar_beat: 5,
+    model_version: "m1",
+  }));
+  publishParts(r, "calls_runs", "k1", stockParts(nights, "2026-11-27"), {
+    asOf: "2026-11-27",
+    rows: N,
+  });
   r.exec("commit");
   return t;
 }

@@ -1,5 +1,4 @@
-// Calls: one stock's history, for the stock pane. A call row is only ever inserted: no code updates or deletes one
-// (checks/C-035-1 scans this folder).
+// Calls: one stock's calls, for the stock pane.
 import type { CallHistoryResponse } from "@stockpilot/contract";
 import { Hono } from "hono";
 import type { Ctx } from "../app";
