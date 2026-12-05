@@ -82,3 +82,44 @@ def test_every_other_rule_stays_on_in_test_files_and_the_e2e_checks():
         assert rules(path, EMAIL_LINE) == {"email"}, path
         assert rules(path, ACCOUNT_LINE) == {"account-number"}, path
         assert rules(path, "holder Zed Quill sold ₹1,200 INE000A01010") == {"deny-term"}, path
+
+
+# ---- owner's change of 5 Dec 2026 (second): a rupee figure inside a Python comment or docstring passes ----
+
+SOURCE = (
+    '"""A split of Rs 10 to Rs 2 gives 5 shares."""\n'            # 1: module docstring
+    "def f():\n"                                                   # 2
+    '    """Explains Rs 10 to Rs 2.\n'                              # 3: docstring, first line
+    "    Rs 3 more, still the docstring.\n"                         # 4: docstring, continuation
+    '    """\n'                                                     # 5
+    "    x = 1  # an example of Rs 10\n"                            # 6: comment
+    '    return "Rs 10"\n'                                          # 7: a string in code
+    "    y = 5000 if x else Rs_10  # fine\n"                        # 8
+    '    amt = "Rs 5000"  # a trailing comment must not excuse the string\n'  # 9
+)
+
+
+def scan_py(path, lines):
+    src = SOURCE.splitlines()
+    diff = f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n" + "".join(f"@@ -0,0 +{n} @@\n+{src[n - 1]}\n" for n in lines)
+    return {(f.line, f.rule) for f in privacy.scan_pr("", "", diff, DENY, read=lambda p: SOURCE)}
+
+
+def test_a_rupee_figure_in_a_python_comment_or_docstring_passes():
+    assert scan_py("py/stockpilot/jobs/x.py", [1, 3, 4, 6]) == set()
+
+
+def test_a_rupee_figure_in_python_code_or_a_string_still_fails():
+    assert scan_py("py/stockpilot/jobs/x.py", [7]) == {(7, "rupee-amount")}
+    assert scan_py("py/stockpilot/jobs/x.py", [1, 7]) == {(7, "rupee-amount")}
+
+
+def test_a_string_followed_by_a_comment_is_still_code():
+    assert scan_py("py/stockpilot/jobs/x.py", [9]) == {(9, "rupee-amount")}
+
+
+def test_prose_is_only_forgiven_in_python_files_and_never_for_other_rules():
+    assert scan_py("web/src/panes/stock/stock.tsx", [1, 3]) == {(1, "rupee-amount"), (3, "rupee-amount")}
+    assert {f.rule for f in privacy.scan_pr("", "", "", DENY, read=lambda p: SOURCE)} == set()
+    diff = "diff --git a/py/stockpilot/x.py b/py/stockpilot/x.py\n--- a/py/stockpilot/x.py\n+++ b/py/stockpilot/x.py\n@@ -0,0 +1 @@\n+# holder Zed Quill sold Rs 10\n"
+    assert {f.rule for f in privacy.scan_pr("", "", diff, DENY, read=lambda p: "# holder Zed Quill sold Rs 10\n")} == {"deny-term"}

@@ -40,11 +40,16 @@ def api(path):
         return json.load(r)
 
 
+def read_head(path):
+    p = ROOT / path
+    return p.read_text(errors="replace") if p.is_file() else None
+
+
 def gate_privacy(ev):
     deny = privacy.load_deny_terms(os.environ.get("PRIVACY_DENY_LIST"))
     pr = pr_of(ev) or {}
     diff = git("diff", "--unified=0", f"{base_sha(ev)}...HEAD")
-    return [str(f) for f in privacy.scan_pr(pr.get("title"), pr.get("body"), diff, deny)]
+    return [str(f) for f in privacy.scan_pr(pr.get("title"), pr.get("body"), diff, deny, read=read_head)]
 
 
 def gate_never_order(ev):

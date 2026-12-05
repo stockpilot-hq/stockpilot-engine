@@ -7,7 +7,7 @@ from stockpilot import store
 @pytest.fixture(scope="session")
 def real_run(tmp_path_factory):
     """The platform Jobs run once over the whole recorded window on the real recordings: (releases, reports by Job name)."""
-    from helpers import REAL_END, REAL_ENV, REAL_START
+    from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS
 
     from stockpilot.jobs import announcements, flows, indices, master, movers, prices_nse, rank, results, stock_chart
     from stockpilot.platform import Job, run
@@ -22,8 +22,49 @@ def real_run(tmp_path_factory):
 
     store = DirReleases(tmp_path_factory.mktemp("real_run"))
     mods = dict(prices_nse=prices_nse, master=master, indices=indices, announcements=announcements, flows=flows, movers=movers, stock_chart=stock_chart, rank=rank, results=results)
-    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, payload_sink=Sink())
+    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, payload_sink=Sink(), symbols=REAL_SYMBOLS)
     return store, {r.name: r for r in reports}
+
+
+@pytest.fixture(scope="session")
+def long_run(tmp_path_factory):
+    """prices_nse over every recorded day before the recent set (old and new bhavcopy, the five long-history stocks): (releases, report)."""
+    from helpers import LONG_END, LONG_START, REAL_ENV
+
+    from stockpilot.jobs import prices_nse
+    from stockpilot.platform import Job, run
+    from stockpilot.platform.releases import DirReleases
+
+    store = DirReleases(tmp_path_factory.mktemp("long_run"))
+    [rep] = run([Job.from_module("prices_nse", prices_nse)], releases=store, env=REAL_ENV, start=LONG_START, end=LONG_END)
+    return store, rep
+
+
+@pytest.fixture(scope="session")
+def full_run(tmp_path_factory):
+    """The backfill, then the recent window, as production runs them: the long-history recordings first, then the recent set on top.
+    Returns (releases, reports by Job name, the sink's stock Parts)."""
+    from helpers import LONG_END, LONG_START, REAL_END, REAL_ENV, REAL_START
+
+    from stockpilot.jobs import master, prices_nse, stock_chart
+    from stockpilot.platform import Job, run
+    from stockpilot.platform.releases import DirReleases
+
+    class Sink:
+        def __init__(self):
+            self.parts = {}
+
+        def publish(self, key, envelope):
+            pass
+
+        def publish_stock(self, as_of, parts):
+            self.parts.update(parts)
+
+    store, sink = DirReleases(tmp_path_factory.mktemp("full_run")), Sink()
+    run([Job.from_module("prices_nse", prices_nse)], releases=store, env=REAL_ENV, start=LONG_START, end=LONG_END)
+    mods = dict(prices_nse=prices_nse, master=master, stock_chart=stock_chart)
+    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, payload_sink=sink)
+    return store, {r.name: r for r in reports}, sink.parts
 
 
 @pytest.fixture

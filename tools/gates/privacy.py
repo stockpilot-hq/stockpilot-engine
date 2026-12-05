@@ -3,7 +3,10 @@
 A finding names where, which line and which rule. It never holds the matched text, so logs stay clean.
 The deny list of names arrives as one CI secret (PRIVACY_DENY_LIST), one term per line.
 """
+import ast
+import io
 import re
+import tokenize
 from dataclasses import dataclass
 
 PAN = re.compile(r"(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9])")
@@ -97,5 +100,48 @@ def scan_diff(diff, deny_terms):
     return found
 
 
-def scan_pr(title, body, diff, deny_terms):
-    return scan_text("title", title or "", deny_terms) + scan_text("body", body or "", deny_terms) + scan_diff(diff or "", deny_terms)
+def prose_spans(source):
+    """{line: [(from_col, to_col)]} of a Python file that is comment or docstring text (found by Python's own parser)."""
+    spans = {}
+    lines = source.splitlines()
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(source).readline):
+            if t.type == tokenize.COMMENT:
+                spans.setdefault(t.start[0], []).append((t.start[1], len(t.line.rstrip("\n"))))
+        for node in ast.walk(ast.parse(source)):
+            body = getattr(node, "body", None)
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and body:
+                first = body[0]
+                if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                    for n in range(first.lineno, first.end_lineno + 1):
+                        start = first.col_offset if n == first.lineno else 0
+                        end = first.end_col_offset if n == first.end_lineno else len(lines[n - 1])
+                        spans.setdefault(n, []).append((start, end))
+    except (SyntaxError, tokenize.TokenError, ValueError):
+        return {}  # a file that does not parse is forgiven nothing
+    return spans
+
+
+def forgive_prose_rupees(findings, read):
+    """Owner's change (5 Dec 2026, second): a rupee figure inside a Python comment or docstring is documentation, not data.
+    Judged by column: a figure in code or a string on the same line as a comment still fails. Every other rule and file
+    type is untouched. `read(path)` gives the file as the branch holds it."""
+    cache = {}
+    kept = []
+    for f in findings:
+        if f.rule == "rupee-amount" and f.where.endswith(".py"):
+            if f.where not in cache:
+                text = read(f.where)
+                cache[f.where] = (text.splitlines(), prose_spans(text)) if text else ([], {})
+            lines, spans = cache[f.where]
+            if 0 < f.line <= len(lines):
+                hits = list(RUPEES.finditer(lines[f.line - 1]))
+                if hits and all(any(a <= m.start() and m.end() <= b for a, b in spans.get(f.line, [])) for m in hits):
+                    continue
+        kept.append(f)
+    return kept
+
+
+def scan_pr(title, body, diff, deny_terms, read=None):
+    found = scan_text("title", title or "", deny_terms) + scan_text("body", body or "", deny_terms) + scan_diff(diff or "", deny_terms)
+    return forgive_prose_rupees(found, read) if read else found

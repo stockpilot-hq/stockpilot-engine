@@ -12,5 +12,4 @@ export const MORNING_JOBS = [
   "stock_chart",
   "stock_call",
   "rank",
-  "results",
 ] as const;

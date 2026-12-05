@@ -143,11 +143,11 @@ def test_raw_files_are_kept_compressed_one_release_per_source_per_year(store):
     assert len(names) == 2 and all(n.endswith(".gz") for n in names)
 
 
-def test_raw_release_holds_at_most_365_files(store):
-    for i in range(365):
+def test_raw_release_holds_at_most_900_files(store):
+    for i in range(900):
         store.put("raw-feed-2026", f"f{i}.gz", b"x")
     [rep] = go([feed_job()], store, FakeSource(GOOD))
-    assert not rep.ok and "365" in rep.error
+    assert not rep.ok and "900" in rep.error
 
 
 def test_replay_answers_from_recordings_and_fails_without_one(store, tmp_path):
@@ -219,10 +219,10 @@ def two_hop_job():
     from stockpilot.platform.job import Item, Job, Output, Source
 
     pol = Policy(retries=1, backoff=0.01, breaker=50)
-    listed = lambda window, index: [Item(f"https://feed.test/{ln}", "2026-09-30") for f in index for ln in f.body.decode().split()]
+    listed = lambda fetched, window: [Item(f"https://feed.test/{ln}", "2026-09-30") for f in fetched["index"] for ln in f.body.decode().split()]
     return Job(
         name="hop",
-        sources={"index": Source("index", ["https://feed.test/index"], pol), "files": Source("files", listed, pol, follows="index")},
+        sources={"index": Source("index", ["https://feed.test/index"], pol), "files": Source("files", policy=pol, follow=listed)},
         transform=lambda raw: [{"key": f.url.rsplit("/", 1)[-1], "value": len(f.body)} for f in raw["files"]],
         output=Output(table="hop_t", key=("key",), columns={"key": "string", "value": "int64"}),
     )
@@ -240,12 +240,3 @@ def test_a_followed_file_that_is_missing_is_a_gap_not_a_failed_run(store):
     src = FakeSource({k: v for k, v in HOP.items() if not k.endswith("/b")})
     [rep] = go([two_hop_job()], store, src)
     assert rep.ok and rep.rows_written == 1 and [g.what for g in rep.gaps] == ["https://feed.test/b"]
-
-
-def test_matrix_legs_leave_a_following_source_to_the_merge_run(store):
-    src = FakeSource(HOP)
-    for i in (0, 1):
-        go([two_hop_job()], store, src, leg=(i, 2))
-    assert not any(u.endswith(("/a", "/b")) for _, u in src.calls)
-    [rep] = go([two_hop_job()], store, src, runner="merge")
-    assert rep.ok and rep.rows_written == 2

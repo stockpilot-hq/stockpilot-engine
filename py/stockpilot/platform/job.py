@@ -25,6 +25,7 @@ class Item:
 
     url: str
     day: str  # YYYY-MM-DD
+    part: str = ""  # splits one year's raw files over several releases (`raw-<source>-<year>-<part>`) where a year holds more than RAW_LIMIT
 
 
 @dataclass(frozen=True)
@@ -39,17 +40,28 @@ class Window:
 
 @dataclass(frozen=True)
 class Source:
-    """`urls` is a list of urls, or a function of the Window yielding urls or Items. `follows` names an earlier source of the Job:
-    its raw files are handed to `urls` as a second argument, for files only an index can name (the index, then the files it lists)."""
+    """`urls` is a list of urls, or a function of the Window yielding urls or Items. Two other ways to name files:
+    `symbol_urls(symbol, window)` is asked for every stock on the master list (or the run's own symbol list), and
+    `follow(fetched, window)` names files found inside the answers of the sources listed before it (`fetched` is {source: [Raw]})."""
 
     name: str
-    urls: Iterable[str] | Callable[..., Iterable[str | Item]]
+    urls: Iterable[str] | Callable[[Window], Iterable[str | Item]] = ()
     policy: Policy = Policy()
     private: bool = False  # owner data: fetched, used and dropped; never kept in the raw layer (a public release)
-    follows: str | None = None
+    first_day: str | None = None  # the earliest day the source has files for: a run with no `from` and no watermark starts at the earliest of its Job's sources
+    last_day: str | None = None  # the latest day it has files for (an index NSE stopped): a run whose window starts after it asks nothing of it
+    symbol_urls: Callable[[str, Window], Iterable[str | Item]] | None = None
+    follow: Callable[[Mapping[str, list], Window], Iterable[Item]] | None = None
 
-    def items(self, window: Window, upstream: list | None = None) -> list[Item]:
-        got = self.urls(window, upstream or []) if self.follows else self.urls(window) if callable(self.urls) else self.urls
+    def items(self, window: Window, symbols: Iterable[str] = (), fetched: Mapping[str, list] | None = None) -> list[Item]:
+        if self.last_day and window.start > self.last_day:
+            return []
+        if self.follow:
+            got = self.follow(fetched or {}, window)
+        elif self.symbol_urls:
+            got = [i for s in symbols for i in self.symbol_urls(s, window)]
+        else:
+            got = self.urls(window) if callable(self.urls) else self.urls
         return [i if isinstance(i, Item) else Item(i, window.end) for i in got]
 
 
