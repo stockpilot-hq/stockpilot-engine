@@ -1,4 +1,6 @@
-# The Job platform run (ADR 0018, v3.3 #328): started by hand with workflow_dispatch, never by a timer.
+# The Job platform run (ADR 0018, v3.3 #328): started by hand with workflow_dispatch, never by a timer. It runs registered
+# Jobs (config/jobs.json) that need no secret: name them in `jobs` or run a whole `group`. Jobs that need the model token run
+# from morning.yml (the `models` environment).
 # `legs` jobs each fetch their share of every source into the raw layer (GitHub releases `raw-<source>-<year>`), then one
 # `merge` job fetches what is missing (a request a leg's runner was refused goes to this other runner), transforms,
 # checks invariants, publishes changed model tables to the `model` release, and posts one counts-only summary per Job.
@@ -8,8 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: Jobs to run, comma separated (module names under py/stockpilot/jobs)
+        description: Jobs to run, comma separated (registered in config/jobs.json)
         default: prices_nse
+      group:
+        description: A registry group to run as well (empty = none)
+        default: ""
       from:
         description: First day, YYYY-MM-DD (empty = the day after each source's watermark)
         default: ""
@@ -49,9 +54,10 @@ jobs:
       - run: uv sync --frozen --project py
       - env:
           JOBS: ${{ inputs.jobs }}
+          GROUP: ${{ inputs.group }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --ensure-releases
+        run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --group "$GROUP" --env public --from "$FROM" --to "$TO" --ensure-releases
   fetch:
     needs: plan
     runs-on: ubuntu-latest
@@ -69,10 +75,11 @@ jobs:
       - run: uv sync --frozen --project py
       - env:
           JOBS: ${{ inputs.jobs }}
+          GROUP: ${{ inputs.group }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
           LEG: ${{ matrix.leg }}
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --leg "$LEG"
+        run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --group "$GROUP" --env public --from "$FROM" --to "$TO" --leg "$LEG"
   merge:
     needs: fetch
     if: ${{ !cancelled() }}
@@ -90,6 +97,7 @@ jobs:
       - run: uv sync --frozen --project py
       - env:
           JOBS: ${{ inputs.jobs }}
+          GROUP: ${{ inputs.group }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --merge | tee -a "$GITHUB_STEP_SUMMARY"
+        run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --group "$GROUP" --env public --from "$FROM" --to "$TO" --merge | tee -a "$GITHUB_STEP_SUMMARY"

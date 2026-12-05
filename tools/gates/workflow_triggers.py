@@ -1,5 +1,5 @@
 """Workflow-triggers gate: every workflow except ci.yml starts only by workflow_dispatch (v3.2, #297: Jobs start by hand only until launch, so
-no workflow carries a `schedule`, except feeds.yml, v3.3 #327: one daily schedule plus workflow_dispatch, `contents: write` only, no Cloudflare, and morning.yml, v3.3 #384: the 07:40 IST run of Today's Jobs, one schedule plus workflow_dispatch, `contents: write` only, main only). No other push, pull_request or other event may start one.
+no workflow carries a `schedule`, except morning.yml, v3.3 #384: the 07:40 IST run of the feeds and morning Job groups, one schedule plus workflow_dispatch, `contents: write` only, main only). No other push, pull_request or other event may start one.
 
 A workflow that ever runs on a `schedule` (or a reusable workflow it calls) never reads production: no `curl`/`wget`, no call to
 the smoke, status or check tools, and no `/api/status` or `/api/checks` route (the Cloudflare read budget).
@@ -17,8 +17,7 @@ import re
 import yaml
 
 EXEMPT = {"ci.yml"}
-SCHEDULED = {"feeds.yml"}  # v3.3 #327: the one timer, a daily save of the NSE FII/DII flows to a release asset; no Cloudflare, no production read
-MORNING = {"morning.yml"}  # v3.3 #384: the second timer, 07:40 IST: runs the Jobs Today needs and sends their payloads through the ingest door; owner-approved
+MORNING = {"morning.yml"}  # v3.3 #384: the one timer, 07:40 IST: runs the feeds and morning Job groups (and any registered Job by name) and sends payloads through the ingest door; owner-approved
 MORNING_CRON = "10 2 * * *"  # 07:40 IST
 REUSABLE = {"_job.yml"}  # a reusable workflow starts nothing by itself (none exists now)
 MAIN_GUARD = "refs/heads/main"
@@ -28,9 +27,9 @@ PRODUCTION_READ = re.compile(
 )
 
 
-# Started by hand or by another workflow, never by a timer. Every Job (calendar ... usprices) is started by hand until launch
-# (v3.2, #297); analyse, bench, fundcall and postmortem need a model (v3.2, #251); the rest are tools.
-MANUAL = {"analyse.yml", "run.yml", "deploy.yml", "documents.yml"}
+# Started by hand or by another workflow, never by a timer: the Job platform run (Jobs without a secret) and the deploy tool.
+# Jobs that need the model token run from morning.yml.
+MANUAL = {"run.yml", "deploy.yml"}
 
 
 def _crons(doc):
@@ -62,7 +61,7 @@ def _permission_problems(name, doc, docs):
 
 
 def _schedule_problems(name, doc):
-    if name in MANUAL or name in EXEMPT or name in REUSABLE or name in SCHEDULED or name in MORNING:
+    if name in MANUAL or name in EXEMPT or name in REUSABLE or name in MORNING:
         return [f"{name}: a manual workflow has a schedule; Jobs start by hand only (#297), delete its `schedule`"] if _crons(doc) and name in MANUAL else []
     return [f"{name}: not classified; add it to MANUAL in tools/gates/workflow_triggers.py"]
 
@@ -74,16 +73,6 @@ def _triggers(doc):
     if isinstance(on, list):
         return set(on)
     return set(on or {})
-
-
-def _scheduled_problems(name, doc, text):
-    out = []
-    if doc.get("permissions") != {"contents": "write"}:
-        out.append(f"{name}: top-level `permissions:` must be exactly `contents: write`")
-    hit = CLOUDFLARE.search(text)
-    if hit:
-        out.append(f"{name}: uses Cloudflare or the production app ({hit.group(0)!r}); the feeds Job makes no Cloudflare call")
-    return out
 
 
 MORNING_FORBIDDEN = re.compile(r"secrets\.(CF_|D1_|SP_)|workers\.dev|CLOUDFLARE|wrangler")
@@ -139,10 +128,6 @@ def check(files):
         if name in REUSABLE:
             ok = got == {"workflow_call"}
             allowed = "workflow_call"
-        elif name in SCHEDULED:
-            ok = got == {"schedule", "workflow_dispatch"}
-            allowed = "schedule and workflow_dispatch"
-            problems.extend(_scheduled_problems(name, doc, text))
         elif name in MORNING:
             ok = got == {"schedule", "workflow_dispatch"}
             allowed = "schedule and workflow_dispatch"

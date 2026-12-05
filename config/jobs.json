@@ -1,0 +1,17 @@
+{
+  "prices_nse": { "group": "morning", "class": "public", "env": "public" },
+  "master": { "group": "morning", "class": "public", "env": "public" },
+  "indices": { "group": "morning", "class": "public", "env": "public" },
+  "announcements": { "group": "morning", "class": "public", "env": "public" },
+  "flows": { "group": "morning", "class": "public", "env": "public" },
+  "movers": { "group": "morning", "class": "public", "env": "public" },
+  "news_feed": { "group": "morning", "class": "public", "env": "public" },
+  "news_tag": { "group": "morning", "class": "public", "env": "models" },
+  "stock_chart": { "group": "morning", "class": "public", "env": "public" },
+  "stock_call": { "group": "morning", "class": "public", "env": "public" },
+  "rank": { "group": "morning", "class": "public", "env": "public" },
+  "feeds": { "group": "feeds", "class": "public", "env": "public" },
+  "results": { "group": "manual", "class": "public", "env": "public" },
+  "analyse": { "group": "button", "class": "public", "env": "models" },
+  "documents": { "group": "button", "class": "private", "env": "models" }
+}
