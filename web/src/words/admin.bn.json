@@ -30,7 +30,6 @@
   "sec.today.market": "বাজারের অবস্থা",
   "sec.portfolio.analysis": "বিশ্লেষণ",
   "sec.portfolio.tax": "কর",
-  "sec.market.sector": "কোন ক্ষেত্র শক্তিশালী",
   "sec.market.funds": "টাকা কোথায় যাচ্ছে",
   "sec.market.exposure": "খবরে আমাদের কী প্রভাব",
   "sec.stock.head": "নাম, দাম ও নজরে রাখার তারা",
@@ -38,8 +37,15 @@
   "sec.stock.call": "আমাদের মত",
   "sec.stock.holding": "আমাদের হাতে কত আছে",
   "sec.stock.facts": "মূল সংখ্যা",
+  "sec.stock.results": "ফলাফল",
   "sec.stock.news": "খবর",
   "sec.stock.similar": "একই ধরনের কোম্পানি",
   "sec.stock.changed": "কী বদলেছে",
-  "sec.watchlist.added": "যোগ করার তারিখ ও তারপরের দামের পরিবর্তন"
+  "sec.watchlist.added": "যোগ করার তারিখ ও তারপরের দামের পরিবর্তন",
+  "email.heading": "সকালের ইমেল",
+  "email.note": "যে পাতা ৮:৪৫-এ পাঠানোর কাজ তুলে নেয়। প্রতিটি খুলে দেখে নিন।",
+  "email.owner": "মালিকের কপি",
+  "email.father": "পাঠকের কপি",
+  "email.en": "ইংরেজি",
+  "email.bn": "বাংলা"
 }

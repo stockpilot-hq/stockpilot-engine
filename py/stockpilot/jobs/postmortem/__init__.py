@@ -93,7 +93,7 @@ def decide(brief: dict, client, *, runner=None) -> dict:
         if form:
             return {"cause": form["cause"], "why_en": form["why_en"], "why_bn": form["why_bn"], "evidence": form["evidence"],
                     "source": "model", "model": got.model}
-    except (ValueError, model_client.OverDailyCap, model_client.NoModelToken, RuntimeError):
+    except (ValueError, model_client.NoModelToken, RuntimeError):
         pass
     return row
 

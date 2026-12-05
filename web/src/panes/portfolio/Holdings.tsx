@@ -127,7 +127,7 @@ function Table({ d }: { d: OverviewResponse }) {
     <>
       <header className="pf-head">
         <div>
-          <p className="k-eyebrow">{t("v2.portfolio")}</p>
+          <p className="k-eyebrow">{t("pf.portfolio")}</p>
           <h1 className="num" data-testid="pf-total">
             {priced.length > 0 ? lakh(total) : t("pf.noPrice")}
           </h1>
@@ -143,13 +143,13 @@ function Table({ d }: { d: OverviewResponse }) {
           ) : null}
         </div>
         <Seg
-          label={t("v2.srcT")}
+          label={t("pf.srcT")}
           value={scope}
           onChange={setScope}
           options={[
-            { id: "all", label: t("v2.srcAll") },
-            { id: "kite", label: t("v2.srcKite") },
-            { id: "other", label: t("v2.srcSc") },
+            { id: "all", label: t("pf.srcAll") },
+            { id: "kite", label: t("pf.srcKite") },
+            { id: "other", label: t("pf.srcSc") },
             ...(d.outside.length > 0
               ? [{ id: "outside" as const, label: t("pf.srcOutside") }]
               : []),
@@ -161,12 +161,12 @@ function Table({ d }: { d: OverviewResponse }) {
         <table className="k-table pf-table" data-testid="holdings-table">
           <thead>
             <tr>
-              <th>{t("v2.hHolding")}</th>
+              <th>{t("pf.hHolding")}</th>
               <th className="r">{t("pf.value")}</th>
-              <th className="r">{t("v2.hGain")}</th>
-              <th>{t("v2.hShare")}</th>
+              <th className="r">{t("pf.hGain")}</th>
+              <th>{t("pf.hShare")}</th>
               <th className="r">{t("pf.chance")}</th>
-              <th className="r">{t("v2.lotQ")}</th>
+              <th className="r">{t("pf.lotQ")}</th>
             </tr>
           </thead>
           <tbody>

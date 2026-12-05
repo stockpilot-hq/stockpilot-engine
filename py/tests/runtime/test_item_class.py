@@ -33,3 +33,7 @@ def test_jobs_whose_items_come_from_the_owners_lists_are_private():
 
 def test_a_kind_nobody_classed_is_treated_as_private():
     assert item_class("a-new-job") == PRIVATE
+
+
+def test_the_feeds_job_reads_market_wide_flows_so_it_is_public():
+    assert item_class("feeds") == PUBLIC

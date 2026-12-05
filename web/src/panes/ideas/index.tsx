@@ -1,0 +1,75 @@
+// Ideas (it was "Worth following"): the stocks with the strongest price momentum, best first, each with one plain sentence, and a
+// screener table of every ranked stock. Read from the ideas payload (one read, ETag-revalidated), built by the rank Job.
+// With no ranking yet the screen says it is being built.
+import { type IdeasPayload, screenRoutes } from "@stockpilot/contract";
+import type { Pane as PaneDef } from "../../areas";
+import { shortDay } from "../../format";
+import { Banner, Pane } from "../../panekit";
+import { fill } from "../../panekit/freshness";
+import { getLang } from "../../theme/theme";
+import { useWords } from "../../words";
+import { ListPage } from "../_kit/ListPage";
+import { meta } from "./meta";
+import { type IdeaRow, ideaRows } from "./rows";
+import { IdeasTable } from "./Table";
+
+function Body({ d }: { d: IdeasPayload }) {
+  const t = useWords();
+  const lang = getLang() === "bn" ? "bn" : "en";
+  const r = d.body.sections.ranking;
+  if (!r || r.ranked === 0) return <Banner id="ideas" whole={false} />;
+  const all = ideaRows(r);
+  const why = new Map(r.top.map((x) => [x.symbol, x.why[lang]]));
+  const list: IdeaRow[] = all.filter((s) => why.has(s.id));
+  return (
+    <ListPage
+      live
+      plain
+      keepOrder
+      eyebrow={t("ideas.follow")}
+      title={t("ideas.title")}
+      sub={fill(t("ideas.funnel"), { ranked: String(r.ranked), universe: String(r.universe) })}
+      top={
+        <p className="k-note" data-testid="ideas-asof">
+          {fill(t("ideas.asof"), {
+            day: `${shortDay(r.as_of)} ${r.as_of?.slice(0, 4) ?? ""}`.trim(),
+          })}
+        </p>
+      }
+      rows={list}
+      chips={[]}
+      groupOf={() => ({
+        id: "rank",
+        label: t("ideas.g.rank"),
+        sentence: t("ideas.g.rankP"),
+        cls: "r-watch",
+      })}
+      groupOrder={["rank"]}
+      reasonsOf={(s) => [why.get(s.id) ?? ""].filter(Boolean)}
+      tableView={(open) => <IdeasTable rows={all} onOpen={open} />}
+      empty={t("ideas.empty")}
+    />
+  );
+}
+
+function Ideas() {
+  const t = useWords();
+  return (
+    <Pane<IdeasPayload>
+      bare="titled"
+      id="ideas"
+      title={t("ideas.follow")}
+      route={screenRoutes.ideasPayload}
+      // The ranking has no clock of its own: it is as fresh as the price day it was built from (the close).
+      updatedAt={(d) => {
+        const day = d.body.sections.ranking?.as_of;
+        return day ? `${day}T15:30:00+05:30` : null;
+      }}
+      windowHours={96}
+    >
+      {(d) => <Body d={d} />}
+    </Pane>
+  );
+}
+const pane: PaneDef = { ...meta, Component: Ideas };
+export default pane;

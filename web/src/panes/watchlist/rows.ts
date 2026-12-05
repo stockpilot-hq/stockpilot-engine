@@ -33,8 +33,10 @@ export function rowOf(i: WatchlistResponse["items"][number]): StockView {
     price: i.price,
     prev: i.prev_close,
     priceOn: i.price_on,
+    delivery: i.delivery_pct,
     spark: i.spark,
     change: call?.change ?? null,
+    rank: i.rank,
   };
 }
 

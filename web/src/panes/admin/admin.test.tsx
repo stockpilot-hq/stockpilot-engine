@@ -76,6 +76,21 @@ it("details list problems and usage", async () => {
   expect((await screen.findByTestId("admin-problems")).textContent).toContain("it broke");
 });
 
+it("links the morning email's owner and reader copies in both languages for preview", async () => {
+  const fetchMock = vi.fn(async (url: string) =>
+    url === "/api/admin" ? Response.json(overview) : Response.json({ ok: true }),
+  );
+  await mount(fetchMock);
+  const box = await screen.findByTestId("admin-email");
+  const hrefs = [...box.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+  expect(hrefs).toEqual([
+    "/api/email/preview/owner?lang=en",
+    "/api/email/preview/owner?lang=bn",
+    "/api/email/preview/father?lang=en",
+    "/api/email/preview/father?lang=bn",
+  ]);
+});
+
 it("renders the sections and Try again posts the failed Job's key", async () => {
   const fetchMock = vi.fn(async (url: string) => {
     if (url === "/api/admin") return Response.json(overview);

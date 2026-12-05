@@ -5,5 +5,11 @@
   "loadFailed": "আপনার তারা চিহ্ন লোড করা যায়নি। সেগুলো দেখা নাও যেতে পারে।",
   "added": "যোগ করা হয়েছে {day}",
   "since": "যোগ করার পর {move}",
-  "sinceNone": "সেদিনের দাম নেই"
+  "sinceNone": "সেদিনের দাম নেই",
+  "setHidden": "এখনকার মতো লুকানো",
+  "remWl": "Watchlist থেকে সরান",
+  "watchlist": "Watchlist",
+  "today": "আজ",
+  "delivery": "ডেলিভারি {n}%",
+  "rank": "মোমেন্টাম র‍্যাঙ্ক {n}"
 }

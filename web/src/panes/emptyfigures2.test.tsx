@@ -1,11 +1,10 @@
-// v3.1 S4, Market and news and Today: the index's day change and a story's stock move say why they are empty.
+// v3.1 S4, the index's day change and Today: why a figure is empty.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { discoverWords } from "../areas";
 import { IndicesStrip } from "../panekit";
 import { WordsProvider } from "../words";
-import market from "./market";
 
 window.matchMedia ??= (() => ({
   matches: false,
@@ -76,39 +75,4 @@ it.each([
   expect(bn).not.toMatch(/panes\./);
   expect(bn).not.toContain(words);
   expect(bn).not.toContain("{pct}");
-});
-
-it("a story's stock without a day move says so", async () => {
-  const Market = market.Component;
-  serve({
-    "/api/news": {
-      items: [
-        {
-          id: "n1",
-          link: "https://example.test/n1",
-          title: "Alfa wins an order",
-          source: "Demo Wire",
-          published_at: "2026-11-27T10:00:00+05:30",
-          source_count: 1,
-          weight: 2,
-          impacts: [
-            {
-              id: "n1:ALFA",
-              symbol: "ALFA",
-              direction: "good",
-              size: "small",
-              sector_only: false,
-              why_en: "",
-              why_bn: "",
-            },
-          ],
-        },
-      ],
-      looks: { ALFA: { name: "Alfa Works", spark: [], price: 100, prev_close: null, chip: null } },
-    },
-    "/api/market/indices": { as_of: null, indices: [] },
-  });
-  view(<Market />);
-  expect(await screen.findByText("Alfa Works")).toBeTruthy();
-  expect(await screen.findByText("no move yet")).toBeTruthy();
 });

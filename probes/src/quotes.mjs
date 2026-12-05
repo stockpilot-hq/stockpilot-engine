@@ -13,5 +13,10 @@ export function parseYahooChart(json, nowSeconds) {
 export function parseNseQuote(json) {
   const p = json?.priceInfo;
   if (!p || typeof p.lastPrice !== "number") return null;
-  return { symbol: json.info?.symbol ?? null, price: p.lastPrice, prevClose: p.previousClose ?? null, asOfText: p.lastUpdateTime ?? null };
+  return {
+    symbol: json.info?.symbol ?? null,
+    price: p.lastPrice,
+    prevClose: p.previousClose ?? null,
+    asOfText: p.lastUpdateTime ?? null,
+  };
 }

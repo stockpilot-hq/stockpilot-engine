@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Pane } from "../../areas";
 import { useWords } from "../../words";
+import { meta } from "./meta";
 import { SyncDot } from "./SyncDot";
 import { shortTime, syncQuery } from "./useSynced";
 
@@ -52,9 +53,14 @@ export function SyncPane() {
       </button>
       {refresh.isSuccess && <output>{t("sync.refresh.started")}</output>}
       {refresh.isError && <p role="alert">{t("sync.refresh.failed")}</p>}
+      <p>
+        <a href="/portfolio#upload-statement" data-testid="sync-add-statement">
+          {t("documents.link")}
+        </a>
+      </p>
     </section>
   );
 }
 
-const pane: Pane = { id: "sync", path: "/sync", titleKey: "sync.title", Component: SyncPane };
+const pane: Pane = { ...meta, Component: SyncPane };
 export default pane;

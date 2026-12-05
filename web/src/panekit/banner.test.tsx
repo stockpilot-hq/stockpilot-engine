@@ -56,6 +56,22 @@ describe("banner flags", () => {
     expect(await screen.findByTestId("banner-today-market")).toBeTruthy();
     expect(screen.getByText("calls")).toBeTruthy();
   });
+  it("a quiet section that is parked leaves nothing behind, not even a banner", async () => {
+    mount(
+      <>
+        <Bannered screen="stock" section="similar" quiet>
+          similar
+        </Bannered>
+        <Bannered screen="stock" section="chart" quiet>
+          chart
+        </Bannered>
+      </>,
+      { "/api/flags": { flags: {} } },
+    );
+    expect(await screen.findByText("chart")).toBeTruthy();
+    expect(screen.queryByText("similar")).toBeNull();
+    expect(screen.queryByTestId("banner-stock-similar")).toBeNull();
+  });
 });
 
 describe("indices strip (the data pattern)", () => {

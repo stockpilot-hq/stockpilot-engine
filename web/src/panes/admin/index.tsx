@@ -19,6 +19,7 @@ import { useWords } from "../../words";
 import { Toast } from "../_kit/Toast";
 import { Seg } from "../_kit/ui";
 import { watch } from "../_kit/watch";
+import { meta } from "./meta";
 import { Screens } from "./Screens";
 
 type Run = AdminOverview["runs"][number];
@@ -547,6 +548,36 @@ function Keys({ d }: { d: AdminOverview }) {
   );
 }
 
+/** The two copies of the morning email, each in English and Bengali, opened as the Apps Script gets them. */
+function MorningEmail() {
+  const t = useWords();
+  return (
+    <section className="ad-sec" data-testid="admin-email">
+      <h2 className="ad-h">
+        {t("admin.email.heading")} <span className="k-note">{t("admin.email.note")}</span>
+      </h2>
+      <ul className="ad-keys">
+        {(["owner", "father"] as const).map((who) => (
+          <li key={who} className="ad-key">
+            <b>{t(`admin.email.${who}`)}</b>
+            {(["en", "bn"] as const).map((lang) => (
+              <a
+                key={lang}
+                className="k-link"
+                href={`/api/email/preview/${who}?lang=${lang}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t(`admin.email.${lang}`)}
+              </a>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Jobs({ d, again }: { d: AdminOverview; again: () => void }) {
   const t = useWords();
   const kinds = JobKind.options.filter(
@@ -777,6 +808,7 @@ function AdminPane() {
           ) : null}
           <Jobs d={d} again={a.again} />
           <Keys d={d} />
+          <MorningEmail />
           <Screens flags={a.state.data?.flags} again={a.again} />
         </div>
       ) : null}
@@ -786,10 +818,5 @@ function AdminPane() {
   );
 }
 
-const pane: PaneDef = {
-  id: "admin",
-  path: "/admin",
-  titleKey: "admin.title",
-  Component: AdminPane,
-};
+const pane: PaneDef = { ...meta, Component: AdminPane };
 export default pane;

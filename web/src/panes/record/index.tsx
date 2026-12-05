@@ -9,6 +9,7 @@ import { useWords } from "../../words";
 import { useCountUp } from "../_kit/hooks";
 import { Tile } from "../_kit/ui";
 import "./record.css";
+import { meta } from "./meta";
 
 const pct1 = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
 
@@ -67,7 +68,7 @@ function Calibration({ line }: { line: TrackLine }) {
           {t("v3.calX")}
         </text>
       </svg>
-      <p className="k-note">{t("v2.calLine")}</p>
+      <p className="k-note">{t("record.calLine")}</p>
     </Tile>
   );
 }
@@ -120,11 +121,11 @@ function Body({ d }: { d: RecordResponse }) {
     );
   return (
     <div className="rc-layout">
-      <Tile title={t("v2.rCalls")}>
+      <Tile title={t("record.rCalls")}>
         <p className="k-big num">{scored}</p>
-        <p className="k-note">{t("v2.rCallsS")}</p>
+        <p className="k-note">{t("record.rCallsS")}</p>
       </Tile>
-      <Tile title={t("v2.rBeat")}>
+      <Tile title={t("record.rBeat")}>
         {hit === null ? (
           <p className="k-note">{t("rc.noBuys")}</p>
         ) : (
@@ -189,14 +190,14 @@ function RecordScreen() {
   return (
     <section className="rc">
       <header className="k-head">
-        <p className="k-eyebrow">{t("v2.record")}</p>
+        <p className="k-eyebrow">{t("record.record")}</p>
         <h1>{t("v3.recordH")}</h1>
         <p>{t("v3.recordP")}</p>
       </header>
       <DataPane<RecordResponse>
         bare
         id="record"
-        title={t("v2.record")}
+        title={t("record.record")}
         route={screenRoutes.record}
         updatedAt={() => null}
         windowHours={24 * 365}
@@ -206,10 +207,5 @@ function RecordScreen() {
     </section>
   );
 }
-const pane: Pane = {
-  id: "record",
-  path: "/record",
-  titleKey: "shell.nav.record",
-  Component: RecordScreen,
-};
+const pane: Pane = { ...meta, Component: RecordScreen };
 export default pane;

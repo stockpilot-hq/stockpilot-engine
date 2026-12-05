@@ -128,9 +128,7 @@
         "fy": "2026-27",
         "realised_gain": 15000,
         "harvest_room": 4000,
-        "notes": [
-          "Loss harvesting could save about ₹500 in tax."
-        ],
+        "notes": ["Loss harvesting could save about ₹500 in tax."],
         "schedule_fa": null,
         "itr_pack": null
       },

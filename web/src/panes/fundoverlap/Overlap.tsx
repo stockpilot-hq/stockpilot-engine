@@ -7,7 +7,7 @@ import { Sec } from "../_kit/ui";
 export function Overlap({ name: _name }: { name: string }) {
   const t = useWords();
   return (
-    <Sec icon="peers" title={t("v2.fxOvT")} sub={t("v2.fxOvNone")}>
+    <Sec icon="peers" title={t("fundoverlap.fxOvT")} sub={t("fundoverlap.fxOvNone")}>
       <Banner id="funds-overlap" whole={false} />
     </Sec>
   );

@@ -1,3 +1,17 @@
 {
-  "title": "Shared parts"
+  "title": "Shared parts",
+  "ask": "Ask the analyst",
+  "watchStar": "Watch this stock",
+  "added": "Added to the watchlist.",
+  "removed": "Removed from the watchlist.",
+  "proto": "(Prototype: nothing was sent.)",
+  "uChance": "Chance to beat the Nifty",
+  "uChP60": "60% or more",
+  "uChP50": "50 to 60%",
+  "uChLow": "Under 50%",
+  "uClear": "Clear filters",
+  "uStocks": "stocks",
+  "undo": "Undo",
+  "backSnooze": "Back from snooze",
+  "all": "All"
 }

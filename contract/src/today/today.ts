@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { CallChange } from "../calls/calls";
-import { StockInfo } from "../stocks/stocks";
+import { EventRow } from "../payload/payload";
 
 const num = z.number().nullable();
 
@@ -43,63 +42,41 @@ export function marketRowCheck(r: Record<string, unknown>): string | null {
   return null;
 }
 
+/** One call on Today: a stock with what to do about it and why it is on the list. Sell, Trim and Buy come from the code
+ * (`money` holdcalls); a stock with no call is not on Today. */
+export const TODAY_ACTIONS = ["sell", "trim", "buy"] as const;
+export const TodayAction = z.enum(TODAY_ACTIONS);
+export type TodayAction = z.infer<typeof TodayAction>;
+
+const said = z.object({ en: z.string().min(1), bn: z.string().min(1) });
+
 export const TodayCall = z.object({
-  symbol: z.string(),
-  verdict: z.string(),
+  symbol: z.string().min(1),
+  name: z.string().min(1),
+  action: TodayAction,
+  /** Chance of beating the Nifty, 0..1; null with no view. */
   chance: num,
-  made_on: z.string(),
-});
-
-/** Groups of stocks by verdict: Sell, Weak, Fine keep (Hold), Close to a buy (Watch), and Unusual today (busy). */
-export const TODAY_GROUPS = ["sell", "weak", "fine_keep", "close_to_buy", "unusual"] as const;
-
-/** One stock on Today: its name and price with its call (the chance of beating the Nifty; null with no view). */
-export const TodayStock = StockInfo.extend({
-  symbol: z.string(),
-  chance: num,
-  /** True when we own it (the row says "You hold it"); false for a stock we only watch. */
+  /** True when the account holds it. */
   held: z.boolean(),
-  /** What moved since the call before (R29); absent or null when nothing moved or the change is old. */
-  change: CallChange.nullable().optional(),
+  price: z.number(),
+  prev_close: num,
+  price_on: z.string(),
+  /** Why the row is there, plain sentences in both languages. */
+  why: z.array(said).min(1),
 });
-export type TodayStock = z.infer<typeof TodayStock>;
-
-/** A stock we hold or watch that the news is about, with which way it pushes the price (not a forecast). */
-export const TodayNews = z.object({
-  symbol: z.string(),
-  name: z.string().nullable(),
-  /** Our call's word for it (Sell, Weak, Trim, Hold, Watch, Buy), or null with no call. */
-  verdict: z.string().nullable(),
-  direction: z.enum(["good", "bad"]),
-});
-export type TodayNews = z.infer<typeof TodayNews>;
+export type TodayCall = z.infer<typeof TodayCall>;
 
 export const TodayResponse = z.object({
-  /** The one call line for the day; the morning email carries the same text. */
-  call_line: z.object({
-    kind: z.enum(["sell", "buy", "nothing"]),
-    en: z.string(),
-    bn: z.string(),
-    symbols: z.array(z.string()),
-  }),
-  /** Money left this month (rupees); null when no budget is set. Not a headline: Settings owns it. */
-  money_left_inr: z.number().nullable(),
-  market: MarketRow.omit({ sentences_json: true })
-    .extend({ sentences: z.array(z.object({ key: z.string(), en: z.string(), bn: z.string() })) })
-    .nullable(),
-  groups: z.object({
-    sell: z.array(TodayStock),
-    weak: z.array(TodayStock),
-    fine_keep: z.array(TodayStock),
-    close_to_buy: z.array(TodayStock),
-    unusual: z.array(TodayStock),
-  }),
-  /** Held and watched stocks with news about the company itself in the last three days, newest first. */
-  news: z.array(TodayNews),
-  /** The stocks the call line names, so the page can show their names and open them. */
-  line_stocks: z.array(TodayStock),
-  /** Newest call day; stocks held with no call dated after the last trading day show in `stale_held`. */
+  /** The headline: what to do, or "Nothing to do today." The morning email says the same. */
+  line: z.object({ kind: z.enum(["act", "nothing"]), en: z.string(), bn: z.string() }),
+  calls: z.array(TodayCall),
+  /** The day the calls were made (the newest call's day); null with no call Part at all. */
   as_of: z.string().nullable(),
-  stale_held: z.array(z.string()),
+  /** The day of the most recent Kite sync the holdings come from; null when there is none. */
+  holdings_as_of: z.string().nullable(),
+  /** Filings that touch held or watched stocks, newest first. Absent (empty) when none do. */
+  events: z.object({ as_of: z.string().nullable(), rows: z.array(EventRow) }),
+  /** One plain line on the market's day, from the indices; null when the indices have no close. */
+  market: z.object({ as_of: z.string(), en: z.string(), bn: z.string() }).nullable(),
 });
 export type TodayResponse = z.infer<typeof TodayResponse>;

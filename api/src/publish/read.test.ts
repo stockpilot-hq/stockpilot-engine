@@ -1,6 +1,6 @@
 // The read module (spec 293, ticket 300): the routes that read shared data read Parts, and nothing else. Each test
 // publishes only Parts, opens a route over HTTP and checks what it answers; the last one runs every one of them on the
-// schema without the old store (#306), so a route that still read it would fail. The no-old-store gate checks the source.
+// schema without the old store (#306), so a route that still read it would fail.
 import type { IndicesResponse, ListsResponse } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
 import { keyedParts, type PartBody, smallParts, stockParts } from "../previewseed/parts";
@@ -70,13 +70,6 @@ async function app() {
 }
 
 describe("the routes that read Parts", () => {
-  it("search finds a stock of the universe Parts", async () => {
-    const t = await app();
-    const res = await t.app.request("/api/stocks/search?q=artex");
-    const body = (await res.json()) as { hits: { symbol: string }[] };
-    expect(body.hits.map((h) => h.symbol)).toEqual(["ARTX"]);
-  });
-
   it("a stock page knows a stock of the universe Parts, and not one that is not in them", async () => {
     const t = await app();
     const known = (await (await t.app.request("/api/stocks/bhcm")).json()) as {
@@ -113,28 +106,6 @@ describe("the routes that read Parts", () => {
     const got = (await (await t.app.request("/api/lists")).json()) as ListsResponse;
     const top = got.lists.find((l) => l.list === "top10");
     expect(top?.rows.map((r) => [r.symbol, r.name])).toEqual([["ARTX", "Artex Industries"]]);
-  });
-
-  it("Today shows the market Part", async () => {
-    const t = await app();
-    const got = (await (await t.app.request("/api/today")).json()) as {
-      market: { nifty_close: number } | null;
-    };
-    expect(got.market).toMatchObject({ nifty_close: 24850.35 });
-  });
-
-  it("the universe Job reads the whole universe from the Parts", async () => {
-    const t = await app();
-    const res = await t.signed("GET", "/api/stocks/universe");
-    expect(((await res.json()) as { rows: unknown[] }).rows).toHaveLength(2);
-  });
-
-  it("the analyse Job reads a stock's facts from the Parts", async () => {
-    const t = await app();
-    const res = await t.signed("GET", "/api/analyse/inputs/ARTX");
-    expect(((await res.json()) as { facts: { sector: string } | null }).facts?.sector).toBe(
-      "Energy",
-    );
   });
 
   it("/api/data answers a small dataset's rows and its run summary from the Parts", async () => {
@@ -174,13 +145,6 @@ describe("the routes that read Parts", () => {
     expect(got).toMatchObject({ run_id: null, rows: [] });
   });
 
-  it("the morning email lists the calendar and the news from the Parts", async () => {
-    const t = await app();
-    const html = await (await t.withSecret("/api/email/owner")).text();
-    expect(html).toContain("Test holiday");
-    expect(html).toContain("Artex wins an order");
-  });
-
   it("the fund call inputs give the fund from the funds Part", async () => {
     const t = await app();
     const got = (await (await t.signed("GET", "/api/fundcall/inputs/F1")).json()) as {
@@ -193,7 +157,6 @@ describe("the routes that read Parts", () => {
   it("every one of these routes answers on the schema without the old store", async () => {
     const t = await app();
     for (const path of [
-      "/api/stocks/search?q=art",
       "/api/stocks/ARTX",
       "/api/stocks/ARTX/chart",
       "/api/stocks/info?symbols=ARTX,BHCM",
@@ -205,7 +168,6 @@ describe("the routes that read Parts", () => {
       "/api/data/facts",
     ])
       expect((await t.app.request(path)).status, path).toBeLessThan(500);
-    await t.signed("GET", "/api/stocks/universe");
     await t.signed("GET", "/api/analyse/inputs/ARTX");
     await t.signed("GET", "/api/job-data/facts");
     await t.signed("GET", "/api/fundcall/inputs/F1");

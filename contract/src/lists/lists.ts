@@ -102,6 +102,10 @@ export const WatchItem = StockInfo.extend({
   call: CallView.pick({ exchange: true, verdict: true, chance: true, change: true }).nullable(),
   /** The close on the day it was added (or the last one before); null when we hold no history that far back. */
   added_close: z.number().nullable().optional(),
+  /** The share of the price day's volume taken for delivery (percent); null when we hold no head or the file gave none. */
+  delivery_pct: z.number().nullable(),
+  /** The stock's place in the momentum ranking (1 is the best); null when it is not ranked. The list is ordered by it. */
+  rank: z.number().int().min(1).nullable(),
 });
 export const WatchlistResponse = z.object({
   items: z.array(WatchItem),

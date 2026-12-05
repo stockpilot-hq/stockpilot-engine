@@ -25,65 +25,6 @@
 .td-print:hover {
   background: var(--c2);
 }
-.td-health dd {
-  margin: 0;
-}
-.td-band {
-  display: block;
-  position: relative;
-  height: var(--sp-2);
-  margin: var(--sp-2) 0 var(--sp-1);
-  border-radius: var(--r-chip);
-  background: linear-gradient(90deg, var(--gain), var(--warn), var(--loss));
-}
-.td-band i {
-  position: absolute;
-  top: -4px;
-  width: 4px;
-  height: var(--sp-4);
-  margin-left: -2px;
-  border-radius: 2px;
-  background: var(--text);
-  box-shadow: 0 0 0 2px var(--surface);
-  transition: left 0.6s var(--ease);
-}
-.td-band-l {
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--fs-note);
-  color: var(--text-2);
-}
-.td-news {
-  display: grid;
-  gap: var(--sp-2);
-}
-.td-news h2 {
-  margin: 0;
-}
-.td-newsgrid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-}
-.td-ntile {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-control);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-body);
-  cursor: pointer;
-  transition:
-    border-color 0.15s var(--ease),;
-}
-.td-ntile:hover {
-  border-color: var(--primary);
-  transform: translateY(-1px);
-}
 .td-bar {
   margin-bottom: 0;
 }
@@ -115,7 +56,6 @@
   .sk-pane,
   .k-sample,
   .k-toast,
-  .td-news,
   .k-star {
     display: none !important;
   }
@@ -127,9 +67,6 @@
     max-height: none;
     border: 0;
     overflow: visible;
-  }
-  .td-tiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .lrow {
     min-height: 0;
@@ -165,4 +102,35 @@
 }
 .td-calls.old b {
   color: var(--mark-ink);
+}
+
+/* Events: what companies filed in the last three days. */
+.td-wrap {
+  display: grid;
+  gap: var(--sp-4);
+}
+.td-evlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-3);
+}
+.td-ev {
+  display: grid;
+  gap: var(--sp-1);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.td-ev p {
+  margin: 0;
+}
+
+/* The market line under the calls' headline. */
+.td-market {
+  margin: 0;
+}
+.td-market p {
+  margin: 0;
 }

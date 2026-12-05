@@ -15,10 +15,16 @@ export type StockView = {
   price: number | null;
   prev: number | null;
   priceOn: string | null;
+  /** The share of the price day's volume taken for delivery (percent); null when we hold none. */
+  delivery?: number | null;
   /** The last month's closes, oldest first, for the row's small chart; empty when none. */
   spark: number[];
   /** What moved since the call before (R29); the row shows an amber dot and the change in numbers. */
   change?: CallChange | null;
   /** True for a stock whose snooze ended in the last week. */
   back?: boolean;
+  /** The stock's place in the momentum ranking (1 is the best); null or absent when it is not ranked. */
+  rank?: number | null;
+  /** True for a row with no call behind it (Ideas): the row shows its rank and day move, not a verdict chip and a meter. */
+  noCall?: boolean;
 };

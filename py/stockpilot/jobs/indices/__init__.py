@@ -1,0 +1,121 @@
+"""indices: NSE index closes (source N4, `ind_close_all_{DDMMYYYY}.csv`, every index with P/E, P/B and dividend yield)
+-> model table `index_levels`, and the `indices` section of the `market` payload (the indices plus the day's breadth
+from `prices_raw`) and its `sector` section (sector mood from the sectoral indices' closes). A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT, AFTER and PAYLOADS."""
+import csv
+import io
+from datetime import date, datetime, timedelta
+
+from stockpilot.platform.job import Item, Output, Payload, Policy, Source, Window
+
+ARCHIVES = "https://nsearchives.nseindia.in"
+POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,
+                reject=lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None)
+AFTER = ("prices_nse",)  # breadth reads the day's prices
+RECENT_DAYS = 14  # a day with prices but no index close is named when it falls in this window
+
+
+def n4_urls(window: Window):
+    for day in window.days():
+        d = date.fromisoformat(day)
+        if d.weekday() < 5:
+            yield Item(f"{ARCHIVES}/content/indices/ind_close_all_{d:%d%m%Y}.csv", day)
+
+
+SOURCES = [Source("n4", n4_urls, POLICY)]
+
+COLUMNS = {"date": "date", "index": "string", "open": "float64", "high": "float64", "low": "float64", "close": "float64",
+           "change_pct": "float64", "volume": "int64", "turnover": "float64", "pe": "float64", "pb": "float64", "div_yield": "float64"}
+
+
+def _num(text, cast=float):
+    text = (text or "").strip()
+    return None if text in ("", "-") else cast(text)
+
+
+def transform(raw):
+    rows = []
+    for f in raw.get("n4", []):
+        text = f.body.decode("utf-8-sig")
+        for r in csv.DictReader(io.StringIO(text)):
+            r = {k.strip(): v for k, v in r.items()}
+            day = datetime.strptime(r["Index Date"].strip(), "%d-%m-%Y").date().isoformat()  # noqa: DTZ007 - a calendar day
+            rows.append({"date": day, "index": r["Index Name"].strip(),
+                         "open": _num(r["Open Index Value"]), "high": _num(r["High Index Value"]), "low": _num(r["Low Index Value"]),
+                         "close": _num(r["Closing Index Value"]), "change_pct": _num(r["Change(%)"]),
+                         "volume": _num(r["Volume"], lambda t: int(float(t))), "turnover": _num(r["Turnover (Rs. Cr.)"]),
+                         "pe": _num(r["P/E"]), "pb": _num(r["P/B"]), "div_yield": _num(r["Div Yield"])})
+    return rows
+
+
+def _ordered(rows, raw):
+    """A dollar index (Nifty50 USD) converts its open, high and low at other rates than its close, so its close may fall outside."""
+    bad = [r for r in rows if not r["index"].endswith(" USD") and None not in (r["low"], r["high"], r["close"]) and not (r["low"] <= r["close"] <= r["high"])]
+    return f"{len(bad)} index rows break low <= close <= high, first {bad[0]['index']} {bad[0]['date']}" if bad else None
+
+
+def _one_row_per_index(rows, raw):
+    named = [r for r in rows if not r["index"] or r["close"] is None]
+    return f"{len(named)} index rows have no name or no close" if named else None
+
+
+OUTPUT = Output(table="index_levels", key=("date", "index"), columns=COLUMNS, invariants=(_ordered, _one_row_per_index))
+
+
+def build_section(levels: list[dict], prices: list[dict]) -> dict:
+    """The `market.indices` section: the newest day's indices, that day's breadth, and the recent days that have prices but no index close."""
+    days = sorted({str(r["date"]) for r in levels})
+    as_of = days[-1] if days else None
+    latest = [r for r in levels if str(r["date"]) == as_of]
+    eq = [r for r in prices if str(r["date"]) == as_of and r["series"] == "EQ" and r.get("prev_close")]
+    breadth = {"advances": sum(r["close"] > r["prev_close"] for r in eq), "declines": sum(r["close"] < r["prev_close"] for r in eq),
+               "unchanged": sum(r["close"] == r["prev_close"] for r in eq)}
+    have, priced = set(days), {str(r["date"]) for r in prices}
+    missing = sorted(d for d in priced if d not in have and (as_of is None or d > as_of or d >= (date.fromisoformat(as_of) - timedelta(days=RECENT_DAYS)).isoformat()))
+    return {"as_of": as_of, "missing_days": missing, "breadth": breadth,
+            "indices": [{k: r[k] for k in ("close", "change_pct", "pe", "pb", "div_yield")} | {"name": r["index"]} for r in sorted(latest, key=lambda r: r["index"])]}
+
+
+def _section(levels, model):
+    days = sorted({str(r["date"]) for r in levels})
+    since = (date.fromisoformat(days[-1]) - timedelta(days=RECENT_DAYS)).isoformat() if days else None
+    return build_section(levels, model.rows("prices_raw", ["date", "series", "close", "prev_close"], since))
+
+
+SECTORS = ("Nifty Auto", "Nifty Bank", "Nifty Financial Services", "Nifty FMCG", "Nifty IT", "Nifty Media", "Nifty Metal", "Nifty Pharma",
+           "Nifty PSU Bank", "Nifty Realty", "Nifty Energy", "Nifty Oil & Gas", "Nifty Consumer Durables", "Nifty Capital Goods")
+MOOD_POINTS = 3.0  # a sector is strong or weak when its 3-month change is this many points past the Nifty 50's
+MONTH_DAYS, QUARTER_DAYS, STALE_DAYS = 30, 91, 7  # a past close older than STALE_DAYS before the target day is not that day's close
+
+
+def _change_since(closes: dict[str, float], as_of: str, days: int) -> float | None:
+    """Percent change from the last close on or before `days` calendar days earlier; None when no close is that near the target."""
+    target = date.fromisoformat(as_of) - timedelta(days=days)
+    past = [d for d in closes if d <= target.isoformat() and (target - date.fromisoformat(d)).days <= STALE_DAYS]
+    return round((closes[as_of] / closes[max(past)] - 1) * 100, 2) if past else None
+
+
+def build_sector_section(levels: list[dict]) -> dict:
+    """The `market.sector` section: the sector indices of SECTORS present on the newest day, each with its 1-day, 1-month and
+    3-month change and a mood from its 3-month change against the Nifty 50, strongest first. A sector index without
+    three months of closes has no mood and goes last; no sector index on the day means an empty list (the screen hides it)."""
+    closes: dict[str, dict[str, float]] = {}
+    for r in levels:
+        closes.setdefault(r["index"], {})[str(r["date"])] = r["close"]
+    days = sorted({str(r["date"]) for r in levels})
+    as_of = days[-1] if days else None
+    if as_of is None:
+        return {"as_of": None, "sectors": []}
+    day_move = {r["index"]: r["change_pct"] for r in levels if str(r["date"]) == as_of}
+    nifty = _change_since(closes["Nifty 50"], as_of, QUARTER_DAYS) if as_of in closes.get("Nifty 50", {}) else None
+    sectors = []
+    for name in SECTORS:
+        if as_of not in closes.get(name, {}):
+            continue
+        m3 = _change_since(closes[name], as_of, QUARTER_DAYS)
+        mood = None if m3 is None or nifty is None else "strong" if m3 - nifty >= MOOD_POINTS else "weak" if nifty - m3 >= MOOD_POINTS else "flat"
+        sectors.append({"name": name, "d1": day_move[name], "m1": _change_since(closes[name], as_of, MONTH_DAYS), "m3": m3, "mood": mood})
+    sectors.sort(key=lambda s: (s["m3"] is None, -(s["m3"] or 0.0), s["name"]))
+    return {"as_of": as_of, "sectors": sectors}
+
+
+PAYLOADS = (Payload("market", "indices", _section), Payload("market", "sector", lambda levels, model: build_sector_section(levels)))

@@ -1,0 +1,848 @@
+{
+  "sections": [
+    {
+      "id": "upload-section",
+      "what": "Portfolio: the Add a statement section renders and has no sideways scroll or missing words",
+      "path": "/portfolio",
+      "selector": "[data-testid=pf-upload]",
+      "widths": [1440, 400],
+      "locales": ["en-IN", "bn-IN"]
+    }
+  ],
+  "_why": "One entry per section: { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms }. `section` is the pane's data-pane id on the screen's route /<screen>. Every data ticket adds its sections.",
+  "checks": [
+    {
+      "screen": "ideas",
+      "section": "tab",
+      "_why": "#375: Ideas (was Worth following) opens at /ideas; the list itself is checked below (#379)",
+      "selector": "[data-pane=ideas], [data-testid=banner-ideas]",
+      "expect": ["\\S"],
+      "forbid": ["Worth following", "sample"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "market",
+      "section": "indices",
+      "expect": [
+        "Nifty 50",
+        "25,648\\.50",
+        "20\\.89",
+        "3\\.15",
+        "1\\.33%",
+        "\\d+\\s.*\\d+\\s.*\\d+"
+      ],
+      "expect_bn": ["Nifty 50", "25,648\\.50", "সমাপনী"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "market",
+      "section": "flows",
+      "expect": [
+        "Institutional flows",
+        "Foreign investors \\(FII\\)",
+        "12,452",
+        "12,909",
+        "[−-]456",
+        "Indian funds \\(DII\\)",
+        "16,147",
+        "15,404",
+        "\\+743",
+        "Latest day: 4 Dec 2026"
+      ],
+      "expect_bn": ["বড় প্রতিষ্ঠানের টাকার চলাচল", "12,452", "[−-]456", "\\+743", "সর্বশেষ দিন"],
+      "forbid": ["Later", "sample", "under maintenance", "No day of flows"],
+      "as_of": false,
+      "max_open_ms": 1000,
+      "_why": "#376: the raw-flows release holds no saved day, so the section is NSE's own latest answer (4 Dec), read live; history starts from the morning run"
+    },
+    {
+      "screen": "market",
+      "section": "movers",
+      "expect": [
+        "Top gainers",
+        "Apollo Hospitals Enterprise Limited",
+        "\\+3\\.03%",
+        "Top losers",
+        "The Indian Hotels Company Limited",
+        "−2\\.07%",
+        "1 crore"
+      ],
+      "expect_bn": ["সবচেয়ে বেশি বেড়েছে", "Apollo Hospitals Enterprise Limited", "\\+3\\.03%"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "market",
+      "section": "sector",
+      "_why": "#376: sector mood from the real sector indices of the 3 Dec close, strongest first; the 3 Dec file's own day change for Pharma and PSU Bank",
+      "expect": [
+        "Sector mood",
+        "Nifty Pharma",
+        "\\+0\\.94%",
+        "Nifty PSU Bank",
+        "[−-]1\\.76%",
+        "(Strong|Flat|Weak)",
+        "1 month",
+        "3 months"
+      ],
+      "expect_bn": ["সেক্টরের মেজাজ", "Nifty Pharma", "\\+0\\.94%", "(শক্তিশালী|স্থির|দুর্বল)", "৩ মাস"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "today",
+      "section": "today",
+      "_why": "#378: the invented holdings put one stock far above the single-stock cap, so Today says Trim, says why, and says which sync the holdings come from. The recordings' history is too thin for a model view (see stock-call), so there is no Sell or Buy; both are covered by the money table.",
+      "widths": [1440, 400],
+      "expect": [
+        "Trim LT\\.",
+        "Holdings as of 2 Dec\\.",
+        "Larsen & Toubro",
+        "\\d+% of what you hold; one stock should stay under 15%",
+        "Sell about \\d+ shares",
+        "Calls are from 3 Dec"
+      ],
+      "expect_bn": ["LT", "আপনার মোট শেয়ারের \\d+%", "ফিরতে প্রায় \\d+টি শেয়ার বিক্রি করুন", "2 ডিসে"],
+      "forbid": ["Later", "sample", "under maintenance", "Nothing to do today", "Sell LT"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "today",
+      "section": "market-health",
+      "_why": "#378: the market line from the indices payload (the Nifty 50's close and day move, and the breadth of the same day)",
+      "expect": [
+        "How the market looks",
+        "Nifty 50 closed at 25,648\\.50, down 0\\.08%\\.",
+        "15 stocks rose and 15 fell\\."
+      ],
+      "expect_bn": ["Nifty 50 বন্ধ হয়েছে 25,648\\.50-এ", "0\\.08% কমে", "শেয়ার বেড়েছে"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "today",
+      "section": "events",
+      "_why": "#378: only the filings of held or watched stocks (the invented holdings and watchlist), newest first: L&T's two order filings of 1 and 2 Dec; the other 120-odd companies' filings are not on Today",
+      "expect": [
+        "Filings on stocks you hold or watch",
+        "Larsen & Toubro Limited: Bagging/Receiving of orders/contracts",
+        "Orders",
+        "2 Dec",
+        "NSE",
+        "Filings up to 3 Dec 2026"
+      ],
+      "expect_bn": [
+        "Larsen & Toubro Limited: Bagging/Receiving of orders/contracts",
+        "অর্ডার",
+        "পর্যন্ত"
+      ],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "Saksoft",
+        "Trading Window",
+        "Nothing came in"
+      ],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "today",
+      "section": "tabs",
+      "_why": "#375: the four tabs, in this order, in the rail at desktop width and in the bottom bar on a phone; Worth following is gone",
+      "selector": "nav.rail:visible, nav.bar:visible",
+      "expect": ["Today.*Watchlist.*Ideas.*Market & News"],
+      "expect_bn": ["আজ.*ওয়াচলিস্ট.*আইডিয়া.*বাজার ও খবর"],
+      "forbid": ["Later", "sample", "under maintenance", "Worth following"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "portfolio",
+      "section": "parked",
+      "_why": "#375: a parked screen stays behind its banner, with its code kept",
+      "selector": "[data-testid=banner-portfolio]",
+      "expect": ["This part is being fixed"],
+      "expect_bn": ["এই অংশটি ঠিক করা হচ্ছে"],
+      "forbid": ["Later", "sample"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-head",
+      "_why": "#375: the top row (the stock starred last) is pre-selected and its header is the real last close and day move",
+      "widths": [1440],
+      "expect": ["Reliance Industries Limited", "RELIANCE · NSE", "₹1,336", "[−-]1\\.0%", "3 Dec"],
+      "expect_bn": ["Reliance Industries Limited", "RELIANCE · NSE", "₹1,336", "3 ডিসে"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-head",
+      "_why": "#375: picking another row changes the docked pane (on a phone it opens full screen)",
+      "pick": "TCS",
+      "expect": ["Tata Consultancy Services Limited", "TCS · NSE", "₹2,500", "[−-]0\\.9%", "3 Dec"],
+      "expect_bn": ["Tata Consultancy Services Limited", "TCS · NSE", "₹2,500", "3 ডিসে"],
+      "forbid": ["Later", "sample", "under maintenance", "Reliance"],
+      "visible": {
+        "400px": [".sk-back"]
+      },
+      "hidden": {
+        "1440px": [".sk-back"]
+      },
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#375: the pane's chart draws the recorded daily prices; its readout under the mouse is a recorded candle",
+      "pick": "INFY",
+      "hover": "[data-testid=chart]",
+      "expect": [
+        "1M",
+        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+"
+      ],
+      "expect_bn": [
+        "1M",
+        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+"
+      ],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 1M range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^1M$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"1M\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"1M\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 3M range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^3M$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"3M\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"3M\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 6M range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^6M$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"6M\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"6M\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 1Y range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^1Y$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"1Y\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"1Y\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the 5Y range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^5Y$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [".sk-sg[aria-pressed=true]:text-is(\"5Y\")"],
+        "400px": [".sk-sg[aria-pressed=true]:text-is(\"5Y\")"]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the All range button is pressed and the chart still draws the 394 recorded days (the 5:1 split of 14 Jan 2026 is adjusted, so no range shows a cliff)",
+      "pick": "INFY",
+      "click": "^(All|সব)$",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "visible": {
+        "1440px": [
+          ".sk-sg[aria-pressed=true]:text-is(\"All\"), .sk-sg[aria-pressed=true]:text-is(\"সব\")"
+        ],
+        "400px": [
+          ".sk-sg[aria-pressed=true]:text-is(\"All\"), .sk-sg[aria-pressed=true]:text-is(\"সব\")"
+        ]
+      },
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: with the recorded INFY prices and invented trades, every layer the data allows is on (volume, averages, our buys and sells) and the chart holds one dot for each of the 3 invented INFY trades. The forecast range and the levels need a call, which the recordings are too short to give (see the stock-call check), so they are not drawn",
+      "pick": "INFY",
+      "selector": "[data-pane=\"stock-chart\"]",
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg band levels trades$"
+        },
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-markers",
+          "expect": "^3$"
+        }
+      ],
+      "expect": ["1M", "Volume", "Averages", "Your buys and sells"],
+      "expect_bn": ["1M", "লেনদেন", "গড়", "আপনার কেনা-বেচা"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the Layers menu switches the vol layer off and leaves the others",
+      "pick": "INFY",
+      "click": ["^(Layers|স্তর)$", "^(Volume|লেনদেন)$"],
+      "selector": "[data-pane=\"stock-chart\"]",
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^avg band levels trades$"
+        },
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-markers",
+          "expect": "^3$"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the Layers menu switches the avg layer off and leaves the others",
+      "pick": "INFY",
+      "click": ["^(Layers|স্তর)$", "^(Averages|গড়)"],
+      "selector": "[data-pane=\"stock-chart\"]",
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol band levels trades$"
+        },
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-markers",
+          "expect": "^3$"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-chart",
+      "_why": "#381: the Layers menu switches the trades layer off and leaves the others",
+      "pick": "INFY",
+      "click": ["^(Layers|স্তর)$", "^(Your buys and sells|আপনার কেনা-বেচা)$"],
+      "selector": "[data-pane=\"stock-chart\"]",
+      "attrs": [
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-layers",
+          "expect": "^vol avg band levels$"
+        },
+        {
+          "selector": "[data-testid=\"chart\"]",
+          "name": "data-markers",
+          "expect": "^0$"
+        }
+      ],
+      "expect": ["1M"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-call",
+      "_why": "#377: the call section of the pre-selected stock. The recordings hold 30 stocks over 394 days, too thin for v2's walk-forward fit (300 training rows, a year of closes before the first start day), so the call says so and claims no chance, range or levels. It gains them when the 20-year history is loaded.",
+      "widths": [1440],
+      "expect": ["We do not have enough price history to give a view yet\\.", "Call made on 3 Dec"],
+      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "কল করা হয়েছে 3 ডিসে"],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "chance it beats",
+        "It could rise",
+        "range for"
+      ],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-call",
+      "_why": "#377: picking another row changes the call beside the chart",
+      "pick": "TCS",
+      "expect": ["We do not have enough price history to give a view yet\\.", "Call made on 3 Dec"],
+      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "কল করা হয়েছে 3 ডিসে"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "watchlist",
+      "_why": "#385: each starred stock's row carries the real last close, day move, delivery share and the price day from the 3 Dec NSE files; the 'close to a buy' line is absent while no stock has a call; #379: the list is in momentum-rank order (the stars were added TCS, Infosys, Reliance, so rank order differs from the order added)",
+      "expect": [
+        "Reliance Industries Limited",
+        "₹1,336",
+        "Today [−-]1\\.0%",
+        "Delivery 60\\.0%",
+        "Tata Consultancy Services Limited",
+        "₹2,500",
+        "Today [−-]0\\.9%",
+        "Delivery 45\\.5%",
+        "Infosys Limited",
+        "₹1,152",
+        "Delivery 51\\.2%",
+        "3 Dec",
+        "Momentum rank 18",
+        "Momentum rank 23",
+        "Momentum rank 29",
+        "Reliance Industries Limited.*Tata Consultancy Services Limited.*Infosys Limited"
+      ],
+      "expect_bn": [
+        "Reliance Industries Limited",
+        "₹1,336",
+        "আজ [−-]1\\.0%",
+        "ডেলিভারি 60\\.0%",
+        "ডেলিভারি 45\\.5%",
+        "3 ডিসে",
+        "মোমেন্টাম র‍্যাঙ্ক 18"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "no price yet", "close to a buy"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "market",
+      "section": "news",
+      "_why": "#380 and #386: news tiles from the recorded Google News and publisher feeds (two publishers refused the recorder): newest story first with its source, a story with a picture, and the stocks Haiku tagged (the fake model tags each stock a headline names, with its impact line in both languages). Stories run to 4 Dec, the day the feeds were recorded.",
+      "expect": [
+        "Latest stories",
+        "Stories up to 4 Dec 2026\\.",
+        "AI breakthrough rattles Bitcoin",
+        "Mint",
+        "Looking to buy defence stocks\\?",
+        "Hindustan Aeronautics Limited",
+        "Bharat Electronics Limited",
+        "Good for it",
+        "Fixed fake-model answer\\."
+      ],
+      "expect_bn": [
+        "সর্বশেষ খবর",
+        "পর্যন্ত খবর",
+        "AI breakthrough rattles Bitcoin",
+        "Hindustan Aeronautics Limited",
+        "ভালো খবর",
+        "নির্দিষ্ট নকল উত্তর"
+      ],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "visible": {
+        "1440px": ["[data-pane=news] img.mk-simg"],
+        "400px": ["[data-pane=news] img.mk-simg"]
+      },
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-news",
+      "_why": "#380: TCS is named by recorded stories and its news section shows those and only those: no other stock's story, and no stock quote page listed as news #386: each story carries the stock's own impact line, in both languages.",
+      "pick": "TCS",
+      "expect": [
+        "In the news",
+        "Stories up to 4 Dec 2026\\.",
+        "India's Top 50 brands grow 10%",
+        "RBI repo rate hike: TCS, Wipro, HCL Tech",
+        "Mint",
+        "Fixed fake-model answer\\."
+      ],
+      "expect_bn": [
+        "খবরে",
+        "পর্যন্ত খবর",
+        "RBI repo rate hike: TCS, Wipro, HCL Tech",
+        "নির্দিষ্ট নকল উত্তর"
+      ],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "Apollo Hospital",
+        "HDFC Bank to Kotak",
+        "Share Price Highlights"
+      ],
+      "as_of": true,
+      "max_open_ms": 1000,
+      "selector": "section.sk-sec:has([data-pane=stock-news])"
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-news-absent",
+      "_why": "#380: no recorded story names Reliance (the top row), so its pane has no news section at all, title included",
+      "selector": "[data-testid=stock-detail]",
+      "widths": [1440],
+      "expect": ["Reliance Industries Limited"],
+      "forbid": ["In the news", "Later", "sample", "under maintenance"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-results",
+      "_why": "#382: TCS's results from its recorded integrated filings: the seven quarters to Sep 2026 (consolidated, the latest filing of each), revenue and profit against the same quarter a year earlier, and the price over the last four quarters' EPS (29.45 + 37.92 + 36.9 + 38.37 = 142.64) against the 3 Dec close",
+      "selector": "section.sk-sec:has([data-pane=stock-results])",
+      "expect": [
+        "Quarterly results",
+        "Revenue was ₹73,188 crore in the quarter to Sep 2026, up 11% on the same quarter a year earlier\\.",
+        "Profit was ₹13,934 crore in the quarter to Sep 2026, up 15% on the same quarter a year earlier\\.",
+        "The price is 18 times what the company earned per share over the last four quarters \\(₹142\\.64\\)\\.",
+        "Quarter ended",
+        "30 Sep 2026\\s*73,188\\s*13,934\\s*38\\.37",
+        "31 Mar 2025\\s*64,479\\s*12,293\\s*33\\.79",
+        "Latest quarter ended 30 Sep 2026, filed 8 Oct 2026\\. Price of 3 Dec 2026\\."
+      ],
+      "expect_bn": [
+        "ত্রৈমাসিক ফলাফল",
+        "সেপ্টেম্বর 2026 শেষের ত্রৈমাসিকে আয় ₹73,188 কোটি টাকা, এক বছর আগের একই ত্রৈমাসিকের চেয়ে 11% বেশি।",
+        "মুনাফা ₹13,934 কোটি টাকা",
+        "₹142\\.64\\) 18 গুণ",
+        "ত্রৈমাসিক শেষ",
+        "সর্বশেষ ত্রৈমাসিক শেষ 30 সেপ্টে 2026, জমা 8 অক্টো 2026"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "Reliance", "Infosys"],
+      "as_of": true,
+      "max_open_ms": 1000,
+      "pick": "TCS"
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-results",
+      "_why": "#382: Infosys's results: the quarter to Sep 2026 against the year before, and 15 times the last four quarters' EPS (16.17 + 21.01 + 19.19 + 19.32 = 75.69)",
+      "selector": "section.sk-sec:has([data-pane=stock-results])",
+      "expect": [
+        "Quarterly results",
+        "Revenue was ₹49,244 crore in the quarter to Sep 2026, up 11% on the same quarter a year earlier\\.",
+        "Profit was ₹7,838 crore in the quarter to Sep 2026, up 6% on the same quarter a year earlier\\.",
+        "The price is 15 times what the company earned per share over the last four quarters \\(₹75\\.69\\)\\.",
+        "30 Sep 2026\\s*49,244\\s*7,838\\s*19\\.32",
+        "Latest quarter ended 30 Sep 2026, filed 23 Oct 2026\\. Price of 3 Dec 2026\\."
+      ],
+      "expect_bn": [
+        "ত্রৈমাসিক ফলাফল",
+        "সেপ্টেম্বর 2026 শেষের ত্রৈমাসিকে আয় ₹49,244 কোটি টাকা",
+        "মুনাফা ₹7,838 কোটি টাকা",
+        "₹75\\.69\\) 15 গুণ",
+        "সর্বশেষ ত্রৈমাসিক শেষ 30 সেপ্টে 2026, জমা 23 অক্টো 2026"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "Reliance", "Tata Consultancy"],
+      "as_of": true,
+      "max_open_ms": 1000,
+      "pick": "INFY"
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-results",
+      "_why": "#382: Reliance shows its results too, with big money grouped the Indian way",
+      "selector": "section.sk-sec:has([data-pane=stock-results])",
+      "expect": [
+        "Quarterly results",
+        "Revenue was ₹3,32,861 crore in the quarter to Sep 2026, up 29% on the same quarter a year earlier\\.",
+        "Profit was ₹29,550 crore in the quarter to Sep 2026, up 34% on the same quarter a year earlier\\.",
+        "The price is 22 times what the company earned per share over the last four quarters \\(₹60\\.68\\)\\.",
+        "Latest quarter ended 30 Sep 2026, filed 30 Oct 2026\\. Price of 3 Dec 2026\\."
+      ],
+      "expect_bn": [
+        "ত্রৈমাসিক ফলাফল",
+        "সেপ্টেম্বর 2026 শেষের ত্রৈমাসিকে আয় ₹3,32,861 কোটি টাকা",
+        "₹60\\.68\\) 22 গুণ"
+      ],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": true,
+      "max_open_ms": 1000,
+      "pick": "RELIANCE"
+    },
+    {
+      "screen": "stock",
+      "section": "stock-results-absent",
+      "_why": "#382: HCL Technologies is on the master list but outside the stocks the recorder followed, so no filing of it was read and it has no price Part either: its page has no results section at all, title included",
+      "selector": "[data-testid=stock-detail]",
+      "widths": [1440],
+      "expect": ["We do not know this stock"],
+      "forbid": ["Quarterly results", "Revenue was", "Later", "sample", "under maintenance"],
+      "max_open_ms": 1000,
+      "path": "/stock?s=HCLTECH",
+      "expect_bn": ["আমরা চিনি না"]
+    },
+    {
+      "screen": "ideas",
+      "section": "ideas",
+      "_why": "#379: the momentum list on the 3 Dec close: all 30 recorded stocks are ranked (the 5:1 split the exchange left uncorrected is adjusted), best first, each with one plain sentence",
+      "expect": [
+        "Stocks with the strongest momentum",
+        "30 of 30 stocks ranked",
+        "Strongest momentum first",
+        "#1",
+        "The Indian Hotels Company Limited",
+        "Up 16% in the year to a month ago, and 2% below its 1-year high\\.",
+        "Hindustan Aeronautics Limited.*#3|#2.*Hindustan Aeronautics",
+        "Up 15% in the year to a month ago, and at its 1-year high\\.",
+        "Prices as of 3 Dec 2026",
+        "Table"
+      ],
+      "expect_bn": [
+        "যেসব শেয়ারের দাম সবচেয়ে জোরে বাড়ছে",
+        "30টির মধ্যে 30টি",
+        "#1",
+        "The Indian Hotels Company Limited",
+        "এক মাস আগে পর্যন্ত এক বছরে 16%",
+        "দামের তারিখ 3 ডিসে 2026"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "Closest to a buy", "Worth following"],
+      "as_of": true,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "ideas",
+      "section": "ideas",
+      "click": "^(Table|ছক)$",
+      "_why": "#379: the screener table lists every ranked stock (the list shows only the top 20), with the six- and twelve-month rise and the gap to the year high",
+      "expect": [
+        "Rank",
+        "Below 1-year high",
+        "6 months",
+        "12 months",
+        "The Indian Hotels Company Limited",
+        "Tata Consultancy Services Limited",
+        "Infosys Limited",
+        "Kotak Mahindra Bank Limited",
+        "[−-]2[12]\\.\\d%"
+      ],
+      "expect_bn": [
+        "র‍্যাঙ্ক",
+        "বছরের সর্বোচ্চ থেকে নিচে",
+        "The Indian Hotels Company Limited",
+        "Tata Consultancy Services Limited"
+      ],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-analyse",
+      "_why": "#386: the stock pane's Analyse section shows the stored answer the Analyse Job wrote for TCS (fake model: it keeps the code's call), in English and Bengali, with the day it was made for and the button to ask again",
+      "pick": "TCS",
+      "selector": "section.sk-sec:has([data-pane=stock-analyse])",
+      "expect": [
+        "Analyse this stock",
+        "(Buy|Watch|Avoid)",
+        "\\d+%",
+        "Fixed fake-model answer\\.",
+        "Fixed fake-model reason\\.",
+        "Prices can fall\\.",
+        "Analysed on 3 Dec\\.",
+        "Analyse again"
+      ],
+      "expect_bn": [
+        "এই স্টকটি বিশ্লেষণ করুন",
+        "(কিনুন|নজরে রাখুন|এড়িয়ে চলুন)",
+        "নির্দিষ্ট নকল উত্তর",
+        "নির্দিষ্ট নকল কারণ",
+        "দাম পড়তে পারে",
+        "3 ডিসে",
+        "আবার বিশ্লেষণ করুন"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "The model gave no answer"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "stock-analyse-none",
+      "_why": "#386: a stock Analyse has not run for (the top row, Reliance) offers the button and shows no answer",
+      "selector": "section.sk-sec:has([data-pane=stock-analyse])",
+      "widths": [1440],
+      "expect": ["Analyse this stock"],
+      "expect_bn": ["এই স্টকটি বিশ্লেষণ করুন"],
+      "forbid": ["Analysed on", "Later", "sample", "under maintenance"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "email",
+      "section": "owner-en",
+      "_why": "#384: the morning email page, owner copy, built from the same data as Today (the Trim, the holdings day, the market line, L&T's filings). It is plain HTML the Apps Script fetches, so the page does not change with the app's language or size; the four copies are each opened at both widths",
+      "path": "/api/email/preview/owner?lang=en",
+      "selector": "body",
+      "expect": [
+        "Morning, \\d{4}-\\d{2}-\\d{2}",
+        "Trim LT\\.",
+        "Larsen & Toubro",
+        "Holdings as of 2026-12-02",
+        "Nifty 50 closed at 25,648\\.50, down 0\\.08%",
+        "Bagging/Receiving of orders/contracts",
+        "Did the morning run work\\?"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "বন্ধ হয়েছে"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "email",
+      "section": "owner-bn",
+      "_why": "#384: the owner's Bengali copy: the Bengali line, reasons and market sentence, and no English ones",
+      "path": "/api/email/preview/owner?lang=bn",
+      "selector": "body",
+      "expect": [
+        "সুপ্রভাত, \\d{4}-\\d{2}-\\d{2}",
+        "LT",
+        "আপনার মোট শেয়ারের \\d+%",
+        "বন্ধ হয়েছে",
+        "সকালের কাজ"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "closed at", "of what you hold"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "email",
+      "section": "father-en",
+      "_why": "#384: the reader's copy in plain words: the line, each call with its first reason, the market and the filings; no Job lines and no holdings day",
+      "path": "/api/email/preview/father?lang=en",
+      "selector": "body",
+      "expect": [
+        "Morning, \\d{4}-\\d{2}-\\d{2}",
+        "Trim LT\\.",
+        "Larsen & Toubro",
+        "Nifty 50 closed at 25,648\\.50",
+        "Bagging/Receiving of orders/contracts"
+      ],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "Holdings as of",
+        "morning run",
+        "prices_nse"
+      ],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "email",
+      "section": "father-bn",
+      "_why": "#384: the reader's Bengali copy",
+      "path": "/api/email/preview/father?lang=bn",
+      "selector": "body",
+      "expect": [
+        "সুপ্রভাত, \\d{4}-\\d{2}-\\d{2}",
+        "LT",
+        "বন্ধ হয়েছে",
+        "Bagging/Receiving of orders/contracts"
+      ],
+      "forbid": ["Later", "sample", "under maintenance", "closed at", "সকালের কাজ", "prices_nse"],
+      "max_open_ms": 1000
+    }
+  ]
+}

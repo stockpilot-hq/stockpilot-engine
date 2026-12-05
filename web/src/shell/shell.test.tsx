@@ -72,6 +72,30 @@ describe("C-007-1 each rail item opens its screen", () => {
       expect(a.getAttribute("aria-label")).toBeTruthy();
     }
   });
+  it("the four tabs come first, in order, in the rail and in the phone's bottom bar", async () => {
+    await open();
+    const [rail, bar] = screen.getAllByRole("navigation") as HTMLElement[];
+    const labels = (nav?: HTMLElement) =>
+      Array.from(nav?.querySelectorAll("a.nav") ?? []).map(
+        (a) => a.getAttribute("aria-label") ?? a.textContent,
+      );
+    expect(labels(rail).slice(0, 4)).toEqual(["Today", "Watchlist", "Ideas", "Market & News"]);
+    expect(labels(bar)).toEqual(["Today", "Watchlist", "Ideas", "Market & News", "More"]);
+  });
+  it("Worth following is gone from the words: the tab is Ideas, at /ideas", async () => {
+    const router = await open("/ideas");
+    expect(router.state.location.pathname).toBe("/ideas");
+    const rail = screen.getAllByRole("navigation")[0] as HTMLElement;
+    expect(rail.textContent).not.toMatch(/worth/i);
+    expect(rail.querySelector('a.nav[href="/ideas"]')?.getAttribute("aria-current")).toBe("page");
+  });
+  it("every other screen sits in the lower group, and More lists only those", async () => {
+    const router = await open("/more");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/more"));
+    const page = document.getElementById("page") as HTMLElement;
+    const names = Array.from(page.querySelectorAll("ul.more a")).map((a) => a.textContent);
+    expect(names).toEqual(["Portfolio", "Funds", "Record", "Feedback", "Admin"]);
+  });
   it("the lower group holds record, feedback and admin", async () => {
     await open();
     const rail = screen.getAllByRole("navigation")[0] as HTMLElement;

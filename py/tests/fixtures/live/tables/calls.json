@@ -25,21 +25,9 @@
         "confidence": "medium"
       },
       "bands": {
-        "1m": [
-          98,
-          103,
-          108
-        ],
-        "3m": [
-          95,
-          108,
-          121
-        ],
-        "6m": [
-          92,
-          114,
-          135
-        ]
+        "1m": [98, 103, 108],
+        "3m": [95, 108, 121],
+        "6m": [92, 114, 135]
       },
       "history": "Steady grower; fell less than the market in past falls.",
       "market_weight": "Mid-sized, held by many funds, easy to trade.",
@@ -70,9 +58,7 @@
           "text": "A close below 95 breaks the view"
         }
       ],
-      "risks": [
-        "Weak monsoon"
-      ],
+      "risks": ["Weak monsoon"],
       "bengali": {
         "summary": "ভালো কোম্পানি, এখন কেনা যায়"
       }
@@ -108,21 +94,9 @@
         "confidence": "medium"
       },
       "bands": {
-        "1m": [
-          98,
-          103,
-          108
-        ],
-        "3m": [
-          95,
-          108,
-          121
-        ],
-        "6m": [
-          92,
-          114,
-          135
-        ]
+        "1m": [98, 103, 108],
+        "3m": [95, 108, 121],
+        "6m": [92, 114, 135]
       },
       "history": "Steady grower; fell less than the market in past falls.",
       "market_weight": "Mid-sized, held by many funds, easy to trade.",
@@ -153,9 +127,7 @@
           "text": "A close below 95 breaks the view"
         }
       ],
-      "risks": [
-        "Weak monsoon"
-      ],
+      "risks": ["Weak monsoon"],
       "bengali": {
         "summary": "ভালো কোম্পানি, এখন কেনা যায়"
       }
@@ -191,21 +163,9 @@
         "confidence": "medium"
       },
       "bands": {
-        "1m": [
-          98,
-          103,
-          108
-        ],
-        "3m": [
-          95,
-          108,
-          121
-        ],
-        "6m": [
-          92,
-          114,
-          135
-        ]
+        "1m": [98, 103, 108],
+        "3m": [95, 108, 121],
+        "6m": [92, 114, 135]
       },
       "history": "Steady grower; fell less than the market in past falls.",
       "market_weight": "Mid-sized, held by many funds, easy to trade.",
@@ -236,9 +196,7 @@
           "text": "A close below 95 breaks the view"
         }
       ],
-      "risks": [
-        "Weak monsoon"
-      ],
+      "risks": ["Weak monsoon"],
       "bengali": {
         "summary": "ভালো কোম্পানি, এখন কেনা যায়"
       }

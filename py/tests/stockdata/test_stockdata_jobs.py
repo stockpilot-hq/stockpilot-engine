@@ -10,21 +10,7 @@ from fake_runtime_worker import KEY, FakeRuntimeWorker  # noqa: E402
 
 from stockpilot.io import Door  # noqa: E402
 from stockpilot.jobs import history as hist  # noqa: E402
-from stockpilot.jobs import universe as uni  # noqa: E402
 from stockpilot.runtime import run_job  # noqa: E402
-
-
-def entry(symbol, name="Co", exchange="NSE"):
-    return {"symbol": symbol, "exchange": exchange, "segment": exchange, "name": name, "isin": "", "aliases": [name.lower(), symbol.lower()]}
-
-
-def test_universe_keeps_a_stock_that_dropped_off_the_lists_as_delisted():
-    prev = [{"id": "NSE:GONE", "symbol": "GONE", "exchange": "NSE", "segment": "NSE", "name": "Gone Co", "isin": "", "aliases": "gone co|gone", "status": "listed"},
-            {"id": "NSE:OLDCO", "symbol": "OLDCO", "exchange": "NSE", "segment": "NSE", "name": "Old Name", "isin": "", "aliases": "old name|oldco", "status": "listed"}]
-    rows = {r["id"]: r for r in uni.to_rows([entry("NEWCO", "New Name"), entry("KEEP")], prev)}
-    assert rows["NSE:GONE"]["status"] == "delisted"
-    assert rows["NSE:OLDCO"]["status"] == "delisted"          # a rename keeps the old name searchable
-    assert rows["NSE:NEWCO"]["status"] == "listed" and rows["NSE:KEEP"]["status"] == "listed"
 
 
 def test_a_move_over_40_percent_with_no_explanation_is_held_back():

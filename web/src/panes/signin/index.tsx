@@ -1,5 +1,6 @@
 import type { Pane } from "../../areas";
 import { useWords } from "../../words";
+import { meta } from "./meta";
 
 /** A plain form that posts to the Worker's /login: it works before any script has run, and the page
  *  the Worker serves to a signed-out visit says the same words. */
@@ -31,10 +32,5 @@ export function SignInPane() {
   );
 }
 
-const pane: Pane = {
-  id: "signin",
-  path: "/signin",
-  titleKey: "signin.title",
-  Component: SignInPane,
-};
+const pane: Pane = { ...meta, Component: SignInPane };
 export default pane;

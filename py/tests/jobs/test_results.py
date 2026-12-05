@@ -1,0 +1,140 @@
+"""results: each stock's quarterly results from NSE's integrated filings (the list per stock, then the XBRL file of each of its last
+quarters) and the price-to-earnings figure on its payload's `results` section. Seams: the platform's `run` on the recorded filings and
+prices, and the section builder. No network. Expected figures are read off the recorded XBRL files (in rupees, here in crore)."""
+import io
+
+import pyarrow.parquet as pq
+import pytest
+from stockpilot.jobs import results
+from stockpilot.jobs.results import section
+from stockpilot.platform.publish import ModelReader, read_table
+
+DAY = "2026-12-03"
+
+
+def quarters(store, symbol):
+    return sorted((r for r in read_table(store, "results") if r["symbol"] == symbol), key=lambda r: r["period_end"])
+
+
+def built(store):
+    [sec] = results.STOCK_SECTIONS
+    return sec.build(ModelReader(store))
+
+
+def close_of(store, symbol):
+    rows = pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    return next(r["close"] for r in sorted(rows, key=lambda r: r["date"], reverse=True) if r["symbol"] == symbol and r["series"] == "EQ")
+
+
+def test_a_recorded_stock_has_the_quarters_it_filed_with_the_figures_of_its_file(real_run):
+    store, reports = real_run
+    assert reports["results"].ok, reports["results"].error
+    tcs = quarters(store, "TCS")
+    assert [str(q["period_end"]) for q in tcs] == ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]
+    last = tcs[-1]
+    assert (last["revenue_cr"], last["profit_cr"], last["eps"]) == (73188.0, 13934.0, 38.37)
+    assert last["basis"] == "consolidated" and str(last["filed_on"]) == "2026-10-08"
+
+
+def test_a_bank_files_total_income_and_its_own_profit_and_eps_tags(real_run):
+    store, _ = real_run
+    last = quarters(store, "HDFCBANK")[-1]
+    assert (last["revenue_cr"], last["profit_cr"], last["eps"]) == (129358.69, 20700.03, 13.43)
+
+
+def test_consolidated_beats_standalone_and_the_latest_revision_beats_the_original(real_run):
+    store, _ = real_run
+    coforge = {str(q["period_end"]): q for q in quarters(store, "COFORGE")}
+    assert coforge["2026-09-30"]["xbrl"].endswith("INTEGRATED_FILING_INDAS_1751793_03112026040619_WEB.xml")  # the revision of 3 Nov, not the original of 23 Oct
+    assert coforge["2026-09-30"]["version"] == "Revision"
+    dixon = {str(q["period_end"]): q for q in quarters(store, "DIXON")}
+    assert dixon["2025-06-30"]["basis"] == "consolidated"  # a standalone revision filed later does not win
+
+
+def test_a_quarter_whose_file_is_gone_is_a_gap_not_a_made_up_figure(real_run):
+    store, reports = real_run
+    assert "2025-03-31" not in {str(q["period_end"]) for q in quarters(store, "LT")}
+    assert any("INTEGRATED_FILING_INDAS_1477033_03072025073621_WEB.xml" in g.what for g in reports["results"].gaps)
+    assert reports["results"].coverage > 0.99
+
+
+def test_every_recorded_stock_has_a_quarter_with_revenue_profit_and_eps(real_run):
+    store, _ = real_run
+    rows = read_table(store, "results")
+    for symbol in {r["symbol"] for r in rows}:
+        latest = quarters(store, symbol)[-1]
+        assert str(latest["period_end"]) == "2026-09-30", symbol
+        assert None not in (latest["revenue_cr"], latest["profit_cr"], latest["eps"]), symbol
+
+
+def test_the_section_lists_the_quarters_newest_first_with_the_rise_on_a_year_earlier(real_run):
+    store, _ = real_run
+    body = built(store)["TCS"]
+    assert body["as_of"] == DAY and body["symbol"] == "TCS"
+    assert [q["period_end"] for q in body["quarters"]] == ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30", "2025-06-30", "2025-03-31"]
+    first = body["quarters"][0]
+    assert (first["revenue_cr"], first["profit_cr"], first["eps"]) == (73188.0, 13934.0, 38.37)
+    assert first["revenue_yoy"] == pytest.approx(11.2, abs=0.05)  # 73188 against 65799 in the quarter a year earlier
+    assert first["profit_yoy"] == pytest.approx(14.9, abs=0.05)  # 13934 against 12131
+    assert body["quarters"][-1]["revenue_yoy"] is None  # no filing a year before the oldest
+
+
+def test_the_valuation_is_the_close_over_the_last_four_quarters_of_earnings_per_share(real_run):
+    store, _ = real_run
+    body = built(store)["TCS"]
+    v = body["valuation"]
+    assert v["eps_ttm"] == pytest.approx(142.64)  # 29.45 + 37.92 + 36.9 + 38.37
+    assert v["price"] == close_of(store, "TCS") and v["price_on"] == DAY
+    assert v["pe"] == pytest.approx(v["price"] / 142.64, abs=0.05)
+    assert v["through"] == "2026-09-30"
+
+
+def test_the_section_says_it_in_plain_english_and_in_bengali(real_run):
+    store, _ = real_run
+    sentences = {s["key"]: s for s in built(store)["TCS"]["sentences"]}
+    assert set(sentences) == {"revenue", "profit", "pe"}
+    assert "up 11%" in sentences["revenue"]["en"] and "Sep 2026" in sentences["revenue"]["en"]
+    assert "times" in sentences["pe"]["en"]
+    assert all(s["en"] and s["bn"] and s["en"] != s["bn"] for s in sentences.values())
+
+
+def test_a_quarter_a_year_back_that_was_never_recorded_leaves_that_rise_out(real_run):
+    store, _ = real_run
+    lt = {q["period_end"]: q for q in built(store)["LT"]["quarters"]}
+    assert lt["2026-03-31"]["revenue_yoy"] is None and lt["2026-06-30"]["revenue_yoy"] is not None
+
+
+def test_only_stocks_with_a_filing_and_a_price_get_a_section(real_run):
+    store, _ = real_run
+    filed = {r["symbol"] for r in read_table(store, "results")}
+    assert set(built(store)) == filed and len(filed) == 30
+    assert section.build([], close=100.0, price_on=DAY, as_of=DAY, symbol="NOFILING") is None
+
+
+def row(period, eps, revenue=100.0, profit=10.0, basis="consolidated"):
+    return {"symbol": "ACME", "period_end": period, "basis": basis, "filed_on": period, "version": "Original", "revenue_cr": revenue,
+            "profit_cr": profit, "eps": eps, "xbrl": "x"}
+
+
+def test_a_loss_over_the_year_has_no_price_to_earnings_and_says_so():
+    rows = [row(p, e) for p, e in (("2025-12-31", -1.0), ("2026-03-31", 0.5), ("2026-06-30", -2.0), ("2026-09-30", 0.25))]
+    body = section.build(rows, close=100.0, price_on=DAY, as_of=DAY, symbol="ACME")
+    assert body["valuation"] is None
+    assert [s["key"] for s in body["sentences"]][-1] == "loss"
+
+
+def test_fewer_than_four_quarters_in_a_row_have_no_price_to_earnings():
+    gap = [row(p, 5.0) for p in ("2025-12-31", "2026-06-30", "2026-09-30")]  # the March quarter is missing
+    assert section.build(gap, close=100.0, price_on=DAY, as_of=DAY, symbol="ACME")["valuation"] is None
+    assert section.build(gap[1:], close=100.0, price_on=DAY, as_of=DAY, symbol="ACME")["valuation"] is None
+
+
+def test_the_valuation_never_mixes_consolidated_and_standalone_quarters():
+    rows = [row("2025-12-31", 5.0, basis="standalone"), row("2026-03-31", 5.0), row("2026-06-30", 5.0), row("2026-09-30", 5.0)]
+    assert section.build(rows, close=100.0, price_on=DAY, as_of=DAY, symbol="ACME")["valuation"] is None
+
+
+def test_big_money_is_grouped_the_indian_way():
+    body = section.build([row("2026-09-30", 5.0, revenue=332861.0, profit=12.0)], close=100.0, price_on=DAY, as_of=DAY, symbol="ACME")
+    says = {s["key"]: s["en"] for s in body["sentences"]}
+    assert "₹3,32,861 crore" in says["revenue"] and "₹12 crore" in says["profit"]

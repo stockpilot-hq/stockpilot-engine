@@ -1,4 +1,4 @@
-// One list page shape for Worth following, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
+// One list page shape for Ideas, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
 import { type ReactNode, useEffect, useState } from "react";
 import { AsOfLine } from "../../panekit/asof";
 import { useWords } from "../../words";
@@ -31,6 +31,7 @@ export function ListPage({
   className,
   keepOrder,
   plain,
+  tableView,
 }: {
   eyebrow: string;
   title: string;
@@ -41,7 +42,7 @@ export function ListPage({
   groupOrder: string[];
   reasonsOf?: (s: StockView) => string[];
   top?: ReactNode;
-  tableCols?: "sector"[];
+  tableCols?: ("sector" | "delivery")[];
   empty: string;
   updated?: string;
   rowExtra?: (s: StockView) => ReactNode;
@@ -53,8 +54,11 @@ export function ListPage({
   className?: string;
   /** Rows are already in the order to show inside each group: do not re-sort them by strength. */
   keepOrder?: boolean;
-  /** No filter chips, no List / Table switch, no screener (Worth following). */
+  /** No filter chips, no List / Table switch, no screener (Ideas). */
   plain?: boolean;
+  /** The screen's own Table view (Ideas' screener): given a way to open a stock in the docked pane, draws the table. A page with
+   * one keeps the List / Table switch even when `plain`, and the table may hold stocks that are not in `rows`. */
+  tableView?: (open: (s: StockView) => void) => ReactNode;
 }) {
   const t = useWords();
   useStarsLoaded();
@@ -78,7 +82,10 @@ export function ListPage({
       groupOrder.indexOf(groupOf(a).id) - groupOrder.indexOf(groupOf(b).id) ||
       (keepOrder ? 0 : b.strength - a.strength),
   );
-  const cur = ordered.find((s) => s.id === sel) ?? ordered[0];
+  // A stock opened from the screen's own table need not be one of the rows.
+  const [opened, setOpened] = useState<StockView | null>(null);
+  const cur =
+    ordered.find((s) => s.id === sel) ?? (opened?.id === sel ? opened : undefined) ?? ordered[0];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -119,10 +126,10 @@ export function ListPage({
         {actions}
       </header>
       {top}
-      {plain ? null : (
+      {plain && !tableView ? null : (
         <div className="k-bar">
           <div className="k-chips">
-            {chips.map((c) => (
+            {(plain ? [] : chips).map((c) => (
               <button
                 key={c.id}
                 type="button"
@@ -150,6 +157,12 @@ export function ListPage({
       )}
       {vis.length === 0 ? (
         <p className="k-note k-tile card">{empty}</p>
+      ) : view === "table" && tableView ? (
+        tableView((s) => {
+          setOpened(s);
+          setView("list");
+          pick(s.id);
+        })
       ) : view === "table" && !plain ? (
         <>
           <Screener sf={sf} setSf={setSf} total={vis.length} />
@@ -200,9 +213,9 @@ export function ListPage({
                         type="button"
                         className="k-star"
                         aria-pressed={w.star.has(s.id)}
-                        aria-label={t("v2.watchStar")}
+                        aria-label={t("_kit.watchStar")}
                         onClick={() =>
-                          watch.toggleStar(s.id, t("v2.added"), t("v2.removed"), s.name)
+                          watch.toggleStar(s.id, t("_kit.added"), t("_kit.removed"), s.name)
                         }
                       >
                         {w.star.has(s.id) ? "★" : "☆"}
@@ -223,7 +236,7 @@ export function ListPage({
         </div>
       )}
       <Toast />
-      {live ? null : <p className="k-sample">{t("v2.proto")}</p>}
+      {live ? null : <p className="k-sample">{t("_kit.proto")}</p>}
     </section>
   );
 }
@@ -241,11 +254,11 @@ const SCREEN: Record<
     })),
   },
   chance: {
-    label: "v2.uChance",
+    label: "_kit.uChance",
     opts: [
-      { id: "60", label: "v2.uChP60", test: (s) => s.strength >= 60 },
-      { id: "50", label: "v2.uChP50", test: (s) => s.strength >= 50 && s.strength < 60 },
-      { id: "lo", label: "v2.uChLow", test: (s) => s.strength < 50 },
+      { id: "60", label: "_kit.uChP60", test: (s) => s.strength >= 60 },
+      { id: "50", label: "_kit.uChP50", test: (s) => s.strength >= 50 && s.strength < 60 },
+      { id: "lo", label: "_kit.uChLow", test: (s) => s.strength < 50 },
     ],
   },
 };
@@ -285,11 +298,11 @@ function Screener({
       ))}
       {any && (
         <button type="button" className="k-link" onClick={() => setSf({})}>
-          {t("v2.uClear")}
+          {t("_kit.uClear")}
         </button>
       )}
       <span className="k-note">
-        {total} {t("v2.uStocks")}
+        {total} {t("_kit.uStocks")}
       </span>
     </div>
   );

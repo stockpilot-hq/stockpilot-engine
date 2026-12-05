@@ -135,6 +135,12 @@ export function Tile({
   );
 }
 
+/** The day's move under a price, green or red; nothing when we hold no earlier close. */
+export function DayMove({ price, prev }: { price: number | null; prev: number | null }) {
+  const day = dayMove(price, prev);
+  return day === null ? null : <span className={day >= 0 ? "up" : "dn"}>{pct(day)}</span>;
+}
+
 export function StockRow({
   st,
   active,
@@ -158,7 +164,13 @@ export function StockRow({
         aria-current={active ? "true" : undefined}
         onClick={onClick}
       >
-        <VChip v={st.verdict} />
+        {st.noCall ? (
+          <span className={`chip v-${st.verdict}`} data-testid="rank-chip">
+            #{st.rank ?? "–"}
+          </span>
+        ) : (
+          <VChip v={st.verdict} />
+        )}
         <span className="lm">
           <b className="trunc">
             {shown ? (
@@ -187,7 +199,7 @@ export function StockRow({
         <span className="lspc">{st.spark.length > 1 ? <Spark closes={st.spark} /> : null}</span>
         <span className="lr num">
           {st.price === null ? <span className="k-note">{t("v3.noPrice")}</span> : money(st.price)}
-          <Meter v={st.strength} />
+          {st.noCall ? <DayMove price={st.price} prev={st.prev} /> : <Meter v={st.strength} />}
         </span>
       </button>
       {star}
@@ -203,7 +215,7 @@ export function StockTable({
 }: {
   rows: StockView[];
   onPick: (id: string) => void;
-  cols?: "sector"[];
+  cols?: ("sector" | "delivery")[];
 }) {
   const t = useWords();
   const [sort, setSort] = useState<{ k: string; dir: 1 | -1 }>({ k: "chance", dir: -1 });
@@ -216,7 +228,9 @@ export function StockTable({
           ? (s.price ?? -1)
           : k === "day"
             ? (dayMove(s.price, s.prev) ?? -999)
-            : s.sector;
+            : k === "delivery"
+              ? (s.delivery ?? -1)
+              : s.sector;
   const sorted = [...rows].sort((a, b) => {
     const x = val(a, sort.k);
     const y = val(b, sort.k);
@@ -248,6 +262,7 @@ export function StockTable({
             {th("chance", t("v3.colChance"), true)}
             {th("price", t("v3.colPrice"), true)}
             {th("day", t("v3.colToday"), true)}
+            {c.includes("delivery") && th("delivery", t("v3.colDelivery"), true)}
             {c.includes("sector") && th("sector", t("v3.colSector"))}
           </tr>
         </thead>
@@ -283,6 +298,15 @@ export function StockTable({
                 <td className={`r num ${day === null ? "" : day >= 0 ? "up" : "dn"}`}>
                   {day === null ? <span className="k-note">{t("v3.noDay")}</span> : pct(day)}
                 </td>
+                {c.includes("delivery") && (
+                  <td className="r num">
+                    {s.delivery == null ? (
+                      <span className="k-note">{t("v3.noDelivery")}</span>
+                    ) : (
+                      `${s.delivery.toFixed(1)}%`
+                    )}
+                  </td>
+                )}
                 {c.includes("sector") && (
                   <td>{s.sector || <span className="k-note">{t("v3.noSector")}</span>}</td>
                 )}

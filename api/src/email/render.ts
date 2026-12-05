@@ -1,76 +1,130 @@
-// The morning email, rendered as HTML by the Worker; the Apps Script only fetches and sends it. Two versions:
-// the owner's (full) and the father's (plain words, no technical lines). No Sync link in either.
-export type EmailNews = {
-  title: string;
-  link: string;
-  stocks: { symbol: string; direction: string | null }[];
-};
+// The morning email, rendered as HTML by the Worker from the Today build; the Apps Script only fetches and sends it. Two
+// versions, each in English or Bengali: the owner's (every reason, the date of the holdings, the Jobs that did not run) and the
+// reader's (plain words: the line, each call with its first reason, the market and the filings).
+import type { TodayResponse } from "@stockpilot/contract";
+import type { HealthLine } from "../health/jobhealth";
+
+export type Lang = "en" | "bn";
+export type Who = "owner" | "father";
 export type EmailData = {
+  /** The IST day the email is for. */
   date: string;
-  /** The one-line call from money/src/callline, when there is one. */
-  callLine?: string | null;
-  mood?: string | null;
-  news: EmailNews[];
-  comingUp?: string[];
-  changes?: string[];
-  /** Until cutover: build progress and the v3 address. Until the tag: the soak counter. */
-  progress?: { line: string; link?: string } | null;
-  soak?: { day: number; of: number } | null;
-  /** The day's Job health from the controls store (D16): amber for skipped, red for failed. Owner's copy only. */
-  jobs?: { job: string; colour: "green" | "amber" | "red" | "unknown"; text: string }[];
-  /** null = health could not be reached. */
-  health: { ok: boolean; line: string } | null;
+  today: TodayResponse;
+  /** The morning Jobs' results from the controls store; the owner's copy names the ones that did not run well. */
+  jobs: HealthLine[];
 };
+
+const WORDS = {
+  en: {
+    morning: "Morning",
+    sell: "Sell",
+    trim: "Trim",
+    buy: "Buy",
+    held: "held",
+    watched: "watched",
+    chance: (n: number) => `${n} in 100 chance of beating the Nifty`,
+    price: (p: string, on: string) => `price ${p} on ${on}`,
+    callsAsOf: (day: string) => `Calls made on ${day}.`,
+    market: "The market",
+    filings: "Filings on your stocks",
+    holdingsAsOf: (day: string) => `Holdings as of ${day}.`,
+    jobs: "Did the morning run work?",
+    allJobs: "Every Job ran.",
+    failed: "FAILED",
+    skipped: "skipped",
+    silent: "no result yet",
+  },
+  bn: {
+    morning: "সুপ্রভাত",
+    sell: "বিক্রি",
+    trim: "কিছুটা বিক্রি",
+    buy: "কেনা",
+    held: "আছে",
+    watched: "নজরে",
+    chance: (n: number) => `নিফটিকে হারানোর সম্ভাবনা ১০০-তে ${n}`,
+    price: (p: string, on: string) => `দাম ${p}, ${on} তারিখে`,
+    callsAsOf: (day: string) => `${day} তারিখের পরামর্শ।`,
+    market: "বাজার",
+    filings: "আপনার শেয়ারের নথি",
+    holdingsAsOf: (day: string) => `${day} পর্যন্ত থাকা শেয়ার।`,
+    jobs: "সকালের কাজ ঠিকমতো হয়েছে?",
+    allJobs: "সব কাজ হয়েছে।",
+    failed: "ব্যর্থ",
+    skipped: "বাদ গেছে",
+    silent: "এখনও কোনো ফল নেই",
+  },
+} as const;
 
 const esc = (s: string) =>
   s.replace(
     /[&<>"]/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string,
   );
-const MARK: Record<string, string> = { good: "▲", bad: "▼", mixed: "◆" };
 const section = (title: string, body: string) => (body ? `<h2>${esc(title)}</h2>${body}` : "");
 const list = (items: string[]) =>
   items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
+const price = (n: number) => `₹${Number(n.toFixed(2)).toLocaleString("en-IN")}`;
 
-export const HEALTH_UNREACHABLE = "Health is unreachable";
+const FILINGS_SHOWN = 5;
 
-export function healthLine(h: EmailData["health"]): string {
-  return h ? h.line : HEALTH_UNREACHABLE;
-}
-
-function news(d: EmailData): string {
+function calls(d: EmailData, who: Who, lang: Lang): string {
+  const w = WORDS[lang];
   return list(
-    d.news.map((n) => {
-      const marks = n.stocks
-        .map((s) => `${esc(s.symbol)} ${s.direction ? (MARK[s.direction] ?? "") : "sector news"}`)
-        .join(", ");
-      return `<a href="${esc(n.link)}">${esc(n.title)}</a>${marks ? ` <small>${marks}</small>` : ""}`;
+    d.today.calls.map((c) => {
+      const reasons = who === "owner" ? c.why : c.why.slice(0, 1);
+      const facts =
+        who === "owner"
+          ? `<br><small>${[
+              c.chance === null ? null : w.chance(Math.round(c.chance * 100)),
+              w.price(price(c.price), c.price_on),
+              c.held ? w.held : w.watched,
+            ]
+              .filter(Boolean)
+              .map((s) => esc(s as string))
+              .join(" · ")}</small>`
+          : "";
+      return `<strong>${esc(w[c.action])}: ${esc(c.name)} (${esc(c.symbol)})</strong>${facts}${reasons
+        .map((r) => `<br>${esc(r[lang])}`)
+        .join("")}`;
     }),
   );
 }
 
-const DOT = { green: "🟢", amber: "🟠", red: "🔴", unknown: "⚪" } as const;
-function jobs(d: EmailData): string {
-  return list((d.jobs ?? []).map((j) => `${DOT[j.colour]} ${esc(j.job)}: ${esc(j.text)}`));
+function filings(d: EmailData): string {
+  return list(
+    d.today.events.rows
+      .slice(0, FILINGS_SHOWN)
+      .map((e) => (e.url ? `<a href="${esc(e.url)}">${esc(e.headline)}</a>` : esc(e.headline))),
+  );
 }
 
-export function renderEmail(d: EmailData, who: "owner" | "father"): string {
+/** The Jobs that did not run well, named; green ones stay out of the way. */
+function jobs(d: EmailData, lang: Lang): string {
+  const w = WORDS[lang];
+  const bad = d.jobs.filter((j) => j.colour !== "green");
+  if (!bad.length) return `<p>${esc(w.allJobs)}</p>`;
+  return list(
+    bad.map((j) => {
+      const state = j.colour === "red" ? w.failed : j.colour === "amber" ? w.skipped : w.silent;
+      return `${esc(j.job)}: <strong>${esc(state)}</strong>${j.colour === "unknown" ? "" : ` ${esc(j.text)}`}`;
+    }),
+  );
+}
+
+export function renderEmail(d: EmailData, who: Who, lang: Lang = "en"): string {
+  const w = WORDS[lang];
   const owner = who === "owner";
+  const t = d.today;
   const parts = [
-    d.callLine ? `<p><strong>${esc(d.callLine)}</strong></p>` : "",
-    section("Market mood", d.mood ? `<p>${esc(d.mood)}</p>` : ""),
-    section("In the news", news(d)),
-    section("Coming up", list((d.comingUp ?? []).map(esc))),
-    section("Since yesterday", list((d.changes ?? []).map(esc))),
-    owner && d.progress
-      ? section(
-          "Build progress",
-          `<p>${esc(d.progress.line)}${d.progress.link ? ` <a href="${esc(d.progress.link)}">Open v3</a>` : ""}</p>`,
-        )
+    `<p><strong>${esc(t.line[lang])}</strong></p>`,
+    calls(d, who, lang),
+    t.as_of && t.calls.length ? `<p><small>${esc(w.callsAsOf(t.as_of))}</small></p>` : "",
+    owner && t.holdings_as_of
+      ? `<p><small>${esc(w.holdingsAsOf(t.holdings_as_of))}</small></p>`
       : "",
-    owner && d.soak ? section("Soak", `<p>Day ${d.soak.day} of ${d.soak.of}</p>`) : "",
-    owner ? section("Job health", jobs(d)) : "",
-    owner ? `<p><small>${esc(healthLine(d.health))}</small></p>` : "",
+    section(w.market, t.market ? `<p>${esc(t.market[lang])}</p>` : ""),
+    section(w.filings, filings(d)),
+    owner ? section(w.jobs, jobs(d, lang)) : "",
   ];
-  return `<!doctype html><html><body style="font-family:sans-serif;max-width:640px"><h1>Morning, ${esc(d.date)}</h1>${parts.join("")}</body></html>`;
+  return `<!doctype html><html lang="${lang}"><body style="font-family:sans-serif;max-width:640px"><h1>${esc(w.morning)}, ${esc(d.date)}</h1>${parts.join("")}</body></html>`;
 }

@@ -1,24 +1,14 @@
 // Stock routes: search, one stock, its history, and load-on-demand for a symbol we hold nothing for.
 
-import { HistoryPost, type LoadJob, StockListFile } from "@stockpilot/contract";
+import { HistoryPost, type LoadJob } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { getJob, jobKey } from "../jobs/runtime";
 import { dispatchJob, queueJob } from "../schedule/dispatch";
-import { buildChart } from "./chart";
 import { stockInfo } from "./info";
-import {
-  findStock,
-  loadUniverse,
-  readHistory,
-  readSeries,
-  searchUniverse,
-  storeHistory,
-} from "./stocks";
+import { findStock, readHistory, readSeries, storeHistory } from "./stocks";
 
-/** About 4x the size of today's list, gzipped and base64: far under the database's 2 MB row limit. */
-const LIST_FILE_MAX = 1_500_000;
 const SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}$/;
 /** The load Job is the history Job with the symbol as its subject; history.yml runs it. */
 export const LOAD_KIND = "history";
@@ -32,59 +22,6 @@ export async function loadState(ctx: Ctx, symbol: string): Promise<LoadJob | nul
 
 export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
-
-  app.get("/api/stocks/search", ctx.guard.person, async (c) => {
-    const hits = searchUniverse(await loadUniverse(ctx), c.req.query("q") ?? "");
-    return c.json({
-      hits: hits.map((u) => ({
-        symbol: u.symbol,
-        exchange: u.exchange,
-        segment: u.segment,
-        name: u.name,
-        status: u.status,
-      })),
-    });
-  });
-
-  // For the universe Job: the stock list as one gzip file (base64), stored under its content-hashed name before the
-  // `stocklist` run finishes. The name must carry the hash of the uncompressed JSON; only the newest two files are kept.
-  app.post("/api/stocks/list-file", ctx.guard.ingest, async (c) => {
-    let b: { name?: string; sha256?: string; run_id?: string; gz_b64?: string };
-    try {
-      b = JSON.parse(rawBody(c));
-    } catch {
-      return c.json({ error: "bad body" }, 400);
-    }
-    if (!b.name || !b.sha256 || !b.run_id || !b.gz_b64 || b.gz_b64.length > LIST_FILE_MAX)
-      return c.json({ error: "bad body" }, 400);
-    if (b.name !== `stocklist.${b.sha256.slice(0, 12)}.json`)
-      return c.json({ error: "the file's name does not carry its hash" }, 400);
-    const gz = Uint8Array.from(atob(b.gz_b64), (ch) => ch.charCodeAt(0));
-    const text = await new Response(
-      new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip")),
-    ).text();
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    const hex = [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join("");
-    if (hex !== b.sha256) return c.json({ error: "the hash does not match the file" }, 400);
-    const file = StockListFile.safeParse(JSON.parse(text));
-    if (!file.success || file.data.run_id !== b.run_id) return c.json({ error: "bad file" }, 400);
-    await ctx.d1.batch([
-      ctx.d1
-        .prepare(
-          "insert into stocklist_files (name, run_id, body, stored_at) values (?, ?, ?, ?) on conflict(name) do update set run_id = excluded.run_id, body = excluded.body, stored_at = excluded.stored_at",
-        )
-        .bind(b.name, b.run_id, b.gz_b64, istText(ctx.now())),
-      ctx.d1.prepare(
-        "delete from stocklist_files where name not in (select name from stocklist_files order by stored_at desc, name limit 2)",
-      ),
-    ]);
-    return c.json({ stored: b.name, rows: file.data.rows.length });
-  });
-
-  // For the universe Job: it keeps stocks that dropped off the lists, marked delisted.
-  app.get("/api/stocks/universe", ctx.guard.ingest, async (c) =>
-    c.json({ rows: await loadUniverse(ctx) }),
-  );
 
   app.post("/api/stocks/history", ctx.guard.ingest, async (c) => {
     let body: unknown;
@@ -201,13 +138,6 @@ export function stocksRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       symbol,
       rows: await readHistory(ctx.d1, symbol, entry?.exchange ?? "NSE", from),
     });
-  });
-
-  // The chart file: all-time adjusted prices and the 2- and 10-month averages, built from the stored days.
-  app.get("/api/stocks/:symbol/chart", ctx.guard.person, async (c) => {
-    const symbol = c.req.param("symbol").toUpperCase();
-    const entry = await findStock(ctx, symbol);
-    return c.json(buildChart(symbol, await readSeries(ctx.d1, symbol, entry?.exchange ?? "NSE")));
   });
 
   // An unknown (or empty) symbol starts one load Job. Pressing again while it runs shows the same Job.

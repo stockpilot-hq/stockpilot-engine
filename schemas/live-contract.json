@@ -31,15 +31,8 @@
         "out_of_date": "bool",
         "news_buy": "bool"
       },
-      "pk": [
-        "symbol",
-        "exchange"
-      ],
-      "indexes": [
-        [
-          "written_at"
-        ]
-      ]
+      "pk": ["symbol", "exchange"],
+      "indexes": [["written_at"]]
     },
     "lists": {
       "writer": "vm",
@@ -53,11 +46,7 @@
         "reason_bn": "str?",
         "since": "time"
       },
-      "pk": [
-        "list_name",
-        "symbol",
-        "exchange"
-      ],
+      "pk": ["list_name", "symbol", "exchange"],
       "indexes": []
     },
     "jobs": {
@@ -76,15 +65,8 @@
         "started_at": "time?",
         "finished_at": "time?"
       },
-      "pk": [
-        "id"
-      ],
-      "indexes": [
-        [
-          "status",
-          "created_at"
-        ]
-      ]
+      "pk": ["id"],
+      "indexes": [["status", "created_at"]]
     },
     "job_lines": {
       "writer": "vm",
@@ -97,10 +79,7 @@
         "text": "str",
         "text_bn": "str?"
       },
-      "pk": [
-        "job_id",
-        "seq"
-      ],
+      "pk": ["job_id", "seq"],
       "indexes": []
     },
     "changes": {
@@ -118,15 +97,8 @@
         "at": "time",
         "seen_at": "time?"
       },
-      "pk": [
-        "id"
-      ],
-      "indexes": [
-        [
-          "person",
-          "seen_at"
-        ]
-      ]
+      "pk": ["id"],
+      "indexes": [["person", "seen_at"]]
     },
     "feedback": {
       "writer": "pages+vm",
@@ -138,9 +110,7 @@
         "status": "enum(received|reading|understood|failed)",
         "created_at": "time"
       },
-      "pk": [
-        "id"
-      ],
+      "pk": ["id"],
       "indexes": []
     },
     "asks": {
@@ -161,9 +131,7 @@
         "issue_number": "int?",
         "updated_at": "time"
       },
-      "pk": [
-        "id"
-      ],
+      "pk": ["id"],
       "indexes": []
     },
     "news_items": {
@@ -185,17 +153,8 @@
         "line_bn": "str?",
         "tagged_at": "time?"
       },
-      "pk": [
-        "id"
-      ],
-      "indexes": [
-        [
-          "published_at"
-        ],
-        [
-          "group_id"
-        ]
-      ]
+      "pk": ["id"],
+      "indexes": [["published_at"], ["group_id"]]
     },
     "news_tags": {
       "writer": "ingest",
@@ -209,16 +168,8 @@
         "size": "enum(small|medium|large)",
         "changes_call": "bool"
       },
-      "pk": [
-        "item_id",
-        "symbol",
-        "exchange"
-      ],
-      "indexes": [
-        [
-          "symbol"
-        ]
-      ]
+      "pk": ["item_id", "symbol", "exchange"],
+      "indexes": [["symbol"]]
     },
     "news_rank": {
       "writer": "vm",
@@ -230,9 +181,7 @@
         "tier": "enum(high|medium|low)",
         "ranked_at": "time"
       },
-      "pk": [
-        "item_id"
-      ],
+      "pk": ["item_id"],
       "indexes": []
     },
     "quotes": {
@@ -246,10 +195,7 @@
         "as_of": "time",
         "source": "enum(yahoo|nse)"
       },
-      "pk": [
-        "symbol",
-        "exchange"
-      ],
+      "pk": ["symbol", "exchange"],
       "indexes": []
     },
     "write_budget": {
@@ -262,9 +208,7 @@
         "stop_at": "int",
         "updated_at": "time"
       },
-      "pk": [
-        "day"
-      ],
+      "pk": ["day"],
       "indexes": []
     },
     "views": {
@@ -276,9 +220,7 @@
         "as_of": "date",
         "written_at": "time"
       },
-      "pk": [
-        "name"
-      ],
+      "pk": ["name"],
       "indexes": []
     }
   },
@@ -402,9 +344,7 @@
       "desc": "Clear marks: one stock, named ids, or all.",
       "request": {
         "symbol?": "str",
-        "ids?": [
-          "str"
-        ],
+        "ids?": ["str"],
         "all?": "bool"
       },
       "response": {
@@ -669,9 +609,7 @@
       "desc": "Write-only door for public jobs. Accepts public tables only, with its own key. Refuses when stopped.",
       "request": {
         "table": "enum(news_items|news_tags|quotes)",
-        "rows": [
-          "json"
-        ]
+        "rows": ["json"]
       },
       "response": {
         "written": "int",
@@ -702,33 +640,22 @@
     },
     "analyse": {
       "runs_on": "vm_model",
-      "payload": [
-        "symbol",
-        "exchange"
-      ],
+      "payload": ["symbol", "exchange"],
       "desc": "Analyse any stock: full form."
     },
     "refresh_call": {
       "runs_on": "vm_model",
-      "payload": [
-        "symbol",
-        "exchange",
-        "reason"
-      ],
+      "payload": ["symbol", "exchange", "reason"],
       "desc": "Update forecast, or a news refresh capped at 2 Sonnet at once and about 6 a day."
     },
     "feedback_read": {
       "runs_on": "vm_model",
-      "payload": [
-        "feedback_id"
-      ],
+      "payload": ["feedback_id"],
       "desc": "Split a message into asks."
     },
     "news_tag": {
       "runs_on": "vm_model",
-      "payload": [
-        "batch"
-      ],
+      "payload": ["batch"],
       "desc": "Tag about 30 new items; Gemini, then Haiku."
     },
     "news_rank": {
@@ -738,10 +665,7 @@
     },
     "load_stock": {
       "runs_on": "github_public",
-      "payload": [
-        "symbol",
-        "exchange"
-      ],
+      "payload": ["symbol", "exchange"],
       "desc": "Fetch history and facts for a stock we never loaded."
     },
     "news_collect": {
@@ -751,10 +675,7 @@
     },
     "history_backfill": {
       "runs_on": "github_public",
-      "payload": [
-        "from",
-        "to"
-      ],
+      "payload": ["from", "to"],
       "desc": "All-time daily history files."
     },
     "nightly": {
@@ -767,40 +688,24 @@
       "payload": [],
       "desc": "Separate model reviews scored calls; proposals wait for Approve."
     },
-    "backup": {
-      "runs_on": "vm_private",
-      "payload": [],
-      "desc": "Encrypted copy of the database into the private repo."
-    },
     "watchlist_add": {
       "runs_on": "vm_private",
-      "payload": [
-        "symbol",
-        "exchange"
-      ],
+      "payload": ["symbol", "exchange"],
       "desc": "Star a stock or fund on the watchlist. A page button (ticket #114)."
     },
     "watchlist_remove": {
       "runs_on": "vm_private",
-      "payload": [
-        "symbol",
-        "exchange"
-      ],
+      "payload": ["symbol", "exchange"],
       "desc": "Take a stock or fund off the watchlist. A page button (ticket #114)."
     },
     "budget_set": {
       "runs_on": "vm_private",
-      "payload": [
-        "month",
-        "amount"
-      ],
+      "payload": ["month", "amount"],
       "desc": "Set the month's budget. A page button (ticket #114)."
     },
     "allocation_approve": {
       "runs_on": "vm_private",
-      "payload": [
-        "target"
-      ],
+      "payload": ["target"],
       "desc": "Approve the target allocation. A page button (ticket #114)."
     },
     "refresh_docs": {
@@ -810,9 +715,7 @@
     },
     "rerun": {
       "runs_on": "vm_private",
-      "payload": [
-        "job"
-      ],
+      "payload": ["job"],
       "desc": "Ask the next tick to run a v1 job again (until sp-tick stops). A page button (ticket #114)."
     },
     "build_tax_pack": {
@@ -822,49 +725,32 @@
     },
     "not_now": {
       "runs_on": "vm_private",
-      "payload": [
-        "symbol",
-        "scope",
-        "for"
-      ],
+      "payload": ["symbol", "scope", "for"],
       "desc": "Keep a stock out of calls for a week, a month or for good. A page button (ticket #114)."
     },
     "snooze": {
       "runs_on": "vm_private",
-      "payload": [
-        "symbol",
-        "scope"
-      ],
+      "payload": ["symbol", "scope"],
       "desc": "Hide a stock's calls for 30 days. A page button (ticket #114)."
     },
     "dismiss": {
       "runs_on": "vm_private",
-      "payload": [
-        "symbol",
-        "scope"
-      ],
+      "payload": ["symbol", "scope"],
       "desc": "Dismiss a stock's calls until undone. A page button (ticket #114)."
     },
     "not_now_undo": {
       "runs_on": "vm_private",
-      "payload": [
-        "id"
-      ],
+      "payload": ["id"],
       "desc": "Undo a not-now, snooze or dismiss. A page button (ticket #114)."
     },
     "learned_forget": {
       "runs_on": "vm_private",
-      "payload": [
-        "pattern"
-      ],
+      "payload": ["pattern"],
       "desc": "Forget a learned pattern for a while. A page button (ticket #114)."
     },
     "long_term_mark": {
       "runs_on": "vm_private",
-      "payload": [
-        "symbol",
-        "on"
-      ],
+      "payload": ["symbol", "on"],
       "desc": "Mark or unmark a stock as held for years. A page button (ticket #114)."
     }
   },
@@ -898,9 +784,7 @@
             "segment": "enum(NSE|NSE_SME|BSE|BSE_SME)",
             "name": "str",
             "isin": "str",
-            "aliases": [
-              "str"
-            ]
+            "aliases": ["str"]
           }
         ]
       },
@@ -956,9 +840,7 @@
             "text_bn": "str?"
           }
         ],
-        "not_available": [
-          "str"
-        ]
+        "not_available": ["str"]
       },
       "served_by": "pages"
     },
@@ -972,30 +854,14 @@
         "listed_on": "date",
         "as_of": "date",
         "adjusted": "bool",
-        "dates": [
-          "date"
-        ],
-        "open": [
-          "num"
-        ],
-        "high": [
-          "num"
-        ],
-        "low": [
-          "num"
-        ],
-        "close": [
-          "num"
-        ],
-        "volume": [
-          "int"
-        ],
-        "dma50": [
-          "num?"
-        ],
-        "dma200": [
-          "num?"
-        ]
+        "dates": ["date"],
+        "open": ["num"],
+        "high": ["num"],
+        "low": ["num"],
+        "close": ["num"],
+        "volume": ["int"],
+        "dma50": ["num?"],
+        "dma200": ["num?"]
       },
       "served_by": "pages"
     },
@@ -1058,9 +924,7 @@
             "ter_direct": "num?",
             "ter_regular": "num?",
             "aum_cr": "num?",
-            "aliases": [
-              "str"
-            ]
+            "aliases": ["str"]
           }
         ],
         "counts": {
@@ -1106,16 +970,10 @@
         },
         "nav": {
           "code": "int",
-          "dates": [
-            "date"
-          ],
-          "nav": [
-            "num"
-          ]
+          "dates": ["date"],
+          "nav": ["num"]
         },
-        "not_available": [
-          "str"
-        ]
+        "not_available": ["str"]
       },
       "served_by": "pages"
     },
@@ -1126,39 +984,17 @@
       "shape": {
         "built_at": "time",
         "n": "int",
-        "symbol": [
-          "str"
-        ],
-        "exchange": [
-          "enum(NSE|BSE)"
-        ],
-        "segment": [
-          "enum(NSE|NSE_SME|BSE|BSE_SME)"
-        ],
-        "name": [
-          "str"
-        ],
-        "sector": [
-          "str?"
-        ],
-        "pe": [
-          "num?"
-        ],
-        "growth": [
-          "num?"
-        ],
-        "chance_6m": [
-          "num?"
-        ],
-        "mcap_cr": [
-          "num?"
-        ],
-        "last": [
-          "num?"
-        ],
-        "day_change_pct": [
-          "num?"
-        ]
+        "symbol": ["str"],
+        "exchange": ["enum(NSE|BSE)"],
+        "segment": ["enum(NSE|NSE_SME|BSE|BSE_SME)"],
+        "name": ["str"],
+        "sector": ["str?"],
+        "pe": ["num?"],
+        "growth": ["num?"],
+        "chance_6m": ["num?"],
+        "mcap_cr": ["num?"],
+        "last": ["num?"],
+        "day_change_pct": ["num?"]
       },
       "served_by": "pages"
     },
@@ -1169,18 +1005,10 @@
       "shape": {
         "built_at": "time",
         "funds": {
-          "id": [
-            "str"
-          ],
-          "r1": [
-            "num?"
-          ],
-          "r3": [
-            "num?"
-          ],
-          "r5": [
-            "num?"
-          ]
+          "id": ["str"],
+          "r1": ["num?"],
+          "r3": ["num?"],
+          "r5": ["num?"]
         },
         "categories": [
           {
@@ -1189,12 +1017,8 @@
             "r1": "num?",
             "r3": "num?",
             "r5": "num?",
-            "months": [
-              "str"
-            ],
-            "med1y": [
-              "num"
-            ]
+            "months": ["str"],
+            "med1y": ["num"]
           }
         ]
       },

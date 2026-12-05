@@ -8,8 +8,8 @@ WEB = ROOT / "web/src"
 
 def test_main_discovers_panes_and_words_by_glob_and_imports_no_area():
     main = (WEB / "main.tsx").read_text()
-    assert 'import.meta.glob("./panes/*/index.tsx"' in main
-    assert 'import.meta.glob("./words/*.json"' in main
+    assert re.search(r'import\.meta\.glob(<[^>]*>)?\("\./panes/\*/index\.tsx"', main)
+    assert re.search(r'import\.meta\.glob(<[^>]*>)?\("\./words/\*\.json"', main)
     area_imports = re.findall(r'from "\./(?:panes|words)/', main)
     assert area_imports == [], "main.tsx names an area, so adding one would edit it"
 

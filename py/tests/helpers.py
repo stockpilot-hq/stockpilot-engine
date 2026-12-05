@@ -1,8 +1,18 @@
 """Test helpers: bulk-insert rows through a DataFrame, because DuckDB inserts one at a time are slow."""
+import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pandas as pd
+
+# Public stock and fund ids (ISINs) the tests name; they live in the fixtures folder, where the privacy check allows public market data.
+ID = json.loads((Path(__file__).parent / "fixtures" / "public_ids.json").read_text())
+
+# The real recordings of the public sources (spec #372): the Jobs' own requests, answered from bytes recorded from the live sources.
+REAL = Path(__file__).parent / "fixtures" / "real"
+REAL_START, REAL_END = "2025-05-02", "2026-12-03"  # the first day the recent set answers; the last trading day before recording
+REAL_ENV = {"STOCKPILOT_REPLAY": str(REAL)}
 
 PRICE_COLS = ["date", "symbol", "exchange", "series", "open", "high", "low", "close", "prev_close",
               "volume", "value", "trades"]

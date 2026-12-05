@@ -1,5 +1,5 @@
 // `pnpm shots:local [folder]`: starts the local app on a throwaway database, signs in as the bot, and screenshots
-// Today, Holdings, Watchlist, Worth following, Market, News and a stock page at 1440 and 400 px (default folder .local/shots).
+// Today, Holdings, Watchlist, Ideas, Market, News and a stock page at 1440 and 400 px (default folder .local/shots).
 // Needs Chromium through Playwright (`require('playwright')`) and a web build (`pnpm --filter @stockpilot/web build`).
 import { type ChildProcess, execSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -45,7 +45,7 @@ const SCREENS: [string, string][] = five
     ? [
         ["today", "/today"],
         ["watchlist", "/watchlist"],
-        ["worth", "/worth"],
+        ["ideas", "/ideas"],
         ["holdings", "/portfolio"],
         ["funds", "/funds"],
       ]
@@ -53,7 +53,7 @@ const SCREENS: [string, string][] = five
         ["today", "/today"],
         ["holdings", "/portfolio"],
         ["watchlist", "/watchlist"],
-        ["worth", "/worth"],
+        ["ideas", "/ideas"],
         ["market", "/market"],
         ["news", "/market#news"],
         ["stock", `/stock?s=${stock}`],

@@ -2,7 +2,9 @@
 import json
 
 from stockpilot.model.client import run_claude
-from stockpilot.jobs.news.impact import PROMPT
+from stockpilot.prompts import load
+
+PROMPT = load("news_tag") + "\n\n"
 
 
 def boom(*a, **k):
@@ -22,9 +24,21 @@ def test_news_briefs_get_one_judgement_per_item_for_each_named_stock(monkeypatch
     assert [g["id"] for g in got] == ["a1", "b2"]
     assert [t["symbol"] for t in got[0]["touches"]] == ["ACME", "BETA"]
     assert got[1]["touches"] == []
-    assert got[0]["touches"][0]["relation"] == "self"
+    assert got[0]["touches"][0]["direction"] == "good" and got[0]["touches"][0]["why_bn"]
 
 
 def test_other_briefs_get_a_fixed_non_call_answer_so_the_code_only_call_stands(monkeypatch):
     monkeypatch.setenv("STOCKPILOT_FAKE_MODEL", "1")
     assert run_claude("Analyse ACME", "haiku", run=boom) == "FAKE MODEL: no answer"
+
+
+def test_an_analyse_brief_gets_a_valid_bilingual_answer_that_keeps_the_codes_call(monkeypatch):
+    from stockpilot.jobs.analyse import answer as A
+    from stockpilot.jobs.analyse.brief import build, render
+
+    monkeypatch.setenv("STOCKPILOT_FAKE_MODEL", "1")
+    brief = build("ABC", "2026-12-03", history=[{"date": f"d{i}", "close": 100 + i} for i in range(80)], news=[],
+                  call={"verdict": "Buy", "chance": 0.62, "sentences": []}, name="Abc Ltd")
+    verdict = A.verify(run_claude(render(brief, load("analyse")), "haiku", run=boom), brief)
+    assert verdict.ok, verdict.reasons
+    assert verdict.form["call"] == "buy" and verdict.form["chance_pct"] == 62

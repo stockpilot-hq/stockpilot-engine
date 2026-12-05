@@ -70,18 +70,37 @@ def code_view(facts: dict, price: dict | None) -> dict:
     return {"call": "buy" if chance >= 60 else "avoid" if chance <= 40 else "watch", "chance_pct": chance}
 
 
-def build(symbol: str, day: str, *, facts: dict | None, history: list[dict], news: list[dict]) -> dict:
-    """`facts`: the stock's `facts` row. `news`: its impact rows (id, title, direction, size, why_en)."""
+CALL_WORDS = {"Buy": "buy", "Weak": "avoid", "Sell": "avoid"}  # the stock pane's call verdicts; the rest read "watch"
+
+
+def call_view(call: dict) -> dict:
+    """The code's own call from the stock's published `call` Part (the mechanical forecast): the Analyse call word and chance, and
+    the Part's figures and plain reasons the model may cite as evidence `call`."""
+    chance = call.get("chance")
+    return {"code": {"call": CALL_WORDS.get(call.get("verdict"), "watch"), "chance_pct": 50 if chance is None else round(100 * chance)},
+            "call": {"verdict": call.get("verdict"), "chance_pct": None if chance is None else round(100 * chance),
+                     "months": call.get("months"), "low": call.get("low"), "high": call.get("high"),
+                     "base_rate_pct": None if call.get("base_rate") is None else round(100 * call["base_rate"]),
+                     "reasons": [x["en"] for x in call.get("sentences") or []]}}
+
+
+def build(symbol: str, day: str, *, facts: dict | None = None, history: list[dict], news: list[dict], call: dict | None = None,
+          name: str = "") -> dict:
+    """`facts`: the stock's `facts` row (the bench's briefs). `call`: its published `call` Part, whose verdict and chance are the
+    code's view when given. `news`: its tagged stories (id, title, direction, why_en)."""
     facts = facts or {}
     figures = {k: facts[k] for k in FACT_KEYS if facts.get(k) is not None}
     price = price_block(history)
     items = [{"id": f"news:{n['id']}", "title": n.get("title", ""), "direction": n.get("direction"), "size": n.get("size"),
               "why": n.get("why_en", "")} for n in news[:8]]
-    evidence = [f"fact:{k}" for k in figures] + (["price"] if price else []) + [i["id"] for i in items]
-    gaps = [k for k in FACT_KEYS if k not in figures] + ([] if price else ["price"])
-    brief = {"as_of": day, "symbol": symbol, "name": facts.get("name", ""), "sector": facts.get("sector", ""),
-             "horizon_days": HORIZON_DAYS, "code": code_view(figures, price), "facts": figures, "price": price,
+    seen = call_view(call) if call else None
+    evidence = [f"fact:{k}" for k in figures] + (["price"] if price else []) + (["call"] if seen else []) + [i["id"] for i in items]
+    gaps = ([k for k in FACT_KEYS if k not in figures] if facts else []) + ([] if price else ["price"]) + ([] if seen or facts else ["call"])
+    brief = {"as_of": day, "symbol": symbol, "name": facts.get("name") or name, "sector": facts.get("sector", ""),
+             "horizon_days": HORIZON_DAYS, "code": seen["code"] if seen else code_view(figures, price), "facts": figures, "price": price,
              "news": items, "evidence": evidence, "gaps": gaps}
+    if seen:
+        brief["call"] = seen["call"]
     check_public(brief)
     return brief
 

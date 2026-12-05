@@ -1,51 +1,36 @@
-# The news Job: started by hand (workflow_dispatch; no schedule until launch, #297). Public data only
-# (NSE filings, publisher feeds); it judges new items that name a listed stock through the model gate (Haiku, at most
-# 200 calls a day). The model token is the secret of the protected `models` environment (main only), as in analyse.yml.
-# Publishes the `news` dataset and impact rows through the Worker.
+# The news Jobs: started by hand (workflow_dispatch; the morning run, #384, calls the same steps). `news_feed` collects the public
+# feeds and groups stories; `news_tag` has Haiku tag each new story to the stocks it affects and publishes the Market & News tiles and
+# each stock's own stories (v3.3 #386). Public headlines only. The model token is the secret of the protected `models`
+# environment (main only), as in analyse.yml; no other workflow can read it. Raw files and model tables go to GitHub releases,
+# the payloads through the signed ingest door (ADR 0018).
 name: news
 on:
   workflow_dispatch:
     inputs:
-      kind:
-        description: Job kind (always news)
-        default: news
-      subject:
-        description: Job subject
-        default: all
-      day:
-        description: The Job's day, YYYY-MM-DD (empty = today, IST)
-        default: ""
       from:
-        description: First day of the range, YYYY-MM-DD
+        description: First day, YYYY-MM-DD (empty = the day after each source's watermark)
         default: ""
       to:
-        description: Last day of the range, YYYY-MM-DD
+        description: Last day, YYYY-MM-DD (empty = today)
         default: ""
-      rerun:
-        description: Run again a Job locked as failed and out of tries (after a fix, same day). Off unless you set it
-        type: boolean
-        default: false
 concurrency:
   group: job-news
   cancel-in-progress: false
 permissions:
-  contents: read
+  contents: write
 jobs:
   news:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 30
     if: github.ref == 'refs/heads/main'
     environment: models
     env:
-      STOCKPILOT_API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
+      GITHUB_TOKEN: ${{ github.token }}
+      STOCKPILOT_API_URL: ${{ vars.APP_URL }}
       STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      JOB_DAY: ${{ inputs.day }}
     steps:
-      # Jobs run the code that is live, not the branch the dispatch named.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: production
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
@@ -55,16 +40,8 @@ jobs:
           node-version: 24
       - run: npm install -g @anthropic-ai/claude-code
       - run: uv sync --frozen --project py
-      - name: Run the Job
+      - name: Run the Jobs
         env:
-          SUBJECT: ${{ inputs.subject || 'all' }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
-          RERUN: ${{ inputs.rerun }}
-          STOCKPILOT_VERSION: ${{ github.sha }}
-        run: |
-          args=(--subject "$SUBJECT")
-          [ -n "$FROM" ] && args+=(--from "$FROM")
-          [ -n "$TO" ] && args+=(--to "$TO")
-          [ "$RERUN" = "true" ] && args+=(--rerun)
-          uv run --frozen --project py python -m stockpilot.runtime news "${args[@]}"
+        run: uv run --frozen --project py python -m stockpilot.platform --jobs news_feed,news_tag --from "$FROM" --to "$TO" | tee -a "$GITHUB_STEP_SUMMARY"

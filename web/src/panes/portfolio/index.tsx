@@ -3,20 +3,18 @@
 import type { Pane } from "../../areas";
 import { Toast } from "../_kit/Toast";
 import { Holdings } from "./Holdings";
+import { Upload } from "./Upload";
 import "./portfolio.css";
+import { meta } from "./meta";
 
 function PortfolioScreen() {
   return (
     <section className="pf">
       <Holdings />
+      <Upload />
       <Toast />
     </section>
   );
 }
-const pane: Pane = {
-  id: "portfolio",
-  path: "/portfolio",
-  titleKey: "shell.nav.portfolio",
-  Component: PortfolioScreen,
-};
+const pane: Pane = { ...meta, Component: PortfolioScreen };
 export default pane;

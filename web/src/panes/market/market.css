@@ -321,3 +321,124 @@
   border-radius: var(--r-card);
   padding: var(--sp-4);
 }
+
+/* Indices and breadth */
+.mk-idx {
+  display: grid;
+  gap: 12px;
+}
+.mk-nifty h3 {
+  margin: 0 0 4px;
+}
+.mk-val {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 16px;
+  margin: 8px 0 0;
+}
+.mk-val div {
+  min-width: 0;
+}
+.mk-val dt {
+  margin: 0;
+}
+.mk-val dd {
+  margin: 0;
+  font-weight: 600;
+}
+.mk-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--line);
+}
+.mk-bar .up-bg {
+  background: var(--gain);
+}
+.mk-bar .dn-bg {
+  background: var(--loss);
+}
+.mk-bar .flat-bg {
+  background: var(--text-2);
+}
+.mk-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.mk-table th {
+  text-align: left;
+  font-weight: 500;
+}
+.mk-table td {
+  text-align: right;
+}
+.mk-table th,
+.mk-table td {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.mk-mood {
+  margin-left: var(--sp-2);
+}
+.mood-strong {
+  color: var(--gain);
+}
+.mood-weak {
+  color: var(--loss);
+}
+
+/* news tiles: a picture over the headline, the stocks the story names as chips under it */
+.mk-stories {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--sp-3);
+}
+.mk-story {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-2);
+  padding: 0;
+  overflow: hidden;
+  min-width: 0;
+}
+.mk-simg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--c2);
+}
+.mk-sbody {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  min-width: 0;
+}
+.mk-story h3 {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.mk-story h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.mk-story h3 a:hover {
+  text-decoration: underline;
+}
+.mk-smeta,
+.mk-sstocks {
+  margin: 0;
+}
+.mk-sstocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.mk-simpact {
+  margin: 0;
+  padding-left: var(--sp-3);
+}

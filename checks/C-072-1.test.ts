@@ -6,13 +6,13 @@ import { createApp } from "../api/src/app";
 import { kiteRoutes } from "../api/src/kite/routes";
 import { makeApp } from "../api/src/testkit";
 
-async function appWith(live: boolean) {
+async function appWith() {
   const t = await makeApp();
   const github = fakeGithub();
   const reg = await loadRegistry();
   const api = createApp({
     d1: t.db,
-    env: { ...t.env, ...(live ? { DOCUMENTS_LIVE: "1" } : {}) },
+    env: t.env,
     registry: {
       ...reg,
       areas: reg.areas
@@ -25,7 +25,7 @@ async function appWith(live: boolean) {
 }
 
 it("C-072-1 Refresh dispatches documents.yml in the private repo and keys the run", async () => {
-  const { app, github, db } = await appWith(true);
+  const { app, github, db } = await appWith();
   const res = await app.request("/api/refresh", { method: "POST" });
   expect(res.status).toBe(200);
   expect(github.dispatched).toHaveLength(1);
@@ -40,10 +40,4 @@ it("C-072-1 Refresh dispatches documents.yml in the private repo and keys the ru
   // pressed again while queued: no second run
   expect((await app.request("/api/refresh", { method: "POST" })).status).toBe(409);
   expect(github.dispatched).toHaveLength(1);
-});
-
-it("C-072-1 until cutover nothing is started", async () => {
-  const { app, github } = await appWith(false);
-  expect((await app.request("/api/refresh", { method: "POST" })).status).toBe(503);
-  expect(github.dispatched).toHaveLength(0);
 });

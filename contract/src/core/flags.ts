@@ -22,26 +22,37 @@ export function paneVisible(pane: { flag?: string }, flags: Record<string, boole
 export const BANNER_PREFIX = "banner.";
 export const bannerKey = (screen: string, section?: string) =>
   section ? `${BANNER_PREFIX}${screen}.${section}` : `${BANNER_PREFIX}${screen}`;
-/** Screens that are live in the first rolling release; every other screen starts bannered. */
-export const LIVE_SCREENS = ["today", "portfolio", "market", "watchlist", "stock"] as const;
+/** The four tabs (Today, Watchlist, Ideas, Market & News) and the stock pane are live; every other screen starts bannered. */
+export const LIVE_SCREENS = ["today", "watchlist", "ideas", "market", "stock"] as const;
 /** Screens the owner needs to reach whatever the banners say, or that are plumbing: never bannered by default. */
 export const ALWAYS_OPEN_SCREENS = ["admin", "signin", "sync", "ping", "more"] as const;
 const OPEN: readonly string[] = [...LIVE_SCREENS, ...ALWAYS_OPEN_SCREENS];
 
-/** Sections that start bannered inside a live screen (an explicit row still wins): Portfolio's analysis and tax. */
+/** Sections that start bannered inside a live screen (an explicit row still wins): the stock pane shows its header, chart, call and news and parks the rest until their tickets land. */
 export const DEFAULT_BANNERED_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["analysis", "tax", "plan"],
-  stock: ["changed"],
+  stock: ["changed", "holding", "facts", "similar"],
   watchlist: ["added"],
 };
 
 /** The parts of a screen the owner can switch off on their own (Admin, Screens): the `section` of `banner.<screen>.<section>`. */
 export const SCREEN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
-  today: ["calls", "money", "market"],
+  today: ["calls", "market"],
   portfolio: ["analysis", "tax", "plan"],
-  market: ["sector", "funds", "exposure"],
+  market: ["funds", "exposure"],
   watchlist: ["added"],
-  stock: ["head", "chart", "call", "changed", "holding", "facts", "news", "similar"],
+  stock: [
+    "head",
+    "chart",
+    "call",
+    "analyse",
+    "changed",
+    "holding",
+    "results",
+    "facts",
+    "news",
+    "similar",
+  ],
 };
 
 export function isBannered(

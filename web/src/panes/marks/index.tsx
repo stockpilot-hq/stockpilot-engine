@@ -11,6 +11,7 @@ import {
   WhatChangedStrip,
 } from "../../panekit/marks";
 import { useWords } from "../../words";
+import { meta } from "./meta";
 
 type Stock = { key: string; name: string; call: string; reasons: string[]; news?: boolean };
 const STOCKS: Stock[] = [
@@ -78,10 +79,5 @@ function MarksScreen() {
   );
 }
 
-const pane: Pane = {
-  id: "changes",
-  path: "/changes",
-  titleKey: "marks.title",
-  Component: MarksScreen,
-};
+const pane: Pane = { ...meta, Component: MarksScreen };
 export default pane;

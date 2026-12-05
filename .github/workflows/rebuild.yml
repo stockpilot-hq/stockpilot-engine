@@ -20,13 +20,7 @@ permissions:
 env:
   STOCKPILOT_API_URL: ${{ vars.APP_URL || 'https://stockpilot-app.stockpilotgn.workers.dev' }}
 jobs:
-  universe:
-    uses: ./.github/workflows/_job.yml
-    with: {kind: universe, subject: universe, timeout-minutes: 15}
-    secrets: {INGEST_HMAC_KEY: "${{ secrets.INGEST_HMAC_KEY }}"}
   calendar:
-    needs: universe
-    if: ${{ !cancelled() }}
     uses: ./.github/workflows/_job.yml
     with: {kind: calendar, subject: calendar, timeout-minutes: 15}
     secrets: {INGEST_HMAC_KEY: "${{ secrets.INGEST_HMAC_KEY }}"}
@@ -198,7 +192,7 @@ jobs:
       - name: Sign in as the bot and time the five screens
         run: uv run --frozen --project py python -m stockpilot.rebuild timing | tee -a "$GITHUB_STEP_SUMMARY"
   summary:
-    needs: [universe, calendar, history, facts, mechanical, screen, forecast, lists, market, record, funds, fundholdings, usprices, dividends, models, timing]
+    needs: [calendar, history, facts, mechanical, screen, forecast, lists, market, record, funds, fundholdings, usprices, dividends, models, timing]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

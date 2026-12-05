@@ -1,7 +1,7 @@
 // Small stroke icons on a 24 grid; icon-only controls carry an aria-label and a title.
 const P: Record<string, string> = {
   today: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2",
-  worth: "M4 17l5-5 4 4 7-8M15 8h5v5",
+  ideas: "M4 17l5-5 4 4 7-8M15 8h5v5",
   portfolio: "M4 8h16v11H4zM9 8V5h6v3",
   watchlist:
     "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",

@@ -1,7 +1,7 @@
 """The Analyse Job: one stock, public data only, a call with English and Bengali from one model call.
 
-The button starts it through the Job runtime. Inputs come from the Worker's Job-only read of public facts, daily history
-and news impact; the brief carries no holding or tax field (the browser adds those lines on the device). The model's answer
+The button starts it through the Job runtime. Inputs come from the Worker's Job-only read of the stock's published Parts (name, daily closes, the code's
+call, the stories tagged to it); the brief carries no holding or tax field (the browser adds those lines on the device). The model's answer
 is checked before it is stored; a rejected, refused or missing answer leaves the code-only call standing."""
 import re
 
@@ -46,8 +46,6 @@ def decide(brief: dict, client, *, runner=None) -> dict:
         rejected += verdict.reasons
     except Rejected:
         pass
-    except model_client.OverDailyCap:
-        row["note"] = model_client.NEXT_UPDATE_TOMORROW
     except model_client.NoModelToken:
         row["note"] = "no model token"
     except RuntimeError as err:
@@ -63,7 +61,8 @@ def run(ctx: JobContext, *, inputs: dict | None = None, runner=None) -> str:
         raise ValueError(f"not a stock symbol: {ctx.subject!r}")
     day = str(ctx.range.end)
     data = inputs if inputs is not None else ctx.client._ok(f"/api/analyse/inputs/{symbol}", None, "GET")
-    brief = build(symbol, day, facts=data.get("facts"), history=data.get("history") or [], news=data.get("news") or [])
+    brief = build(symbol, day, facts=data.get("facts"), history=data.get("history") or [], news=data.get("news") or [],
+                  call=data.get("call"), name=data.get("name") or "")
     ctx.progress.line("Public facts read, asking the model",
                       text_bn=None)
     row = decide(brief, ctx.client, runner=runner)

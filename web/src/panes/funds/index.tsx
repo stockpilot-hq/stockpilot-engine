@@ -28,6 +28,7 @@ import {
 } from "./funds-core";
 import "./funds.css";
 import { Overlap } from "../fundoverlap/Overlap";
+import { meta } from "./meta";
 
 type Summary = FundsResponse["funds"][number];
 type Call = "own" | "buy" | "watch";
@@ -512,10 +513,5 @@ export function FundsPane() {
   );
 }
 
-const pane: PaneDef = {
-  id: "funds",
-  path: "/funds",
-  titleKey: "funds.title",
-  Component: FundsPane,
-};
+const pane: PaneDef = { ...meta, Component: FundsPane };
 export default pane;

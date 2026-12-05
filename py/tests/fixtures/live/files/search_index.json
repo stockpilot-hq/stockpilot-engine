@@ -7,9 +7,7 @@
       "segment": "NSE",
       "name": "Fixture Alpha Ltd",
       "isin": "INE000FIX001",
-      "aliases": [
-        "fixture alpha"
-      ]
+      "aliases": ["fixture alpha"]
     },
     {
       "symbol": "FIXD",
@@ -17,10 +15,7 @@
       "segment": "BSE_SME",
       "name": "Fixture Delta Industries",
       "isin": "INE000FIX004",
-      "aliases": [
-        "fixture delta",
-        "fixd"
-      ]
+      "aliases": ["fixture delta", "fixd"]
     }
   ]
 }

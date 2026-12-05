@@ -1,0 +1,167 @@
+"""news_tag on the Job platform: Haiku tags each new story of the last 14 days to the stocks it affects, with a one-line
+impact in English and Bengali; the Job owns the `market.news` section and the per-stock `news` Parts. Seams: the platform's
+`run` on the real recordings with the fake model (what is published), and `tag_rows` with a scripted model (what is kept
+and what is refused). No network, no Claude."""
+import io
+import json
+import shutil
+
+import pyarrow.parquet as pq
+import pytest
+from helpers import REAL_ENV, REAL_START
+from stockpilot.jobs import news_feed, news_tag
+from stockpilot.model import fake
+from stockpilot.platform import Job, run
+from stockpilot.platform.releases import DirReleases
+
+DAY = "2026-12-03"
+MASTER = [
+    {"isin": "ISIN-A", "nse_symbol": "ALFA", "name": "Alfa Motors Limited", "series": "EQ", "kind": "stock", "delisted_on": None},
+    {"isin": "ISIN-B", "nse_symbol": "BETA", "name": "Beta Bank Limited", "series": "EQ", "kind": "stock", "delisted_on": None},
+]
+
+
+def story(sid, title, at="2026-12-04T10:00:00+05:30", isins=""):
+    return {"id": sid, "title": title, "link": "https://x.example/" + sid, "source": "Mint", "sources": "Mint", "published_at": at,
+            "thumbnail": "", "isins": isins}
+
+
+def answer(*items):
+    return json.dumps([{"id": i, "touches": t} for i, t in items], ensure_ascii=False)
+
+
+def touch(symbol="ALFA", **over):
+    return {"symbol": symbol, "direction": "good", "size": "small", "why_en": "Orders rise.", "why_bn": "অর্ডার বাড়ছে।", **over}
+
+
+class Scripted:
+    def __init__(self, *replies):
+        self.replies, self.briefs = list(replies), []
+
+    def __call__(self, brief):
+        self.briefs.append(brief)
+        return self.replies.pop(0)
+
+
+def tag(stories, ask, known=()):
+    return news_tag.tag_rows({"master": MASTER, "news_feed": stories, "news_tags": list(known)}, ask)
+
+
+def tags_of(row):
+    return json.loads(row["tags"])
+
+
+def test_a_story_is_tagged_to_the_stocks_the_model_names_with_their_impact_line():
+    s = story("s1", "Alfa Motors wins a big order")
+    [row] = tag([s], Scripted(answer(("s1", [touch("ALFA"), touch("BETA", direction="bad", size="large")]))))
+    assert row["id"] == "s1"
+    assert [(t["isin"], t["direction"], t["size"]) for t in tags_of(row)] == [("ISIN-A", "good", "small"), ("ISIN-B", "bad", "large")]
+    assert tags_of(row)[0]["why_en"] == "Orders rise." and tags_of(row)[0]["why_bn"] == "অর্ডার বাড়ছে।"
+
+
+def test_the_brief_hands_the_model_the_stocks_the_headline_names_as_a_hint():
+    ask = Scripted(answer(("s1", [])))
+    tag([story("s1", "Alfa Motors wins a big order", isins="ISIN-A")], ask)
+    assert "id:s1|Alfa Motors wins a big order|Mint|stocks:ALFA" in ask.briefs[0]
+
+
+@pytest.mark.parametrize("bad", [
+    touch("NOSUCH"),                       # not on the master list
+    touch(direction="up"),                 # not a direction
+    touch(size="huge"),                    # not a size
+    touch(why_en=""),                      # no impact line
+    touch(why_bn="no bengali here"),       # the Bengali is missing
+])
+def test_a_tag_the_checks_refuse_is_dropped_not_stored(bad):
+    [row] = tag([story("s1", "Alfa Motors wins a big order")], Scripted(answer(("s1", [bad, touch("BETA")]))))
+    assert [t["isin"] for t in tags_of(row)] == ["ISIN-B"]
+
+
+def test_a_story_the_model_says_touches_nothing_is_recorded_as_tagged_so_it_is_not_asked_again():
+    s = story("s1", "Markets end flat")
+    [row] = tag([s], Scripted(answer(("s1", []))))
+    assert tags_of(row) == []
+    assert tag([s], Scripted(), known=[row]) == [row]  # nothing asked: a Scripted with no replies would fail
+
+
+def test_a_story_the_model_skipped_or_a_garbled_answer_is_left_for_the_next_run():
+    rows = tag([story("s1", "a"), story("s2", "b")], Scripted(answer(("s1", [touch()]))))
+    assert [r["id"] for r in rows] == ["s1"]
+    assert tag([story("s1", "a")], Scripted("not json at all")) == []
+
+
+def test_the_model_is_asked_in_batches_newest_first_and_only_for_the_last_14_days():
+    stories = [story(f"s{i:02d}", f"headline {i}", at=f"2026-12-04T{i % 24:02d}:00:00+05:30") for i in range(25)]
+    stories.append(story("old", "ancient", at="2026-11-01T10:00:00+05:30"))
+    ask = Scripted(*[answer() for _ in range(3)])
+    tag(stories, ask)
+    assert len(ask.briefs) == 3 and "ancient" not in "".join(ask.briefs)
+    assert ask.briefs[0].index("id:s23|") < ask.briefs[0].index("id:s22|")
+
+
+def test_no_model_token_leaves_the_known_tags_as_they_are():
+    from stockpilot.model.client import NoModelToken
+
+    def refuse(_):
+        raise NoModelToken("no token")
+    known = {"id": "s1", "tagged_at": "x", "tags": "[]"}
+    assert tag([story("s1", "a"), story("s2", "b")], refuse, known=[known]) == [known]
+
+
+def test_tags_of_a_story_that_left_the_feed_are_dropped():
+    assert tag([story("s1", "a")], Scripted(answer(("s1", []))), known=[{"id": "gone", "tagged_at": "x", "tags": "[]"}])[0]["id"] == "s1"
+
+
+# ---- the whole Job on the real recordings, with the fake model ----
+
+class Sink:
+    def __init__(self):
+        self.screens, self.stock = [], []
+
+    def publish(self, key, envelope):
+        self.screens.append((key, envelope))
+
+    def publish_stock(self, as_of, parts):
+        self.stock.append((as_of, parts))
+
+
+@pytest.fixture(scope="module")
+def ran(real_run, tmp_path_factory):
+    src, _ = real_run
+    dst = tmp_path_factory.mktemp("news_tag_run")
+    shutil.copytree(src.root, dst, dirs_exist_ok=True)
+    store, sink = DirReleases(dst), Sink()
+    mp = pytest.MonkeyPatch()
+    mp.setattr(news_tag, "asker", lambda: fake.answer)
+    jobs = [Job.from_module(n, m) for n, m in (("news_feed", news_feed), ("news_tag", news_tag))]
+    try:
+        reports = run(jobs, releases=store, env=REAL_ENV, start=REAL_START, end=DAY, payload_sink=sink)
+    finally:
+        mp.undo()
+    return store, sink, reports
+
+
+def test_the_job_runs_and_keeps_one_row_per_tagged_story(ran):
+    store, _, reports = ran
+    assert all(r.ok for r in reports), [r.error for r in reports]
+    rows = pq.read_table(io.BytesIO(store.get("model", "news_tags.parquet"))).to_pylist()
+    assert rows and len({r["id"] for r in rows}) == len(rows)
+
+
+def test_the_market_section_carries_each_stocks_impact_line_in_both_languages(ran):
+    _, sink, _ = ran
+    [(_, env)] = [s for s in sink.screens if s[0] == "market"]
+    stories = env["body"]["sections"]["news"]["stories"]
+    tagged = [x for s in stories for x in s["stocks"]]
+    assert tagged and all(set(x) == {"symbol", "name", "direction", "why_en", "why_bn"} for x in tagged)
+    assert all(x["why_en"] == "Fixed fake-model answer." for x in tagged)
+
+
+def test_a_stocks_news_part_holds_only_stories_tagged_to_it(ran):
+    _, sink, _ = ran
+    [(as_of, parts)] = sink.stock
+    assert as_of == DAY and parts and all(name.endswith(".news") for name in parts)
+    for part in parts.values():
+        body = part["body"]
+        assert 0 < len(body["stories"]) <= 20
+        assert all(any(x["symbol"] == body["symbol"] for x in s["stocks"]) for s in body["stories"])

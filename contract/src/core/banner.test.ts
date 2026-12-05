@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { bannerKey, isBannered, LIVE_SCREENS } from "./flags";
 
 describe("banner flags", () => {
-  it("starts every screen bannered except the five live ones and the owner's own", () => {
+  it("starts every screen bannered except the four tabs, the stock pane and the owner's own", () => {
     for (const s of LIVE_SCREENS) expect(isBannered({}, s)).toBe(false);
-    for (const s of ["worth", "funds", "record", "feedback", "itr", "marks"])
+    for (const s of ["portfolio", "funds", "record", "feedback", "itr", "marks"])
       expect(isBannered({}, s)).toBe(true);
     expect(isBannered({}, "admin")).toBe(false);
   });
@@ -21,10 +21,17 @@ describe("banner flags", () => {
   it("a bannered screen bannered whole hides its sections too", () => {
     expect(isBannered({}, "funds", "overlap")).toBe(true);
   });
-  it("Portfolio's analysis and tax start bannered; an explicit row opens them", () => {
-    expect(isBannered({}, "portfolio", "analysis")).toBe(true);
-    expect(isBannered({}, "portfolio", "tax")).toBe(true);
-    expect(isBannered({}, "portfolio", "holdings")).toBe(false);
-    expect(isBannered({ [bannerKey("portfolio", "tax")]: false }, "portfolio", "tax")).toBe(false);
+  it("Portfolio's analysis and tax start bannered once the owner opens the screen; the stock pane parks its unbuilt sections", () => {
+    const open = { [bannerKey("portfolio")]: false };
+    expect(isBannered(open, "portfolio", "analysis")).toBe(true);
+    expect(isBannered(open, "portfolio", "tax")).toBe(true);
+    expect(isBannered(open, "portfolio", "holdings")).toBe(false);
+    expect(
+      isBannered({ ...open, [bannerKey("portfolio", "tax")]: false }, "portfolio", "tax"),
+    ).toBe(false);
+    for (const parked of ["changed", "holding", "facts", "similar"])
+      expect(isBannered({}, "stock", parked)).toBe(true);
+    for (const live of ["head", "chart", "call", "results", "news"])
+      expect(isBannered({}, "stock", live)).toBe(false);
   });
 });

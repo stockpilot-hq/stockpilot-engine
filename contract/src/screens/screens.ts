@@ -1,13 +1,23 @@
 import { z } from "zod";
+import { AnalyseResponse } from "../analyse/analyse";
 import { CallHistoryResponse } from "../calls/calls";
 import { IstTime } from "../core/time";
 import { FactsResponse } from "../facts/facts";
 import { FundResponse, FundsResponse } from "../funds/funds";
 import { ListsResponse, WatchlistResponse } from "../lists/lists";
-import { NewsResponse, StockNewsResponse } from "../news/news";
+import {
+  EventsPayload,
+  IdeasPayload,
+  MarketPayload,
+  StockCallPayload,
+  StockChartPayload,
+  StockHeadPayload,
+  StockNewsPayload,
+  StockResultsPayload,
+} from "../payload/payload";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
 import { RecordResponse } from "../record/record";
-import { ChartResponse, StockInfoResponse, StockResponse } from "../stocks/stocks";
+import { StockInfoResponse, StockResponse } from "../stocks/stocks";
 import { TodayResponse } from "../today/today";
 
 /** One market index (the broad ones Market and news shows at the top). A figure the source did not give is null. */
@@ -35,15 +45,30 @@ export const screenRoutes = {
   watchlist: { path: "/api/watchlist", response: WatchlistResponse },
   stock: { path: "/api/stocks/:symbol", response: StockResponse },
   stockInfo: { path: "/api/stocks/info", response: StockInfoResponse },
-  stockChart: { path: "/api/stocks/:symbol/chart", response: ChartResponse },
+  /** One section of one stock's payload (ADR 0019): the stock pane's header, price chart and call. The web client turns a 404 (no
+   * payload for the stock) into `null`, so a stock we hold no prices for shows an empty section, not a failed one. */
+  stockHead: { path: "/api/payload/stock/:symbol/head", response: StockHeadPayload.nullable() },
+  stockChart: { path: "/api/payload/stock/:symbol/chart", response: StockChartPayload.nullable() },
+  stockCall: { path: "/api/payload/stock/:symbol/call", response: StockCallPayload.nullable() },
   stockCalls: { path: "/api/calls/:symbol", response: CallHistoryResponse },
   stockFacts: { path: "/api/facts/:symbol", response: FactsResponse },
-  stockNews: { path: "/api/news/stock/:symbol", response: StockNewsResponse },
+  stockNews: { path: "/api/payload/stock/:symbol/news", response: StockNewsPayload.nullable() },
+  stockResults: {
+    path: "/api/payload/stock/:symbol/results",
+    response: StockResultsPayload.nullable(),
+  },
+  /** The stock pane's Analyse section: the newest stored answer and today's run (the Analyse Job, started by its button). */
+  stockAnalyse: { path: "/api/analyse/:symbol", response: AnalyseResponse },
   funds: { path: "/api/funds?limit=1000", response: FundsResponse },
   fund: { path: "/api/funds/:id", response: FundResponse },
   lists: { path: "/api/lists", response: ListsResponse },
-  news: { path: "/api/news", response: NewsResponse },
   indices: { path: "/api/market/indices", response: IndicesResponse },
+  /** The Market screen's one read (ADR 0019): every section of the Market screen comes from this payload. */
+  marketPayload: { path: "/api/payload/market", response: MarketPayload },
+  /** Today's Events section: company filings of the last three days (#337). */
+  eventsPayload: { path: "/api/payload/events", response: EventsPayload },
+  /** Ideas: the momentum ranking, its list and screener table (#379). */
+  ideasPayload: { path: "/api/payload/ideas", response: IdeasPayload },
 } as const;
 export type ScreenRouteId = keyof typeof screenRoutes;
 export type ScreenRoute = { path: string; response: z.ZodType };

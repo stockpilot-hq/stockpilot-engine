@@ -227,7 +227,7 @@ export const samplePanes: Pane[] = [
   screen("today", StockList),
   screen("watchlist", StockList),
   screen("market", stub("shell.nav.market")),
-  screen("worth", StockList),
+  screen("ideas", StockList),
   screen("portfolio", StockList),
   screen("funds", stub("shell.nav.funds")),
   screen("record", stub("shell.nav.record")),

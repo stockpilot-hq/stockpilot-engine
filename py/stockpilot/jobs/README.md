@@ -7,7 +7,7 @@ workflow is not classified, or when a Job's reusable workflow asks for more perm
 
 ## Schedules
 
-None until launch (#297): every Job starts by `workflow_dispatch`, by hand or from a button. The Worker has no timer.
+feeds.yml, daily, saves the FII/DII flows (#327). Every other Job starts by `workflow_dispatch`, by hand or from a button. The Worker has no timer.
 
 ## Rows against the daily budget
 
@@ -16,6 +16,13 @@ door and nothing else (ADR 0011): a full publish of every dataset is about 950 `
 dataset (and the same number of old Parts dropped at the next finish). `calls_runs` is the largest at 528 Parts. The
 records a Job keeps (calls, scores, the fund calls of a night, documents trades) are small rows written only where new.
 Every Job's last log line, `rows written: N`, is its own count; the full-stack run reads it.
+
+## Documents (upload)
+
+`documents.yml` has no schedule: the Worker starts it with the upload id when the last piece of a file the owner added on the
+Portfolio screen arrives (#368). Rows: the page's POST writes at most 25 `uploads` rows and one `upload_status` row per file
+(a 10 MB file is 20); the Job reads at most 25 pieces, writes the trades it found (up to 5,000 for a first statement, a row
+already stored with the same values writes nothing), then deletes the pieces. Logs and status carry counts only.
 
 ## Logs on a public repo: counts, not names (#281)
 

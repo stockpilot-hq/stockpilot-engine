@@ -1,7 +1,7 @@
 """The feedback inbox (R12). The owners type a wish or a complaint on the dashboard; it is stored at once as 'new'
 (the page shows "Received"). Each evening one cheap model call restates and sizes the day's new items, and CODE picks the
 route: small and not about money, rules, tax or the Kite read-only rule -> 'auto' (an issue labelled feedback-auto for the
-next orchestrator session); anything else -> 'backlog' (feedback-backlog, waiting for an owner's call). This module never
+next spec session); anything else -> 'backlog' (feedback-backlog, waiting for an owner's call). This module never
 changes code itself: it files the issue and records it. An issue that closes marks the item 'applied'."""
 import json
 import re

@@ -6,6 +6,10 @@ import { z } from "zod";
 import { type Ctx, rawBody } from "../app";
 import { replaceUnlessSame } from "../writes/unchanged";
 
+/** Rows a batch changed: D1 reports `meta.changes` per statement. */
+export const changed = (done: unknown[]) =>
+  done.reduce<number>((n, r) => n + ((r as { meta?: { changes?: number } }).meta?.changes ?? 0), 0);
+
 const IDENT = /^[a-z][a-z0-9_]*$/;
 
 function json(raw: string): unknown {
@@ -39,9 +43,10 @@ export default function routes(ctx: Ctx) {
 
     const take = good;
 
+    let written = 0;
     if (take.length > 0) {
       const cols = Object.keys((ds.row as z.ZodObject).shape);
-      await ctx.d1.batch([
+      const done = await ctx.d1.batch([
         // a row already stored with the same values writes nothing
         ...take.map((r) => {
           const u = replaceUnlessSame(
@@ -52,8 +57,9 @@ export default function routes(ctx: Ctx) {
           return ctx.d1.prepare(u.sql).bind(...u.binds);
         }),
       ]);
+      written = changed(done);
     }
-    return c.json({ accepted: take.length, held_back: held });
+    return c.json({ accepted: take.length, held_back: held, written });
   });
 
   // The stocks the app shows by name: the forecast Job stores a call row only for these and the day's top list (brief D7).

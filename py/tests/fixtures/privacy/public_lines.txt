@@ -1,0 +1,4 @@
+{"isin": "INE062A01020", "close": 1165.0}
+order worth Rs. 120 crore
+contact: investor.relations@example-bank.co.in
+account no 123456789012 with the bank

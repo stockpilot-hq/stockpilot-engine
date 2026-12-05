@@ -12,7 +12,9 @@ it("C-053-1 Not now lasts a week or a month, ends by itself, and Undo removes it
       headers: { "content-type": "application/json" },
     });
   const hidden = async () =>
-    ((await (await t.app.request("/api/watchlist")).json()) as { not_now: { symbol: string }[] }).not_now
+    (
+      (await (await t.app.request("/api/watchlist")).json()) as { not_now: { symbol: string }[] }
+    ).not_now
       .map((n) => n.symbol)
       .sort();
   const w = (await (await post("abc", "week")).json()) as { until: string };

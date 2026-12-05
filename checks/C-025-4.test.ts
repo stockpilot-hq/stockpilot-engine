@@ -1,5 +1,5 @@
 // C-025-4: the call line is one money function; Today and the email render the same line from fixtures.
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { makeApp } from "../api/src/testkit";
 import { callLine } from "../money/src/callline/callline";
@@ -46,29 +46,10 @@ it("C-025-4 sell on a holding first, then the best buy with money left, else not
   expect(nothing.bn).toMatch(/[ঀ-৿]/);
 });
 
-it("C-025-4 /api/today carries the same line, and no other code makes one", async () => {
-  const t = await makeApp({ now: () => new Date("2026-11-28T06:00:00Z") });
-  await t.signed("POST", "/api/calls/publish", {
-    rows: [callBase({ id: "NSE:BBB:2026-11-28:63", symbol: "BBB", chance: 0.7 })],
-  });
-  await t.db
-    .prepare("insert into watchlist (id, kind, name, added_at) values ('BBB', 'stock', null, '2026-11-28')")
-    .run();
-  // A stronger buy on a stock we neither hold nor watch stays out of today's line.
-  await t.signed("POST", "/api/calls/publish", {
-    rows: [callBase({ id: "NSE:ZZZ:2026-11-28:63", symbol: "ZZZ", chance: 0.9 })],
-  });
-  const r = (await (await t.app.request("/api/today")).json()) as {
-    call_line: { en: string; kind: string };
-    groups: Record<string, string[]>;
-  };
-  expect(r.call_line).toEqual({
-    ...callLine({ calls: [call("BBB", "Buy", 0.7)], held: none, moneyLeft: null }),
-  });
-  expect(r.groups.sell).toEqual([]);
+it("C-025-4 no code in today or email makes its own line: they use the money functions", () => {
   for (const dir of ["today", "email"])
-    for (const f of readdirSync(new URL(`../api/src/${dir}/`, import.meta.url)).filter((n) =>
-      n.endsWith(".ts"),
+    for (const f of readdirSync(new URL(`../api/src/${dir}/`, import.meta.url)).filter(
+      (n) => n.endsWith(".ts") && !n.endsWith(".test.ts"),
     ))
       expect(
         readFileSync(new URL(`../api/src/${dir}/${f}`, import.meta.url), "utf8"),

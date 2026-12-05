@@ -45,7 +45,6 @@ def plan(fund_id: str | None, symbols: list[str] | None = None, only: list[str] 
     datasets built on those, news, and the model Jobs last. `bench` is left out: it is a 90-minute benchmark, not a data Job.
     `only` keeps just those kinds, in plan order (the production rebuild runs the Jobs `_job.yml` cannot in jobs of its own)."""
     steps = [
-        Step("universe", "universe"),
         Step("calendar", "calendar"),
         Step("history", "history", 45),
         Step("facts", "facts", 30, {"FACTS_BUDGET_MINUTES": "15"}),

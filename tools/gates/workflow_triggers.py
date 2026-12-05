@@ -1,5 +1,5 @@
-"""Workflow-triggers gate: every workflow except ci.yml and promote.yml starts only by workflow_dispatch (v3.2, #297: Jobs start by hand only until launch, so
-no workflow carries a `schedule`). The one exception to "dispatch only" is fullstack.yml (v3.2 #298): a push to a named
+"""Workflow-triggers gate: every workflow except ci.yml starts only by workflow_dispatch (v3.2, #297: Jobs start by hand only until launch, so
+no workflow carries a `schedule`, except feeds.yml, v3.3 #327: one daily schedule plus workflow_dispatch, `contents: write` only, no Cloudflare, and morning.yml, v3.3 #384: the 07:40 IST run of Today's Jobs, one schedule plus workflow_dispatch, `contents: write` only, main only). The one exception to "dispatch only" is fullstack.yml (v3.2 #298): a push to a named
 integration branch plus workflow_dispatch, with explicit `permissions` and no Cloudflare secret or address. The other is rebuild.yml
 (v3.2 #312): a push to `main` limited to the paths `ops/rebuild/**`, plus workflow_dispatch, with explicit `permissions`. No other push, pull_request or other event may start one.
 
@@ -18,14 +18,18 @@ import re
 
 import yaml
 
-EXEMPT = {"ci.yml", "promote.yml"}
+EXEMPT = {"ci.yml"}
 FULLSTACK = {"fullstack.yml"}  # v3.2 #298: a push to the named integration branch, or by hand; no Cloudflare, explicit permissions
 REBUILD = {"rebuild.yml"}  # v3.2 #312: runs every Job once in production; started by merging a change under ops/rebuild/, or by hand
+SCHEDULED = {"feeds.yml"}  # v3.3 #327: the one timer, a daily save of the NSE FII/DII flows to a release asset; no Cloudflare, no production read
+MORNING = {"morning.yml"}  # v3.3 #384: the second timer, 07:40 IST: runs the Jobs Today needs and sends their payloads through the ingest door; owner-approved
+MORNING_CRON = "10 2 * * *"  # 07:40 IST
+MEASURE = {"measure.yml"} # v3.3 #330: calls the preview Worker (vars.PREVIEW_URL) by hand to measure the payload cache; never production, never a secret
 REUSABLE = {"_job.yml"}  # called by the dispatch-only workflows; starts nothing by itself
 MAIN_GUARD = "refs/heads/main"
 CLOUDFLARE = re.compile(r"secrets\.(CF_|D1_|INGEST_HMAC_KEY|SP_)|vars\.APP_URL|workers\.dev|CLOUDFLARE|wrangler")
 PRODUCTION_READ = re.compile(
-    r"\b(curl|wget)\b|migrate/promote\.ts|/api/(status|checks|health|admin)\b|tools/check-status"
+    r"\b(curl|wget)\b|/api/(status|checks|health|admin)\b|tools/check-status"
 )
 
 
@@ -33,9 +37,9 @@ PRODUCTION_READ = re.compile(
 # (v3.2, #297); analyse, bench, fundcall and postmortem need a model (v3.2, #251); the rest are tools.
 MANUAL = {
     "calendar.yml", "dividends.yml", "facts.yml", "forecast.yml", "fundholdings.yml", "funds.yml", "history.yml", "lists.yml",
-    "market.yml", "mechanical.yml", "news.yml", "record.yml", "screen.yml", "universe.yml", "usprices.yml",
-    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml",
-    "fixtures.yml", "run.yml",
+    "market.yml", "mechanical.yml", "news.yml", "record.yml", "screen.yml", "usprices.yml",
+    "analyse.yml", "bench.yml", "fundcall.yml", "postmortem.yml", "fundhouseprobe.yml", "run.yml", "deploy.yml", "documents.yml",
+    "fixtures.yml",
 }
 
 
@@ -68,7 +72,7 @@ def _permission_problems(name, doc, docs):
 
 
 def _schedule_problems(name, doc):
-    if name in MANUAL or name in EXEMPT or name in REUSABLE or name in FULLSTACK or name in REBUILD:
+    if name in MANUAL or name in EXEMPT or name in REUSABLE or name in FULLSTACK or name in REBUILD or name in SCHEDULED or name in MORNING or name in MEASURE:
         return [f"{name}: a manual workflow has a schedule; Jobs start by hand only (#297), delete its `schedule`"] if _crons(doc) and name in MANUAL else []
     return [f"{name}: not classified; add it to MANUAL in tools/gates/workflow_triggers.py"]
 
@@ -107,6 +111,39 @@ def _rebuild_problems(name, doc):
     if not isinstance(doc.get("permissions"), dict):
         out.append(f"{name}: declare top-level `permissions:` (the default workflow token is read-only)")
     return out
+
+
+def _scheduled_problems(name, doc, text):
+    out = []
+    if doc.get("permissions") != {"contents": "write"}:
+        out.append(f"{name}: top-level `permissions:` must be exactly `contents: write`")
+    hit = CLOUDFLARE.search(text)
+    if hit:
+        out.append(f"{name}: uses Cloudflare or the production app ({hit.group(0)!r}); the feeds Job makes no Cloudflare call")
+    return out
+
+
+MORNING_FORBIDDEN = re.compile(r"secrets\.(CF_|D1_|SP_)|workers\.dev|CLOUDFLARE|wrangler")
+
+
+def _morning_problems(name, doc, text):
+    out = []
+    if _crons(doc) != [MORNING_CRON]:
+        out.append(f"{name}: the one schedule must be exactly `{MORNING_CRON}` (07:40 IST)")
+    if doc.get("permissions") != {"contents": "write"}:
+        out.append(f"{name}: top-level `permissions:` must be exactly `contents: write`")
+    hit = MORNING_FORBIDDEN.search(text)
+    if hit:
+        out.append(f"{name}: names a Cloudflare secret or address ({hit.group(0)!r}); the morning run writes only through the signed ingest door")
+    return out
+
+
+MEASURE_FORBIDDEN = re.compile(r"APP_URL|INGEST_HMAC_KEY|secrets\.(CF_|D1_|SP_)|CLOUDFLARE|wrangler")
+
+
+def _measure_problems(name, text):
+    hit = MEASURE_FORBIDDEN.search(text)
+    return [f"{name}: names {hit.group(0)!r}; a measure workflow may name PREVIEW_URL only, never the production address, the ingest key or a Cloudflare secret"] if hit else []
 
 
 def _env_name(job):
@@ -151,6 +188,14 @@ def check(files):
             ok = got == {"push", "workflow_dispatch"}
             allowed = "push (named branches) and workflow_dispatch"
             problems.extend(_fullstack_problems(name, doc, text))
+        elif name in SCHEDULED:
+            ok = got == {"schedule", "workflow_dispatch"}
+            allowed = "schedule and workflow_dispatch"
+            problems.extend(_scheduled_problems(name, doc, text))
+        elif name in MORNING:
+            ok = got == {"schedule", "workflow_dispatch"}
+            allowed = "schedule and workflow_dispatch"
+            problems.extend(_morning_problems(name, doc, text))
         elif name in REBUILD:
             ok = got == {"push", "workflow_dispatch"}
             allowed = "push (main, ops/rebuild/** only) and workflow_dispatch"
@@ -158,6 +203,8 @@ def check(files):
         else:
             ok = got == {"workflow_dispatch"}
             allowed = "workflow_dispatch"
+            if name in MEASURE:
+                problems.extend(_measure_problems(name, text))
         problems.extend(_schedule_problems(name, doc))
         problems.extend(_permission_problems(name, doc, docs))
         if name not in EXEMPT and not ok:

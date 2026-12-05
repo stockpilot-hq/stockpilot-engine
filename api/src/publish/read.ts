@@ -166,7 +166,7 @@ export async function readRuns(
     rowsAtRun(ctx, dataset, p.runId),
     p.previousRunId ? rowsAtRun(ctx, dataset, p.previousRunId) : Promise.resolve(null),
   ]);
-  return { runId: p.runId, current, previous: previous && previous.length ? previous : null };
+  return { runId: p.runId, current, previous: previous?.length ? previous : null };
 }
 
 export type HistoryRow = {

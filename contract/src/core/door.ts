@@ -10,6 +10,8 @@ export const IngestRequest = z.object({
 export const IngestResponse = z.object({
   accepted: z.number().int().min(0),
   held_back: z.number().int().min(0),
+  /** Rows that changed the table; a row already stored with the same values is accepted and writes nothing. */
+  written: z.number().int().min(0).optional(),
 });
 
 /** What Python reads to decide whether today is worth running. */

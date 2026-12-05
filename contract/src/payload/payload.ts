@@ -1,0 +1,381 @@
+// Screen payloads (ADR 0019): what a screen reads, built by the Jobs that feed it and published only when its content
+// hash changed. One payload per key; each key is one published dataset `payload_<key>` holding one Part, `body`.
+// Per-person data (watchlist, holdings, marks) never enters a payload.
+import { z } from "zod";
+import { IsoDate } from "../core/time";
+import { ChartResponse } from "../stocks/stocks";
+
+/** The payload keys. A later ticket adds its screen's key here and a section schema below. */
+export const PAYLOAD_KEYS = ["market", "events", "ideas"] as const;
+export const PayloadKey = z.enum(PAYLOAD_KEYS);
+export type PayloadKey = z.infer<typeof PayloadKey>;
+
+/** The dataset a payload is published as (ADR 0011 Parts). */
+export const payloadDataset = (key: PayloadKey) => `payload_${key}` as const;
+/** The one Part of a payload dataset. */
+export const PAYLOAD_PART = "body";
+
+/** One index row of the Indices section; a figure the source did not give is null. */
+export const IndexLevel = z.object({
+  name: z.string().min(1),
+  close: z.number().nullable(),
+  change_pct: z.number().nullable(),
+  pe: z.number().nullable(),
+  pb: z.number().nullable(),
+  div_yield: z.number().nullable(),
+});
+export type IndexLevel = z.infer<typeof IndexLevel>;
+
+/** `market.indices`: the newest day's indices, that day's breadth, and recent days that have prices but no index close. */
+export const MarketIndices = z.object({
+  as_of: IsoDate.nullable(),
+  missing_days: z.array(IsoDate),
+  breadth: z.object({
+    advances: z.number().int().min(0),
+    declines: z.number().int().min(0),
+    unchanged: z.number().int().min(0),
+  }),
+  indices: z.array(IndexLevel),
+});
+export type MarketIndices = z.infer<typeof MarketIndices>;
+
+/** One category's cash figures for a day, in rupees crore. */
+export const FlowAmounts = z.object({ buy: z.number(), sell: z.number(), net: z.number() });
+export type FlowAmounts = z.infer<typeof FlowAmounts>;
+
+/** `market.flows`: FII and DII cash buy, sell and net, the last 20 saved days newest first (the first is the latest day), the
+ *  first day ever saved, and trading days with prices but no saved file (named, never a zero row). */
+export const MarketFlows = z.object({
+  as_of: IsoDate.nullable(),
+  since: IsoDate.nullable(),
+  missing_days: z.array(IsoDate),
+  days: z.array(z.object({ date: IsoDate, fii: FlowAmounts, dii: FlowAmounts })),
+});
+export type MarketFlows = z.infer<typeof MarketFlows>;
+
+/** One stock in the movers lists; `name` is null when the master list does not know the stock. */
+export const Mover = z.object({
+  symbol: z.string().min(1),
+  name: z.string().nullable(),
+  close: z.number(),
+  change_pct: z.number(),
+  turnover_cr: z.number(),
+});
+export type Mover = z.infer<typeof Mover>;
+
+/** `market.movers`: the day's top gainers and losers among stocks that traded at least `floor_cr` crore rupees. */
+export const MarketMovers = z.object({
+  as_of: IsoDate.nullable(),
+  floor_cr: z.number(),
+  gainers: z.array(Mover),
+  losers: z.array(Mover),
+  unnamed: z.number().int().min(0),
+});
+export type MarketMovers = z.infer<typeof MarketMovers>;
+
+/** `market.sector`: each sector index's 1-day, 1-month and 3-month change in percent and a mood from its 3 months against the
+ *  Nifty 50, strongest first. A move or a mood is null when the index lacks the closes to say it. */
+export const SectorMood = z.object({
+  name: z.string().min(1),
+  d1: z.number().nullable(),
+  m1: z.number().nullable(),
+  m3: z.number().nullable(),
+  mood: z.enum(["strong", "flat", "weak"]).nullable(),
+});
+export type SectorMood = z.infer<typeof SectorMood>;
+
+export const MarketSector = z.object({ as_of: IsoDate.nullable(), sectors: z.array(SectorMood) });
+export type MarketSector = z.infer<typeof MarketSector>;
+
+/** A stock a story affects, as Haiku tagged it (the news_tag Job): which way it moves the stock and the one-line impact in both languages. */
+export const StoryStock = z.object({
+  symbol: z.string().min(1),
+  name: z.string().min(1),
+  direction: z.enum(["good", "bad", "mixed"]),
+  why_en: z.string().min(1),
+  why_bn: z.string().min(1),
+});
+export type StoryStock = z.infer<typeof StoryStock>;
+
+/** One news story: its best report's link and thumbnail ("" when no source gave a picture), how many sources told it, the time
+ *  of its first report (India offset) and the stocks it affects. */
+export const NewsStory = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  link: z.string().startsWith("https://"),
+  source: z.string().min(1),
+  source_count: z.number().int().min(1),
+  published_at: z.string(),
+  thumbnail: z.string(),
+  stocks: z.array(StoryStock),
+});
+export type NewsStory = z.infer<typeof NewsStory>;
+
+/** `market.news`: the newest 100 stories of the newest story's day and the two before it, newest first. `as_of` is that
+ *  newest story's day; null when no story is held. */
+export const MarketNews = z.object({
+  as_of: IsoDate.nullable(),
+  stories: z.array(NewsStory).max(100),
+});
+export type MarketNews = z.infer<typeof MarketNews>;
+
+export const MarketPayloadBody = z.object({
+  version: z.literal(1),
+  sections: z.object({
+    indices: MarketIndices.optional(),
+    sector: MarketSector.optional(),
+    flows: MarketFlows.optional(),
+    movers: MarketMovers.optional(),
+    news: MarketNews.optional(),
+  }),
+});
+export type MarketPayloadBody = z.infer<typeof MarketPayloadBody>;
+
+export const PayloadEnvelope = z.object({
+  key: PayloadKey,
+  as_of: IsoDate.nullable(),
+  built_at: z.string(),
+  /** sha256 of the canonical body: the response's ETag. */
+  hash: z.string().min(8),
+  body: z.object({ version: z.literal(1), sections: z.object({}).catchall(z.unknown()) }),
+});
+export type PayloadEnvelope = z.infer<typeof PayloadEnvelope>;
+
+/** What `GET /api/payload/market` answers: the envelope with the market sections typed. */
+export const MarketPayload = PayloadEnvelope.extend({
+  key: z.literal("market"),
+  body: MarketPayloadBody,
+});
+export type MarketPayload = z.infer<typeof MarketPayload>;
+
+/** The kinds of filing that become an event (the Job's `ALLOWED_SUBJECTS` names the subjects behind each). */
+export const EVENT_KINDS = [
+  "results",
+  "board_meeting",
+  "orders",
+  "management",
+  "analyst_meet",
+  "dividend",
+  "buy_back",
+] as const;
+export const EventKind = z.enum(EVENT_KINDS);
+export type EventKind = z.infer<typeof EventKind>;
+
+/** One filing in the Events section: what a company told the exchange that matters. */
+export const EventRow = z.object({
+  id: z.string().min(1),
+  isin: z.string().min(1),
+  source: z.enum(["nse", "bse"]),
+  kind: EventKind,
+  headline: z.string().min(1),
+  summary: z.string(),
+  /** The filing itself (a PDF on the exchange's site). */
+  url: z.string(),
+  /** When the exchange published it, with the Indian offset. */
+  disclosed_at: z.string(),
+});
+export type EventRow = z.infer<typeof EventRow>;
+
+/** `events.events`: the last three filing days, newest first, at most 300 rows; the sources that gave nothing in that window are named. */
+export const EventsSection = z.object({
+  as_of: IsoDate.nullable(),
+  since: IsoDate.nullable(),
+  missing_sources: z.array(z.enum(["nse", "bse"])),
+  events: z.array(EventRow).max(300),
+});
+export type EventsSection = z.infer<typeof EventsSection>;
+
+export const EventsPayloadBody = z.object({
+  version: z.literal(1),
+  sections: z.object({ events: EventsSection.optional() }),
+});
+
+/** What `GET /api/payload/events` answers: the envelope with the Events section typed. Today's Events section reads it. */
+export const EventsPayload = PayloadEnvelope.extend({
+  key: z.literal("events"),
+  body: EventsPayloadBody,
+});
+export type EventsPayload = z.infer<typeof EventsPayload>;
+
+/** The reason a stock is on the Ideas list: one plain sentence in both languages. */
+export const IdeaWhy = z.object({
+  key: z.string().min(1),
+  en: z.string().min(1),
+  bn: z.string().min(1),
+});
+export type IdeaWhy = z.infer<typeof IdeaWhy>;
+
+/** `ideas.ranking`: every stock the momentum ranking ranked, best first, as columns (a stock's rank is its place in them) with
+ * `sector` an index into `sectors` (-1: none known), and the sentence for each of the first stocks (`top`). Figures are percent;
+ * `m6` and `m12` are the rise from six and twelve months ago to a month ago, `gap` the distance below the 1-year high. */
+export const IdeasRanking = z.object({
+  as_of: IsoDate.nullable(),
+  universe: z.number().int().min(0),
+  ranked: z.number().int().min(0),
+  sectors: z.array(z.string()),
+  table: z.object({
+    symbol: z.array(z.string()),
+    name: z.array(z.string()),
+    sector: z.array(z.number().int()),
+    close: z.array(z.number()),
+    day: z.array(z.number().nullable()),
+    m6: z.array(z.number().nullable()),
+    m12: z.array(z.number().nullable()),
+    gap: z.array(z.number().nullable()),
+  }),
+  top: z.array(z.object({ symbol: z.string().min(1), why: IdeaWhy })),
+});
+export type IdeasRanking = z.infer<typeof IdeasRanking>;
+
+/** What `GET /api/payload/ideas` answers: the envelope with the Ideas ranking typed. */
+export const IdeasPayload = PayloadEnvelope.extend({
+  key: z.literal("ideas"),
+  body: z.object({
+    version: z.literal(1),
+    sections: z.object({ ranking: IdeasRanking.optional() }),
+  }),
+});
+export type IdeasPayload = z.infer<typeof IdeasPayload>;
+
+/** The sections of a stock's payload: a Part each in the dataset `payload_stock`, one run a price day. */
+export const STOCK_SECTIONS = ["head", "chart", "call", "rank", "news", "results"] as const;
+export const StockSection = z.enum(STOCK_SECTIONS);
+export type StockSection = z.infer<typeof StockSection>;
+
+/** The Part that holds one section of one stock: `reliance.chart`. A symbol's `&` is spelled `-and-` (a Part name allows
+ * only a-z, 0-9, `_`, `.` and `-`); the Job's `stock_part_name` makes the same name. */
+export const stockPart = (symbol: string, section: StockSection) =>
+  `${symbol.toLowerCase().replaceAll("&", "-and-")}.${section}`;
+
+/** `stock.head`: who the stock is, its last two closes and the share of the day's volume taken for delivery (percent; null
+ *  when the exchange's file gave none). */
+export const StockHead = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  name: z.string().min(1),
+  isin: z.string().min(1),
+  exchange: z.string().min(1),
+  close: z.number(),
+  prev_close: z.number().nullable(),
+  delivery_pct: z.number().nullable(),
+});
+export type StockHead = z.infer<typeof StockHead>;
+
+/** `stock.chart`: the chart columns with the day they end on. */
+export const StockChart = ChartResponse.extend({ as_of: IsoDate });
+export type StockChart = z.infer<typeof StockChart>;
+
+/** `stock.call`: the mechanical forecast of one stock (the stock_call Job): the verdict with its chance and price range for the
+ * horizon, the two levels (the range's edges), the walk-forward cases behind the base rate, and the reasons in both languages.
+ * A stock the history is too thin for says "No view yet" with no chance and no range. */
+export const CALL_VERDICTS = ["Buy", "Watch", "Hold", "Weak", "Sell", "No view yet"] as const;
+export const StockCall = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  verdict: z.enum(CALL_VERDICTS),
+  chance: z.number().min(0).max(1).nullable(),
+  horizon_days: z.number().int().positive(),
+  months: z.number().int().positive(),
+  low: z.number().nullable(),
+  likely: z.number().nullable(),
+  high: z.number().nullable(),
+  could_rise_to: z.number().nullable(),
+  sell_at_once_at: z.number().nullable(),
+  base_rate: z.number().min(0).max(1).nullable(),
+  base_cases: z.number().int().min(0),
+  limited: z.boolean(),
+  sentences: z.array(
+    z.object({ key: z.string().min(1), en: z.string().min(1), bn: z.string().min(1) }),
+  ),
+});
+export type StockCall = z.infer<typeof StockCall>;
+
+/** `stock.news`: the newest 20 stories of the last 14 days that name this stock, newest first. `as_of` is the price day the Part
+ *  joins (every stock Part of a run shares it); each story carries its own time. */
+export const StockNews = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  stories: z.array(NewsStory).min(1).max(20),
+});
+export type StockNews = z.infer<typeof StockNews>;
+
+/** `stock.rank`: the stock's place in the momentum ranking (the rank Job): 1 is the best of `of` ranked stocks; `score` is the
+ * Family's vote from 0 to 1. A stock that is not ranked has no rank Part. */
+export const StockRank = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  rank: z.number().int().min(1),
+  of: z.number().int().min(1),
+  score: z.number().min(0).max(1),
+});
+export type StockRank = z.infer<typeof StockRank>;
+
+/** `stock.results` (the results Job): the stock's filed quarters newest first, each with its rise or fall in percent on the same
+ *  quarter a year earlier (null when that quarter was not filed), the price-to-earnings figure from the close over the last four
+ *  quarters' EPS (null when there are not four quarters in a row or the year was a loss), and the plain sentences. Money is in rupees
+ *  crore, as filed. `as_of` is the price day the Part joins; each quarter carries its own end and filing day. A stock with no filing
+ *  has no results Part. */
+export const StockResults = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  quarters: z
+    .array(
+      z.object({
+        period_end: IsoDate,
+        filed_on: IsoDate,
+        basis: z.enum(["consolidated", "standalone"]),
+        revenue_cr: z.number().nullable(),
+        revenue_yoy: z.number().nullable(),
+        profit_cr: z.number().nullable(),
+        profit_yoy: z.number().nullable(),
+        eps: z.number().nullable(),
+      }),
+    )
+    .min(1)
+    .max(8),
+  valuation: z
+    .object({
+      price: z.number(),
+      price_on: IsoDate,
+      eps_ttm: z.number(),
+      pe: z.number(),
+      through: IsoDate,
+    })
+    .nullable(),
+  sentences: z.array(
+    z.object({ key: z.string().min(1), en: z.string().min(1), bn: z.string().min(1) }),
+  ),
+});
+export type StockResults = z.infer<typeof StockResults>;
+
+const stockEnvelope = <S extends StockSection, B extends z.ZodType>(section: S, body: B) =>
+  z.object({
+    key: z.literal("stock"),
+    symbol: z.string().min(1),
+    section: z.literal(section),
+    as_of: IsoDate,
+    hash: z.string().min(8),
+    body,
+  });
+/** What `GET /api/payload/stock/:symbol/head` and `.../chart` answer: one stock's section with its hash (the ETag). */
+export const StockHeadPayload = stockEnvelope("head", StockHead);
+export type StockHeadPayload = z.infer<typeof StockHeadPayload>;
+export const StockChartPayload = stockEnvelope("chart", StockChart);
+export type StockChartPayload = z.infer<typeof StockChartPayload>;
+export const StockCallPayload = stockEnvelope("call", StockCall);
+export type StockCallPayload = z.infer<typeof StockCallPayload>;
+export const StockNewsPayload = stockEnvelope("news", StockNews);
+export type StockNewsPayload = z.infer<typeof StockNewsPayload>;
+export const StockResultsPayload = stockEnvelope("results", StockResults);
+export type StockResultsPayload = z.infer<typeof StockResultsPayload>;
+export const StockRankPayload = stockEnvelope("rank", StockRank);
+export type StockRankPayload = z.infer<typeof StockRankPayload>;
+/** A Part of the dataset `payload_stock`, whatever its section. */
+export const StockPartEnvelope = z.object({
+  key: z.literal("stock"),
+  symbol: z.string().min(1),
+  section: StockSection,
+  as_of: IsoDate,
+  hash: z.string().min(8),
+  body: z.object({}).catchall(z.unknown()),
+});

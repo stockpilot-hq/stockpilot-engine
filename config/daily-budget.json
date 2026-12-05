@@ -1,0 +1,268 @@
+{
+  "_why": "50% of the free D1 day (5,000,000 rows read, 100,000 written). Every later data ticket adds its line. If a total fails, fix the route or Job; never raise a cap.",
+  "caps": {
+    "rows_read": 2500000,
+    "rows_written": 50000
+  },
+  "opens_per_day": {
+    "today": 100,
+    "watchlist": 50,
+    "ideas": 25,
+    "stock": 80,
+    "market": 30,
+    "portfolio": 5,
+    "funds": 5,
+    "tax_itr": 5
+  },
+  "screens": {
+    "today": ["auth", "today", "stock_payload", "record", "feedback", "marks", "trades"],
+    "watchlist": ["auth", "watchlist", "marks", "trades"],
+    "ideas": ["auth", "payload", "marks", "trades"],
+    "stock": ["auth", "stock_page", "stock_payload", "analyse", "marks", "trades"],
+    "market": ["auth", "payload"],
+    "portfolio": ["auth", "portfolio", "trades"],
+    "funds": ["auth", "funds_list", "fund_page"],
+    "tax_itr": ["auth", "tax_itr"]
+  },
+  "routes": {
+    "auth": {
+      "ceiling": 2,
+      "paths": ["/api/me"],
+      "probe": []
+    },
+    "payload": {
+      "ceiling": 4,
+      "paths": ["/api/payload/:key"],
+      "probe": ["/api/payload/market"]
+    },
+    "today": {
+      "ceiling": 1000,
+      "paths": ["/api/today"],
+      "probe": ["/api/today"],
+      "_why": "#378: the owner's small tables (about 30 holdings, 40 watched, the month's budget and buys) plus a head Part and a call Part for each held or watched stock (about 70 stocks x 2 x 2 rows) and the events and market payload Parts: about 600 rows, under this ceiling"
+    },
+    "watchlist": {
+      "ceiling": 1000,
+      "paths": ["/api/watchlist"],
+      "probe": ["/api/watchlist"]
+    },
+    "stock_page": {
+      "ceiling": 600,
+      "paths": ["/api/stocks/:symbol", "/api/facts/:symbol", "/api/calls/:symbol"],
+      "probe": ["/api/stocks/ARTX", "/api/facts/ARTX", "/api/calls/ARTX"]
+    },
+    "stock_payload": {
+      "ceiling": 8,
+      "paths": ["/api/payload/stock/:symbol/:section"],
+      "probe": [
+        "/api/payload/stock/ARTX/head",
+        "/api/payload/stock/ARTX/chart",
+        "/api/payload/stock/ARTX/call",
+        "/api/payload/stock/ARTX/news"
+      ],
+      "_why": "a stock open reads its head, chart, call and news Parts: a pointer and a Part each (#380 adds news, and the call Part of #377 was not probed)"
+    },
+    "analyse": {
+      "_why": "#386: the stock pane's Analyse section reads the newest stored answer (analyse_calls, indexed by symbol and day: 1 row), today's Job run (1 row) and the usual run time (the last 5 finished runs of the kind, by index)",
+      "ceiling": 12,
+      "paths": ["/api/analyse/:symbol"],
+      "probe": ["/api/analyse/ARTX"]
+    },
+    "trades": {
+      "_why": "#381: the stock pane's chart draws our buys and sells as dots, so every stock open reads the trades",
+      "ceiling": 500,
+      "paths": ["/api/portfolio/trades"],
+      "probe": ["/api/portfolio/trades"]
+    },
+    "portfolio": {
+      "ceiling": 6000,
+      "paths": ["/api/portfolio/overview", "/api/portfolio/holdings"],
+      "probe": ["/api/portfolio/overview", "/api/portfolio/holdings"]
+    },
+    "tax_itr": {
+      "ceiling": 6000,
+      "paths": ["/api/itr/pack", "/api/money/tax"],
+      "probe": ["/api/itr/pack", "/api/money/tax"]
+    },
+    "fund_page": {
+      "ceiling": 300,
+      "paths": ["/api/funds/:id"],
+      "probe": ["/api/funds/MADE0001"]
+    },
+    "funds_list": {
+      "ceiling": 20,
+      "paths": ["/api/funds"],
+      "probe": ["/api/funds?limit=1000"]
+    },
+    "record": {
+      "ceiling": 2320,
+      "paths": ["/api/record"],
+      "probe": ["/api/record"]
+    },
+    "feedback": {
+      "ceiling": 100,
+      "paths": ["/api/feedback"],
+      "probe": ["/api/feedback"]
+    },
+    "marks": {
+      "ceiling": 300,
+      "paths": ["/api/marks"],
+      "probe": ["/api/marks"]
+    },
+    "email": {
+      "_why": "#384: the morning email page builds Today (the same reads as the today route) for the Apps Script at 08:45 (secret-guarded, /api/email/owner and /api/email/father: the same build, not probed twice) and for the owner's Admin preview; once a day by the sender plus a few previews, counted in the 'morning email' Jobs line",
+      "ceiling": 1000,
+      "paths": ["/api/email/preview/:who"],
+      "probe": ["/api/email/preview/owner"]
+    }
+  },
+  "not_on_a_screen_open": {
+    "_why": "Person-facing GET routes that read D1 but no screen opens as part of its normal load (menus, admin, one-off tools, routes the old Market and News panes still call until their tickets rebuild them). A ticket that puts one on a screen moves it into `routes` with a ceiling.",
+    "paths": [
+      "/api/admin/state",
+      "/api/calls",
+      "/api/calls/compare",
+      "/api/data/:dataset",
+      "/api/documents/:id",
+      "/api/errors",
+      "/api/fund-calls",
+      "/api/fund-holdings",
+      "/api/fund-holdings/:id",
+      "/api/flags",
+      "/api/job/run",
+      "/api/layout",
+      "/api/lists",
+      "/api/market/indices",
+      "/api/money/calendar",
+      "/api/money/risk",
+      "/api/money/rsu",
+      "/api/money/xirr",
+      "/api/notes/nightly",
+      "/api/og",
+      "/api/ping",
+      "/api/portfolio/corporate-actions",
+      "/api/portfolio/settings",
+      "/api/postmortems",
+      "/api/publish/runs",
+      "/api/stocks/:symbol/history",
+      "/api/stocks/info",
+      "/api/sync",
+      "/api/whatsnew",
+      "/api/whatsnew/unseen",
+      "/kite/callback",
+      "/kite/login"
+    ]
+  },
+  "jobs": {
+    "_why": "rows_read and rows_written are D1 rows per daily run. `platform` Jobs are modules under py/stockpilot/jobs that declare SOURCES; each must have a line. A recorded run must not report more D1 rows (2 per payload sent: its Part and the run record) than its line.",
+    "prices_nse": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    "master": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0
+    },
+    "indices": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 2
+    },
+    "flows": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 2
+    },
+    "movers": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 2
+    },
+    "announcements": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 3
+    },
+    "stock_chart": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "its Parts (a head and a chart per stock) and the run record are counted in the 'stock payloads' line below"
+    },
+    "news_feed": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#386: it keeps the `news_feed` model table (a release asset) and publishes no payload; news_tag does"
+    },
+    "news_tag": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 2,
+      "_why": "#386: the `news` section of the market payload (its Part and the run record), the same one #380's news_feed wrote. Its per-stock `news` Parts (one for each stock a story of the last 14 days is tagged to, about 400 on a day with 600 stories) and the run record are counted in the 'stock payloads' line below. The model calls (at most 30 a run, Haiku) are no database rows: the Worker's answer gate writes one cache row per call, counted in 'records'"
+    },
+    "stock_call": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "its Parts (a call per stock, about 2,600) and the run record are counted in the 'stock payloads' line below, which holds a head, a chart and a call per stock (about 7,800)"
+    },
+    "rank": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "the `ideas` payload (2 rows: its Part and the run record) is counted in 'screen payloads' and its rank Part per ranked stock (at most about 2,000, the stocks above the liquidity floor) in 'stock payloads'"
+    },
+    "results": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#382: it keeps the `results` model table (a release asset) and the filings it fetched (raw files, release assets); its `results` Part for each followed stock (at most 30 today, the stocks of `SYMBOLS`) and the run record are counted in the 'stock payloads' line below, with the old Parts dropped at the next finish"
+    },
+    "morning run": {
+      "_why": "#384: morning.yml (07:40 IST) runs prices_nse, master, indices, announcements, flows, movers, news_feed, news_tag, stock_chart, stock_call, rank and results once a day. Every row they write is in the Jobs lines above and the payload lines below; the workflow adds none of its own. Its reads are the email page (the 'email' route, twice a day with one preview) and the Haiku answers' cache rows, counted in 'records'",
+      "rows_read": 3000,
+      "rows_written": 0
+    },
+    "stock payloads": {
+      "_why": "a head, a chart, a call and (for ranked stocks) a rank per stock, a row each: about 7,800 for 2,600 stocks and 2,000 more for the ranks, plus a news Part for each stock a recent story names (#380, about 400 and at most 600) and a results Part for each followed stock (#382, at most 30, and the same number of old Parts dropped)",
+      "rows_read": 0,
+      "rows_written": 10700
+    },
+    "fund payloads": {
+      "rows_read": 0,
+      "rows_written": 1600
+    },
+    "screen payloads": {
+      "rows_read": 0,
+      "rows_written": 100
+    },
+    "search": {
+      "rows_read": 0,
+      "rows_written": 8
+    },
+    "run records": {
+      "rows_read": 0,
+      "rows_written": 100
+    },
+    "records (call log, scores, news judgements, post-mortems, fund calls)": {
+      "rows_read": 0,
+      "rows_written": 3000
+    },
+    "people writes (Kite sync, marks, feedback)": {
+      "rows_read": 0,
+      "rows_written": 10000
+    },
+    "documents (upload)": {
+      "_why": "documents.yml, started by the Worker per upload (#368): the page POST writes at most 25 uploads rows and one upload_status per file; the Job reads at most 25 pieces, writes up to 5,000 trades for a first statement, then deletes the pieces.",
+      "rows_read": 25,
+      "rows_written": 5100
+    },
+    "all Jobs together": {
+      "rows_read": 60000,
+      "rows_written": 0
+    }
+  }
+}

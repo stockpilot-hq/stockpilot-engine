@@ -4,6 +4,28 @@ import pytest
 from stockpilot import store
 
 
+@pytest.fixture(scope="session")
+def real_run(tmp_path_factory):
+    """The platform Jobs run once over the whole recorded window on the real recordings: (releases, reports by Job name)."""
+    from helpers import REAL_END, REAL_ENV, REAL_START
+
+    from stockpilot.jobs import announcements, flows, indices, master, movers, prices_nse, rank, results, stock_chart
+    from stockpilot.platform import Job, run
+    from stockpilot.platform.releases import DirReleases
+
+    class Sink:  # a payload sink that only counts, so each report says how many D1 payloads a day's run would send
+        def publish(self, key, envelope):
+            pass
+
+        def publish_stock(self, as_of, parts):
+            pass
+
+    store = DirReleases(tmp_path_factory.mktemp("real_run"))
+    mods = dict(prices_nse=prices_nse, master=master, indices=indices, announcements=announcements, flows=flows, movers=movers, stock_chart=stock_chart, rank=rank, results=results)
+    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, payload_sink=Sink())
+    return store, {r.name: r for r in reports}
+
+
 @pytest.fixture
 def db(tmp_path):
     return store.open(tmp_path / "sp.duckdb")

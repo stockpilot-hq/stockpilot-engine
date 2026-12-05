@@ -29,7 +29,13 @@ it("C-133-1 with no key set on the Worker the route stays closed for everyone", 
 it("C-133-1 the summary gives raw rows only (holdings, trades, actions, closes)", async () => {
   const t = await makeApp({ env: { NOTE_TASK_KEY: KEY } as never });
   const body = (await (await get(t, KEY)).json()) as Record<string, unknown>;
-  expect(Object.keys(body).sort()).toEqual(["closes", "corporate_actions", "day", "holdings", "trades"]);
+  expect(Object.keys(body).sort()).toEqual([
+    "closes",
+    "corporate_actions",
+    "day",
+    "holdings",
+    "trades",
+  ]);
 });
 
 it("C-133-1 the note is written back through the API with the task's key, and read by a person", async () => {

@@ -52,5 +52,19 @@
   "outside": "ভারতের বাইরে",
   "statementOn": "{d} তারিখের স্টেটমেন্ট",
   "budgetOwners": "মাসিক বাজেট শুধু মালিকেরা দেখেন।",
-  "budgetFail": "বাজেট সেভ করা যায়নি। আবার চেষ্টা করুন।"
+  "budgetFail": "বাজেট সেভ করা যায়নি। আবার চেষ্টা করুন।",
+  "portfolio": "Portfolio",
+  "srcT": "যে পথে কেনা",
+  "srcAll": "সব",
+  "srcKite": "Kite",
+  "srcSc": "Smallcase",
+  "hHolding": "Holding",
+  "hGain": "লাভ",
+  "hShare": "Portfolio-র",
+  "lotQ": "শেয়ার",
+  "tLeft": "এ মাসে invest করার বাকি",
+  "setBudget": "মাসের budget",
+  "budgetSet": "Budget বদলেছে। পরের run থেকে চলবে।",
+  "change": "বদলান",
+  "pMix": "কী কী আছে"
 }

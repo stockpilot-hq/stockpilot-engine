@@ -45,7 +45,12 @@ it("a signed load writes the holdings and lots into the owner tables, once howev
   for (let i = 0; i < 2; i++) {
     const res = await t.signed("POST", "/api/holdings/outside-india", body);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, holdings: 1, lots: 2 });
+    expect(await res.json()).toEqual({
+      ok: true,
+      holdings: 1,
+      lots: 2,
+      lots_written: i === 0 ? 2 : 0,
+    });
   }
   expect(await count(t.db, "fidelity_holdings")).toBe(1);
   expect(await count(t.db, "fidelity_lots")).toBe(2);

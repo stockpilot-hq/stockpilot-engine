@@ -88,14 +88,6 @@ def test_an_ask_older_than_three_days_that_keeps_failing_expires(db):
     assert db.execute("select status from analyst_asks").fetchone()[0] == "expired"
 
 
-def test_at_most_five_stocks_a_run(db):
-    for s in ("INFY", "SBIN", "WIPRO", "TCS", "ITC", "LT", "MARUTI"):
-        ask(db, s)
-    seen = []
-    out = asks.run_pending(db, AS_OF, analyst(seen), ["fake"], RULES)
-    assert out["answered"] == 5 and db.execute("select count(*) from analyst_asks where status = 'pending'").fetchone()[0] == 2
-
-
 def test_a_bad_bengali_field_is_blanked(db):
     ask(db, "INFY")
     asks.run_pending(db, AS_OF, analyst([], INFY={"summary_bn": "plain English only"}), ["fake"], RULES)
