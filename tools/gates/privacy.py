@@ -9,6 +9,7 @@ from dataclasses import dataclass
 PAN = re.compile(r"(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9])")
 DUMMY_PAN = re.compile(r"^(ABCDE1234F|([A-Z])\2{4}(\d)\3{3}\2)$")  # obvious placeholders
 ISIN = re.compile(r"(?<![A-Za-z0-9])IN[EF][0-9A-Z]{8}[0-9](?![A-Za-z0-9])")
+PLACEHOLDER_ISIN = "INE000"  # no issuer has this code: tests use it for invented stocks (owner's change, 5 Dec 2026)
 RUPEES = re.compile(r"(?:₹|\bRs\.?|\bINR)\s?\d[\d,]*(?:\.\d+)?", re.I)
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 SAFE_EMAIL = re.compile(r"^(noreply|no-reply)@|@(example\.com|[\w.-]*\.test|users\.noreply\.github\.com|anthropic\.com|google\.com)$", re.I)
@@ -20,6 +21,16 @@ ACCOUNT_CONTEXT = re.compile(r"\baccounts?\b|\ba/c\b|\bacct\b|\bfolio\b|client[ 
 # details filings print. Those rules are off in this folder only (ticket #373); a name from the deny list and a PAN still fail.
 PUBLIC_DATA_DIR = "py/tests/fixtures/"
 PUBLIC_DATA_RULES = frozenset({"isin", "rupee-amount", "email", "account-number"})
+
+
+# Tests and the e2e checks hold invented share prices and the prices of public stocks. Only the rupee-amount rule is off for
+# them (owner's change, 5 Dec 2026): a name, PAN, email, account number and real ISIN still fail there.
+TEST_FILE = re.compile(r"(^|/)test_[^/]*\.py$|_test\.py$|\.test\.(ts|tsx|js|jsx|mjs)$")
+E2E_CHECKS = "tools/e2e/checks.json"
+
+
+def rupees_allowed(where):
+    return where == E2E_CHECKS or bool(TEST_FILE.search(where))
 
 
 class NoDenyList(Exception):
@@ -50,9 +61,9 @@ def scan_text(where, text, deny_terms, first_line=1):
         low = line.lower()
         if any(not DUMMY_PAN.match(m.group(0)) for m in PAN.finditer(line)):
             found.append(Finding(where, n, "pan"))
-        if ISIN.search(line):
+        if any(not m.group(0).startswith(PLACEHOLDER_ISIN) for m in ISIN.finditer(line)):
             found.append(Finding(where, n, "isin"))
-        if RUPEES.search(line):
+        if RUPEES.search(line) and not rupees_allowed(where):
             found.append(Finding(where, n, "rupee-amount"))
         if any(not SAFE_EMAIL.search(m.group(0)) for m in EMAIL.finditer(line)):
             found.append(Finding(where, n, "email"))
