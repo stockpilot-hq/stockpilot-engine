@@ -17,12 +17,22 @@ import { applyStored } from "../theme/theme";
 import { WordsProvider } from "../words";
 import enWords from "../words/shell.en.json";
 import { morePane, Shell } from "./index";
+import { ListAndPane } from "./ListAndPane";
 
+const ROWS = [{ id: "a" }, { id: "b" }, { id: "c" }];
+const List = () => (
+  <ListAndPane
+    items={ROWS}
+    label="Stocks"
+    renderRow={(r) => <span>{r.id}</span>}
+    renderPane={(r) => <p>{r.id}</p>}
+  />
+);
 const stub = (id: string): Pane => ({
   id,
   path: `/${id}`,
   titleKey: `shell.nav.${id}`,
-  Component: () => <h1>{id}</h1>,
+  Component: id === "today" ? List : () => <h1>{id}</h1>,
 });
 const SCREENS = ["today", "watchlist", "market", "ideas", "portfolio", "admin"];
 const panes = [...SCREENS.map(stub), morePane];

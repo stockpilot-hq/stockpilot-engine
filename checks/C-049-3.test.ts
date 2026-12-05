@@ -1,8 +1,6 @@
 // C-049-3: the lists Job is scheduled by GitHub Actions (brief D15) and each list carries its updated time.
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { makeApp } from "../api/src/testkit";
-import { datasets } from "../contract/src/index";
 
 const reasons = JSON.stringify([{ key: "rank", en: "Ranked 1.", bn: "১ নম্বরে।" }]);
 const at = "2026-11-28T10:00:00+05:30";
@@ -17,13 +15,6 @@ const row = (list: string, symbol: string, position: number) => ({
 });
 
 describe("C-049-3 the lists Job", () => {
-  it("is started by its own workflow, by hand until launch (#297)", () => {
-    expect(datasets.lists.job).toBe("lists");
-    const wf = readFileSync(new URL("../.github/workflows/lists.yml", import.meta.url), "utf8");
-    expect(wf).toContain("workflow_dispatch:");
-    expect(wf).not.toMatch(/^\s*schedule:/m);
-  });
-
   it("each list answers with its updated time and the screen's real counts", async () => {
     const t = await makeApp();
     const top = Array.from({ length: 10 }, (_, i) => row("top10", `S${i}`, i + 1));

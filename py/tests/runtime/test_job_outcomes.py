@@ -15,7 +15,7 @@ SHA = "0123456789abcdef0123456789abcdef01234567"
 @pytest.fixture
 def run(monkeypatch, capsys):
     """Run `main` for a Job whose handler is given; returns (exit code or raised error, worker, reports, output)."""
-    def go(handler, worker=None, args=("calendar", "--day", "2026-11-27"), mutate=None):
+    def go(handler, worker=None, args=("feeds", "--day", "2026-11-27"), mutate=None):
         w = worker or FakeRuntimeWorker()
         reports: list[dict] = []
         orig = w.transport
@@ -42,13 +42,13 @@ def run(monkeypatch, capsys):
 
 
 def publishes(ctx):
-    ctx.publish("calendar", [{"id": "a"}], source="t")
+    ctx.publish("feeds", [{"id": "a"}], source="t")
     return "ok"
 
 
 def test_ok_run_reports_ok_and_names_the_commit(run):
     code, w, reports, out = run(publishes)
-    assert code == 0 and w.runs["calendar|all|2026-11-27"]["status"] == "done"
+    assert code == 0 and w.runs["feeds|all|2026-11-27"]["status"] == "done"
     assert [r["outcome"] for r in reports] == ["ok"]
     assert f"commit {SHA[:12]}" in out
 
@@ -58,18 +58,18 @@ def test_already_ran_today_reads_skipped_not_green(run):
     run(publishes, w)
     code, _, reports, out = run(publishes, w)
     assert code == 0
-    assert reports == [{"job": "calendar", "outcome": "refused", "rows": 0, "detail": reports[0]["detail"]}]
+    assert reports == [{"job": "feeds", "outcome": "refused", "rows": 0, "detail": reports[0]["detail"]}]
     assert reports[0]["detail"].startswith("skipped: duplicate")
     assert "skipped: duplicate" in out and f"commit {SHA[:12]}" in out
 
 
 def test_locked_reads_skipped_and_runs_nothing(run):
     w = FakeRuntimeWorker()
-    w.refuse_begin = (423, "locked: another calendar Job is running")
+    w.refuse_begin = (423, "locked: another feeds Job is running")
     ran = []
     code, _, reports, out = run(lambda ctx: ran.append(1), w)
     assert code == 0 and ran == []
-    assert reports[0]["outcome"] == "refused" and reports[0]["detail"] == "skipped: locked: another calendar Job is running"
+    assert reports[0]["outcome"] == "refused" and reports[0]["detail"] == "skipped: locked: another feeds Job is running"
     assert "skipped: locked" in out and f"commit {SHA[:12]}" in out
 
 
@@ -78,7 +78,7 @@ def test_failure_reports_error_and_names_the_commit(run):
         raise RuntimeError("source down")
     err, w, reports, out = run(boom)
     assert isinstance(err, RuntimeError)
-    assert w.runs["calendar|all|2026-11-27"]["status"] == "failed"
+    assert w.runs["feeds|all|2026-11-27"]["status"] == "failed"
     assert reports[0]["outcome"] == "error" and f"commit {SHA[:12]}" in out
 
 
@@ -112,16 +112,16 @@ def test_a_duplicate_skip_is_a_warning_with_a_one_line_summary(run, summary):
     run(publishes, w)
     code, _, reports, out = run(publishes, w)
     reason = reports[0]["detail"].removeprefix("skipped: ")
-    assert code == 0 and reason.startswith("duplicate") and _warns(out, "calendar", reason)
-    assert summary() == f"Skipped: calendar: {reason}\n"
+    assert code == 0 and reason.startswith("duplicate") and _warns(out, "feeds", reason)
+    assert summary() == f"Skipped: feeds: {reason}\n"
 
 
 def test_a_locked_skip_is_a_warning_with_a_one_line_summary(run, summary):
     w = FakeRuntimeWorker()
-    w.refuse_begin = (423, "locked: another calendar Job is running")
+    w.refuse_begin = (423, "locked: another feeds Job is running")
     _, _, _, out = run(lambda ctx: None, w)
-    assert _warns(out, "calendar", "locked: another calendar Job is running")
-    assert summary() == "Skipped: calendar: locked: another calendar Job is running\n"
+    assert _warns(out, "feeds", "locked: another feeds Job is running")
+    assert summary() == "Skipped: feeds: locked: another feeds Job is running\n"
 
 
 def test_a_shut_market_skip_is_a_warning_with_a_one_line_summary(run, summary):
