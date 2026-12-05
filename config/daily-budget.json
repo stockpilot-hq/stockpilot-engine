@@ -109,6 +109,11 @@
   },
   "jobs": {
     "_why": "rows_read and rows_written are D1 rows per daily run. `platform` Jobs are modules under py/stockpilot/jobs that declare SOURCES; each must have a line. A recorded run must not report more D1 rows (2 per payload sent: its Part and the run record) than its line.",
+    "feeds": {
+      "_why": "The morning group's flows saver: it writes a release asset, no D1 row of its own. The Job runtime's begin, end and health report write the run's rows.",
+      "rows_read": 0,
+      "rows_written": 6
+    },
     "prices_nse": {
       "platform": true,
       "rows_read": 0,
@@ -206,7 +211,7 @@
       "rows_written": 10000
     },
     "documents (upload)": {
-      "_why": "documents.yml, started by the Worker per upload (#368): the page POST writes at most 25 uploads rows and one upload_status per file; the Job reads at most 25 pieces, writes up to 5,000 trades for a first statement, then deletes the pieces.",
+      "_why": "the run workflow with `--jobs documents`, started by the Worker per upload (#368): the page POST writes at most 25 uploads rows and one upload_status per file; the Job reads at most 25 pieces, writes up to 5,000 trades for a first statement, then deletes the pieces.",
       "rows_read": 25,
       "rows_written": 5100
     },

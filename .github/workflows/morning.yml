@@ -1,6 +1,6 @@
 # The morning run (v3.3 #384): the second timer, approved by the owner with the daily flows feed (#327). At about 07:40 IST it runs the
-# Jobs Today needs, in dependency order, and sends their payloads through the signed ingest door; the owner's Apps Script then
-# fetches the email page at 08:45. The list below is the same as api/src/email/jobs.ts (a test keeps them equal).
+# `morning` group of config/jobs.json, in dependency order, and sends their payloads through the signed ingest door; the owner's Apps Script then
+# fetches the email page at 08:45. The email reads the same group from the registry, so the workflow names no Job.
 # One platform run: a Job that fails is reported and named in the owner's email, and the Jobs that do not depend on it still run.
 # News tagging needs the model token, the secret of the protected `models` environment (main only). It writes through the door
 # and releases only; it never reads production (no curl, no status or check call).
@@ -38,4 +38,4 @@ jobs:
       - run: uv sync --frozen --project py
       - name: Run the Jobs
         shell: bash
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs prices_nse,master,indices,announcements,flows,movers,news_feed,news_tag,stock_chart,stock_call,rank | tee -a "$GITHUB_STEP_SUMMARY"
+        run: uv run --frozen --project py python -m stockpilot.platform --jobs morning | tee -a "$GITHUB_STEP_SUMMARY"

@@ -4,7 +4,6 @@ The raw response goes, zstd-compressed, to the release asset `flows/<YYYY-MM-DD>
 `raw-flows`. No database, no Cloudflare. A feed that errors or answers empty is reported in the summary; it never fails the run."""
 import json
 import os
-import sys
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -28,7 +27,7 @@ def _day(reply) -> str | None:
         return None
 
 
-def run(fetch_json, store) -> str:
+def save(fetch_json, store) -> str:
     """Fetch the feed and save it through `store` (`get(name)` -> bytes or None, `put(name, bytes)`). Returns the run summary."""
     try:
         reply = fetch_json(PATH)
@@ -86,15 +85,6 @@ class ReleaseStore:
         self._call(f"{upload}?name={flat}", "POST", data, "application/zstd")
 
 
-def main() -> int:
-    summary = run(Session().fetch_json, ReleaseStore(os.environ["GITHUB_TOKEN"]))
-    print(summary)
-    path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if path:
-        with open(path, "a") as out:
-            out.write(f"feeds: {summary}\n")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+def run(ctx) -> str:
+    """The Job: part of the morning group (config/jobs.json), run through the Job runtime. The summary is the run's result."""
+    return save(Session().fetch_json, ReleaseStore(os.environ["GITHUB_TOKEN"]))

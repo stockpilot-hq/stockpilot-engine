@@ -142,11 +142,11 @@ describe("the morning email", () => {
 });
 
 describe("the morning run", () => {
-  it("runs exactly the Jobs the owner's email checks, in that order, and each has a line in the daily budget", () => {
+  it("runs the registry's morning group, which the email checks in order, and each Job has a line in the daily budget", () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
     const workflow = readFileSync(resolve(root, ".github/workflows/morning.yml"), "utf8");
-    const named = /--jobs\s+"?([a-z_,]+)"?/.exec(workflow)?.[1]?.split(",");
-    expect(named).toEqual([...MORNING_JOBS]);
+    expect(/--jobs\s+"?([a-z_,]+)"?/.exec(workflow)?.[1]).toBe("morning");
+    expect(MORNING_JOBS).toContain("rank");
     const budget = JSON.parse(readFileSync(resolve(root, "config/daily-budget.json"), "utf8")) as {
       jobs: Record<string, unknown>;
     };

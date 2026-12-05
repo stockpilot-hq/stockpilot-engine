@@ -160,6 +160,18 @@ def commit_ran() -> str:
     return sha[:12] or "unknown"
 
 
+def run_kind(door: Door, kind: str, **args) -> None:
+    """Run one registered kind through `run_job`. A duplicate or a held lock is the runtime doing its job, not a failure: it
+    returns, but says "skipped" in the log and tells the controls store, so a refusal never reads as a green run that did work
+    (and Admin keeps it amber). Any other error is raised."""
+    try:
+        run_job(kind, load_handler(kind), door=door, **args)
+    except JobRefused as err:
+        print(f"{kind}: skipped: {err.reason} ({err.status})", flush=True)
+        JobClient(door).report(kind, "refused", 0, f"skipped: {err.reason}")
+        announce_skip(kind, err.reason)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m stockpilot.runtime")
     ap.add_argument("kind")
@@ -186,15 +198,7 @@ def main(argv: list[str] | None = None) -> int:
             announce_skip(a.kind, "not a trading day")
             return 0
     try:
-        run_job(a.kind, load_handler(a.kind), door=door, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"),
-                start=a.start, end=a.end, rerun=a.rerun)
-    except JobRefused as err:
-        # A duplicate or a held lock is the runtime doing its job, not a failure: exit 0, but say "skipped" in the log
-        # and tell the controls store, so a refusal never reads as a green run that did work (and Admin keeps it amber).
-        print(f"{a.kind}: skipped: {err.reason} ({err.status})", flush=True)
-        JobClient(door).report(a.kind, "refused", 0, f"skipped: {err.reason}")
-        announce_skip(a.kind, err.reason)
-        return 0
+        run_kind(door, a.kind, subject=a.subject, day=a.day or os.environ.get("JOB_DAY"), start=a.start, end=a.end, rerun=a.rerun)
     except Exception as err:
         print(f"{a.kind}: failed: {err}", file=sys.stderr, flush=True)
         raise

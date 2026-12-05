@@ -15,13 +15,12 @@ def dispatch_inputs(path):
     return (load(path)[True].get("workflow_dispatch") or {}).get("inputs") or {}
 
 
-# A Job dispatch workflow runs a Job, through stockpilot.runtime. A locked Job is re-run by hand from its own workflow.
-JOBS = sorted(p for p in WORKFLOWS.glob("*.yml")
-              if "stockpilot.runtime" in p.read_text())
+# Every Job starts from the generic run workflow (ADR 0026 B2), which hands `rerun` to the runtime Jobs.
+JOBS = [WORKFLOWS / "run.yml"]
 
 
 def test_there_are_job_workflows_to_check():
-    assert len(JOBS) >= 1
+    assert all(p.exists() for p in JOBS)
 
 
 def test_every_job_dispatch_workflow_has_a_rerun_input_that_is_off_by_default():

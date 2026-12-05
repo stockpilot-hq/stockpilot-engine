@@ -13,7 +13,7 @@ from stockpilot.jobs import rank
 from stockpilot.jobs.rank import framework
 from stockpilot.jobs.stock_call import method
 from stockpilot.platform import Job
-from stockpilot.platform.publish import ModelReader, publish_screen_payloads, publish_stock_sections
+from stockpilot.platform.publish import ModelReader, read_table, publish_screen_payloads, publish_stock_sections
 
 DAY = "2026-12-03"
 nan = float("nan")
@@ -75,7 +75,7 @@ def test_a_stock_under_the_liquidity_floor_or_without_history_is_not_ranked():
 # -- the Job on the real recordings
 
 def prices(store):
-    return pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    return read_table(store, "prices_raw")
 
 
 @pytest.fixture(scope="module")

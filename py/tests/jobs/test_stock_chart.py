@@ -6,13 +6,13 @@ import json
 import pyarrow.parquet as pq
 
 from stockpilot.jobs import stock_chart
-from stockpilot.platform.publish import ModelReader
+from stockpilot.platform.publish import ModelReader, read_table
 
 DAY = "2026-12-03"
 
 
 def prices_of(store, symbol):
-    rows = pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    rows = read_table(store, "prices_raw")
     return sorted((r for r in rows if r["symbol"] == symbol and r["series"] == "EQ"), key=lambda r: r["date"])
 
 
@@ -130,14 +130,14 @@ def test_a_moving_average_starts_only_when_its_window_is_full():
 
 def test_a_stock_that_stopped_trading_long_before_the_newest_day_has_no_payload(tmp_path):
     from stockpilot.jobs.prices_nse import OUTPUT
-    from stockpilot.platform.publish import to_parquet
+    from stockpilot.platform.publish import publish_table
     from stockpilot.platform.releases import DirReleases
 
     def r(symbol, day):
         return {**row(day, 50.0, 49.0), "symbol": symbol, "isin": f"INE{symbol}", "trades": 1, "delivery_qty": None, "delivery_pct": None}
 
     store = DirReleases(tmp_path)
-    store.put("model", "prices_raw.parquet", to_parquet([r("LIVE", "2026-10-01"), r("LIVE", "2026-12-03"), r("GONE", "2026-10-01")], OUTPUT))
+    publish_table(store, OUTPUT, [r("LIVE", "2026-10-01"), r("LIVE", "2026-12-03"), r("GONE", "2026-10-01")])
     assert set(built(store)["head"]) == {"LIVE"} == set(built(store)["chart"])
 
 

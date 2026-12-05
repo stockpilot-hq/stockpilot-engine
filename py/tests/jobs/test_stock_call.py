@@ -14,7 +14,7 @@ sys.path.insert(0, "py/tests")
 
 from stockpilot.jobs import stock_call
 from stockpilot.jobs.stock_call import calls, method
-from stockpilot.platform.publish import ModelReader
+from stockpilot.platform.publish import ModelReader, read_table
 
 DAY = "2026-12-03"
 
@@ -111,7 +111,7 @@ def panel(recorded):
 
 def adjusted_closes(store, symbol):
     """The recorded closes with the exchange's own ex-date corrections taken out: each day moves by close / prev_close."""
-    rows = pq.read_table(io.BytesIO(store.get("model", "prices_raw.parquet"))).to_pylist()
+    rows = read_table(store, "prices_raw")
     mine = sorted((r for r in rows if r["symbol"] == symbol and r["series"] == "EQ"), key=lambda r: r["date"])
     out = [mine[0]["close"]]
     for r in mine[1:]:
@@ -124,7 +124,7 @@ def test_the_panel_holds_every_recorded_day_and_stock_with_the_nifty_beside_it(r
     assert len(panel.symbols) == 30 and panel.close.shape == (394, 30) == panel.value.shape
     assert np.isfinite(panel.bench).all() and panel.bench[-1] > 10_000  # the Nifty 50 level
     i = panel.symbols.index("RELIANCE")
-    last = [r for r in pq.read_table(io.BytesIO(recorded[0].get("model", "prices_raw.parquet"))).to_pylist() if r["symbol"] == "RELIANCE" and r["series"] == "EQ"]
+    last = [r for r in read_table(recorded[0], "prices_raw") if r["symbol"] == "RELIANCE" and r["series"] == "EQ"]
     assert panel.close[-1, i] == max(last, key=lambda r: r["date"])["close"]  # the latest adjusted close is the real one
     a = adjusted_closes(recorded[0], "RELIANCE")
     assert panel.close[:, i] / panel.close[-1, i] == pytest.approx(np.array(a) / a[-1])

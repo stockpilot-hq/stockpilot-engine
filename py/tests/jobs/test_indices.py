@@ -9,6 +9,7 @@ from helpers import REAL_ENV
 
 from stockpilot.jobs import indices, prices_nse
 from stockpilot.platform import Job, run
+from stockpilot.platform.publish import read_table
 from stockpilot.platform.releases import DirReleases
 
 DAY = "2026-12-03"
@@ -31,7 +32,7 @@ def go(store, sink=None, start="2026-11-27", end=DAY):
 
 
 def table(store, name):
-    return pq.read_table(io.BytesIO(store.get("model", f"{name}.parquet"))).to_pylist()
+    return read_table(store, name)
 
 
 def test_the_recorded_window_becomes_index_levels(real_run):

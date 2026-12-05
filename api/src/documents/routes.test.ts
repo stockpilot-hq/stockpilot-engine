@@ -56,8 +56,8 @@ describe("POST /api/documents", () => {
     expect(t.github.dispatched).toEqual([
       expect.objectContaining({
         repo: "stockpilot-hq/stockpilot-engine",
-        workflow: "documents.yml",
-        inputs: { upload_id: ID },
+        workflow: "run.yml",
+        inputs: { jobs: "documents", subject: ID },
       }),
     ]);
     expect(await t.rows("uploads")).toBe(2);

@@ -134,5 +134,5 @@ def _row_count_near_source(rows, raw):
     return None
 
 
-OUTPUT = Output(table="prices_raw", key=("date", "symbol", "series"), columns=COLUMNS,
+OUTPUT = Output(table="prices_raw", key=("date", "symbol", "series"), columns=COLUMNS, by_year=True,
                 invariants=(_prices_ordered, _volume_not_negative, _row_count_near_source))

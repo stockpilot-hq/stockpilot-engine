@@ -2,14 +2,27 @@
 # `legs` jobs each fetch their share of every source into the raw layer (GitHub releases `raw-<source>-<year>`), then one
 # `merge` job fetches what is missing (a request a leg's runner was refused goes to this other runner), transforms,
 # checks invariants, publishes changed model tables to the `model` release, and posts one counts-only summary per Job.
-# Public data only: no model token, no Cloudflare secret. The summary goes through the signed door when the key is set.
+# The one workflow every Job starts from (ADR 0026 B2): `jobs` is a Job or group named in config/jobs.json, and the platform refuses
+# a name that is not there. A Job that needs the model token (its `environment` in the registry) runs in the protected `models`
+# environment, main only. The Analyse button and the Documents upload dispatch it too, with `subject`. Jobs that read nothing
+# through the platform (Analyse, Documents) skip the fetch legs. The summary goes through the signed door when the key is set.
 name: run
 on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: Jobs to run, comma separated (module names under py/stockpilot/jobs)
+        description: Jobs and groups to run, comma separated (names in config/jobs.json, such as morning)
         default: prices_nse
+      subject:
+        description: A Job's subject (Analyse - the stock's symbol; Documents - the upload id)
+        default: ""
+      day:
+        description: A runtime Job's day, YYYY-MM-DD (empty = today, IST)
+        default: ""
+      rerun:
+        description: Run again a Job locked as failed and out of tries (after a fix, same day). Off unless you set it
+        type: boolean
+        default: false
       from:
         description: First day, YYYY-MM-DD (empty = the day after each source's watermark)
         default: ""
@@ -31,6 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       legs: ${{ steps.legs.outputs.legs }}
+      environment: ${{ steps.plan.outputs.environment }}
+      fetches: ${{ steps.plan.outputs.fetches }}
     steps:
       - id: legs
         env:
@@ -47,6 +62,10 @@ jobs:
           enable-cache: true
           cache-dependency-glob: py/uv.lock
       - run: uv sync --frozen --project py
+      - id: plan
+        env:
+          JOBS: ${{ inputs.jobs }}
+        run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --plan >> "$GITHUB_OUTPUT"
       - env:
           JOBS: ${{ inputs.jobs }}
           FROM: ${{ inputs.from }}
@@ -54,6 +73,7 @@ jobs:
         run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --ensure-releases
   fetch:
     needs: plan
+    if: ${{ needs.plan.outputs.fetches == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -74,22 +94,40 @@ jobs:
           LEG: ${{ matrix.leg }}
         run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --leg "$LEG"
   merge:
-    needs: fetch
-    if: ${{ !cancelled() }}
+    needs: [plan, fetch]
+    # The model token is the secret of the protected `models` environment: a Job that needs it runs on main only.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.environment == 'none' || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    environment: ${{ needs.plan.outputs.environment == 'models' && 'models' || '' }}
     env:
       STOCKPILOT_API_URL: ${{ vars.APP_URL }}
       STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      OWNER_PAN: ${{ secrets.OWNER_PAN }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           enable-cache: true
           cache-dependency-glob: py/uv.lock
+      - if: ${{ needs.plan.outputs.environment == 'models' }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - if: ${{ needs.plan.outputs.environment == 'models' }}
+        run: npm install -g @anthropic-ai/claude-code
       - run: uv sync --frozen --project py
       - env:
           JOBS: ${{ inputs.jobs }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --merge | tee -a "$GITHUB_STEP_SUMMARY"
+          SUBJECT: ${{ inputs.subject }}
+          DAY: ${{ inputs.day }}
+          RERUN: ${{ inputs.rerun }}
+          STOCKPILOT_VERSION: ${{ github.sha }}
+        run: |
+          args=(--subject "${SUBJECT:-all}")
+          [ -n "$DAY" ] && args+=(--day "$DAY")
+          [ "$RERUN" = "true" ] && args+=(--rerun)
+          uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --merge "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

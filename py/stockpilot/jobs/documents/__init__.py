@@ -1,10 +1,10 @@
 """The Documents Job: one file the owner uploaded on the dashboard, read and stored (v3.3 #368).
 
-Runs in `documents.yml`, started with the upload id by the Worker. The Job is on the platform: its source is the signed
+Runs in the generic run workflow (`run.yml`, `--jobs documents --subject <upload id>`), started by the Worker. The Job is on the platform: its source is the signed
 door (`door://upload/<id>`, the pieces joined), its output goes back through the door, so the owner's file never reaches
 a release. Each trade goes in as a row keyed by its trade key, so a file read twice stores nothing twice. The upload is
 ended with counts only (the repo is public: no names, no amounts in any log or status)."""
-import sys
+import os
 import tempfile
 from datetime import date
 
@@ -80,15 +80,10 @@ def process(door, upload_id: str, pan: str, today: date | None = None) -> dict:
     return status
 
 
-def main(argv: list[str]) -> int:
-    import os
-    if len(argv) != 2:
-        print("usage: python -m stockpilot.jobs.documents <upload id>", file=sys.stderr)
-        return 2
-    status = process(Door.from_env(), argv[1], os.environ.get("OWNER_PAN", ""))
-    print(f"documents: {status['state']}" + (f", {status['counts']['found']} found, {status['counts']['already']} already there" if status["counts"] else f" ({status['message']})"))
-    return 0 if status["state"] == "done" else 1
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+def run(ctx) -> str:
+    """The Job: the subject is the upload id (the Worker sends it when the last piece arrives). Counts only, never a name."""
+    status = process(ctx.client.door, ctx.subject, os.environ.get("OWNER_PAN", ""))
+    if status["state"] != "done":
+        raise RuntimeError(f"documents: {status['state']} ({status['message']})")
+    counts = status["counts"]
+    return f"documents: {status['state']}, {counts['found']} found, {counts['already']} already there"
