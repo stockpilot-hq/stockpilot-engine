@@ -26,9 +26,9 @@ from .idempotent import stable_rows
 from .itemclass import PRIVATE, PrivateItemsError, item_class
 from .progress import Progress
 
-# Datasets whose one row is the run's own summary (a night's calls written, the history window, dividends read): the row
-# is not published as data but kept in the run record's summary, which `/api/data/<dataset>` reads.
-RUN_SUMMARY = frozenset({"calls_runs", "record_runs", "history", "mechanical", "dividends", "usprices"})
+# Datasets whose one row is the run's own summary (a night's calls written, the history window): the row
+# is not published as data but kept in the run record's summary.
+RUN_SUMMARY = frozenset({"calls_runs", "history"})
 
 
 @dataclass

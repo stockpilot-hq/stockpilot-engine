@@ -12,6 +12,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from stockpilot.io.schemas import validate_section
+
 from .job import Output
 
 MODEL_TAG = "model"
@@ -176,12 +178,13 @@ def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Calla
     `sink` only when its content hash differs from the one last sent. Returns how many payloads were sent."""
     sent = 0
     reader = ModelReader(store)
-    for key in sorted({p.key for p in job.payloads}):
+    for key in sorted({p.key for p in job.screen_sections}):
         name = _payload_file(key)
         raw = store.get(MODEL_TAG, name)
         state = json.loads(raw) if raw else {"sections": {}, "sent_hash": None}
-        for p in (p for p in job.payloads if p.key == key):
+        for p in (p for p in job.screen_sections if p.key == key):
             body = p.build(table_rows, reader)
+            validate_section(p.key, p.section, body)
             state["sections"][p.section] = {"as_of": body["as_of"], "body": body}
         body = {"version": PAYLOAD_VERSION, "sections": {k: v["body"] for k, v in sorted(state["sections"].items())}}
         digest = hashlib.sha256(_canonical(body)).hexdigest()
@@ -213,6 +216,7 @@ def publish_stock_sections(store, job, sink) -> int:
     parts: dict[str, dict] = {}
     for sec in job.stock_sections:
         for symbol, body in sec.build(reader).items():
+            validate_section(sec.key, sec.section, body)
             hashed = hashlib.sha256(_canonical(body)).hexdigest()
             parts[stock_part_name(symbol, sec.section)] = {"key": "stock", "symbol": symbol, "section": sec.section, "as_of": body["as_of"], "hash": hashed, "body": body}
     if sink is None or not parts:

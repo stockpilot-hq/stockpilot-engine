@@ -343,14 +343,7 @@ export default function routes(ctx: Ctx) {
   // Every other page needs a signed-in person; signed out goes to sign-in. Signed in gets the web build.
   app.all("*", async (c, next) => {
     const path = new URL(c.req.url).pathname;
-    // /data/<hash>.json is the published dataset file (hashed name, public); Jobs read it signed out, so it must reach the data route.
-    if (
-      devMode(env) ||
-      path.startsWith("/api/") ||
-      path.startsWith("/data/") ||
-      path === "/login" ||
-      path.startsWith("/login/")
-    )
+    if (devMode(env) || path.startsWith("/api/") || path === "/login" || path.startsWith("/login/"))
       return next();
     if (!(await sessionPerson(ctx, c.req.raw))) {
       const here = path + new URL(c.req.url).search;

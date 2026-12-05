@@ -3,8 +3,7 @@ import { AnalyseResponse } from "../analyse/analyse";
 import { CallHistoryResponse } from "../calls/calls";
 import { IstTime } from "../core/time";
 import { FactsResponse } from "../facts/facts";
-import { FundResponse, FundsResponse } from "../funds/funds";
-import { ListsResponse, WatchlistResponse } from "../lists/lists";
+import { WatchlistResponse } from "../lists/lists";
 import {
   EventsPayload,
   IdeasPayload,
@@ -16,8 +15,7 @@ import {
   StockResultsPayload,
 } from "../payload/payload";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
-import { RecordResponse } from "../record/record";
-import { StockInfoResponse, StockResponse } from "../stocks/stocks";
+import { StockInfoResponse } from "../stocks/stocks";
 import { TodayResponse } from "../today/today";
 
 /** One market index (the broad ones Market and news shows at the top). A figure the source did not give is null. */
@@ -41,9 +39,7 @@ export const screenRoutes = {
   holdings: { path: "/api/portfolio/holdings", response: HoldingsResponse },
   overview: { path: "/api/portfolio/overview", response: OverviewResponse },
   stockTrades: { path: "/api/portfolio/trades", response: TradesResponse },
-  record: { path: "/api/record", response: RecordResponse },
   watchlist: { path: "/api/watchlist", response: WatchlistResponse },
-  stock: { path: "/api/stocks/:symbol", response: StockResponse },
   stockInfo: { path: "/api/stocks/info", response: StockInfoResponse },
   /** One section of one stock's payload (ADR 0019): the stock pane's header, price chart and call. The web client turns a 404 (no
    * payload for the stock) into `null`, so a stock we hold no prices for shows an empty section, not a failed one. */
@@ -59,9 +55,6 @@ export const screenRoutes = {
   },
   /** The stock pane's Analyse section: the newest stored answer and today's run (the Analyse Job, started by its button). */
   stockAnalyse: { path: "/api/analyse/:symbol", response: AnalyseResponse },
-  funds: { path: "/api/funds?limit=1000", response: FundsResponse },
-  fund: { path: "/api/funds/:id", response: FundResponse },
-  lists: { path: "/api/lists", response: ListsResponse },
   indices: { path: "/api/market/indices", response: IndicesResponse },
   /** The Market screen's one read (ADR 0019): every section of the Market screen comes from this payload. */
   marketPayload: { path: "/api/payload/market", response: MarketPayload },

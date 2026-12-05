@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
 
-from stockpilot.platform.job import Extra, Item, Output, Payload, Policy, Source, Window
+from stockpilot.platform.job import Extra, Item, Output, Policy, Section, Source, Window
 
 NSE_API = "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date={d}&to_date={d}"
 BSE_FEED = "https://www.bseindia.com/data/xml/announcements.xml"
@@ -159,4 +159,4 @@ def build_section(rows: list[dict]) -> dict:
             "events": [{k: r[k] for k in SHOWN} for r in inside]}
 
 
-PAYLOADS = (Payload("events", "events", lambda rows, model: build_section(rows)),)
+SECTIONS = (Section("events", "events", lambda rows, model: build_section(rows)),)

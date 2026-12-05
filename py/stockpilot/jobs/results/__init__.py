@@ -25,7 +25,7 @@ from urllib.parse import quote
 from stockpilot.jobs.announcements import NSE_POLICY
 from stockpilot.jobs.stock_chart import one_per_day, stocks_by_isin
 from stockpilot.platform.aliases import alias_table, isin_on
-from stockpilot.platform.job import Item, Output, Policy, Source, StockSection, Window
+from stockpilot.platform.job import Item, Output, Policy, Section, Source, Window
 from stockpilot.sources.filing_pick import pick_xbrl
 
 from . import section, xbrl
@@ -181,4 +181,4 @@ def _results(model) -> dict[str, dict]:
     return {symbol: section.build(filed[isin], close=close, price_on=on, as_of=as_of, symbol=symbol) for isin, (symbol, close, on) in last.items()}
 
 
-STOCK_SECTIONS = (StockSection("results", _results),)
+SECTIONS = (Section("stock", "results", _results, stock=True),)

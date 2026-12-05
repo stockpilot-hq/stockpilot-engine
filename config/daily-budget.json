@@ -13,43 +13,93 @@
     "portfolio": 15
   },
   "screens": {
-    "today": ["auth", "today", "stock_payload", "feedback", "trades"],
-    "watchlist": ["auth", "watchlist", "trades"],
-    "ideas": ["auth", "payload", "trades"],
-    "stock": ["auth", "stock_page", "stock_payload", "analyse", "trades"],
-    "market": ["auth", "payload"],
-    "portfolio": ["auth", "portfolio", "trades"]
+    "today": [
+      "auth",
+      "today",
+      "stock_payload",
+      "feedback",
+      "trades"
+    ],
+    "watchlist": [
+      "auth",
+      "watchlist",
+      "trades"
+    ],
+    "ideas": [
+      "auth",
+      "payload",
+      "trades"
+    ],
+    "stock": [
+      "auth",
+      "stock_page",
+      "stock_payload",
+      "analyse",
+      "trades"
+    ],
+    "market": [
+      "auth",
+      "payload"
+    ],
+    "portfolio": [
+      "auth",
+      "portfolio",
+      "trades"
+    ]
   },
   "routes": {
     "auth": {
       "ceiling": 2,
-      "paths": ["/api/me"],
+      "paths": [
+        "/api/me"
+      ],
       "probe": []
     },
     "payload": {
       "ceiling": 4,
-      "paths": ["/api/payload/:key"],
-      "probe": ["/api/payload/market"]
+      "paths": [
+        "/api/payload/:key"
+      ],
+      "probe": [
+        "/api/payload/market"
+      ]
     },
     "today": {
       "ceiling": 1000,
-      "paths": ["/api/today"],
-      "probe": ["/api/today"],
+      "paths": [
+        "/api/today"
+      ],
+      "probe": [
+        "/api/today"
+      ],
       "_why": "#378: the owner's small tables (about 30 holdings, 40 watched, the month's budget and buys) plus a head Part and a call Part for each held or watched stock (about 70 stocks x 2 x 2 rows) and the events and market payload Parts: about 600 rows, under this ceiling"
     },
     "watchlist": {
       "ceiling": 1000,
-      "paths": ["/api/watchlist"],
-      "probe": ["/api/watchlist"]
+      "paths": [
+        "/api/watchlist"
+      ],
+      "probe": [
+        "/api/watchlist"
+      ]
     },
     "stock_page": {
       "ceiling": 600,
-      "paths": ["/api/stocks/:symbol", "/api/facts/:symbol", "/api/calls/:symbol"],
-      "probe": ["/api/stocks/ARTX", "/api/facts/ARTX", "/api/calls/ARTX"]
+      "paths": [
+        "/api/facts/:symbol",
+        "/api/calls/:symbol"
+      ],
+      "probe": [
+        "/api/facts/ARTX",
+        "/api/calls/ARTX"
+      ],
+      "_why": "the stock pane's facts and call history reads (the stock itself comes from its payload Parts)"
     },
     "stock_payload": {
       "ceiling": 8,
-      "paths": ["/api/payload/stock/:symbol/:section"],
+      "paths": [
+        "/api/payload/stock/:symbol/:section"
+      ],
       "probe": [
         "/api/payload/stock/ARTX/head",
         "/api/payload/stock/ARTX/chart",
@@ -61,52 +111,65 @@
     "analyse": {
       "_why": "#386: the stock pane's Analyse section reads the newest stored answer (analyse_calls, indexed by symbol and day: 1 row), today's Job run (1 row) and the usual run time (the last 5 finished runs of the kind, by index)",
       "ceiling": 12,
-      "paths": ["/api/analyse/:symbol"],
-      "probe": ["/api/analyse/ARTX"]
+      "paths": [
+        "/api/analyse/:symbol"
+      ],
+      "probe": [
+        "/api/analyse/ARTX"
+      ]
     },
     "trades": {
       "_why": "#381: the stock pane's chart draws our buys and sells as dots, so every stock open reads the trades",
       "ceiling": 500,
-      "paths": ["/api/portfolio/trades"],
-      "probe": ["/api/portfolio/trades"]
+      "paths": [
+        "/api/portfolio/trades"
+      ],
+      "probe": [
+        "/api/portfolio/trades"
+      ]
     },
     "portfolio": {
       "ceiling": 6000,
-      "paths": ["/api/portfolio/overview", "/api/portfolio/holdings"],
-      "probe": ["/api/portfolio/overview", "/api/portfolio/holdings"]
+      "paths": [
+        "/api/portfolio/overview",
+        "/api/portfolio/holdings"
+      ],
+      "probe": [
+        "/api/portfolio/overview",
+        "/api/portfolio/holdings"
+      ]
     },
     "feedback": {
       "ceiling": 100,
-      "paths": ["/api/feedback"],
-      "probe": ["/api/feedback"]
+      "paths": [
+        "/api/feedback"
+      ],
+      "probe": [
+        "/api/feedback"
+      ]
     },
     "email": {
       "_why": "#384: the morning email page builds Today (the same reads as the today route) for the Apps Script at 08:45 (secret-guarded, /api/email/owner and /api/email/father: the same build, not probed twice) and for the owner's Admin preview; once a day by the sender plus a few previews, counted in the 'morning email' Jobs line",
       "ceiling": 1000,
-      "paths": ["/api/email/preview/:who"],
-      "probe": ["/api/email/preview/owner"]
+      "paths": [
+        "/api/email/preview/:who"
+      ],
+      "probe": [
+        "/api/email/preview/owner"
+      ]
     }
   },
   "not_on_a_screen_open": {
-    "_why": "Person-facing GET routes that read D1 but no screen opens as part of its normal load (menus, admin, one-off tools, routes the old Market and News panes still call until their tickets rebuild them). A ticket that puts one on a screen moves it into `routes` with a ceiling.",
+    "_why": "Person-facing GET routes that read D1 but no screen opens as part of its normal load (menus, admin, one-off tools). A ticket that puts one on a screen moves it into `routes` with a ceiling.",
     "paths": [
       "/api/admin/state",
-      "/api/calls",
-      "/api/calls/compare",
-      "/api/data/:dataset",
       "/api/documents/:id",
       "/api/errors",
       "/api/flags",
       "/api/job/run",
       "/api/layout",
-      "/api/lists",
       "/api/market/indices",
-      "/api/og",
       "/api/ping",
-      "/api/portfolio/corporate-actions",
-      "/api/portfolio/settings",
-      "/api/publish/runs",
-      "/api/stocks/:symbol/history",
       "/api/stocks/info",
       "/api/sync",
       "/api/whatsnew",
@@ -120,73 +183,86 @@
     "feeds": {
       "_why": "The morning group's flows saver: it writes a release asset, no D1 row of its own. The Job runtime's begin, end and health report write the run's rows.",
       "rows_read": 0,
-      "rows_written": 6
+      "rows_written": 6,
+      "kv_writes": 1
     },
     "prices_nse": {
       "platform": true,
       "rows_read": 0,
-      "rows_written": 0
+      "rows_written": 0,
+      "kv_writes": 1
     },
     "master": {
       "platform": true,
       "rows_read": 0,
-      "rows_written": 0
+      "rows_written": 0,
+      "kv_writes": 1
     },
     "indices": {
       "platform": true,
       "rows_read": 0,
-      "rows_written": 2
+      "rows_written": 2,
+      "kv_writes": 1
     },
     "flows": {
       "platform": true,
       "rows_read": 0,
-      "rows_written": 2
+      "rows_written": 2,
+      "kv_writes": 1
     },
     "movers": {
       "platform": true,
       "rows_read": 0,
-      "rows_written": 2
+      "rows_written": 2,
+      "kv_writes": 1
     },
     "announcements": {
       "platform": true,
       "rows_read": 0,
-      "rows_written": 3
+      "rows_written": 3,
+      "kv_writes": 1
     },
     "stock_chart": {
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "its Parts (a head and a chart per stock) and the run record are counted in the 'stock payloads' line below"
+      "_why": "its Parts (a head and a chart per stock) and the run record are counted in the 'stock payloads' line below",
+      "kv_writes": 1
     },
     "news_feed": {
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "#386: it keeps the `news_feed` model table (a release asset) and publishes no payload; news_tag does"
+      "_why": "#386: it keeps the `news_feed` model table (a release asset) and publishes no payload; news_tag does",
+      "kv_writes": 1
     },
     "news_tag": {
       "platform": true,
       "rows_read": 0,
       "rows_written": 2,
-      "_why": "#386: the `news` section of the market payload (its Part and the run record), the same one #380's news_feed wrote. Its per-stock `news` Parts (one for each stock a story of the last 14 days is tagged to, about 400 on a day with 600 stories) and the run record are counted in the 'stock payloads' line below. The model calls (at most 30 a run, Haiku) are no database rows: the Worker's answer gate writes one cache row per call, counted in 'records'"
+      "_why": "#386: the `news` section of the market payload (its Part and the run record), the same one #380's news_feed wrote. Its per-stock `news` Parts (one for each stock a story of the last 14 days is tagged to, about 400 on a day with 600 stories) and the run record are counted in the 'stock payloads' line below. The model calls (at most 30 a run, Haiku) are no database rows: the Worker's answer gate writes one cache row per call, counted in 'records'",
+      "kv_writes": 1
     },
     "stock_call": {
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "its Parts (a call per stock, about 2,600) and the run record are counted in the 'stock payloads' line below, which holds a head, a chart and a call per stock (about 7,800)"
+      "_why": "its Parts (a call per stock, about 2,600) and the run record are counted in the 'stock payloads' line below, which holds a head, a chart and a call per stock (about 7,800)",
+      "kv_writes": 1
     },
     "rank": {
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "the `ideas` payload (2 rows: its Part and the run record) is counted in 'screen payloads' and its rank Part per ranked stock (at most about 2,000, the stocks above the liquidity floor) in 'stock payloads'"
+      "_why": "the `ideas` payload (2 rows: its Part and the run record) is counted in 'screen payloads' and its rank Part per ranked stock (at most about 2,000, the stocks above the liquidity floor) in 'stock payloads'",
+      "kv_writes": 1
     },
     "results": {
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "#382, #388: it keeps the `results` model table (a release asset, every quarter of every stock) and the XBRL files it fetched (raw files, release assets); its `results` Part for each stock with a filing (at most about 2,600) and the run record are counted in the 'stock payloads' line below, with the old Parts dropped at the next finish"
+      "_why": "#382, #388: it keeps the `results` model table (a release asset, every quarter of every stock) and the XBRL files it fetched (raw files, release assets); its `results` Part for each stock with a filing (at most about 2,600) and the run record are counted in the 'stock payloads' line below, with the old Parts dropped at the next finish",
+      "kv_writes": 1
     },
     "morning run": {
       "_why": "#384: morning.yml (07:40 IST) runs prices_nse, master, indices, announcements, flows, movers, news_feed, news_tag, stock_chart, stock_call and rank once a day. Every row they write is in the Jobs lines above and the payload lines below; the workflow adds none of its own. Its reads are the email page (the 'email' route, twice a day with one preview) and the Haiku answers' cache rows, counted in 'records'",
@@ -218,14 +294,61 @@
       "rows_read": 0,
       "rows_written": 10000
     },
-    "documents (upload)": {
-      "_why": "the run workflow with `--jobs documents`, started by the Worker per upload (#368): the page POST writes at most 25 uploads rows and one upload_status per file; the Job reads at most 25 pieces, writes up to 5,000 trades for a first statement, then deletes the pieces.",
-      "rows_read": 25,
-      "rows_written": 5100
-    },
     "all Jobs together": {
       "rows_read": 60000,
       "rows_written": 0
+    },
+    "documents": {
+      "_why": "the run workflow with `--jobs documents`, started by the Worker per upload (#368): the page POST writes at most 25 uploads rows and one upload_status per file; the Job reads at most 25 pieces, writes up to 5,000 trades for a first statement, then deletes the pieces.",
+      "rows_read": 25,
+      "rows_written": 5100,
+      "kv_writes": 1
+    },
+    "analyse": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 100,
+      "kv_writes": 20,
+      "_why": "#399: the stock pane's Analyse (on demand, at most 20 a day): each run writes its answer row and the run record, about 5 rows, and one health report. The Worker side is in `actions`"
+    }
+  },
+  "overlays": {
+    "_why": "#399: an overlay is one small bundle per update (ADR 0023). None ships yet; the ticket that adds one adds its row here with per_day and the rows and KV operations of one update."
+  },
+  "actions": {
+    "_why": "#399: on-demand things a person starts, counted per day. Rows are per use.",
+    "analyse": {
+      "per_day": 20,
+      "rows_read": 3,
+      "rows_written": 2,
+      "kv_reads": 0,
+      "kv_writes": 0,
+      "_why": "the Worker's answer gate and the Job start request; the Job's own rows are in jobs.analyse"
+    },
+    "admin_and_flags": {
+      "per_day": 50,
+      "rows_read": 2,
+      "rows_written": 0,
+      "kv_reads": 2,
+      "kv_writes": 0,
+      "_why": "/api/flags and /api/admin/state read the flags and the Job health (KV); a few owner opens a day"
+    },
+    "flag_change": {
+      "per_day": 2,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_reads": 1,
+      "kv_writes": 1
+    }
+  },
+  "tick": {
+    "_why": "#399: the Worker's scheduled tick. It is off (SP_LIVE=0) and does nothing; when it is turned on, its row says what one tick costs and how many run a day.",
+    "worker_tick": {
+      "per_day": 0,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_reads": 0,
+      "kv_writes": 0
     }
   },
   "one_time": {

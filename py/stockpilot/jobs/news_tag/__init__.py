@@ -16,7 +16,7 @@ from stockpilot.io.clock import ist_now, ist_text
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
-from stockpilot.platform.job import Extra, Output, Payload, StockSection
+from stockpilot.platform.job import Extra, Output, Section
 from stockpilot.prompts import load
 
 AFTER = ("news_feed", "prices_nse", "master")  # the stories, the price day the stock Parts join, the master list
@@ -187,9 +187,6 @@ def _market(_rows, model) -> dict:
     return build_section(model.rows("news_feed"), _tag_map(model), _by_isin(model))
 
 
-PAYLOADS = (Payload("market", "news", _market),)
-
-
 def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], day: str) -> dict[str, dict]:
     """`{symbol: body}`: for each stock a story is tagged to, its newest 20 stories of the last 14 days. `day` is the price day the Parts join."""
     mine: dict[str, list[dict]] = {}
@@ -211,4 +208,4 @@ def _stock_news(model) -> dict[str, dict]:
     return stock_sections(rows, _tag_map(model), _by_isin(model), days[-1]) if days else {}
 
 
-STOCK_SECTIONS = (StockSection("news", _stock_news),)
+SECTIONS = (Section("market", "news", _market), Section("stock", "news", _stock_news, stock=True))

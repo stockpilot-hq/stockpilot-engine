@@ -12,15 +12,12 @@ import zlib
 
 PART_BYTES = 50_000  # the owner's size for a part (the door's limit is 200 KB)
 LAYOUT: dict[str, str] = {
-    "calendar": "all", "funds": "all", "fund_calls": "all", "fund_holdings": "all", "market": "all", "lists": "all",
-    "news_items": "all", "facts": "stock", "screen": "stock", "calls_runs": "stock", "history": "stock",
+    "calendar": "all", "funds": "all", "market": "all",
+    "facts": "stock", "calls_runs": "stock", "history": "stock",
 }
 # Small datasets whose rows carry one heavy field that is read for one row at a time: the list parts (`all`, `all1`..)
-# leave it out, and detail slices `d0000`.. hold {id, field}, slice = crc32(id) % n (`meta.n`). A fund's NAV history,
-# a fund's holdings.
-DETAIL = {"funds": "navs_json", "fund_holdings": "holdings_json"}
-# A dataset that must stay one part `all` (a route reads that part and no other) gets a bigger part: news keeps 90 days.
-PART_BYTES_OF = {"news_items": 190_000}
+# leave it out, and detail slices `d0000`.. hold {id, field}, slice = crc32(id) % n (`meta.n`). A fund's NAV history.
+DETAIL = {"funds": "navs_json"}
 # Datasets whose parts are not their dataset rows (`calls_runs` rows are a one-line run summary; its parts are the whole
 # night's calls): the Job passes the part rows itself, and `publish` builds none from the rows.
 EXPLICIT = frozenset({"calls_runs", "history"})
@@ -78,7 +75,7 @@ def build_parts(dataset: str, rows: list[dict], as_of: str, extra: dict | None =
     if kind == "all":
         field = DETAIL.get(dataset)
         listed = [{k: v for k, v in r.items() if k != field} for r in rows] if field else rows
-        for i, chunk in enumerate(_chunks(sorted(listed, key=lambda r: str(r.get("id", ""))), PART_BYTES_OF.get(dataset, PART_BYTES))):
+        for i, chunk in enumerate(_chunks(sorted(listed, key=lambda r: str(r.get("id", ""))), PART_BYTES)):
             parts["all" if i == 0 else f"all{i}"] = {"rows": chunk}
         n = _detail(parts, rows, field) if field else 1
     else:

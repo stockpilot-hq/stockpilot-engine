@@ -42,3 +42,16 @@ def check(name: str, value: object) -> None:
 
 def validate_row(dataset: str, row: object) -> None:
     check(f"dataset.{dataset}", row)
+
+
+def section_name(key: str, section: str) -> str:
+    return f"section.{key}.{section}"
+
+
+def has_section_schema(key: str, section: str) -> bool:
+    return (schema_dir() / f"{section_name(key, section)}.schema.json").is_file()
+
+
+def validate_section(key: str, section: str, body: object) -> None:
+    """A payload section's body against the one schema the contract holds for it (`PAYLOAD_SECTIONS`)."""
+    check(section_name(key, section), body)

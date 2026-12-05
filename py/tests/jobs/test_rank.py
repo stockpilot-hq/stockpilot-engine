@@ -82,8 +82,8 @@ def prices(store):
 def built(real_run):
     store, reports = real_run
     assert reports["rank"].ok, reports["rank"].error
-    body = rank.PAYLOADS[0].build([], ModelReader(store))
-    return store, body, rank.STOCK_SECTIONS[0].build(ModelReader(store))
+    body = rank.SECTIONS[0].build([], ModelReader(store))
+    return store, body, rank.SECTIONS[1].build(ModelReader(store))
 
 
 def adjusted(store, symbol):
@@ -102,7 +102,7 @@ def rows_of(body):
 
 def test_the_rank_is_the_same_on_every_run_over_the_recordings(built):
     store, body, _ = built
-    assert rank.PAYLOADS[0].build([], ModelReader(store)) == body
+    assert rank.SECTIONS[0].build([], ModelReader(store)) == body
     assert body["as_of"] == DAY and body["universe"] == 30 and 20 <= body["ranked"] <= 30
 
 
@@ -188,5 +188,5 @@ def test_a_full_market_still_fits_one_part_under_200_kb(built):
 
 def test_the_job_names_what_it_reads_and_runs_after_it(real_run):
     assert rank.AFTER == ("prices_nse", "master") and rank.SOURCES == []
-    assert [p.key for p in rank.PAYLOADS] == ["ideas"] and [s.section for s in rank.STOCK_SECTIONS] == ["rank"]
+    assert [s.key for s in rank.SECTIONS] == ["ideas", "stock"] and [s.section for s in rank.SECTIONS] == ["ranking", "rank"]
     assert method.rank01(np.array([3.0, 1.0, 2.0])).tolist() == [1.0, 0.0, 0.5]  # the percentile the framework builds on

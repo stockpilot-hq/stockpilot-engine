@@ -12,9 +12,8 @@ describe("the five kinds of data (ADR 0011)", () => {
       "controls",
     ]);
   });
-  it("record_runs is published data, not owner data", () =>
-    expect(kindOf("record_runs")).toBe("published_data"));
-  it("news is published data", () => expect(kindOf("news_items")).toBe("published_data"));
+  it("the market payload is published data, not owner data", () =>
+    expect(kindOf("payload_market")).toBe("published_data"));
   it("what a person gives is owner data", () => {
     expect(kindOf("documents")).toBe("owner_data");
     expect(kindOf("feedback")).toBe("owner_data");

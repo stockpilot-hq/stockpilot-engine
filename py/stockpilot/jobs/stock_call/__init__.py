@@ -9,7 +9,7 @@ import numpy as np
 import pyarrow.compute as pc
 
 from stockpilot.jobs.stock_chart import adjustment, one_per_day, stocks_by_symbol
-from stockpilot.platform.job import Output, StockSection
+from stockpilot.platform.job import Output, Section
 
 from . import calls, method
 
@@ -77,4 +77,4 @@ def _call(model) -> dict[str, dict]:
     return out
 
 
-STOCK_SECTIONS = (StockSection("call", _call),)
+SECTIONS = (Section("stock", "call", _call, stock=True),)

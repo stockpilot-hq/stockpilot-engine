@@ -24,7 +24,7 @@ def quarters(store, symbol):
 
 
 def built(store):
-    [sec] = results.STOCK_SECTIONS
+    [sec] = results.SECTIONS
     return sec.build(ModelReader(store))
 
 

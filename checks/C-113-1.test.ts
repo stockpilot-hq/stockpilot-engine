@@ -23,7 +23,7 @@ it("C-113-1 a finish without source, fetched_at, as_of or run_id is rejected and
 
 it("C-113-1 the door takes only signed calls", async () => {
   const t = await publishApp();
-  for (const path of ["/api/publish/finish", "/api/publish/parts", "/api/publish/file"]) {
+  for (const path of ["/api/publish/finish", "/api/publish/parts"]) {
     const res = await t.app.request(path, { method: "POST", body: "{}" });
     expect(res.status, path).toBe(401);
   }

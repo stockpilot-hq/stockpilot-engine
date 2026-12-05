@@ -41,7 +41,7 @@ it("C-105-1 one Job, today minus N-1 days to today", async () => {
   });
   expect(t.github.dispatched).toHaveLength(1);
   expect(t.github.dispatched[0]?.inputs).toMatchObject({
-    kind: "calendar",
+    jobs: "calendar",
     from: "2026-11-22",
     to: "2026-11-26",
   });

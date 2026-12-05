@@ -17,7 +17,7 @@ def prices_of(store, symbol):
 
 
 def built(store):
-    return {sec.section: sec.build(ModelReader(store)) for sec in stock_chart.STOCK_SECTIONS}
+    return {sec.section: sec.build(ModelReader(store)) for sec in stock_chart.SECTIONS}
 
 
 def test_the_chart_of_a_recorded_stock_ends_on_the_last_real_close(real_run):

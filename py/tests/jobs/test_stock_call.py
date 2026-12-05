@@ -172,7 +172,7 @@ def test_a_forecast_is_refused_when_its_universe_is_thin_or_its_range_missed_its
 # -- the Job on the platform
 
 def test_every_recorded_stock_has_a_call_that_says_no_view_yet_because_a_year_is_too_thin(recorded):
-    built = stock_call.STOCK_SECTIONS[0].build(recorded[1])
+    built = stock_call.SECTIONS[0].build(recorded[1])
     assert len(built) == 30 and {"RELIANCE", "HDFCBANK", "TCS", "INFY", "APOLLOHOSP"} <= set(built)
     for symbol, b in built.items():
         assert (b["symbol"], b["as_of"], b["verdict"], b["chance"], b["could_rise_to"]) == (symbol, DAY, "No view yet", None, None)
@@ -194,7 +194,7 @@ def test_the_call_is_the_same_stocks_as_the_chart_and_the_sink_gets_a_part_each(
     env = sink.parts["reliance.call"]
     assert (env["key"], env["symbol"], env["section"], env["as_of"]) == ("stock", "RELIANCE", "call", DAY) and len(env["hash"]) == 64
     assert env["body"]["verdict"] == "No view yet"
-    assert set(stock_chart.STOCK_SECTIONS[1].build(recorded[1])) == set(stock_call.STOCK_SECTIONS[0].build(recorded[1]))
+    assert set(stock_chart.SECTIONS[1].build(recorded[1])) == set(stock_call.SECTIONS[0].build(recorded[1]))
 
 
 def test_the_platform_runs_the_job_after_its_prices_and_indices(recorded):
@@ -224,14 +224,14 @@ def test_a_job_that_finds_a_thin_fitted_forecast_fails_instead_of_publishing_it(
     thin = method.Forecast(DAY, 800, 0.5, 0.8, {"TCS": (0.6, (90.0, 100.0, 110.0))})
     monkeypatch.setattr(method, "forecast", lambda panel, s=method.V2: thin)
     with pytest.raises(RuntimeError, match="only 1 stocks forecast"):
-        stock_call.STOCK_SECTIONS[0].build(recorded[1])
+        stock_call.SECTIONS[0].build(recorded[1])
 
 
 def test_a_fitted_forecast_becomes_calls_with_a_band_and_the_walk_forward_cases(monkeypatch, recorded):
     stocks = {s: (0.6, (90.0, 100.0, 110.0)) for s in ("TCS", "INFY")}
     monkeypatch.setattr(method, "forecast", lambda panel, s=method.V2: method.Forecast(DAY, 800, 0.5, 0.8, stocks))
     monkeypatch.setattr(method, "refusal", lambda f, s=method.V2: None)
-    built = stock_call.STOCK_SECTIONS[0].build(recorded[1])
+    built = stock_call.SECTIONS[0].build(recorded[1])
     tcs = built["TCS"]
     assert (tcs["verdict"], tcs["chance"], tcs["could_rise_to"], tcs["sell_at_once_at"], tcs["base_cases"]) == ("Buy", 0.6, 110.0, 90.0, 800)
     assert built["RELIANCE"]["verdict"] == "No view yet"  # a stock the model could not score
