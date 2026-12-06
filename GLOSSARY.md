@@ -15,7 +15,7 @@ _Avoid_: settings, config
 ## Market
 
 **Universe**:
-Every stock stockpilot looks at on a given day: all NSE main-board stocks, plus BSE-only stocks the owners hold or watch.
+Every instrument stockpilot prices on a given day: stocks on any board (NSE main and SME, BSE-only) and ETFs (an **Instrument**; a fund is not priced, it has a NAV).
 _Avoid_: index, coverage
 
 **Liquidity floor**:
@@ -250,8 +250,24 @@ The table `prices_unmapped`: price rows the prices Job could not give an ISIN (a
 _Avoid_: orphan prices, dropped rows
 
 **Master list**:
-The table, built by one Job, that maps every alias of a stock or fund to its ISIN (ADR 0014).
+The table, built by one Job, that maps every alias of an instrument to its ISIN (ADR 0014). Each row has a **Kind** and a **Board**.
 _Avoid_: symbol map, universe file
+
+**Instrument**:
+One row of the master list: a stock, an ETF, a fund or (in the vocabulary only; the list holds none yet) an index.
+_Avoid_: security, scrip, asset
+
+**Kind**:
+What an instrument is: `stock`, `etf`, `fund` or `index`. Charts, calls and ranks cover stocks and ETFs; a fund has a NAV and its own screen. An ETF is a fund-issuer ISIN (INF...) the exchange prices as an ordinary series: it is on no list file, so its prices say it exists.
+_Avoid_: type, class, category
+
+**Board**:
+Where a stock trades: `main` (NSE main board; also an NSE-listed ETF), `sme` (NSE Emerge, or BSE's SME groups M, MT, MS) or `bse` (a main-board stock only BSE lists). A fund has none. Search shows the board of an SME or BSE-only stock.
+_Avoid_: segment, platform, exchange (the exchange a price came from is its own column)
+
+**BSE fill**:
+The merge rule of the prices Job (ADR 0024): NSE's row wins for a stock and day both exchanges priced, and BSE's row stays only when NSE has none for that day (the same ISIN, or the stock's NSE symbol, which survives a face-value split's new ISIN). Every price row carries its `exchange`. A BSE-only stock is priced from BSE alone.
+_Avoid_: fallback price, second source
 
 **Family**:
 One of nine groups of related methods (for example momentum or quality). Families vote equally in the rank (ADR 0016).

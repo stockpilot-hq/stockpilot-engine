@@ -10,8 +10,8 @@ import pyarrow.compute as pc
 
 import json
 
-from stockpilot.jobs.stock_chart import adjustment, isin_by_symbol, one_per_day, stocks_by_symbol
-from stockpilot.platform.calls_history import EXCHANGE, MODEL_VERSION, place, row
+from stockpilot.jobs.stock_chart import adjustment, identity_by_symbol, one_per_day, stocks_by_symbol
+from stockpilot.platform.calls_history import MODEL_VERSION, place, row
 from stockpilot.platform.job import Output, Section
 
 from . import calls, method
@@ -82,12 +82,13 @@ def _call(model) -> dict[str, dict]:
 
 def forecast_rows(bodies: dict[str, dict], model) -> list[dict]:
     """The day's `call` sections (symbol -> body) as rows of the calls table, each keyed by the ISIN of the stock's own price rows."""
-    isin = place(bodies, isin_by_symbol(model))
+    who = identity_by_symbol(model)
+    isin = place(bodies, {s: i for s, (i, _) in who.items()})
     out = []
     for symbol, b in bodies.items():
         n, rate = b["base_cases"], b["base_rate"]
         out.append(row(
-            date=b["as_of"], isin=isin[symbol], symbol=symbol, exchange=EXCHANGE, kind="forecast", horizon_days=b["horizon_days"], verdict=b["verdict"],
+            date=b["as_of"], isin=isin[symbol], symbol=symbol, exchange=who[symbol][1], kind="forecast", horizon_days=b["horizon_days"], verdict=b["verdict"],
             chance=b["chance"], base_cases=n, base_rate=rate, sell_line=calls.SELL_AT, buy_line=calls.BUY_AT, could_rise_to=b["could_rise_to"],
             would_buy_at=None, sell_at_once_at=b["sell_at_once_at"], limited=int(b["limited"]), sentences_json=json.dumps(b["sentences"], ensure_ascii=False),
             similar_n=n, similar_beat=round(rate * n) if rate is not None else 0, model_version=MODEL_VERSION, low=b["low"], likely=b["likely"], high=b["high"]))

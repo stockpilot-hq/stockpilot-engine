@@ -1,51 +1,56 @@
-// The search box reads the `search` payload (Parts of master rows) once, then searches in the browser: a stock by name,
-// symbol or ISIN, a fund by name; one search makes no request.
+// The search box reads the `search` screen (the master rows) once, then searches in the browser (read when the box is first used): a stock or an ETF by name,
+// symbol or ISIN, a fund by name, each with its board (the test shows a word as its key: no words are loaded); one search makes no request.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ID from "../../../py/tests/fixtures/public_ids.json";
-import { loadSearch, SEARCH_URL } from "./payload";
+import { screenAnswers } from "../panekit/screenstub";
+import { loadSearch } from "./loadSearch";
 import { SearchBox } from "./SearchBox";
 
 const rows = [
-  [
-    [ID.SBIN, "SBIN", "State Bank of India", "stock", "NSE"],
-    [ID.FORBESCO, "FORBESCO", "FORBES & COMPANY LTD.", "stock", "BSE"],
-  ],
-  [[ID.PPFAS_FLEXI, "122639", "Parag Parikh Flexi Cap Fund - Direct Plan - Growth", "fund", "MF"]],
+  [ID.SBIN, "SBIN", "State Bank of India", "stock", "main"],
+  [ID.FORBESCO, "FORBESCO", "FORBES & COMPANY LTD.", "stock", "bse"],
+  [ID.MHHL, "MHHL", "Mahamaya Hotels Limited", "stock", "sme"],
+  [ID.PPFAS_FLEXI, "FLEXIETF", "Parag Parikh Flexi Cap ETF", "etf", "main"],
+  [ID.AXIS_CHILDREN, "135762", "Axis Children's Fund - Direct Plan", "fund", ""],
 ];
+const searchScreen = {
+  key: "search",
+  as_of: "2026-11-20",
+  built_at: "2026-11-20T20:00:00+05:30",
+  hash: "d".repeat(64),
+  body: { version: 1, sections: { rows: { as_of: "2026-11-20", rows } } },
+};
+const owner = {
+  watch: [],
+  held: [],
+  held_as_of: null,
+  not_now: [],
+  back_from_snooze: [],
+  money_left: null,
+};
 
 function net(opts: { fail?: boolean } = {}) {
   const calls: string[] = [];
+  const answer = screenAnswers({ search: searchScreen }, owner);
   const fetcher = vi.fn(async (url: string) => {
     calls.push(url);
-    if (url === "/api/owner-data")
-      return Response.json({
-        watch: [],
-        held: [],
-        held_as_of: null,
-        not_now: [],
-        back_from_snooze: [],
-        money_left: null,
-      });
-    if (opts.fail) return new Response("{}", { status: 500 });
-    const part = Number(new URL(url, "http://x").searchParams.get("part") ?? 0);
-    const body = { part, parts: 2, as_of: "2026-11-20", rows: rows[part] };
-    return new Response(JSON.stringify({ key: "search", as_of: "2026-11-20", body }));
+    return opts.fail ? new Response("{}", { status: 500 }) : answer(url);
   });
   return { calls, fetcher: fetcher as unknown as typeof fetch };
 }
 
 describe("loadSearch", () => {
-  it("reads every Part the first one announces", async () => {
+  it("reads the search screen of the run the pointer names, once", async () => {
     const n = net();
-    const got = await loadSearch(n.fetcher);
-    expect(got).toHaveLength(3);
-    expect(n.calls.sort()).toEqual([SEARCH_URL, `${SEARCH_URL}?part=1`]);
+    const got = await loadSearch(new QueryClient(), n.fetcher);
+    expect(got).toHaveLength(5);
+    expect(n.calls).toEqual(["/api/pointer/run", "/api/screen/r1/search"]);
   });
-  it("is null when the payload cannot be read", async () => {
-    expect(await loadSearch(net({ fail: true }).fetcher)).toBeNull();
+  it("is null when the screen cannot be read", async () => {
+    expect(await loadSearch(new QueryClient(), net({ fail: true }).fetcher)).toBeNull();
   });
 });
 
@@ -65,12 +70,14 @@ describe("search box", () => {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 30));
       });
-      const loaded = n.calls.length;
+      expect(n.calls.filter((u) => u.startsWith("/api/screen/"))).toEqual([]); // opening a page reads no search list
       await userEvent.type(screen.getByRole("searchbox"), text);
       await act(async () => {
         await new Promise((r) => setTimeout(r, 100));
       });
-      expect(n.calls.length).toBe(loaded);
+      expect(n.calls.filter((u) => u.startsWith("/api/screen/"))).toEqual([
+        "/api/screen/r1/search",
+      ]); // one read, however much is typed
     } finally {
       globalThis.fetch = real;
     }
@@ -83,8 +90,24 @@ describe("search box", () => {
     await typed(ID.FORBESCO);
     expect(screen.getAllByText("FORBES & COMPANY LTD.").length).toBeGreaterThan(0);
   });
+  it("finds an ETF and says it is one", async () => {
+    await typed("flexietf");
+    expect(screen.getByText("Parag Parikh Flexi Cap ETF")).toBeTruthy();
+    expect(screen.getByText("search.etf")).toBeTruthy();
+  });
+  it("shows the board of an SME stock and of a stock only BSE lists, and none for an NSE one", async () => {
+    await typed("mhhl");
+    expect(screen.getByText("search.sme")).toBeTruthy();
+    cleanup();
+    await typed("forbesco");
+    expect(screen.getByText("search.bse")).toBeTruthy();
+    cleanup();
+    await typed("sbin");
+    expect(screen.queryByText("search.sme")).toBeNull();
+    expect(screen.queryByText("search.bse")).toBeNull();
+  });
   it("finds a fund by name", async () => {
-    await typed("flexi cap");
-    expect(screen.getAllByText(/Parag Parikh Flexi Cap Fund/).length).toBeGreaterThan(0);
+    await typed("children");
+    expect(screen.getAllByText(/Axis Children/).length).toBeGreaterThan(0);
   });
 });

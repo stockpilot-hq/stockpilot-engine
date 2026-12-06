@@ -94,7 +94,7 @@ def test_a_row_names_what_moved_since_the_call_before_today_s(tmp_path):
 
     store = DirReleases(tmp_path)
     days = ("2026-12-02", "2026-12-03")
-    prices = [{**{c: 1.0 for c in prices_nse.OUTPUT.columns}, "isin": f"INE00{n}", "symbol": s, "series": "EQ", "date": date.fromisoformat(d), "volume": 1, "trades": 1}
+    prices = [{**{c: 1.0 for c in prices_nse.OUTPUT.columns}, "isin": f"INE00{n}", "symbol": s, "series": "EQ", "exchange": "NSE", "date": date.fromisoformat(d), "volume": 1, "trades": 1}
               for n, s in enumerate(("MOVED", "SAME", "WORD"), 1) for d in days]
     publish_table(store, prices_nse.OUTPUT, prices)
     list_stocks(store, "INE001", "INE002", "INE003")

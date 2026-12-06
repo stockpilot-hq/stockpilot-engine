@@ -154,3 +154,31 @@ def test_every_stock_gets_its_head_and_chart_in_its_shard_under_the_price_day(re
     assert chart["as_of"] == DAY and chart["c"][-1] == prices_of(store, "RELIANCE")[-1]["close"]
 
 
+
+
+def _priced(store, *rows):
+    from stockpilot.jobs.prices_nse import OUTPUT
+    from stockpilot.platform.publish import publish_table
+
+    publish_table(store, OUTPUT, [{**row(day, close, close), "symbol": symbol, "isin": isin, "series": series, "exchange": exchange, "trades": 1, "delivery_qty": None, "delivery_pct": None}
+                                  for symbol, isin, series, exchange, day, close in rows])
+
+
+def test_an_etf_an_sme_stock_and_a_bse_only_stock_are_charted_with_their_exchange_and_a_fund_is_not(tmp_path):
+    from stockpilot.platform.releases import DirReleases
+
+    store = DirReleases(tmp_path)
+    days = ("2026-12-02", DAY)
+    _priced(store, *[("GOLDETF", "INE000E01010", "EQ", "NSE", d, 60.0) for d in days], *[("SMECO", "INE000S01010", "SM", "NSE", d, 80.0) for d in days],
+            *[("ONLYBSE", "INE000B01010", "B", "BSE", d, 40.0) for d in days], *[("AFUND", "INE000F02010", "EQ", "NSE", d, 9.0) for d in days])
+    list_stocks(store, "INE000E01010", kind="etf")
+    list_stocks(store, "INE000S01010", "INE000B01010", day=DAY)
+    list_stocks(store, "INE000F02010", kind="fund")
+    got = built(store)
+    assert set(got["head"]) == set(got["chart"]) == {"GOLDETF", "SMECO", "ONLYBSE"}
+    assert {s: h["exchange"] for s, h in got["head"].items()} == {"GOLDETF": "NSE", "SMECO": "NSE", "ONLYBSE": "BSE"}
+
+
+def test_the_main_series_wins_a_day_over_the_sme_and_bse_groups_when_a_stock_has_both():
+    c = stock_chart.chart_of([row("2026-11-02", 10.0, 10.0, series="B"), row("2026-11-02", 11.0, 10.0, series="EQ")])
+    assert c["c"] == [11.0]

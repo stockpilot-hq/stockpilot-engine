@@ -14,7 +14,7 @@ from stockpilot.platform.runner import plan_tags
 def test_the_plan_names_one_release_per_source_per_year_the_window_touches():
     job = Job.from_module("prices_nse", prices_nse)
     tags = plan_tags([job], DirReleases("/nonexistent"), start="2023-12-28", end="2025-01-03")
-    assert tags == ["raw-n1-2023", "raw-n1-2024", "raw-n1-2025", "raw-n2-2023", "raw-n2-2024", "raw-n2-2025"]
+    assert tags == [f"raw-{s}-{y}" for s in ("b1p", "n1", "n2") for y in (2023, 2024, 2025)]
 
 
 def test_the_plan_starts_at_each_sources_first_day_when_there_is_no_from_and_no_watermark(tmp_path):

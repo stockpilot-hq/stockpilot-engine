@@ -18,7 +18,6 @@ from .aliases import alias_table, isin_on
 from .job import Output
 from .publish import ModelReader, publish_table, read_table
 
-EXCHANGE = "NSE"
 MODEL_VERSION = "stock_call-1"  # D1 rows keep the version they were made with
 
 CALLS = Output(

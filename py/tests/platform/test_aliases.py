@@ -1,5 +1,8 @@
 """Symbol to ISIN through the master list (ADR 0014, 0024): a renamed stock keeps one continuous price history."""
+from datetime import date
 from types import SimpleNamespace
+
+import pyarrow as pa
 
 from helpers import list_stocks
 
@@ -26,7 +29,7 @@ def master_of(prices):
     n8 = SimpleNamespace(day="2016-01-04", body=(
         "SYMBOL,NAME OF COMPANY, SERIES, DATE OF LISTING, ISIN NUMBER\n"
         f"{NEW},New Co,EQ,01-JAN-2000,{ISIN}\n{OTHER},Other Co,EQ,01-JAN-2000,{OTHER_ISIN}\n").encode())
-    return master.transform({"n8": [n8]}, {"prices_raw": prices, "master": []})
+    return master.transform({"n8": [n8]}, {"prices_raw": pa.table({c: pa.array([(date.fromisoformat(str(r["date"])) if c == "date" else r.get(c, "NSE" if c == "exchange" else None)) for r in prices], pa.date32() if c == "date" else None) for c in master.ARROW_READS["prices_raw"]}), "master": []})
 
 
 def test_a_symbol_the_stock_once_traded_under_resolves_to_its_isin():

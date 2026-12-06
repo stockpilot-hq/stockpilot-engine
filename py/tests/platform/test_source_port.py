@@ -59,3 +59,14 @@ def test_a_status_the_policy_halts_on_opens_the_circuit_at_once():
 def test_a_source_with_no_sign_in_is_untouched():
     src = FakeSource({"https://site.test/q": [ok(b"plain")]})
     assert client(src, sign=None).get("https://site.test/q").body == b"plain"
+
+
+def test_a_200_the_policy_calls_absent_is_a_missing_file_not_a_refusal():
+    # BSE answers a non-trading day with an HTML stub and status 200: the day has no file, and a run must go past it
+    from stockpilot.platform.client import Missing
+
+    stub = lambda r: "no file today" if r.body.startswith(b"<html") else None
+    src = FakeSource({"https://site.test/q": [ok(b"<html>stub</html>")]})
+    with pytest.raises(Missing):
+        client(src, Policy(retries=2, backoff=0, absent=stub), sign=None).get("https://site.test/q")
+    assert len(src.headers) == 1  # no retry: asking again cannot make the file appear

@@ -23,13 +23,13 @@ def alias_table(master_rows: list[dict], own_rows: list[dict] = ()) -> Aliases:
     rows that hold both symbol and ISIN, so a backfill that carries both sides of an ISIN's start needs no master yet."""
     out: Aliases = {}
     for r in master_rows:
-        if r.get("kind", "stock") != "stock":
+        if r.get("kind", "stock") not in ("stock", "etf"):
             continue
         spans = [s.split(SEP) for s in r.get("symbol_spans") or ()]
         known = {s[0] for s in spans}
         for symbol, first, last in spans:
             out.setdefault(symbol, []).append((first, last, r["isin"]))
-        for symbol in (r.get("nse_symbol"), r.get("bse_symbol"), *(r.get("name_variants") or ())):
+        for symbol in (r.get("nse_symbol"), r.get("bse_symbol"), r.get("bse_code"), *(r.get("name_variants") or ())):  # a BSE scrip code stands in as the symbol of its legacy files
             if symbol and symbol not in known:
                 out.setdefault(symbol, []).append((*OPEN, r["isin"]))
     seen: dict[tuple[str, str], list[str]] = {}

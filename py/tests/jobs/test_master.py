@@ -1,10 +1,12 @@
 """The master list on the Job platform, replayed from the real recordings of the source files (N8, N9, B1, F1).
-Seams: the platform run (recordings in, parquet tables and `search` Parts out), and `master.transform` over the recorded
+Seams: the platform run (recordings in, parquet tables and the `search` screen out), and `master.transform` over the recorded
 files with a prices_raw history written inline for the cases the 30 recorded stocks never show (a stock that left the lists,
 an old symbol, a price the exchanges disagree on)."""
 import io
 import json
+from datetime import date
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 from helpers import ID, REAL, REAL_END, REAL_ENV, REAL_START
 
@@ -37,8 +39,14 @@ def price(isin, symbol, day, close=1.5, series="EQ"):
     return {"isin": isin, "symbol": symbol, "series": series, "date": day, "close": close}
 
 
+def arrow(prices):
+    """prices_raw rows as the Arrow table the Job is handed (the six columns it reads)."""
+    cols = master.ARROW_READS["prices_raw"]
+    return pa.table({c: pa.array([date.fromisoformat(r[c]) if c == "date" else r.get(c, "NSE" if c == "exchange" else None) for r in prices], pa.date32() if c == "date" else None) for c in cols}) if prices else pa.table({c: [] for c in cols})
+
+
 def built(prices, before=()):
-    rows = master.transform(recorded_files(), {"prices_raw": prices, "master": list(before)})
+    rows = master.transform(recorded_files(), {"prices_raw": arrow(prices), "master": list(before)})
     return {r["isin"]: r for r in rows}
 
 
@@ -84,32 +92,75 @@ def test_a_stock_dropped_by_the_sources_later_is_marked_delisted_from_the_earlie
 def test_report_lists_price_mismatches_and_symbols_without_isin():
     prices = [price(ID["SBIN"], "SBIN", DAY, close=1115.0), price(ID["FORBESCO"], "FORBESCO", DAY, close=1.0), price("", "NOISIN", "2026-08-03")]
     files = recorded_files()
-    rows = master.transform(files, {"prices_raw": prices, "master": []})
-    mm = {(r["kind"], r["isin"] or r["symbol"]): r for r in master._mismatches(rows, files, {"prices_raw": prices})}
+    rows = master.transform(files, {"prices_raw": arrow(prices), "master": []})
+    mm = {(r["kind"], r["isin"] or r["symbol"]): r for r in master._mismatches(rows, files, {"prices_raw": arrow(prices)})}
     assert ("price", ID["SBIN"]) not in mm  # 1115.00 is the BSE close of the day
     assert ("no_isin", "NOISIN") in mm
-    off = master._mismatches(rows, files, {"prices_raw": [price(ID["SBIN"], "SBIN", DAY, close=1170.75)]})
+    off = master._mismatches(rows, files, {"prices_raw": arrow([price(ID["SBIN"], "SBIN", DAY, close=1170.75)])})
     assert [(m["kind"], m["nse_value"], m["bse_value"]) for m in off] == [("price", 1170.75, 1115.0)]  # 5% apart, over the 1% tolerance
 
 
-def test_search_parts_hold_every_row_in_parts_under_200_kb(real_run):
+def test_the_search_screen_holds_every_master_row_with_its_kind_and_board(real_run):
+    from helpers import screen
+
     store, _ = real_run
-    names = sorted(n for n in store.assets("payloads") if n.startswith("search."))
-    assert len(names) == 11
-    parts = [json.loads(store.get("payloads", n)) for n in names]
-    assert all(len(store.get("payloads", n)) < 200_000 for n in names)
-    assert sorted(p["part"] for p in parts) == list(range(11)) and {p["parts"] for p in parts} == {11}
-    rows = {r[0]: r for p in parts for r in p["rows"]}
-    assert rows[ID["SBIN"]] == [ID["SBIN"], "SBIN", "State Bank of India", "stock", "NSE"]
-    assert rows[ID["PPFAS_FLEXI"]][3:] == ["fund", "MF"]
-    assert len(rows) == len(table(store, "master"))
+    body = screen(store, "search")["body"]["sections"]["rows"]
+    rows = {r[0]: r for r in body["rows"]}
+    assert rows[ID["SBIN"]] == [ID["SBIN"], "SBIN", "State Bank of India", "stock", "main"]
+    assert rows[ID["PPFAS_FLEXI"]][3:] == ["fund", ""]
+    assert len(rows) == len(table(store, "master")) and body["as_of"]
+    master_rows = table(store, "master")
+    assert sum(r["board"] == "sme" and r["series"] == "SM" for r in master_rows) == 475  # the NSE SME list; the other sme rows are BSE's own SME groups
+    assert {b: sum(r["board"] == b and r["kind"] == "stock" for r in master_rows) for b in ("main", "sme", "bse")} == {"main": 2644, "sme": 583, "bse": 0}
+    assert not store.assets("payloads")  # the old payload copy of the search files is gone
 
 
-def test_parts_split_under_the_size_limit():
-    rows = [[f"INE{i:09d}", f"SYM{i}", "A Reasonably Long Company Name Limited", "stock", "NSE"] for i in range(9000)]
-    parts = master.search_parts(rows, "2026-11-20", limit=190_000)
-    assert 2 <= len(parts) <= 6 and all(len(b) < 200_000 for b in parts.values())
-    assert sum(len(json.loads(b)["rows"]) for b in parts.values()) == 9000
+def bse_file(day, *lines):
+    """A UDiFF BSE file (lines: code, isin, ticker, group, name) as the platform hands it to `master`."""
+    head = "TradDt,BizDt,Sgmt,Src,FinInstrmTp,FinInstrmId,ISIN,TckrSymb,SctySrs,XpryDt,FininstrmActlXpryDt,StrkPric,OptnTp,FinInstrmNm,ClsPric\n"
+    body = head + "".join(f"{day},{day},CM,BSE,STK,{c},{i},{t},{g},,,,,{n},10.0\n" for c, i, t, g, n in lines)
+    return Raw("b1", "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_%s_F_0000.CSV" % day.replace("-", ""), day, body.encode())
+
+
+def built_with_bse(*lines, prices=()):
+    files = recorded_files()
+    files.setdefault("b1", []).append(bse_file(DAY, *lines))
+    return {r["isin"]: r for r in master.transform(files, {"prices_raw": arrow(list(prices) or [price(ID["SBIN"], "SBIN", DAY)]), "master": []})}
+
+
+def test_a_listed_stock_carries_its_board_main_on_nse_and_sme_on_the_sme_list():
+    rows = built([price(ID["SBIN"], "SBIN", DAY)])
+    assert (rows[ID["SBIN"]]["kind"], rows[ID["SBIN"]]["board"]) == ("stock", "main")
+    smes = [r for r in rows.values() if r["series"] == "SM"]
+    assert len(smes) == 475 and {r["board"] for r in smes} == {"sme"} and {r["kind"] for r in smes} == {"stock"}
+
+
+def test_a_stock_only_BSE_lists_is_a_bse_stock_and_a_stock_on_its_sme_groups_is_an_sme_stock():
+    rows = built_with_bse(("590001", ID["GONECO"], "ONLYBSE", "B", "Only On Bse Limited"), ("590002", ID["GHOST"], "BSESME", "MT", "Bse Sme Limited"))
+    only, sme = rows[ID["GONECO"]], rows[ID["GHOST"]]
+    assert (only["kind"], only["board"], only["nse_symbol"], only["bse_symbol"], only["bse_code"], only["yahoo_ticker"]) == ("stock", "bse", None, "ONLYBSE", "590001", "590001.BO")
+    assert (sme["kind"], sme["board"]) == ("stock", "sme")
+
+
+def test_a_fund_the_exchange_prices_is_an_etf_keeping_its_scheme_name_and_a_fund_it_does_not_is_a_fund():
+    rows = built([price(ID["SBIN"], "SBIN", DAY), price(ID["PPFAS_FLEXI"], "FLEXIETF", DAY)])
+    etf, fund = rows[ID["PPFAS_FLEXI"]], rows[ID["AXIS_CHILDREN"]]
+    assert (etf["kind"], etf["board"], etf["nse_symbol"], etf["yahoo_ticker"], etf["amfi_code"]) == ("etf", "main", "FLEXIETF", "FLEXIETF.NS", "122639")
+    assert "Parag Parikh Flexi Cap Fund" in etf["name"]
+    assert (fund["kind"], fund["board"]) == ("fund", "")
+
+
+def test_an_etf_nobody_trades_any_more_stays_an_etf_marked_delisted():
+    rows = built([price(ID["SBIN"], "SBIN", DAY), price(ID["PPFAS_FLEXI"], "FLEXIETF", "2026-10-15")])
+    assert (rows[ID["PPFAS_FLEXI"]]["kind"], str(rows[ID["PPFAS_FLEXI"]]["delisted_on"])) == ("etf", "2026-10-15")
+
+
+def test_search_rows_name_the_kind_and_the_board_and_stocks_come_before_funds():
+    rows = built([price(ID["SBIN"], "SBIN", DAY), price(ID["PPFAS_FLEXI"], "FLEXIETF", DAY)])
+    found = {r[0]: r for r in master.search_rows(list(rows.values()))}
+    assert found[ID["SBIN"]] == [ID["SBIN"], "SBIN", "State Bank of India", "stock", "main"]
+    assert found[ID["PPFAS_FLEXI"]][1:2] == ["FLEXIETF"] and found[ID["PPFAS_FLEXI"]][3:] == ["etf", "main"]
+    assert found[ID["AXIS_CHILDREN"]][3:] == ["fund", ""]
 
 
 def test_second_run_with_no_source_change_writes_nothing(tmp_path):
@@ -120,3 +171,14 @@ def test_second_run_with_no_source_change_writes_nothing(tmp_path):
     puts = store.puts
     reports = run(jobs(), **window)
     assert all(r.ok and r.rows_written == 0 for r in reports) and store.puts == puts
+
+
+def test_the_runner_hands_master_the_long_table_as_a_six_column_arrow_table_never_python_rows(tmp_path, monkeypatch):
+    # prices_raw holds tens of millions of rows after the backfill: the Job declares it as ARROW_READS, not READS (Python dicts)
+    assert "prices_raw" not in master.READS
+    got = {}
+    real = master.transform
+    monkeypatch.setattr(master, "transform", lambda raw, tables: got.setdefault("t", tables["prices_raw"]) is not None and real(raw, tables))
+    jobs = [Job.from_module(n, __import__(f"stockpilot.jobs.{n}", fromlist=[n])) for n in ("prices_nse", "master")]
+    run(jobs, releases=DirReleases(tmp_path / "rel"), env=REAL_ENV, start="2026-11-27", end=DAY)
+    assert isinstance(got["t"], pa.Table) and got["t"].num_rows > 100 and set(got["t"].column_names) == {"isin", "symbol", "series", "date", "close", "exchange"}

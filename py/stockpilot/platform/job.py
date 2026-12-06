@@ -19,6 +19,7 @@ class Policy:
     breaker: int = 5  # consecutive failures that open the circuit for this runner
     headers: Mapping[str, str] = field(default_factory=dict)
     reject: Callable[[object], str | None] | None = None  # a Response -> reason, for a 200 that is an error page
+    absent: Callable[[object], str | None] | None = None  # a Response -> reason, for a 200 that means "no file for this day" (BSE's stub on a holiday): a gap, not a refusal
     halt: tuple[int, ...] = ()  # statuses that mean "slow down" (a 429): the first one opens the circuit at once, so a sweep stops and keeps what arrived
 
 
@@ -98,10 +99,9 @@ class Output:
 
 @dataclass(frozen=True)
 class Extra:
-    """What a Job adds beside its main table: more model tables, payload files (published by content hash) and report notes."""
+    """What a Job adds beside its main table: more model tables and report notes."""
 
     tables: tuple[tuple[Output, list[dict]], ...] = ()
-    payloads: Mapping[str, bytes] = field(default_factory=dict)
     notes: Mapping[str, object] = field(default_factory=dict)
 
 
@@ -141,6 +141,7 @@ class Job:
     sections: tuple[Section, ...] = ()  # the payload sections this Job feeds (ADR 0019)
     reads: tuple[str, ...] = ()  # model tables handed to `transform` and `also` as a second argument ({table: rows}; [] before the first run)
     also: Callable[..., Extra] | None = None  # (rows, raw, tables) -> Extra
+    arrow_reads: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # a long model table handed over as an Arrow table of only these columns (never as Python rows), beside `reads`
 
     @property
     def screen_sections(self) -> tuple[Section, ...]:
@@ -154,4 +155,4 @@ class Job:
     def from_module(cls, name: str, module) -> Job:
         """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER, SECTIONS, READS and `also`)."""
         sources = {s.name: s for s in module.SOURCES}
-        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None))
+        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None), dict(getattr(module, "ARROW_READS", {})))

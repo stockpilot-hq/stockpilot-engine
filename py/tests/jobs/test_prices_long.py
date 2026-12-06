@@ -60,9 +60,9 @@ def test_the_format_switch_is_keyed_by_date():
 
 def test_the_run_report_names_earliest_day_per_source_and_the_gaps_as_ranges(long_run):
     _, rep = long_run
-    assert rep.earliest == {"n2": "2006-01-02", "n1": "2019-08-23"}
+    assert rep.earliest == {"n2": "2006-01-02", "n1": "2019-08-23", "b1p": "2006-03-01"}  # BSE's legacy zips answer from March 2006
     text = render([rep])
-    assert "earliest day: n2 2006-01-02, n1 2019-08-23" in text
+    assert "earliest day: n2 2006-01-02, n1 2019-08-23, b1p 2006-03-01" in text
     assert "gaps n2:" in text and ".." in text
 
 
