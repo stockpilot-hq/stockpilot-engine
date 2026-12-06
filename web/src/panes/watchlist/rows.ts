@@ -1,27 +1,9 @@
 // Turns the shared stock list and the owner's watchlist into the rows the list page draws. Pure, so it is tested without a screen.
 import { listChange, type OwnerData, type StockListRow, stockOf } from "@stockpilot/contract";
-import type { StockView, Verdict } from "../_kit/types";
+import { verdictOf } from "../_kit/stockbits";
+import type { StockView } from "../_kit/types";
 
 type Watched = OwnerData["watch"][number];
-
-/** The call's verdict in the list page's five groups. Trim sits with Weak (both read "Trim" on screen). */
-export function verdictOf(verdict: string | null | undefined): Verdict | null {
-  switch (verdict) {
-    case "Sell":
-      return "sell";
-    case "Weak":
-    case "Trim":
-      return "weak";
-    case "Buy":
-      return "buy";
-    case "Hold":
-      return "keep";
-    case "Watch":
-      return "watch";
-    default:
-      return null;
-  }
-}
 
 /** One stock on the list. A stock with no call, or "No view yet", has no verdict and no strength: no chip, no meter. */
 export function rowOf(s: StockListRow): StockView {

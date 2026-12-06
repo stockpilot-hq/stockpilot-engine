@@ -7,7 +7,7 @@ import { discoverWords } from "../../areas";
 import { screenAnswers } from "../../panekit/screenstub";
 import { WordsProvider } from "../../words";
 import pane from "./index";
-import { verdictOf, watchedRows } from "./rows";
+import { watchedRows } from "./rows";
 
 window.matchMedia ??= ((q: string) =>
   ({
@@ -66,10 +66,6 @@ const owner = (over: Over = {}) => ({
 });
 
 describe("rows", () => {
-  it("maps every verdict to a group", () => {
-    const v = ["Sell", "Weak", "Hold", "Watch", "Buy", "Trim", "No view yet", null].map(verdictOf);
-    expect(v).toEqual(["sell", "weak", "keep", "watch", "buy", "weak", null, null]);
-  });
   it("gives a stock with no forecast no strength, so no meter is drawn", () => {
     const { rows } = watchedRows(
       [stock("AAA", { verdict: "No view yet", chance: null })],
