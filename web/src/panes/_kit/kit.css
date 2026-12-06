@@ -914,7 +914,8 @@
     grid-template-columns: 6rem minmax(0, 1fr) 3.5rem;
   }
 }
-.lrow {
+/* Room for the star; `.k-lrowwrap` keeps this ahead of the row's own padding in stock.css. */
+.k-lrowwrap .lrow {
   padding-right: 48px;
 }
 .k-analyse {
