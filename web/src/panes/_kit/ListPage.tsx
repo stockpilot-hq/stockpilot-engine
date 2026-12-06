@@ -4,6 +4,7 @@ import { AsOfLine } from "../../panekit/asof";
 import { useWords } from "../../words";
 import { Detail } from "../stock";
 import { markChangeSeen } from "./changed";
+import { type Fold, useFold } from "./fold";
 import { Toast } from "./Toast";
 import type { StockView } from "./types";
 import { Seg, StockRow, StockTable } from "./ui";
@@ -31,6 +32,7 @@ export function ListPage({
   className,
   keepOrder,
   plain,
+  fold,
 }: {
   eyebrow: string;
   title: string;
@@ -55,6 +57,8 @@ export function ListPage({
   keepOrder?: boolean;
   /** No filter chips, no List / Table switch, no screener (Ideas). */
   plain?: boolean;
+  /** Groups the owner can fold: a folded group shows its header and count only. The state is kept in this browser. */
+  fold?: Fold;
 }) {
   const t = useWords();
   useStarsLoaded();
@@ -78,16 +82,19 @@ export function ListPage({
       groupOrder.indexOf(groupOf(a).id) - groupOrder.indexOf(groupOf(b).id) ||
       (keepOrder ? 0 : (b.strength ?? -1) - (a.strength ?? -1)),
   );
-  const cur = ordered.find((s) => s.id === sel) ?? ordered[0];
+  const folds = useFold(fold);
+  // The rows on screen: a folded group has none, so neither the pane nor the arrow keys land on it.
+  const shown = ordered.filter((s) => folds.isOpen(groupOf(s).id));
+  const cur = shown.find((s) => s.id === sel) ?? shown[0];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
       if (e.key === "Escape") setFull(false);
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      const i = ordered.findIndex((x) => x.id === cur?.id);
+      const i = shown.findIndex((x) => x.id === cur?.id);
       const n =
-        ordered[Math.max(0, Math.min(ordered.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+        shown[Math.max(0, Math.min(shown.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
       if (n) {
         e.preventDefault();
         setSel(n.id);
@@ -169,51 +176,70 @@ export function ListPage({
               const g = groupOf(s);
               const head = g.id !== last;
               last = g.id;
+              const open = folds.isOpen(g.id);
+              const count = ordered.filter((x) => groupOf(x).id === g.id).length;
               return (
                 <div key={s.id}>
                   {head && (
                     <>
                       <div className={`lgh ${g.cls}`}>
-                        <b>{g.label}</b>
-                        <span className="n num">
-                          {ordered.filter((x) => groupOf(x).id === g.id).length}
-                        </span>
+                        {folds.foldable ? (
+                          <button
+                            type="button"
+                            className="lgh-fold"
+                            aria-expanded={open}
+                            onClick={() => folds.toggle(g.id)}
+                          >
+                            <span className="lgh-caret" aria-hidden="true">
+                              {open ? "▾" : "▸"}
+                            </span>
+                            <b>{g.label}</b>
+                            <span className="n num">{count}</span>
+                          </button>
+                        ) : (
+                          <>
+                            <b>{g.label}</b>
+                            <span className="n num">{count}</span>
+                          </>
+                        )}
                       </div>
-                      {g.sentence ? <p className="td-gp">{g.sentence}</p> : null}
+                      {open && g.sentence ? <p className="td-gp">{g.sentence}</p> : null}
                     </>
                   )}
-                  <StockRow
-                    st={w.back.has(s.id) ? { ...s, back: true } : s}
-                    active={cur?.id === s.id}
-                    onClick={() => pick(s.id)}
-                    reasons={
-                      reasonsOf ? (
-                        <span className="k-why">
-                          {reasonsOf(s).map((r) => (
-                            <span key={r}>{r}</span>
-                          ))}
-                        </span>
-                      ) : undefined
-                    }
-                    star={
-                      <button
-                        type="button"
-                        className="k-star"
-                        aria-pressed={w.star.has(s.id)}
-                        aria-label={t("_kit.watchStar")}
-                        onClick={() =>
-                          watch.toggleStar(
-                            { id: s.id, name: s.name, isin: s.isin },
-                            t("_kit.added"),
-                            t("_kit.removed"),
-                          )
-                        }
-                      >
-                        {w.star.has(s.id) ? "★" : "☆"}
-                      </button>
-                    }
-                  />
-                  {rowExtra?.(s)}
+                  {open && (
+                    <StockRow
+                      st={w.back.has(s.id) ? { ...s, back: true } : s}
+                      active={cur?.id === s.id}
+                      onClick={() => pick(s.id)}
+                      reasons={
+                        reasonsOf ? (
+                          <span className="k-why">
+                            {reasonsOf(s).map((r) => (
+                              <span key={r}>{r}</span>
+                            ))}
+                          </span>
+                        ) : undefined
+                      }
+                      star={
+                        <button
+                          type="button"
+                          className="k-star"
+                          aria-pressed={w.star.has(s.id)}
+                          aria-label={t("_kit.watchStar")}
+                          onClick={() =>
+                            watch.toggleStar(
+                              { id: s.id, name: s.name, isin: s.isin },
+                              t("_kit.added"),
+                              t("_kit.removed"),
+                            )
+                          }
+                        >
+                          {w.star.has(s.id) ? "★" : "☆"}
+                        </button>
+                      }
+                    />
+                  )}
+                  {open && rowExtra?.(s)}
                 </div>
               );
             })}

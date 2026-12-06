@@ -172,6 +172,112 @@ describe("Today", () => {
     );
   });
 
+  describe("groups and folding", () => {
+    // AAA breaks its stop (Sell); K1..K7 are held and quiet (Keep); CCC is a Buy; W1..W7 are watched and short of a buy.
+    const keepers = ["K1", "K2", "K3", "K4", "K5", "K6", "K7"];
+    const waits = ["W1", "W2", "W3", "W4", "W5", "W6", "W7"];
+    const list = [
+      row("AAA", { price: 79, stop_at: 80 }),
+      ...keepers.map((s) => row(s, { price: 100 })),
+      row("CCC", { verdict: "Buy", chance: 0.62 }),
+      ...waits.map((s, i) => row(s, { verdict: "Watch", chance: 0.58 - i * 0.01 })),
+    ];
+    const many = screenOf({ stocks: { as_of: "2026-11-27", stocks: list } });
+    const owner = {
+      ...mine,
+      held: [
+        { symbol: "AAA", isin: "INE000AAA000", quantity: 1 },
+        ...keepers.map((s) => ({ symbol: s, isin: `INE000${s}000`, quantity: 1 })),
+      ],
+      watch: ["CCC", ...waits].map((s) => ({
+        id: s,
+        kind: "stock",
+        name: null,
+        isin: `INE000${s}000`,
+        added_at: "2026-11-01T10:00:00+05:30",
+      })),
+    };
+    const heads = () =>
+      [...document.querySelectorAll(".lgh")].map((h) => [
+        h.querySelector("b")?.textContent,
+        h.querySelector(".n")?.textContent,
+        h.querySelector("button")?.getAttribute("aria-expanded"),
+      ]);
+    afterEach(() => localStorage.removeItem("sp.todayfold"));
+    /** A group's own header button (the filter chips above the list carry the same words). */
+    const head = (name: RegExp) =>
+      [...document.querySelectorAll<HTMLButtonElement>(".lgh button")].find((b) =>
+        name.test(b.textContent ?? ""),
+      ) as HTMLButtonElement;
+
+    it("shows Sell and Buy open, Keep and Closest to a buy folded with their counts, and Closest capped at 5", async () => {
+      show(many, owner);
+      await waitFor(() => expect(screen.getByText("AAA Mills")).toBeTruthy());
+      expect(heads()).toEqual([
+        ["Sell", "1", "true"],
+        ["Buy", "1", "true"],
+        ["Keep", "7", "false"],
+        ["Closest to a buy", "5", "false"],
+      ]);
+      expect(screen.getByText("CCC Mills")).toBeTruthy();
+      expect(screen.queryByText("K1 Mills")).toBeNull();
+      expect(screen.queryByText("W1 Mills")).toBeNull();
+    });
+
+    it("opens a folded group on a tap, and remembers it on the next visit", async () => {
+      show(many, owner);
+      await waitFor(() => expect(screen.getByText("AAA Mills")).toBeTruthy());
+      fireEvent.click(head(/Closest to a buy/));
+      // Best chance first; the sixth and seventh are not listed.
+      await waitFor(() => expect(screen.getByText("W1 Mills")).toBeTruthy());
+      expect(screen.getByText("W5 Mills")).toBeTruthy();
+      expect(screen.queryByText("W6 Mills")).toBeNull();
+      expect(document.body.textContent).toContain(
+        "58 in 100 chance of beating the Nifty, short of our buy line",
+      );
+      cleanup();
+      show(many, owner);
+      await waitFor(() => expect(screen.getByText("W1 Mills")).toBeTruthy());
+      expect(heads().map((h) => h[2])).toEqual(["true", "true", "false", "true"]);
+      // Folding it again is remembered too.
+      fireEvent.click(head(/Closest to a buy/));
+      expect(screen.queryByText("W1 Mills")).toBeNull();
+      cleanup();
+      show(many, owner);
+      await waitFor(() => expect(screen.getByText("AAA Mills")).toBeTruthy());
+      expect(screen.queryByText("W1 Mills")).toBeNull();
+    });
+
+    it("never says there is something to do for Keep and Closest alone, and the rows of a folded group stay hidden", async () => {
+      show(
+        screenOf({
+          stocks: {
+            as_of: "2026-11-27",
+            stocks: list.filter((r) => r.symbol !== "AAA" && r.symbol !== "CCC"),
+          },
+        }),
+        owner,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Nothing to do today."),
+      );
+      expect(heads().map((h) => h[0])).toEqual(["Keep", "Closest to a buy"]);
+      // Both groups are folded, so no row is on screen; opening Keep shows its seven.
+      expect(screen.queryByText("K1 Mills")).toBeNull();
+      fireEvent.click(head(/Keep/));
+      await waitFor(() => expect(screen.getByText("K1 Mills")).toBeTruthy());
+      expect(screen.getByText("K6 Mills")).toBeTruthy();
+    });
+
+    it("speaks Bengali in the group names (the call words stay English)", async () => {
+      show(many, owner, "bn");
+      await waitFor(() => expect(heads().length).toBe(4));
+      expect(heads().map((h) => h[0])).toEqual(["Sell", "Buy", "Keep", "কেনার সবচেয়ে কাছে"]);
+      fireEvent.click(head(/কেনার সবচেয়ে কাছে/));
+      await waitFor(() => expect(document.body.textContent).toContain("নজর রাখুন"));
+    });
+  });
+
   it("opens with one screen request and the owner call, and never reads the old routes", async () => {
     show(base);
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeTruthy());

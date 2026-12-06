@@ -6,6 +6,7 @@ import {
   type StockListRow,
   type TodayAction,
   type TodayCall,
+  type TodayListed,
   type TodayResponse,
   type TodayScreen as TodayScreenPayload,
   todayView,
@@ -26,24 +27,37 @@ import { EventsSection } from "./Events";
 import "./today.css";
 import { meta } from "./meta";
 
-/** The groups in the order they show: what to sell first, then what to trim, then what to buy. A trim wears the "weak"
- * chip, whose word is "Trim". */
+/** The groups in the order they show: what to sell first, then what to trim, then what to buy, then what to keep, then what
+ * comes closest to a buy. A trim wears the "weak" chip, whose word is "Trim". The first three are actions and start open;
+ * Keep and Closest to a buy start folded with their count. */
 const GROUPS = [
   { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell", chip: "sell" },
   { id: "trim", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak", chip: "weak" },
   { id: "buy", key: "today.secBuy", sentence: "today.secBuyP", cls: "r-buy", chip: "buy" },
+  { id: "keep", key: "today.secKeep", sentence: "today.secKeepP", cls: "r-keep", chip: "keep" },
+  {
+    id: "closest",
+    key: "today.secClosest",
+    sentence: "today.secClosestP",
+    cls: "r-watch",
+    chip: "watch",
+  },
 ] as const satisfies readonly {
-  id: TodayAction;
+  id: TodayAction | TodayListed["action"];
   key: string;
   sentence: string;
   cls: string;
   chip: Verdict;
 }[];
 
-const chipOf = (a: TodayAction): Verdict => GROUPS.find((g) => g.id === a)?.chip ?? "keep";
+/** The groups that start open: the ones that ask us to act. */
+const OPEN = ["sell", "trim", "buy"];
+
+const chipOf = (a: TodayCall["action"] | TodayListed["action"]): Verdict =>
+  GROUPS.find((g) => g.id === a)?.chip ?? "keep";
 
 /** One call on the list: its action sets the chip, its chance sets the meter. */
-const viewOf = (c: TodayCall): StockView => ({
+const viewOf = (c: TodayCall | TodayListed): StockView => ({
   id: c.symbol,
   name: c.name,
   symbol: c.symbol,
@@ -83,13 +97,15 @@ const NO_STOCKS: StockListRow[] = [];
 function Body({ d }: { d: TodayResponse }) {
   const t = useWords();
   const lang = getLang() === "bn" ? "bn" : "en";
-  const calls = new Map(d.calls.map((c) => [c.symbol, c]));
-  const rows = d.calls.map(viewOf);
-  const group = (id: TodayAction): ListGroup => {
+  const all = [...d.calls, ...d.keeps, ...d.closest];
+  const calls = new Map(all.map((c) => [c.symbol, c]));
+  const rows = all.map(viewOf);
+  const group = (id: (typeof GROUPS)[number]["id"]): ListGroup => {
     const g = GROUPS.find((x) => x.id === id) ?? GROUPS[0];
     return { id: g.id, label: t(g.key), sentence: t(g.sentence), cls: g.cls };
   };
-  const actionOf = (s: StockView) => calls.get(s.id)?.action ?? "buy";
+  const actionOf = (s: StockView): (typeof GROUPS)[number]["id"] =>
+    calls.get(s.id)?.action ?? "buy";
   const sub = d.holdings_as_of
     ? fill(t("today.holdingsAsOf"), { day: shortDay(d.holdings_as_of) })
     : t("today.noHoldings");
@@ -101,6 +117,7 @@ function Body({ d }: { d: TodayResponse }) {
         <ListPage
           live
           keepOrder
+          fold={{ key: "sp.todayfold", open: OPEN }}
           className="td"
           actions={
             <button type="button" className="td-print" onClick={() => window.print()}>
