@@ -37,12 +37,12 @@ class JobContext:
     rows_used: int = 0            # rows this run wrote: kept records and the run record (health, spec 194 D16)
     admin_detail: str | None = None  # item names for Admin's Job health only, never the log (private-list Jobs, #281)
 
-    def record(self, dataset: str, rows: list[dict]) -> dict:
-        """Keep these rows in the dataset's kept table (owner data or a record) through the ingest door: what was said on a
-        day is never rebuilt. Published data is never sent here."""
-        out = self.client.door.write_rows(dataset, self.run_id, rows)
+    def record(self, table: str, rows: list[dict]) -> dict:
+        """Keep these rows in a kept table (owner data or a record) through the ingest door: what was said on a day is never
+        rebuilt."""
+        out = self.client.door.write_rows(table, self.run_id, rows)
         self.rows_used += int(out.get("accepted", len(rows)))
-        self.progress.line(f"{dataset}: {out.get('accepted', len(rows))} kept, {out.get('held_back', 0)} held back")
+        self.progress.line(f"{table}: {out.get('accepted', len(rows))} kept, {out.get('held_back', 0)} held back")
         return out
 
 

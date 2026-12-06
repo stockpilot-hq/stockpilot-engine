@@ -89,11 +89,11 @@ class Door:
         check(f"route.{route}.response", data)
         return data
 
-    def write_rows(self, dataset: str, run_id: str, rows: list[dict]) -> dict:
+    def write_rows(self, table: str, run_id: str, rows: list[dict]) -> dict:
         """Validate every row first; one bad row stops the batch before anything is sent."""
         for row in rows:
-            validate_row(dataset, row)
-        return self._call("ingest_write", "POST", "/api/ingest", {"dataset": dataset, "run_id": run_id, "rows": rows})  # type: ignore[return-value]
+            validate_row(table, row)
+        return self._call("ingest_write", "POST", "/api/ingest", {"table": table, "run_id": run_id, "rows": rows})  # type: ignore[return-value]
 
     def job_begin(self, kind: str, run_id: str, subject: str = "all") -> dict:
         return self._call("job_begin", "POST", "/api/job/begin", {"kind": kind, "subject": subject, "run_id": run_id})  # type: ignore[return-value]

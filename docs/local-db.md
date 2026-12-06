@@ -52,32 +52,14 @@ production database (the app reads `SQLITE_PATH`, not Cloudflare).
 (`api/src/previewseed/full.ts`, names like `ZZAAB`), the size production has. Use it to see what a screen costs at real
 scale. CI does the same in `api/src/budget.test.ts`.
 
-## Parts: how to add one, how to read one
+## Parts: gone
 
-Published data (stock list, facts, history, calls, lists, ranks) is published as parts: a few JSON rows keyed
-`(dataset, run, part)` in the `parts` table, each body under 200 KB (brief D4, ADR 0011).
-
-- **Name its kind first.** Add the dataset to `datasetKinds` in `contract/src/core/kinds.ts`. Only `published_data`
-  datasets take parts; a test fails if a registered dataset has no kind.
-- **Write.** A Job posts a signed `POST /api/publish/parts` with `{ dataset, run_id, parts: [{ part, body }] }` (at most
-  100 parts a batch; 400 for a part over 200 KB), then ends the run with `POST /api/publish/finish` (`source`,
-  `fetched_at`, `as_of`, `rows`, an optional `summary`). A part already stored with the same body writes nothing. Finish
-  checks the run (its row and run checks, read back from its Parts) and moves the dataset's run record (`pointers`) to
-  it in one write, so a screen sees the new Parts only then; the Parts of runs older than the previous one are dropped
-  in the same batch. A file dataset (`screen`, `stocklist`) sends its file to `/api/publish/file` and finishes with
-  `file`. There is no row route: the door takes Parts and files only.
-- **Read.** In a route, `readPart(ctx, "facts", "s0042")` (`api/src/publish/parts.ts`) returns the parsed part of the
-  dataset's current run, or `null`. It is one row read, and none when this isolate already holds it (kept by run, so a new
-  run is never served stale). `readPartAt(ctx, dataset, run, part)` names the run.
-- **Keep a part small.** The Worker parses it inside 10 ms of CPU. Split by stock (`s0000`, `s0001`, ...) rather than grow one.
-
-### What the Jobs publish
-
-No Job writes Parts any more (#432): a Job's sections are kept in the model release and sent to the screen store as screens
-(`py/stockpilot/platform/screens.py`, ADR 0020). What was said on a day (the fund calls of a night) goes to its kept table with
-`ctx.record`. A Job ends by posting its outcome (`ok` or `error`) and rows used to `/api/health/job`, which writes the Job's
-health to the controls store (`readHealth(c, kind)`). The Parts above are what the Worker's old readers still know; #429 and
-#451 delete them.
+No Job publishes Parts and the Worker has no publish door or datasets registry (#432, #429): a Job's sections are kept in the
+model release and sent to the screen store as screens (`py/stockpilot/platform/screens.py`, ADR 0020). What was said on a day
+goes to its kept table with `ctx.record`; the ingest door takes only the registered kept tables
+(`INGEST_TABLES` in `contract/src/core/door.ts`). A Job ends by posting its outcome (`ok` or `error`) and rows used to
+`/api/health/job`, which writes the Job's health to the controls store (`readHealth(c, kind)`). The `parts` and `pointers`
+tables remain only for the market calendar's read (`loadCalendar`) and the preview seed; #451 removes the calendar's read.
 
 ## Controls (KV)
 

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { IsoDate } from "../core/time";
 
 /** Admin's switches and the layout row, in one read. */
 const Id = z.string().min(1).max(40);
@@ -22,21 +21,9 @@ export const AdminState = z.object({
 });
 export type AdminState = z.infer<typeof AdminState>;
 
-/** Recompute the last N days (today included) of one recomputable dataset. */
-export const RecomputeRequest = z.object({
-  dataset: z.string().min(1).max(60),
-  days: z.number().int().min(1).max(366),
-});
-export const RecomputeResponse = z.object({
-  key: z.string(),
-  status: z.literal("queued"),
-  range: z.object({ from: IsoDate, to: IsoDate }),
-});
-
 /** Routes the Admin screen uses. All need a signed-in person. */
 export const ADMIN_ROUTES = {
   state: "GET /api/admin/state",
   flag: "PUT /api/admin/flags",
   layout: "PUT /api/admin/layout",
-  recompute: "POST /api/admin/recompute",
 } as const;

@@ -45,13 +45,13 @@ def test_a_job_begins_keeps_its_rows_and_ends():
     out = io.StringIO()
 
     def handler(ctx):
-        ctx.record("documents", [TRADE])
+        ctx.record("document_trades", [TRADE])
         return "ok then"
 
     run_id = run_job("feeds", handler, door=door(w), day="2026-11-27", out=out)
     assert w.runs["feeds|all|2026-11-27"]["status"] == "done"
     assert w.runs["feeds|all|2026-11-27"]["run_id"] == run_id
-    assert [r["trade_key"] for r in w.ingested["documents"]] == ["t1"]
+    assert [r["trade_key"] for r in w.ingested["document_trades"]] == ["t1"]
     assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4]  # started, kept, result, rows written
     assert "usually about 12 seconds" in out.getvalue()
 
@@ -90,16 +90,16 @@ def test_a_second_identical_job_is_refused_until_it_is_rerun():
 def test_every_job_run_ends_with_a_line_naming_the_rows_it_wrote():
     w = FakeRuntimeWorker()
     out = io.StringIO()
-    run_job("feeds", lambda ctx: ctx.record("documents", [TRADE]) and "ok", door=door(w), out=out)
+    run_job("feeds", lambda ctx: ctx.record("document_trades", [TRADE]) and "ok", door=door(w), out=out)
     last = [json.loads(x) for x in out.getvalue().splitlines()][-1]
     assert last["text"] == "rows written: 1"
 
 
 def test_a_kept_record_goes_through_the_ingest_door_not_the_publish_door():
     w = FakeRuntimeWorker()
-    run_job("documents", lambda ctx: ctx.record("documents", [TRADE]) and "ok",
+    run_job("documents", lambda ctx: ctx.record("document_trades", [TRADE]) and "ok",
             door=door(w), out=io.StringIO())
-    assert [r["trade_key"] for r in w.ingested["documents"]] == ["t1"]
+    assert [r["trade_key"] for r in w.ingested["document_trades"]] == ["t1"]
 
 
 def test_a_failed_job_reports_error_and_a_missing_route_changes_nothing():

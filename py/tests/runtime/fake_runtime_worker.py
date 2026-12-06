@@ -33,7 +33,7 @@ class FakeRuntimeWorker:
                     return 200, {"ok": True, "retry_at": None}
             return 404, {"error": "no running Job"}
         if route == "/api/ingest":
-            self.ingested.setdefault(data["dataset"], []).extend(data["rows"])
+            self.ingested.setdefault(data["table"], []).extend(data["rows"])
             return 200, {"accepted": len(data["rows"]), "held_back": 0}
         if route == "/api/model/claim":
             if (k := (data["kind"], data["model"], data["brief_hash"])) and str(k) in self.cache:

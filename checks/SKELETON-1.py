@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = [
     "contract/src/index.ts",
-    "contract/generated/schemas/dataset.ping.schema.json",
+    "contract/generated/schemas/ingest.document_trades.schema.json",
     "contract/generated/manifest.json",
     "web/src/generated/client.ts",
 ]

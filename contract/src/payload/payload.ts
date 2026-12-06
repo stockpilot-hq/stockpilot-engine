@@ -239,15 +239,10 @@ export const IdeasPayload = PayloadEnvelope.extend({
 });
 export type IdeasPayload = z.infer<typeof IdeasPayload>;
 
-/** The sections of a stock's payload: a Part each in the dataset `payload_stock`, one run a price day. */
+/** The sections of a stock's payload, one body each in its stock's shard. */
 export const STOCK_SECTIONS = ["head", "chart", "call", "rank", "news", "results"] as const;
 export const StockSection = z.enum(STOCK_SECTIONS);
 export type StockSection = z.infer<typeof StockSection>;
-
-/** The Part that holds one section of one stock: `reliance.chart`. A symbol's `&` is spelled `-and-` (a Part name allows
- * only a-z, 0-9, `_`, `.` and `-`); the Job's `stock_part_name` makes the same name. */
-export const stockPart = (symbol: string, section: StockSection) =>
-  `${symbol.toLowerCase().replaceAll("&", "-and-")}.${section}`;
 
 /** `stock.head`: who the stock is, its last two closes and the share of the day's volume taken for delivery (percent; null
  *  when the exchange's file gave none). */
@@ -460,16 +455,6 @@ export const StockResultsPayload = stockEnvelope("results", StockResults);
 export type StockResultsPayload = z.infer<typeof StockResultsPayload>;
 export const StockRankPayload = stockEnvelope("rank", StockRank);
 export type StockRankPayload = z.infer<typeof StockRankPayload>;
-/** A Part of the dataset `payload_stock`, whatever its section. */
-export const StockPartEnvelope = z.object({
-  key: z.literal("stock"),
-  symbol: z.string().min(1),
-  section: StockSection,
-  as_of: IsoDate,
-  hash: z.string().min(8),
-  body: z.object({}).catchall(z.unknown()),
-});
-
 /** Every payload section's shape, once, keyed `<payload key>.<section>` (ADR 0026, design C1). `pnpm gen` writes each as
  *  `section.<key>.schema.json`; a Job that declares a section with no entry here fails to load, and publish checks every body. */
 export const PAYLOAD_SECTIONS = {

@@ -46,7 +46,7 @@ TRADE = {"account": "main", "source": "statement", "trade_key": "t1", "source_re
 
 
 def publishes(ctx):
-    ctx.record("documents", [TRADE])
+    ctx.record("document_trades", [TRADE])
     return "ok"
 
 
