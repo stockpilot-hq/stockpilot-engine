@@ -5,7 +5,7 @@ import type { GithubBot } from "../../../adapters/src/github";
 import registry from "../../../config/jobs.json";
 import { type Ctx, istText } from "../app";
 import { kvOf, readHealth } from "../controls/controls";
-import { ENGINE_REPO, RUN_WORKFLOW } from "../schedule/dispatch";
+import { startRun } from "../dispatch";
 
 const REQUESTED = "requested:";
 /** A request outlives a day at most: a Job that never answers stops showing as requested. */
@@ -46,12 +46,7 @@ export async function adminJobs(ctx: Ctx): Promise<AdminJob[]> {
 /** Dispatch run.yml for a registry Job and remember that it was asked for. False when the Job is not in the registry. */
 export async function requestJob(ctx: Ctx, bot: GithubBot, job: string): Promise<boolean> {
   if (!isRegistered(job)) return false;
-  await bot.dispatchWorkflow({
-    repo: ENGINE_REPO,
-    workflow: RUN_WORKFLOW,
-    ref: "main",
-    inputs: { jobs: job },
-  });
+  await startRun(bot, { jobs: job });
   await kvOf(ctx)?.put(`${REQUESTED}${job}`, istText(ctx.now()), { expirationTtl: REQUESTED_TTL });
   return true;
 }

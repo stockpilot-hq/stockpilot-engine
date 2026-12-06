@@ -19,13 +19,18 @@ const budget = JSON.parse(
 
 it("the seed is at full size", async () => {
   const d = await seeded();
-  // The universe is published as Parts: its meta part says how many stocks the run holds.
-  const meta = d.raw
-    .prepare(
-      "select body from parts where dataset = 'universe' and part = 'meta' and run_id = (select run_id from pointers where dataset = 'universe')",
-    )
-    .get() as { body: string };
-  expect((JSON.parse(meta.body) as { rows: number }).rows).toBeGreaterThanOrEqual(FULL_STOCKS);
+  // The stocks live in the shard screens: count every entry of every shard of the demo run.
+  const shards = d.raw
+    .prepare("select body from screen_store where key like 'screen:%:stock-%'")
+    .all() as {
+    body: string;
+  }[];
+  const stocks = shards.reduce(
+    (n, s) =>
+      n + Object.keys((JSON.parse(s.body) as { body: { stocks: object } }).body.stocks).length,
+    0,
+  );
+  expect(stocks).toBeGreaterThanOrEqual(FULL_STOCKS);
 });
 
 describe.each(Object.entries(budget.routes).filter(([, r]) => r.probe.length > 0))(

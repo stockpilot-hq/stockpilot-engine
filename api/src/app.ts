@@ -169,7 +169,7 @@ export function createApp(deps: {
     c.res.headers.set(CONTRACT_HEADER, CONTRACT_VERSION);
   });
   // Boot work never turns a database refusal into an outage. A failed boot is logged with its cause and tried again on the next request; reads go on without it
-  // (a cold start still serves Parts). A write is held back by the failure, so no write runs on an old schema.
+  // (a cold start still serves screens). A write is held back by the failure, so no write runs on an old schema.
   app.use("*", async (c, next) => {
     ready ??= boot();
     try {

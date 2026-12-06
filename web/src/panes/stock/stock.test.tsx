@@ -265,8 +265,6 @@ describe("stock pane", () => {
       "/api/analyse/DEMO": {
         symbol: "DEMO",
         call: null,
-        job: null,
-        expected_seconds: null,
       },
     });
     show();
@@ -339,8 +337,6 @@ describe("stock pane", () => {
       "/api/analyse/DEMO": {
         symbol: "DEMO",
         call: null,
-        job: null,
-        expected_seconds: null,
       },
     });
     show();
@@ -358,8 +354,6 @@ describe("stock pane", () => {
       "/api/analyse/NEW": {
         symbol: "NEW",
         call: null,
-        job: null,
-        expected_seconds: null,
       },
     });
     const words = discoverWords(
@@ -579,7 +573,7 @@ describe("overlays", () => {
     "/api/portfolio/trades": { trades: [] },
     "/api/watchlist": { items: [], not_now: [] },
     "/api/flags": { flags: OPEN },
-    "/api/analyse/DEMO": { symbol: "DEMO", call: null, job: null, expected_seconds: null },
+    "/api/analyse/DEMO": { symbol: "DEMO", call: null },
   };
 
   it("the prices overlay changes the shown price and the chart's last point, with no reload of the screen", async () => {
@@ -652,8 +646,6 @@ describe("the Analyse section", () => {
   const answer = (over: Record<string, unknown>) => ({
     symbol: "DEMO",
     call: null,
-    job: null,
-    expected_seconds: 240,
     ...over,
   });
   const posts = () =>
@@ -747,12 +739,53 @@ describe("the Analyse section", () => {
     expect((await analyseSection())?.textContent).toContain("The model gave no answer");
   });
 
-  it("a run that is working shows the bar and no button to press", async () => {
+  it("the bar stays and the button is off until an answer stored after the press arrives", async () => {
     serve({
       ...base,
-      "/api/analyse/DEMO": answer({ job: { state: "running", error: null } }),
+      "/api/analyse/DEMO": answer({ call: { ...stored, stored_at: "2026-11-26T10:00:00+05:30" } }),
+      "/api/analyse/DEMO/run": { state: "queued" },
+    });
+    const real = globalThis.fetch;
+    let pressed = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") pressed = true;
+        if (pressed && String(url).endsWith("/api/analyse/DEMO"))
+          return Response.json(
+            answer({
+              call: {
+                ...stored,
+                summary_en: "Read after the press.",
+                stored_at: "2999-01-01T00:00:00+05:30",
+              },
+            }),
+          );
+        return real(url, init);
+      }),
+    );
+    show();
+    (await screen.findByRole("button", { name: "Analyse again" })).click();
+    await waitFor(async () =>
+      expect((await analyseSection())?.textContent).toContain("Read after the press."),
+    );
+    // The new answer ends the wait: no bar, and the button is back.
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByRole("button", { name: "Analyse again" }).hasAttribute("disabled")).toBe(
+      false,
+    );
+  });
+
+  it("an answer stored before the press does not end the wait", async () => {
+    // The tests' clock stands at 27 Nov 2026: this answer is a day older.
+    const older = { ...stored, stored_at: "2026-11-26T10:00:00+05:30" };
+    serve({
+      ...base,
+      "/api/analyse/DEMO": answer({ call: older }),
+      "/api/analyse/DEMO/run": { state: "queued" },
     });
     show();
+    (await screen.findByRole("button", { name: "Analyse again" })).click();
     await screen.findByRole("progressbar");
     expect(screen.getByRole("button", { name: "Analysing…" }).hasAttribute("disabled")).toBe(true);
   });

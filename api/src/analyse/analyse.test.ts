@@ -163,7 +163,7 @@ describe("analyse routes", () => {
     expect(cols.results.map((c) => c.name).join(" ")).not.toMatch(/hold|tax|account|lot|qty/);
   });
 
-  it("the button dispatches the Job at once, and a second press shows the same Job", async () => {
+  it("the button dispatches the Job at once and keeps no run record", async () => {
     const github = fakeGithub();
     const registry = await loadRegistry();
     registry.areas = registry.areas.map((a) =>
@@ -176,17 +176,16 @@ describe("analyse routes", () => {
     });
     const first = await app.request("/api/analyse/abc/run", { method: "POST" });
     expect(first.status).toBe(202);
+    expect(await first.json()).toEqual({ state: "queued" });
     expect(github.dispatched).toHaveLength(1);
     expect(github.dispatched[0]?.workflow).toBe("run.yml");
     expect(github.dispatched[0]?.inputs.jobs).toBe("analyse");
     expect(github.dispatched[0]?.inputs.subject).toBe("ABC");
-    const second = await app.request("/api/analyse/abc/run", { method: "POST" });
-    expect(second.status).toBe(200);
-    expect(github.dispatched).toHaveLength(1);
     expect((await app.request("/api/analyse/ABC%21/run", { method: "POST" })).status).toBe(400);
+    expect(github.dispatched).toHaveLength(1);
   });
 
-  it("a press that cannot be dispatched says it failed, and the next press starts again", async () => {
+  it("a press that GitHub refuses says it failed, and the next press starts again", async () => {
     let refuse = true;
     const github = fakeGithub({ failDispatch: () => refuse });
     const registry = await loadRegistry();
@@ -204,5 +203,13 @@ describe("analyse routes", () => {
     refuse = false;
     expect((await app.request("/api/analyse/abc/run", { method: "POST" })).status).toBe(202);
     expect(github.dispatched).toHaveLength(1);
+  });
+
+  it("the read of a stock's call names no Job and no run time", async () => {
+    const t = await makeApp();
+    expect(await (await t.app.request("/api/analyse/abc")).json()).toEqual({
+      symbol: "ABC",
+      call: null,
+    });
   });
 });

@@ -83,7 +83,7 @@ export const FundAnalyseCall = AnalyseCall.omit({ symbol: true, call: true }).ex
 });
 export type FundAnalyseCall = z.infer<typeof FundAnalyseCall>;
 
-/** The newest stored Analyse call for a stock, as `GET /api/analyse/:symbol` answers it, with the Job of today (if any) and the usual run time. */
+/** The newest stored Analyse call for a stock, as `GET /api/analyse/:symbol` answers it. */
 export const AnalyseResponse = z.object({
   symbol: z.string(),
   call: AnalyseCall.omit({ reasons: true, risks: true })
@@ -93,16 +93,12 @@ export const AnalyseResponse = z.object({
       stored_at: z.string(),
     })
     .nullable(),
-  job: z.object({ state: z.string(), error: z.string().nullable() }).nullable(),
-  expected_seconds: z.number().nullable(),
 });
 export type AnalyseResponse = z.infer<typeof AnalyseResponse>;
 
-/** What the Analyse button's `POST /api/analyse/:symbol/run` answers. */
+/** What the Analyse button's `POST /api/analyse/:symbol/run` answers: the run was started, or it could not be. */
 export const AnalyseRunResponse = z.object({
-  state: z.string(),
-  key: z.string().optional(),
+  state: z.enum(["queued", "failed"]),
   error: z.string().optional(),
-  expected_seconds: z.number().nullable().optional(),
 });
 export type AnalyseRunResponse = z.infer<typeof AnalyseRunResponse>;

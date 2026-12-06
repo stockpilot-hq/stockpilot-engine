@@ -1,8 +1,8 @@
-"""Job runtime (Python side): Jobs begin and end through the Worker; everything else is theirs."""
+"""Runtime Jobs (Python side): a Job with a subject or one that only calls out runs a handler and reports its health."""
 
-from .client import JobClient, JobRefused
+from .client import JobClient
 from .daterange import DateRange, parse_range
 from .entry import JobContext, run_job
 from .progress import Progress
 
-__all__ = ["DateRange", "JobClient", "JobContext", "JobRefused", "Progress", "parse_range", "run_job"]
+__all__ = ["DateRange", "JobClient", "JobContext", "Progress", "parse_range", "run_job"]

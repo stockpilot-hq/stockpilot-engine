@@ -13,9 +13,7 @@ import {
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istText, rawBody } from "../app";
-import { ENGINE_REPO } from "../schedule/dispatch";
-
-export const DOCUMENTS_WORKFLOW = "run.yml"; // the one workflow every Job starts from (ADR 0026 B2)
+import { startRun } from "../dispatch";
 
 type StatusRow = { id: string; state: string; message: string | null; counts_json: string | null };
 const statusOf = (r: StatusRow): UploadStatus =>
@@ -86,12 +84,7 @@ export function documentsRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
         return c.json({ error: "the dispatcher has no bot key yet" }, 503);
       }
       try {
-        await bot.dispatchWorkflow({
-          repo: ENGINE_REPO,
-          workflow: DOCUMENTS_WORKFLOW,
-          ref: "main",
-          inputs: { jobs: "documents", subject: p.id },
-        });
+        await startRun(bot, { jobs: "documents", subject: p.id });
       } catch {
         await ctx.d1.prepare("delete from upload_status where id = ?").bind(p.id).run();
         return c.json({ error: "GitHub refused to start the reading. Send the file again." }, 502);

@@ -1,5 +1,6 @@
 """`python -m stockpilot.platform --jobs <names or groups>`: the one entry every workflow calls (ADR 0026 B2)."""
 import io
+import json
 import sys
 
 import pytest
@@ -30,7 +31,15 @@ def test_a_job_that_reads_nothing_through_the_platform_is_a_runtime_job():
 
 def test_runtime_jobs_run_each_with_the_subject_and_one_failure_does_not_stop_the_rest(monkeypatch, capsys):
     w = FakeRuntimeWorker()
-    door = Door("https://x.invalid", KEY, w.transport)
+    reports = []
+
+    def transport(method, url, headers, body):
+        if url.endswith("/api/health/job"):
+            reports.append(json.loads(body))
+            return 200, {"status": "ok"}
+        return w.transport(method, url, headers, body)
+
+    door = Door("https://x.invalid", KEY, transport)
     seen = []
 
     def handler(kind):
@@ -43,7 +52,7 @@ def test_runtime_jobs_run_each_with_the_subject_and_one_failure_does_not_stop_th
 
     monkeypatch.setattr("stockpilot.runtime.entry.load_handler", handler)
     monkeypatch.setattr(sys, "stdout", io.StringIO())
-    ok = cli.run_runtime(["feeds", "analyse"], door, subject="ABC", day="2026-11-27", start=None, end=None, rerun=False)
+    ok = cli.run_runtime(["feeds", "analyse"], door, subject="ABC", day="2026-11-27", start=None, end=None)
     assert ok is False
     assert seen == [("feeds", "ABC"), ("analyse", "ABC")]
-    assert w.runs["analyse|ABC|2026-11-27"]["status"] == "done"
+    assert [(r["job"], r["outcome"]) for r in reports] == [("feeds", "error"), ("analyse", "ok")]

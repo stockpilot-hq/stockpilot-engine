@@ -22,13 +22,13 @@ def load(names: list[str]) -> list[Job]:
 
 def split(names: list[str]) -> tuple[list[str], list[str]]:
     """(platform Jobs, runtime Jobs): a module that declares SOURCES runs on the platform; one that exports `run(ctx)` runs
-    through the Job runtime (a Job with a subject, such as Analyse, or one that only calls out)."""
+    as a runtime Job (a Job with a subject, such as Analyse, or one that only calls out)."""
     platform = [n for n in names if hasattr(importlib.import_module(f"stockpilot.jobs.{n}"), "SOURCES")]
     return platform, [n for n in names if n not in platform]
 
 
 def run_runtime(names: list[str], door, **args) -> bool:
-    """Each runtime Job in turn; one that fails is reported and the rest still run. True when none failed."""
+    """Each runtime Job in turn; one that fails is reported (`run_job` tells Admin) and the rest still run. True when none failed."""
     from stockpilot.runtime.entry import run_kind
 
     ok = True
@@ -46,7 +46,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--jobs", default="prices_nse", help="comma list of Jobs and groups in config/jobs.json (the morning run is `--jobs morning`)")
     ap.add_argument("--subject", default="all", help="a runtime Job's subject (Analyse: the symbol; Documents: the upload id)")
     ap.add_argument("--day", default=None)
-    ap.add_argument("--rerun", action="store_true", help="run a runtime Job again that is locked as failed and out of tries")
     ap.add_argument("--plan", action="store_true", help="print `environment=` and `fetches=` for the workflow's plan job, then stop")
     ap.add_argument("--from", dest="start", default=None)
     ap.add_argument("--to", dest="end", default=None)
@@ -82,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         from .screens import DoorSink
 
         sink = DoorSink(JobClient(door), f"platform-{ist_now():%Y%m%d%H%M%S}")
-    ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None, rerun=a.rerun)
+    ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None)
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols)
     print(render(reports))

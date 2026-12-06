@@ -1,7 +1,8 @@
 // The model gate: an answer cache keyed by brief, model and day. A repeat brief costs nothing.
 // How many calls a run makes is bounded by the Job that makes them, not here.
-import { istDay, istText } from "../app";
-import type { Core } from "./runtime";
+import { type Ctx, istDay, istText } from "../app";
+
+type Core = Pick<Ctx, "d1" | "now">;
 
 const hex = (buf: ArrayBuffer) =>
   [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");

@@ -194,23 +194,21 @@ def test_replay_never_waits_for_the_source_to_cool_down(store, tmp_path):
     assert rep.ok and waits == []
 
 
-def test_summary_rows_go_through_the_door_as_counts_only(store):
-    class Door:
-        def __init__(self):
-            self.sent = []
+def test_each_job_tells_admin_how_it_ended_with_counts_only(store):
+    from stockpilot.io import Door
 
-        def job_begin(self, kind, run_id, subject="all"):
-            self.sent.append(("begin", kind))
+    sent = []
 
-        def job_end(self, run_id, ok, result=None, error=None):
-            self.sent.append(("end", ok, result, error))
+    def transport(method, url, headers, body):
+        sent.append((url.rsplit("/api/", 1)[1], json.loads(body)))
+        return 200, {"status": "ok"}
 
-    door = Door()
+    door = Door("https://x.invalid", "k" * 40, transport)
     go([feed_job("good"), feed_job("bad", boom=True)], store, FakeSource(GOOD), door=door)
-    ends = [s for s in door.sent if s[0] == "end"]
-    assert len(ends) == 2
-    summary = json.loads(next(s for s in ends if s[1])[2])
-    assert set(summary) == {"kind", "ok", "rows", "seconds", "coverage", "gaps"} and summary["rows"] == 2
+    by_job = {body["job"]: body for route, body in sent if route == "health/job"}
+    assert by_job["good"] == {"job": "good", "outcome": "ok", "rows": 2}
+    assert by_job["bad"]["outcome"] == "error" and by_job["bad"]["rows"] == 0 and by_job["bad"]["detail"]
+    assert len(sent) == 2
 
 
 def test_matrix_legs_fetch_their_share_then_merge_reroutes_what_was_refused(store):

@@ -1,5 +1,7 @@
 # 0011: Five kinds of data; owner data and records are kept, published data is rebuilt
 
+> Note (6 Dec 2026): D1 Parts, the `pointers` run records, the publish door and the `job_runs` queue are gone (v4.1 #429, #432, #451). Published data goes to the screen store (ADR 0020); the kinds and the data rule below stand.
+
 **Status:** accepted 30 Nov 2026 for v3.2. Where screen payloads live and are cached is decided in ADR 0019 (proposed; its measurement has not run). ADRs 0012 to 0018 add the layered, point-in-time model. Replaces 0010, which extended 0008 and 0009 and is deleted with them.
 
 **Context.** ADR 0010 named four kinds (shared daily, near-live, per person, controls). It said where each lives but not what happens to it when its shape changes or a Job reruns, and it kept shared data in two stores. Production has no users yet (`AGENTS.md`, "Stage: pre-release"), so the data rule can be stated plainly: what a person gave us and what we said on a day is kept; whatever a Job computes is rebuilt.

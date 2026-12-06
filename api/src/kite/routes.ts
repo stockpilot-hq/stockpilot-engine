@@ -4,14 +4,11 @@ import type { SyncStatus } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type KiteClient, kiteFromEnv } from "../../../adapters/src/kite";
-import { type Ctx, istDay, istText } from "../app";
-import { loadCalendar } from "../calendar/routes";
-import { syncDot } from "../calendar/syncdot";
-import { getJob, jobKey } from "../jobs/runtime";
-import { queueJob } from "../schedule/dispatch";
+import { type Ctx, istDay } from "../app";
+import { PRIVATE_REPO } from "../dispatch";
 import { lastSync, storeSync } from "./sync";
+import { syncDot } from "./syncdot";
 
-export const PRIVATE_REPO = "stockpilot-hq/stockpilot";
 export const DOCUMENTS_WORKFLOW = "documents.yml";
 
 export function kiteRoutes(ctx: Ctx, opts: { kite?: KiteClient; github?: GithubBot } = {}) {
@@ -56,30 +53,17 @@ export function kiteRoutes(ctx: Ctx, opts: { kite?: KiteClient; github?: GithubB
             { id: "done", state: "ok", count: last.changes ?? 0 },
           ]
         : [],
-      sync_dot: syncDot(await loadCalendar(ctx), last?.fetched_at ?? null, ctx.now()),
+      sync_dot: syncDot(last?.fetched_at ?? null, ctx.now()),
     };
     return c.json(status);
   });
 
-  // Refresh: one documents run per day key; a press while one is queued or running changes nothing.
+  // Refresh: the button starts the documents workflow in the private repo. A press while one runs starts another; the workflow's
+  // own concurrency group runs them one at a time.
   app.post("/api/refresh", ctx.guard.person, async (c) => {
     const bot = github();
     if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
     const day = istDay(ctx.now());
-    const key = jobKey("documents", "drive", day);
-    const existing = await getJob(ctx, key);
-    if (existing && (existing.status === "queued" || existing.status === "running"))
-      return c.json({ error: `duplicate: ${key} is ${existing.status}` }, 409);
-    if (existing) {
-      await ctx.d1
-        .prepare(
-          "update job_runs set status = 'queued', attempts = 0, queued_at = ?, dispatched_at = null, dispatch_count = 0, error = null, retry_at = null where key = ?",
-        )
-        .bind(istText(ctx.now()), key)
-        .run();
-    } else {
-      await queueJob(ctx, { kind: "documents", subject: "drive", day });
-    }
     try {
       await bot.dispatchWorkflow({
         repo: PRIVATE_REPO,
@@ -87,16 +71,10 @@ export function kiteRoutes(ctx: Ctx, opts: { kite?: KiteClient; github?: GithubB
         ref: "main",
         inputs: { kind: "documents", subject: "drive", day, from: day, to: day },
       });
-      await ctx.d1
-        .prepare(
-          "update job_runs set dispatched_at = ?, dispatch_count = dispatch_count + 1 where key = ?",
-        )
-        .bind(istText(ctx.now()), key)
-        .run();
     } catch {
-      return c.json({ error: "GitHub refused the dispatch. Press Refresh again.", key }, 502);
+      return c.json({ error: "GitHub refused the dispatch. Press Refresh again." }, 502);
     }
-    return c.json({ key, status: "queued" });
+    return c.json({ status: "queued" });
   });
 
   return app;

@@ -1,15 +1,8 @@
-// The Job runtime's routes: Jobs begin and end here (signed), people press and look.
-import {
-  IsoDate,
-  JobBeginRequest,
-  JobEndRequest,
-  ModelAnswerRequest,
-  ModelClaimRequest,
-} from "@stockpilot/contract";
+// The model gate: a Job asks before spending a model call, and stores the answer after. Signed, no budget (#251).
+import { ModelAnswerRequest, ModelClaimRequest } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { type Ctx, istDay, rawBody } from "../app";
+import { type Ctx, rawBody } from "../app";
 import { claimModel, storeAnswer } from "./models";
-import { beginJob, endJob, expectedSeconds, getJob, jobKey } from "./runtime";
 
 const parse = (raw: string): unknown => {
   try {
@@ -19,64 +12,9 @@ const parse = (raw: string): unknown => {
   }
 };
 
-export function jobRoutes(ctx: Ctx) {
+export function modelRoutes(ctx: Ctx) {
   const app = new Hono();
 
-  app.post("/api/job/begin", ctx.guard.ingest, async (c) => {
-    const req = JobBeginRequest.safeParse(parse(rawBody(c)));
-    if (!req.success) return c.json({ error: "bad body" }, 400);
-    const day = req.data.day ?? istDay(ctx.now());
-    const from = req.data.from ?? day;
-    const to = req.data.to ?? from;
-    if (from > to) return c.json({ error: "range ends before it starts" }, 400);
-    const r = await beginJob(ctx, {
-      kind: req.data.kind,
-      subject: req.data.subject,
-      day,
-      runId: req.data.run_id,
-      from,
-      to,
-      rerun: req.data.rerun ?? false,
-    });
-    if (!r.ok) return c.json({ error: r.error }, r.status);
-    return c.json({
-      run_id: req.data.run_id,
-      key: r.key,
-      started_at: r.startedAt,
-      expected_seconds: await expectedSeconds(ctx, req.data.kind),
-      range: r.range,
-    });
-  });
-
-  app.post("/api/job/end", ctx.guard.ingest, async (c) => {
-    const req = JobEndRequest.safeParse(parse(rawBody(c)));
-    if (!req.success) return c.json({ error: "bad body" }, 400);
-    const r = await endJob(ctx, {
-      runId: req.data.run_id,
-      status: req.data.status,
-      result: req.data.result,
-      error: req.data.error,
-    });
-    if (!r.ok) return c.json({ error: "no running Job with that id" }, 404);
-    return c.json({ ok: true, retry_at: r.retryAt ?? null });
-  });
-
-  app.get("/api/job/run", ctx.guard.person, async (c) => {
-    const key = c.req.query("key") ?? "";
-    const day = c.req.query("day");
-    const row = await getJob(
-      ctx,
-      key ||
-        jobKey(
-          c.req.query("kind") ?? "",
-          c.req.query("subject") ?? "all",
-          day && IsoDate.safeParse(day).success ? day : istDay(ctx.now()),
-        ),
-    );
-    return row ? c.json(row) : c.json({ error: "no such Job" }, 404);
-  });
-
-  // ---- the model gate ----
   app.post("/api/model/claim", ctx.guard.ingest, async (c) => {
     const req = ModelClaimRequest.safeParse(parse(rawBody(c)));
     if (!req.success) return c.json({ error: "bad body" }, 400);
@@ -105,5 +43,5 @@ export function jobRoutes(ctx: Ctx) {
 }
 
 export default function routes(ctx: Ctx) {
-  return jobRoutes(ctx);
+  return modelRoutes(ctx);
 }

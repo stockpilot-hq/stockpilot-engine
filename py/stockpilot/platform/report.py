@@ -1,10 +1,10 @@
-"""The per-Job report, and its one summary row (counts only) posted through the signed door to Job health."""
+"""The per-Job report, and its health line (counts only) posted through the signed door."""
 from __future__ import annotations
 
-import json
-import uuid
 from dataclasses import dataclass, field
 from datetime import date
+
+from stockpilot.runtime.client import JobClient
 
 
 @dataclass(frozen=True)
@@ -29,9 +29,6 @@ class JobReport:
     info: object = None  # what the transform says about its rows (a Job's own; never posted)
     notes: dict = field(default_factory=dict)  # a Job's own coverage figures, printed in the report
     earliest: dict = field(default_factory=dict)  # source -> the earliest day a file was fetched for
-
-    def summary(self) -> dict:
-        return {"kind": self.name, "ok": self.ok, "rows": self.rows_written, "seconds": round(self.seconds, 2), "coverage": round(self.coverage, 4), "gaps": len(self.gaps)}
 
 
 def render(reports: list[JobReport]) -> str:
@@ -70,13 +67,12 @@ def gap_lines(gaps: list[Gap]) -> list[str]:
 
 
 def post_summaries(door, reports: list[JobReport]) -> list[str]:
-    """One begin and one end per Job on the existing Job-health route. Counts only. Returns door problems; never raises."""
+    """One health report per Job through the signed door: it ran or it broke, and the rows it wrote. Counts only. Returns door
+    problems; never raises."""
     problems = []
     for r in reports:
-        run_id = f"{r.name}-{uuid.uuid4().hex[:12]}"
         try:
-            door.job_begin(r.name, run_id)
-            door.job_end(run_id, r.ok, result=json.dumps(r.summary()), error=None if r.ok else r.error[:300])
+            JobClient(door).report(r.name, "ok" if r.ok else "error", r.rows_written, None if r.ok else r.error[:300])
         except Exception as e:  # noqa: BLE001 - health is best-effort; the run's result stands
             problems.append(f"{r.name}: {e}")
     return problems

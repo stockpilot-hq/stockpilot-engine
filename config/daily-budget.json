@@ -34,8 +34,8 @@
       "probe": []
     },
     "analyse": {
-      "_why": "#386: the stock pane's Analyse section reads the newest stored answer (analyse_calls, indexed by symbol and day: 1 row), today's Job run (1 row) and the usual run time (the last 5 finished runs of the kind, by index)",
-      "ceiling": 12,
+      "_why": "#386: the stock pane's Analyse section reads the newest stored answer (analyse_calls, indexed by symbol and day: 1 row); the press dispatches the workflow and keeps no run record (#451)",
+      "ceiling": 4,
       "paths": ["/api/analyse/:symbol"],
       "probe": ["/api/analyse/ARTX"]
     },
@@ -90,7 +90,6 @@
       "/api/documents/:id",
       "/api/errors",
       "/api/flags",
-      "/api/job/run",
       "/api/layout",
       "/api/ping",
       "/api/sync",
@@ -103,7 +102,7 @@
   "jobs": {
     "_why": "rows_read and rows_written are D1 rows per daily run. `platform` Jobs are modules under py/stockpilot/jobs that declare SOURCES; each must have a line. Screens go only to the screen store (KV writes), so no Job writes a database row for what it builds (#432).",
     "feeds": {
-      "_why": "The morning group's flows saver: it writes a release asset, no D1 row of its own. The Job runtime's begin, end and health report write the run's rows.",
+      "_why": "The morning group's flows saver: it writes a release asset, no D1 row of its own. Its health report goes to the controls store (KV), no database row.",
       "rows_read": 0,
       "rows_written": 6,
       "kv_writes": 1
@@ -227,9 +226,9 @@
     "analyse": {
       "platform": true,
       "rows_read": 0,
-      "rows_written": 100,
+      "rows_written": 60,
       "kv_writes": 20,
-      "_why": "#399: the stock pane's Analyse (on demand, at most 20 a day): each run writes its answer row and the run record, about 5 rows, and one health report. The Worker side is in `actions`"
+      "_why": "#399: the stock pane's Analyse (on demand, at most 20 a day): each run writes its answer row and the model gate's cache row, about 3 rows, and one health report (KV). The Worker side is in `actions`"
     },
     "screen store": {
       "rows_read": 0,
@@ -261,11 +260,11 @@
     "_why": "#399: on-demand things a person starts, counted per day. Rows are per use.",
     "analyse": {
       "per_day": 20,
-      "rows_read": 3,
-      "rows_written": 2,
+      "rows_read": 2,
+      "rows_written": 1,
       "kv_reads": 0,
       "kv_writes": 0,
-      "_why": "the Worker's answer gate and the Job start request; the Job's own rows are in jobs.analyse"
+      "_why": "the Worker's answer gate and the page's read of the stored call; the press itself dispatches a workflow and touches no row; the Job's own rows are in jobs.analyse"
     },
     "admin_and_flags": {
       "per_day": 50,
