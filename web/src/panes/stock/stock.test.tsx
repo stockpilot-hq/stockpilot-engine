@@ -4,7 +4,6 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
-import { verdictOf } from "../_kit/stockbits";
 import { barsOfChart } from "./ChartSection";
 import { pickCall } from "./calls";
 import { StockDetail } from "./StockDetail";
