@@ -9,7 +9,12 @@ import {
 } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { type ChartTrade, StockChart } from "../../charts/StockChart";
+import {
+  type ChartExtras,
+  type ChartLevels,
+  type ChartTrade,
+  StockChart,
+} from "../../charts/StockChart";
 import { callFromViews, type Ohlc, withLatestClose } from "../../charts/series";
 import { money, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
@@ -60,6 +65,11 @@ export function chartTradesOf(rows: TradesResponse["trades"], symbol: string): C
     );
 }
 
+/** The columns the shard carries besides the candles, as the chart takes them (aligned to its bars). */
+export function extrasOfChart(c: Omit<StockChartBody, "as_of">): ChartExtras {
+  return { ma50: c.ma50, ma200: c.ma200, nf: c.nf, sx: c.sx };
+}
+
 /** The one plain sentence under the chart: the year's move and where the price is against the year's high. */
 export function chartSentence(v: YearView, t: (key: string) => string): string {
   const up = v.change >= 0;
@@ -80,11 +90,15 @@ export function chartSentence(v: YearView, t: (key: string) => string): string {
 function ChartBody({
   symbol,
   screenBars,
+  extras,
   calls,
+  levels,
 }: {
   symbol: string;
   screenBars: Ohlc[];
+  extras: ChartExtras;
   calls: CallLine[];
+  levels: ChartLevels | null;
 }) {
   const tr = useOwnerRead<TradesResponse>(screenRoutes.stockTrades);
   const prices = usePrices();
@@ -105,9 +119,15 @@ function ChartBody({
   const trades = useMemo(() => (tr ? chartTradesOf(tr.trades, symbol) : []), [tr, symbol]);
   const t = useWords();
   const year = useMemo(() => yearView(bars), [bars]);
+  const up = levels?.up ?? null;
+  const down = levels?.down ?? null;
+  const has = levels !== null;
+  const steady = useMemo(() => (has ? { up, down } : null), [has, up, down]);
+  const { ma50, ma200, nf, sx } = extras;
+  const columns = useMemo(() => ({ ma50, ma200, nf, sx }), [ma50, ma200, nf, sx]);
   return (
     <>
-      <StockChart bars={bars} call={call} trades={trades} />
+      <StockChart bars={bars} call={call} trades={trades} extras={columns} levels={steady} />
       {year ? (
         <p className="note" data-testid="stock-chart-say">
           {chartSentence(year, t)}
@@ -137,7 +157,13 @@ export function ChartSection({ symbol }: { symbol: string }) {
                 <p className="note">{t("stock.d.noChartP")}</p>
               </div>
             ) : (
-              <ChartBody symbol={symbol} screenBars={barsOfChart(e.chart)} calls={e.calls} />
+              <ChartBody
+                symbol={symbol}
+                screenBars={barsOfChart(e.chart)}
+                extras={extrasOfChart(e.chart)}
+                calls={e.calls}
+                levels={e.call ? { up: e.call.up_at, down: e.call.down_at } : null}
+              />
             )
           }
         </Section>
