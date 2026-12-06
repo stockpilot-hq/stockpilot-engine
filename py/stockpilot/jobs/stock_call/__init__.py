@@ -5,6 +5,8 @@ call text (`calls`) rebuilt on the Job platform, for price history only (no fund
 The chance is for three months against the Nifty. When the history is too thin to fit and test the method (the recorded year of
 30 stocks is), every stock's call says "No view yet" and claims nothing else; a fitted forecast whose universe is thin or whose
 range missed its coverage is refused, which fails the Job so Admin shows it."""
+from collections.abc import Iterable
+
 import numpy as np
 import pyarrow.compute as pc
 
@@ -26,12 +28,12 @@ def transform(raw):
     return []
 
 
-def panel_of(model, stocks: dict[str, list[dict]] | None = None) -> method.Panel:
+def panel_of(model, stocks: Iterable[tuple[str, list[dict]]] | None = None) -> method.Panel:
     """Every stock still trading at the newest priced day as one adjusted-close matrix (days x stocks), with the Nifty 50 beside it.
-    `stocks` is `stocks_by_symbol`'s answer when the caller already holds it."""
+    `stocks` is `stocks_by_symbol`'s answer (a stream: one stock's rows alive at a time) when the caller wants to see each stock as it passes."""
     per_symbol = {}
     by_isin = actions_by_isin(model)
-    for symbol, rows in (stocks.items() if stocks is not None else stocks_by_symbol(model)):
+    for symbol, rows in (stocks if stocks is not None else stocks_by_symbol(model)):
         days = one_per_day(rows)
         factor = adjustment(days, actions_of(rows, by_isin))
         # only the numbers the model reads are kept, so twenty years of rows for 2,600 stocks never sit in memory as dicts
