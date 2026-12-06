@@ -41,8 +41,12 @@ def run(monkeypatch, capsys):
     return go
 
 
+TRADE = {"account": "main", "source": "statement", "trade_key": "t1", "source_ref": "r1", "kind": "stock", "symbol": "AAA",
+         "isin": None, "side": "buy", "trade_date": "2026-11-27", "quantity": 1.0, "price": 10.0}
+
+
 def publishes(ctx):
-    ctx.publish("calendar", [{"id": "a"}], source="t")
+    ctx.record("documents", [TRADE])
     return "ok"
 
 
@@ -147,22 +151,13 @@ def test_a_failure_is_not_a_skip_no_warning(run, summary):
     assert "::warning" not in out and summary() == ""
 
 
-@pytest.mark.parametrize("route", ["/api/publish/parts", "/api/publish/finish", "/api/job/end"])
-def test_a_refused_publish_prints_its_reason_on_every_path(run, route):
+def test_a_refused_end_prints_its_reason(run):
     def refuse(url, body):
-        if url.endswith(route):
-            return 422, {"published": False, "reason": "fewer than 100 stocks"}
+        if url.endswith("/api/job/end"):
+            return 422, {"reason": "fewer than 100 stocks"}
     err, _, _, out = run(publishes, mutate=refuse)
     assert isinstance(err, RuntimeError) and "fewer than 100 stocks" in str(err)
     assert "fewer than 100 stocks" in out
-
-
-def test_a_finish_that_answers_ok_but_not_published_prints_its_reason(run):
-    def held(url, body):
-        if url.endswith("/api/publish/finish"):
-            return 200, {"published": False, "reason": "fewer than 100 stocks"}
-    code, _, _, out = run(publishes, mutate=held)
-    assert code == 0 and "not published: fewer than 100 stocks" in out
 
 
 def test_a_refused_begin_with_another_status_prints_its_reason(run):

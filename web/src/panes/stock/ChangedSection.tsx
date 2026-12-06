@@ -1,11 +1,10 @@
 // What moved since the call before: verdict, chance, the two levels, in the call's own horizon.
-import type { CallLine, StockChart as StockChartBody } from "@stockpilot/contract";
+import { type CallLine, pickCall, type StockChart as StockChartBody } from "@stockpilot/contract";
 import { money, pct, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { useWords } from "../../words";
 import { verdictOf } from "../_kit/stockbits";
 import { Sec } from "../_kit/ui";
-import { pickCall } from "./calls";
 import { atClose, Section } from "./Section";
 
 export function changesOf(calls: CallLine[]) {

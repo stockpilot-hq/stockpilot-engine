@@ -1,6 +1,5 @@
-"""A fake Worker for the runtime tests: the begin/end, publish and model routes, in memory."""
+"""A fake Worker for the runtime tests: the begin/end, ingest and model routes, in memory."""
 import json
-import re
 
 KEY = "k" * 40
 
@@ -8,15 +7,10 @@ KEY = "k" * 40
 class FakeRuntimeWorker:
     def __init__(self):
         self.runs: dict[str, dict] = {}        # key -> row
-        self.rows: dict[str, dict] = {}        # dataset -> {id: row} of the last published run, read back from its parts
-        self.finished: dict[str, dict] = {}    # dataset -> the last finish body (source, as_of, rows, summary)
         self.ingested: dict[str, list] = {}    # dataset -> rows a Job kept through the ingest door
         self.cache: dict[str, str] = {}
         self.calls: list[tuple[str, str]] = []
         self.refuse_begin: tuple[int, str] | None = None
-        self.fail_finish: str | None = None
-        self.parts: dict[tuple, dict] = {}
-        self.part_calls: list[dict] = []
 
     def transport(self, method, url, headers, body):
         path = "/" + url.split("/", 3)[3]
@@ -41,25 +35,6 @@ class FakeRuntimeWorker:
         if route == "/api/ingest":
             self.ingested.setdefault(data["dataset"], []).extend(data["rows"])
             return 200, {"accepted": len(data["rows"]), "held_back": 0}
-        if route == "/api/publish/parts":
-            self.part_calls.append(data)
-            stored = self.parts.setdefault((data["dataset"], data["run_id"]), {})
-            for p in data["parts"]:
-                stored[p["part"]] = p["body"]
-            return 200, {"status": "ok", "written": len(data["parts"]), "unchanged": 0}
-        if route == "/api/publish/finish":
-            if self.fail_finish:
-                return 400, {"error": self.fail_finish}
-            for field in ("source", "fetched_at", "as_of"):
-                assert data.get(field), f"a finish carries {field}"
-            self.finished[data["dataset"]] = data
-            parts = self.parts.get((data["dataset"], data["run_id"]), {})
-            rows = [r for name, body in sorted(parts.items()) if re.fullmatch(r"all\d*|s\d{4}", name) for r in body["rows"]]
-            summary = data.get("summary") or {}
-            if summary.get("id"):
-                rows = [summary]  # a run summary dataset: its one row is the run record's summary
-            self.rows[data["dataset"]] = {r["id"]: r for r in rows if "id" in r}
-            return 200, {"published": True}
         if route == "/api/model/claim":
             if (k := (data["kind"], data["model"], data["brief_hash"])) and str(k) in self.cache:
                 return 200, {"cached": True, "answer": self.cache[str(k)]}

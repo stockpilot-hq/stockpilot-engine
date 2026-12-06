@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from stockpilot.platform.job import Job, Output, Section
-from stockpilot.platform.publish import current_screens, publish_run, publish_screen_payloads, publish_screens
 from stockpilot.platform.releases import DirReleases
+from stockpilot.platform.screens import current_screens, publish, publish_run, publish_screens
 
 OUT = Output("t", ("k",), {"k": "string"})
 MOVERS = {"as_of": "2026-12-03", "floor_cr": 5.0, "gainers": [], "losers": [], "unnamed": 0}
@@ -51,10 +51,10 @@ def test_a_crash_between_screens_never_moves_the_pointer():
 
 def test_a_job_that_did_not_run_keeps_its_section_from_the_run_before(tmp_path):
     rel = DirReleases(tmp_path)
-    publish_screen_payloads(rel, job("movers", MOVERS), [], None, lambda: "t1")
-    publish_screen_payloads(rel, job("sector", SECTOR), [], None, lambda: "t1")
+    publish(rel, job("movers", MOVERS), [], lambda: "t1")
+    publish(rel, job("sector", SECTOR), [], lambda: "t1")
     # the next day only movers runs: the sector Job failed and built nothing
-    publish_screen_payloads(rel, job("movers", {**MOVERS, "as_of": "2026-12-04"}), [], None, lambda: "t2")
+    publish(rel, job("movers", {**MOVERS, "as_of": "2026-12-04"}), [], lambda: "t2")
     sections = current_screens(rel)["market"]["body"]["sections"]
     assert sections["movers"]["as_of"] == "2026-12-04"
     assert sections["sector"]["as_of"] == "2026-12-03"
@@ -62,7 +62,7 @@ def test_a_job_that_did_not_run_keeps_its_section_from_the_run_before(tmp_path):
 
 def test_a_screen_is_the_envelope_the_client_checks(tmp_path):
     rel = DirReleases(tmp_path)
-    publish_screen_payloads(rel, job("movers", MOVERS), [], None, lambda: "t1")
+    publish(rel, job("movers", MOVERS), [], lambda: "t1")
     screen = current_screens(rel)["market"]
     assert (screen["key"], screen["as_of"], screen["built_at"]) == ("market", "2026-12-03", "t1")
     assert len(screen["hash"]) == 64 and screen["body"]["version"] == 1
@@ -70,7 +70,7 @@ def test_a_screen_is_the_envelope_the_client_checks(tmp_path):
 
 def test_screens_that_did_not_change_since_the_last_run_write_nothing(tmp_path):
     rel, store = DirReleases(tmp_path), Store()
-    publish_screen_payloads(rel, job("movers", MOVERS), [], None, lambda: "t1")
+    publish(rel, job("movers", MOVERS), [], lambda: "t1")
     assert publish_screens(rel, store, "r1") is True
     assert publish_screens(rel, store, "r2") is False
     assert store.keys() == ["screen:r1:market", "pointer:run"]
@@ -78,7 +78,7 @@ def test_screens_that_did_not_change_since_the_last_run_write_nothing(tmp_path):
 
 def test_a_crashed_publish_is_tried_again_next_time(tmp_path):
     rel = DirReleases(tmp_path)
-    publish_screen_payloads(rel, job("movers", MOVERS), [], None, lambda: "t1")
+    publish(rel, job("movers", MOVERS), [], lambda: "t1")
     with pytest.raises(RuntimeError):
         publish_screens(rel, Store(crash_on="pointer:run"), "r1")
     store = Store()
@@ -90,9 +90,6 @@ def test_a_platform_run_publishes_its_screens_after_its_jobs_with_the_pointer_la
 
     class Sink(Store):
         run_id = "platform-1"
-
-        def publish(self, key, envelope):
-            pass
 
     sink = Sink()
     [rep] = run([job("movers", MOVERS)], releases=DirReleases(tmp_path), env={}, payload_sink=sink)
@@ -108,7 +105,7 @@ def test_an_overlay_is_one_write_and_the_run_pointer_stays_last():
 
 
 def test_publish_overlay_writes_one_key():
-    from stockpilot.platform.publish import publish_overlay
+    from stockpilot.platform.screens import publish_overlay
 
     store = Store()
     publish_overlay(store, "analyse.ABC", {"day": "2026-12-04"})
@@ -116,14 +113,14 @@ def test_publish_overlay_writes_one_key():
 
 
 def test_analyse_overlay_name_spells_an_ampersand_as_a_token():
-    from stockpilot.platform.publish import analyse_overlay_name
+    from stockpilot.platform.screens import analyse_overlay_name
 
     assert analyse_overlay_name("m&m") == "analyse.M-and-M"
     assert analyse_overlay_name("TCS") == "analyse.TCS"
 
 
 def test_a_run_lays_the_latest_price_of_every_stock_in_the_prices_overlay(tmp_path):
-    from stockpilot.platform.publish import _keep_in_shards, prices_overlay
+    from stockpilot.platform.screens import _keep_in_shards, prices_overlay
 
     rel = DirReleases(tmp_path)
 

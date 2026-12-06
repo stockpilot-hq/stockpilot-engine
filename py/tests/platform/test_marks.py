@@ -4,7 +4,7 @@ runs' marks so a person who was away still sees them."""
 import json
 
 from stockpilot.platform.marks import HISTORY_RUNS, MARKS_STATE, MOVE_POINTS, marks_screen, next_state
-from stockpilot.platform.publish import publish_screens
+from stockpilot.platform.screens import publish_screens
 from stockpilot.platform.releases import DirReleases
 
 

@@ -1,6 +1,7 @@
 // The price chart with the call's levels and our own buys and sells.
 import {
   type CallLine,
+  pickCall,
   routePath,
   type StockChart as StockChartBody,
   screenRoutes,
@@ -15,7 +16,6 @@ import { fetchPane } from "../../panekit/fetchPane";
 import { usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
 import { Sec } from "../_kit/ui";
-import { pickCall } from "./calls";
 import { atClose, Section } from "./Section";
 
 export function barsOfChart(c: Omit<StockChartBody, "as_of">): Ohlc[] {

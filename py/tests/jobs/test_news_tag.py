@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 import pytest
-from helpers import REAL_ENV, REAL_START
+from helpers import REAL_ENV, REAL_START, screen
 from stockpilot.jobs import news_tag
 from stockpilot.model import fake
 from stockpilot.platform import Job, run
@@ -116,55 +116,44 @@ def test_tags_of_a_story_that_left_the_feed_are_dropped():
 
 # ---- the whole Job on the real recordings, with the fake model ----
 
-class Sink:
-    def __init__(self):
-        self.screens, self.stock = [], []
-
-    def publish(self, key, envelope):
-        self.screens.append((key, envelope))
-
-    def publish_stock(self, as_of, parts):
-        self.stock.append((as_of, parts))
-
-
 @pytest.fixture(scope="module")
 def ran(real_run, tmp_path_factory):
     src, _ = real_run
     dst = tmp_path_factory.mktemp("news_tag_run")
     shutil.copytree(src.root, dst, dirs_exist_ok=True)
-    store, sink = DirReleases(dst), Sink()
+    store = DirReleases(dst)
     mp = pytest.MonkeyPatch()
     mp.setattr(news_tag, "asker", lambda: fake.answer)
     jobs = [Job.from_module("news_tag", news_tag)]  # `events` already ran in the recorded run
     try:
-        reports = run(jobs, releases=store, env=REAL_ENV, start=REAL_START, end=DAY, payload_sink=sink)
+        reports = run(jobs, releases=store, env=REAL_ENV, start=REAL_START, end=DAY)
     finally:
         mp.undo()
-    return store, sink, reports
+    return store, reports
 
 
 def test_the_job_runs_and_keeps_one_row_per_tagged_story(ran):
-    store, _, reports = ran
+    store, reports = ran
     assert all(r.ok for r in reports), [r.error for r in reports]
     rows = pq.read_table(io.BytesIO(store.get("model", "news_tags.parquet"))).to_pylist()
     assert rows and len({r["id"] for r in rows}) == len(rows)
 
 
 def test_the_market_section_carries_each_stocks_impact_line_in_both_languages(ran):
-    _, sink, _ = ran
-    [(_, env)] = [s for s in sink.screens if s[0] == "market"]
-    stories = env["body"]["sections"]["news"]["stories"]
+    store, _ = ran
+    stories = screen(store, "market")["body"]["sections"]["news"]["stories"]
     tagged = [x for s in stories for x in s["stocks"]]
     assert tagged and all(set(x) == {"symbol", "name", "direction", "why_en", "why_bn"} for x in tagged)
     assert all(x["why_en"] == "Fixed fake-model answer." for x in tagged)
 
 
-def test_a_stocks_news_part_holds_only_stories_tagged_to_it(ran):
-    _, sink, _ = ran
-    [(as_of, parts)] = sink.stock
-    assert as_of == DAY and parts and all(name.endswith(".news") for name in parts)
-    for part in parts.values():
-        body = part["body"]
+def test_a_stocks_news_holds_only_stories_tagged_to_it(ran):
+    from stockpilot.platform.screens import current_screens
+
+    store, _ = ran
+    news = {sym: e["news"] for sc in current_screens(store).values() if sc["key"].startswith("stock-") for sym, e in sc["body"]["stocks"].items() if "news" in e}
+    assert news
+    for body in news.values():
         assert 0 < len(body["stories"]) <= 20
         assert all(any(x["symbol"] == body["symbol"] for x in s["stocks"]) for s in body["stories"])
 
@@ -178,9 +167,8 @@ def test_a_filing_is_not_a_story_and_is_never_tagged():
 
 def test_market_news_on_the_recorded_data_shows_the_same_stories_as_before_the_events_table(ran):
     """The golden file is the section as the news_feed table built it, dumped before that table was replaced."""
-    _, sink, _ = ran
-    [(_, env)] = [s for s in sink.screens if s[0] == "market"]
-    section = env["body"]["sections"]["news"]
+    store, _ = ran
+    section = screen(store, "market")["body"]["sections"]["news"]
     golden = json.loads((FIXTURES / "market_news_before_events.json").read_text())
     keys = ("title", "link", "source", "source_count", "published_at", "thumbnail")
     order = lambda stories: sorted(({k: s[k] for k in keys} for s in stories), key=lambda s: (s["published_at"], s["title"]))

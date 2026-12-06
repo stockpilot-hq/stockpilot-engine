@@ -1,12 +1,35 @@
-import type { AnalyseCall } from "@stockpilot/contract";
+import {
+  type AnalyseCall,
+  RUN_POINTER_KEY,
+  screenKey,
+  stockScreenName,
+} from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { fakeGithub } from "../../../adapters/src/github";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp } from "../app";
-import { publishPartsTo } from "../previewseed/parts";
+import { d1ScreenStore } from "../screenstore/store";
 import { KEY, makeApp } from "../testkit";
 import { analyseRoutes } from "./routes";
+
+const CALL = {
+  as_of: "2026-12-02",
+  symbol: "ABC",
+  verdict: "Buy",
+  chance: 0.6,
+  horizon_days: 63,
+  months: 3,
+  low: 9,
+  likely: 11,
+  high: 13,
+  could_rise_to: 13,
+  sell_at_once_at: 9,
+  base_rate: 0.5,
+  base_cases: 40,
+  limited: false,
+  sentences: [{ key: "why", en: "Steady.", bn: "স্থির।" }],
+};
 
 const call = (over: Partial<AnalyseCall> = {}): AnalyseCall => ({
   symbol: "ABC",
@@ -53,40 +76,77 @@ describe("analyse routes", () => {
     expect(body.history).toEqual([]);
   });
 
-  it("the inputs are the stock's published parts: name, closes, the code's call and the stories tagged to it", async () => {
+  it("the inputs are the stock's shard entry: name, closes, the code's call and the stories tagged to it", async () => {
     const t = await makeApp();
     await t.app.request("/api/ping"); // the first request makes the tables
-    const part = (section: string, body: unknown) => ({
-      part: `abc.${section}`,
-      body: { section, body },
+    const store = d1ScreenStore(t.db as never);
+    const story = (stocks: unknown[]) => ({
+      id: "s1",
+      title: "Abc wins an order",
+      link: "https://example.com/s1",
+      source: "Wire",
+      source_count: 1,
+      published_at: "2026-12-02T09:00:00+05:30",
+      thumbnail: "",
+      stocks,
     });
-    await publishPartsTo(
-      t.db,
-      "payload_stock",
-      "r1",
-      [
-        part("head", { name: "Abc Ltd" }),
-        part("chart", { d: ["2026-12-01", "2026-12-02"], c: [10, 11] }),
-        part("call", { verdict: "Buy", chance: 0.6 }),
-        part("news", {
-          stories: [
+    const abc = {
+      head: {
+        as_of: "2026-12-02",
+        symbol: "ABC",
+        name: "Abc Ltd",
+        isin: "INE000A01010",
+        exchange: "NSE",
+        close: 11,
+        prev_close: 10,
+        delivery_pct: null,
+      },
+      chart: {
+        as_of: "2026-12-02",
+        symbol: "ABC",
+        d: ["2026-12-01", "2026-12-02"],
+        o: [null, null],
+        h: [null, null],
+        l: [null, null],
+        c: [10, 11],
+        v: [null, null],
+        ma2: [null, null],
+        ma10: [null, null],
+      },
+      call: CALL,
+      news: {
+        as_of: "2026-12-02",
+        symbol: "ABC",
+        stories: [
+          story([
             {
-              id: "s1",
-              title: "Abc wins an order",
-              stocks: [
-                { symbol: "ABC", direction: "good", why_en: "Orders rise." },
-                { symbol: "XYZ", direction: "bad", why_en: "Other." },
-              ],
+              symbol: "ABC",
+              name: "Abc Ltd",
+              direction: "good",
+              why_en: "Orders rise.",
+              why_bn: "অর্ডার বাড়ছে।",
             },
-          ],
-        }),
-      ],
-      { asOf: "2026-12-02", rows: 4 },
+            { symbol: "XYZ", name: "Xyz Ltd", direction: "bad", why_en: "Other.", why_bn: "অন্য।" },
+          ]),
+        ],
+      },
+      calls: [],
+    };
+    const shard = stockScreenName("ABC");
+    await store.put(RUN_POINTER_KEY, '{"run":"r1"}');
+    await store.put(
+      screenKey("r1", shard),
+      JSON.stringify({
+        key: shard,
+        as_of: "2026-12-02",
+        hash: "0".repeat(8),
+        body: { version: 1, stocks: { ABC: abc } },
+      }),
     );
     const body = (await (await t.signed("GET", "/api/analyse/inputs/abc")).json()) as unknown;
     expect(body).toEqual({
       name: "Abc Ltd",
-      call: { verdict: "Buy", chance: 0.6 },
+      call: CALL,
       history: [
         { date: "2026-12-01", close: 10 },
         { date: "2026-12-02", close: 11 },

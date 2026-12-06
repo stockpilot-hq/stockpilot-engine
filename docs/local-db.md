@@ -71,24 +71,13 @@ Published data (stock list, facts, history, calls, lists, ranks) is published as
   run is never served stale). `readPartAt(ctx, dataset, run, part)` names the run.
 - **Keep a part small.** The Worker parses it inside 10 ms of CPU. Split by stock (`s0000`, `s0001`, ...) rather than grow one.
 
-### What the Jobs publish (S1)
+### What the Jobs publish
 
-Every Job's `ctx.publish(dataset, rows, ...)` writes the dataset as parts under the Job's run id, before the `finish` that
-moves the run record (`py/stockpilot/parts.py`; the layout is `LAYOUT` there). A dataset whose one row is the run's own
-summary (`calls_runs`, `record_runs`, `history`, `mechanical`, `dividends`, `usprices`) keeps it in the run record's
-summary. What was said on a day (the fund calls of a night) goes to its kept table with `ctx.record`. A Job ends by posting
-its outcome (`ok` or `error`) and rows used to `/api/health/job`, which writes the Job's health to the controls store
-(`readHealth(c, kind)`).
-
-- `meta`: `{n, rows, as_of, parts}`. `parts` names every part of the run.
-- Parts are about 50 KB at most (owner's size, measured below). Per-stock datasets (`facts`, `universe`, `screen`,
-  `calls_runs`): `s0000`..`sNNNN`, body `{rows}` sorted by symbol. A stock's slice is `crc32(symbol as UTF-8) % meta.n`; every slice is written, even an empty one.
-- `universe` also writes the search index, `idx0000`.. : `{symbol, name, exchange, segment, aliases, status}` per stock.
-- Small datasets (`calendar`, `funds`, `fund_calls`, `fund_holdings`, `market`, `lists`): part `all`, body `{rows}`
-  sorted by id; `all1`, `all2`.. only when the rows do not fit one part.
-- `calls_runs` parts hold the whole night's calls (one row per stock); past days are the model store's `calls` history, one file per date (ADR 0024). `GET /api/ingest/watched-symbols` is the Job's list of watched stocks.
-- `history` parts carry `dates` (the last 50 trading days, oldest first) beside `rows`: `{symbol, exchange, c:[close per date, null where the stock did not trade], p: previous close of the last day}`.
-- A new dataset's Job gets parts by adding it to `LAYOUT` (and to `datasetKinds`).
+No Job writes Parts any more (#432): a Job's sections are kept in the model release and sent to the screen store as screens
+(`py/stockpilot/platform/screens.py`, ADR 0020). What was said on a day (the fund calls of a night) goes to its kept table with
+`ctx.record`. A Job ends by posting its outcome (`ok` or `error`) and rows used to `/api/health/job`, which writes the Job's
+health to the controls store (`readHealth(c, kind)`). The Parts above are what the Worker's old readers still know; #429 and
+#451 delete them.
 
 ## Controls (KV)
 

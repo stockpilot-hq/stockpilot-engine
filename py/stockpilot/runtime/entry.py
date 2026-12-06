@@ -17,18 +17,12 @@ from typing import TextIO
 
 from stockpilot.heartbeat import beat
 from stockpilot.io import Door
-from stockpilot.io.clock import ist_now, ist_text
-from stockpilot.parts import EXPLICIT, build_parts
+from stockpilot.io.clock import ist_now
 
 from .client import JobClient, JobRefused
 from .daterange import DateRange, parse_range
-from .idempotent import stable_rows
 from .itemclass import PRIVATE, PrivateItemsError, item_class
 from .progress import Progress
-
-# Datasets whose one row is the run's own summary (a night's calls written, the history window): the row
-# is not published as data but kept in the run record's summary.
-RUN_SUMMARY = frozenset({"calls_runs", "history"})
 
 
 @dataclass
@@ -40,20 +34,8 @@ class JobContext:
     client: JobClient
     progress: Progress
     expected_seconds: int | None = None
-    published: list[str] = field(default_factory=list)
-    rows_used: int = 0            # rows this run wrote: Parts, kept records and the run record (health, spec 194 D16)
+    rows_used: int = 0            # rows this run wrote: kept records and the run record (health, spec 194 D16)
     admin_detail: str | None = None  # item names for Admin's Job health only, never the log (private-list Jobs, #281)
-
-    def publish_parts(self, dataset: str, rows: list[dict], *, as_of: str, extra: dict | None = None) -> bool:
-        """Publish the dataset's Parts (brief D4) under this run's id, before the finish that moves the run record to it.
-        A dataset with no layout writes none."""
-        parts = build_parts(dataset, rows, as_of, extra)
-        if parts is None:
-            return True
-        out = self.client.publish_parts(dataset, self.run_id, parts)
-        self.rows_used += out["written"]
-        self.progress.line(f"{dataset}: {len(parts)} parts, {out['written']} written")
-        return True
 
     def record(self, dataset: str, rows: list[dict]) -> dict:
         """Keep these rows in the dataset's kept table (owner data or a record) through the ingest door: what was said on a
@@ -61,26 +43,6 @@ class JobContext:
         out = self.client.door.write_rows(dataset, self.run_id, rows)
         self.rows_used += int(out.get("accepted", len(rows)))
         self.progress.line(f"{dataset}: {out.get('accepted', len(rows))} kept, {out.get('held_back', 0)} held back")
-        return out
-
-    def publish(self, dataset: str, rows: list[dict], *, source: str, as_of: str | None = None,
-                parts: list[dict] | None = None, parts_extra: dict | None = None, **finish) -> dict:
-        """Write the dataset's Parts (de-duplicated rows, in id order) and finish its run; the run record moves when the
-        run's checks pass. A run summary dataset's one row goes into the run record's summary instead of any Part."""
-        batch = stable_rows(rows)
-        as_of = as_of or str(self.range.end)
-        if parts is not None or dataset not in EXPLICIT:
-            self.publish_parts(dataset, batch if parts is None else parts, as_of=as_of, extra=parts_extra)
-        summary = dict(finish.pop("summary", None) or {})
-        if dataset in RUN_SUMMARY and batch:
-            summary = {**batch[0], **summary}
-        out = self.client.publish_finish(dataset, self.run_id, source=source, fetched_at=ist_text(ist_now()), as_of=as_of,
-                                         rows=len(batch), **({"summary": summary} if summary else {}), **finish)
-        self.rows_used += 1  # the run record
-        self.published.append(dataset)
-        why = f": {out['reason']}" if not out.get("published") and out.get("reason") else ""
-        self.progress.line(f"{dataset}: {len(batch)} rows, {'published' if out.get('published') else 'not published'}{why}",
-                           "ok" if out.get("published") else "fail")
         return out
 
 

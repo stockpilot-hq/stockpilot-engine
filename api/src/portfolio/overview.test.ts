@@ -1,5 +1,5 @@
 // The Holdings screen's one read (spec 293, #308): rows, names and prices, calls, holdings outside India and this
-// month's money, all from Parts plus the owner's small tables. Made-up data only.
+// month's money, from the stocks' shard screens plus the owner's small tables. Made-up data only.
 import type { OverviewResponse } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { seedScreens } from "../previewseed/screens";
@@ -63,4 +63,14 @@ it("only the newest statement of each outside holding is listed", async () => {
     "insert into fidelity_holdings (as_of, symbol, isin, quantity, cost_basis_inr, value_inr, price_usd) values ('2026-03-31', 'TSTCO', null, 8, 40000, 50000, 70), ('2026-06-30', 'TSTCO', null, 10, 50000, 70000, 84)",
   );
   expect((await overview(t)).outside.map((o) => o.as_of)).toEqual(["2026-06-30"]);
+});
+
+it("leaves a held stock the screens do not hold blank, never zero", async () => {
+  const t = await seeded();
+  await t.db.exec("delete from screen_store");
+  const d = await overview(t);
+  const quote = d.quotes.find((q) => q.symbol === "ARTX");
+  expect(quote).toMatchObject({ name: null, price: null, prev_close: null, price_on: null });
+  expect(d.calls).toEqual([]);
+  expect(d.calls_as_of).toBeNull();
 });
