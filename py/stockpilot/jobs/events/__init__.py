@@ -106,4 +106,28 @@ def build_section(rows: list[dict]) -> dict:
     return {"as_of": as_of, "since": since, "missing_sources": [s for s in SOURCES_SHOWN if s not in told], "events": inside}
 
 
-SECTIONS = (Section("events", "events", lambda rows, model: build_section(rows)), Section("today", "events", lambda rows, model: build_section(rows)))
+FILINGS_SHOWN = 10  # a stock's own announcements on its pane
+
+
+def filings_of(rows: list[dict], symbols: dict[str, str]) -> dict[str, dict]:
+    """{symbol: the `stock.filings` body}: each stock's newest exchange filings (`symbols` places an ISIN), newest first, at most `FILINGS_SHOWN`."""
+    mine: dict[str, list[dict]] = {}
+    for r in rows:
+        f = _filing(r) if r["filing_kind"] and set(r["sources"].split(merge.SEP)) & set(SOURCES_SHOWN) else None
+        if f and f["isin"] in symbols:
+            mine.setdefault(symbols[f["isin"]], []).append(f)
+    out = {}
+    for symbol, fs in mine.items():
+        newest = sorted(fs, key=lambda f: (f["disclosed_at"], f["id"]), reverse=True)[:FILINGS_SHOWN]
+        out[symbol] = {"as_of": newest[0]["disclosed_at"][:10], "symbol": symbol,
+                       "filings": [{"id": f["id"], "kind": f["kind"], "headline": f["headline"], "url": f["url"], "disclosed_at": f["disclosed_at"], "source": f["source"]} for f in newest]}
+    return out
+
+
+def _stock_filings(model) -> dict[str, dict]:
+    symbols = {r["isin"]: r["nse_symbol"] for r in model.rows("master", ["isin", "nse_symbol", "kind"]) if r["nse_symbol"] and r["kind"] in ("stock", "etf")}
+    return filings_of(model.rows("events", ["id", "isins", "title", "url", "summary", "sources", "filing_kind", "published_at"]), symbols)
+
+
+SECTIONS = (Section("events", "events", lambda rows, model: build_section(rows)), Section("today", "events", lambda rows, model: build_section(rows)),
+            Section("stock", "filings", _stock_filings, stock=True))

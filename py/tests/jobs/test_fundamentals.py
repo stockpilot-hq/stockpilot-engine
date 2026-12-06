@@ -161,3 +161,51 @@ def test_a_dead_yahoo_does_not_fail_the_rest_of_a_run(store):
 
     feed, fund = run(jobs, releases=store, transport=transport, env={}, start=MONDAY, end=MONDAY, sleep=lambda s: None)
     assert feed.ok and not fund.ok
+
+
+# ---- the stock pane's sections (#442) ----
+
+def sections(store):
+    from stockpilot.platform.publish import ModelReader
+    numbers, facts = fundamentals.SECTIONS
+    return numbers.build(ModelReader(store)), facts.build(ModelReader(store))
+
+
+def test_the_numbers_section_has_market_cap_in_crore_and_the_52_week_range_with_the_day_read(store):
+    go(store, YahooFixture())
+    numbers, _ = sections(store)
+    assert numbers["ALPHA"] == {"as_of": MONDAY, "symbol": "ALPHA", "market_cap_cr": 50000.0, "week52": {"low": 100.0, "high": 180.0}, "stale": False}
+
+
+def test_a_stale_field_makes_the_numbers_stale_and_dated_by_the_oldest_figure(store):
+    go(store, YahooFixture(), MONDAY)
+    go(store, YahooFixture(down=["ALPHA"]), NEXT_MONDAY)
+    numbers, facts = sections(store)
+    assert numbers["ALPHA"]["stale"] is True and numbers["ALPHA"]["as_of"] == MONDAY
+    assert numbers["BETA"]["stale"] is False and numbers["BETA"]["as_of"] == NEXT_MONDAY
+    assert facts["ALPHA"]["stale"] is True
+
+
+def test_a_stock_with_neither_market_cap_nor_range_has_no_numbers_section():
+    from stockpilot.jobs.fundamentals import numbers_of
+    row = lambda n: {"number": 1.0, "as_of": MONDAY, "stale": 0}  # noqa: E731
+    assert numbers_of({}, "X") is None
+    assert numbers_of({"pe": row("pe")}, "X") is None
+    assert numbers_of({"week52_low": row("l")}, "X") is None, "half a range is no range"
+    only_cap = numbers_of({"market_cap": {**row("c"), "number": 2e10}}, "X")
+    assert only_cap["market_cap_cr"] == 2000.0 and only_cap["week52"] is None
+
+
+def test_the_facts_section_names_the_sector_and_industry_and_says_what_the_company_does_in_one_sentence(store):
+    go(store, YahooFixture())
+    _, facts = sections(store)
+    assert facts["ALPHA"] == {"as_of": MONDAY, "symbol": "ALPHA", "sector": "Industrials", "industry": "Machinery", "about": "Makes widgets.", "insiders_pct": 52.0, "stale": False}
+
+
+def test_the_about_line_is_the_first_sentence_cut_short():
+    from stockpilot.jobs.fundamentals import first_sentence
+    assert first_sentence("Makes widgets. Also sells gadgets.") == "Makes widgets."
+    long = "word " * 100
+    assert len(first_sentence(long)) <= 241 and first_sentence(long).endswith("…")
+    assert first_sentence("Acme Industries Ltd. makes widgets. It also sells gadgets.") == "Acme Industries Ltd. makes widgets."
+    assert first_sentence("Acme Inc. is a maker. More.") == "Acme Inc. is a maker."

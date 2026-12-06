@@ -611,3 +611,42 @@ svg.sp.dn path.a {
   height: 100%;
   min-height: 240px;
 }
+
+/* Key numbers and facts: figures in a grid that is two or three across on a desktop and one on a phone. */
+.sk-nums {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--sp-4);
+  margin: var(--sp-3) 0;
+}
+.sk-num dt {
+  color: var(--text-2);
+  font-size: var(--fs-note);
+}
+.sk-num dd {
+  margin: 0;
+}
+.sk-num .note {
+  margin: 0;
+}
+.sk-bar {
+  position: relative;
+  height: 0.5rem;
+  margin: var(--sp-2) 0;
+  border-radius: var(--r-chip);
+  background: var(--c2);
+}
+.sk-mark {
+  position: absolute;
+  top: -0.25rem;
+  width: 0.25rem;
+  height: 1rem;
+  margin-left: -0.125rem;
+  border-radius: var(--r-chip);
+  background: var(--text);
+}
+.sk-ends {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
