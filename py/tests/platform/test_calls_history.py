@@ -9,7 +9,7 @@ import pytest
 from helpers import list_stocks
 
 from stockpilot.jobs import prices_nse, rank, stock_call
-from stockpilot.jobs.stock_chart import isin_by_symbol
+from stockpilot.jobs.stock_chart import identity_by_symbol
 from stockpilot.jobs.stock_call import calls as call_text
 from stockpilot.platform import calls_history as history
 from stockpilot.platform.publish import MODEL_TAG, ModelReader, publish_table, read_table
@@ -21,13 +21,13 @@ MASTER = [{"isin": "INE001", "kind": "stock", "nse_symbol": "AAA", "symbol_spans
 DAY1, DAY2 = "2026-12-03", "2026-12-04"
 
 
-def priced(store, *pairs, day=DAY1, listed=True):
-    """A store whose `prices_raw` holds one EQ price row per (symbol, ISIN), each on the master list as a stock unless `listed` is false."""
-    rows = [{**{c: 1.0 for c in prices_nse.OUTPUT.columns}, "isin": isin, "symbol": symbol, "series": "EQ", "date": date.fromisoformat(day),
+def priced(store, *pairs, day=DAY1, listed=True, kind="stock", exchange="NSE", series="EQ"):
+    """A store whose `prices_raw` holds one price row per (symbol, ISIN), each on the master list as a stock (or `kind`) unless `listed` is false."""
+    rows = [{**{c: 1.0 for c in prices_nse.OUTPUT.columns}, "isin": isin, "symbol": symbol, "series": series, "exchange": exchange, "date": date.fromisoformat(day),
              "volume": 1, "trades": 1} for symbol, isin in pairs]
     publish_table(store, prices_nse.OUTPUT, rows)
     if listed:
-        list_stocks(store, *(isin for _, isin in pairs))
+        list_stocks(store, *(isin for _, isin in pairs), kind=kind)
     return ModelReader(store)
 
 
@@ -52,11 +52,28 @@ def test_a_rank_body_becomes_a_rank_row(tmp_path):
     assert (r["date"], r["isin"], r["kind"], r["rank"], r["of"], r["score"], r["verdict"]) == (DAY1, "INE002", "rank", 2, 40, 0.81, None)
 
 
-def test_a_priced_fund_the_master_list_lacks_gets_no_call_and_no_rank(tmp_path):
-    """An ETF is priced as EQ under its own ISIN but is not a stock: neither Job covers it, so no call is left unplaced."""
-    model = priced(DirReleases(tmp_path), ("AAA", "INE001"))
-    priced(DirReleases(tmp_path), ("ABSLLIQUID", "INE000ETF001"), listed=False)
-    assert set(isin_by_symbol(model)) == {"AAA"}
+def test_a_priced_instrument_the_master_list_lacks_gets_no_call_and_no_rank(tmp_path):
+    """A priced symbol the master list does not hold is covered by neither Job, so no call is left unplaced."""
+    store = DirReleases(tmp_path)
+    model = priced(store, ("AAA", "INE001"))
+    priced(store, ("ABSLLIQUID", "INE000ETF001"), listed=False)
+    assert set(identity_by_symbol(model)) == {"AAA"}
+
+
+def test_an_etf_on_the_master_list_gets_a_call_and_a_rank_like_a_stock(tmp_path):
+    store = DirReleases(tmp_path)
+    model = priced(store, ("GOLDETF", "INF000A01010"), kind="etf")
+    assert set(identity_by_symbol(model)) == {"GOLDETF"}
+    [call] = stock_call.forecast_rows({"GOLDETF": forecast("GOLDETF", DAY1)}, model)
+    assert (call["isin"], call["exchange"]) == ("INF000A01010", "NSE")
+
+
+def test_a_stock_priced_only_by_bse_is_called_and_ranked_on_bse(tmp_path):
+    store = DirReleases(tmp_path)
+    model = priced(store, ("ONLYBSE", "INE000B01010"), exchange="BSE", series="B")
+    [call] = stock_call.forecast_rows({"ONLYBSE": forecast("ONLYBSE", DAY1)}, model)
+    [rk] = rank.rank_rows({"ONLYBSE": {"as_of": DAY1, "symbol": "ONLYBSE", "rank": 1, "of": 1, "score": 0.9}}, model)
+    assert (call["exchange"], rk["exchange"], call["isin"]) == ("BSE", "BSE", "INE000B01010")
 
 
 def test_a_call_with_no_priced_stock_behind_it_stops_the_job_rather_than_losing_its_call(tmp_path):

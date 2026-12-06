@@ -1,15 +1,25 @@
 // The top-bar search. `/` focuses it (Shell owns that key); typing lists matches; Enter or a click opens the stock.
 
 import { findInSearch, type SearchRow } from "@stockpilot/contract";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { forwardRef, useEffect, useMemo, useState } from "react";
 import { useStarsLoaded, useWatch, watch } from "../panes/_kit/watch";
 import { useWords } from "../words";
-import { loadSearch } from "./payload";
+import { loadSearch } from "./loadSearch";
+
+/** The words that say where an instrument is: an ETF, or a stock on an SME platform or only on BSE; nothing for an ordinary NSE stock or a fund. */
+function tag([, , , kind, board]: SearchRow): string | null {
+  if (kind === "etf") return "search.etf";
+  if (kind === "stock" && board === "sme") return "search.sme";
+  if (kind === "stock" && board === "bse") return "search.bse";
+  return null;
+}
 
 export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props, ref) {
   const t = useWords();
   const navigate = useNavigate();
+  const client = useQueryClient();
   // `list`: undefined while loading, null when the file cannot be read, else the published master rows.
   const [list, setList] = useState<SearchRow[] | null | undefined>(undefined);
   const [q, setQ] = useState("");
@@ -18,16 +28,16 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
 
   useEffect(() => {
     let live = true;
-    loadSearch().then((rows) => live && setList(rows));
+    loadSearch(client).then((rows) => live && setList(rows));
     return () => {
       live = false;
     };
-  }, []);
+  }, [client]);
 
   const found = useMemo<SearchRow[]>(() => (list ? findInSearch(list, q, 8) : []), [q, list]);
   const open = (e: SearchRow) => {
     setQ("");
-    // A fund opens its own page (the Funds screen); a stock opens by symbol.
+    // A fund opens its own page (the Funds screen); a stock or an ETF opens by symbol.
     if (e[3] === "fund") navigate({ to: "/funds", search: { f: e[1] } as never });
     else navigate({ to: "/stock", search: { s: e[1] } as never });
   };
@@ -53,6 +63,7 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
             <li key={e[0]} className="search-row">
               <button type="button" onClick={() => open(e)}>
                 <b>{e[1]}</b> <span>{e[2]}</span>
+                {tag(e) ? <small className="search-tag">{t(tag(e) as string)}</small> : null}
               </button>
               <button
                 type="button"

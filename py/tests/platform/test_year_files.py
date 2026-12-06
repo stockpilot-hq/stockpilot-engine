@@ -67,3 +67,13 @@ def test_a_reader_asks_only_for_the_years_it_needs(tmp_path):
     assert [r["sym"] for r in m.rows("px", since="2024-12-31")] == ["A", "A"]
     assert m.days("px", since="2025-01-01") == ["2025-01-02"]
     assert set(s.got) == {"px.2024.parquet", "px.2025.parquet"}
+
+
+def test_a_year_file_written_before_a_column_existed_reads_it_as_empty(tmp_path):
+    # a table gains a column (prices_raw gained `exchange`): the years not yet rewritten answer null for it instead of failing the read
+    s = CountingStore(tmp_path)
+    publish_table(s, OUT, [row("2023-12-29", "A", 1.0)])
+    wider = Output(table="px", key=("date", "sym"), columns={"date": "date", "sym": "string", "close": "float64", "venue": "string"}, by_year=True)
+    publish_table(s, wider, [{**row("2025-01-02", "B", 2.0), "venue": "NSE"}])
+    got = ModelReader(s).rows("px", ["date", "sym", "venue"])
+    assert [(r["sym"], r["venue"]) for r in got] == [("A", None), ("B", "NSE")]

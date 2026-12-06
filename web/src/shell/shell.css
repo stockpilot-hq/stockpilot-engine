@@ -570,6 +570,15 @@ ul {
   flex: 1;
   min-width: 0;
 }
+.search-results .search-tag {
+  margin-left: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  color: var(--muted, var(--text));
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
 .search-results .search-star {
   width: 40px;
   flex: none;

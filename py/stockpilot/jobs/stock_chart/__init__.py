@@ -11,7 +11,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from stockpilot.jobs.prices_nse import STOCK_SERIES
+from stockpilot.jobs.prices_nse import PRICED_SERIES
 from stockpilot.platform.job import Output, Section
 
 AFTER = ("prices_nse", "master")
@@ -22,7 +22,8 @@ DAILY_DAYS = 500  # trading days kept as daily candles; older days are weekly
 MA_DAYS = {"ma2": 42, "ma10": 210}  # the 2- and 10-month averages, in trading days
 SPLIT_TOLERANCE = 0.15  # how far from exactly 1/k an uncorrected split day may close (the stock also moves that day)
 STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload
-COLUMNS = ["date", "isin", "symbol", "series", "open", "high", "low", "close", "prev_close", "volume", "turnover", "delivery_pct"]
+COLUMNS = ["date", "isin", "symbol", "series", "exchange", "open", "high", "low", "close", "prev_close", "volume", "turnover", "delivery_pct"]
+INSTRUMENT_KINDS = ("stock", "etf")  # what a chart, call or rank covers: a fund (a scheme with a NAV) is its own screen
 
 
 def transform(raw):
@@ -51,8 +52,8 @@ def _mean(close: list[float], window: int) -> list[float | None]:
 
 
 def one_per_day(rows: list[dict]) -> list[dict]:
-    """Oldest first, one row a day: the main series wins over trade-for-trade when a stock has both on a day."""
-    rank = {s: i for i, s in enumerate(STOCK_SERIES)}
+    """Oldest first, one row a day: the main series wins over trade-for-trade, and those over an SME or BSE group, when a stock has both on a day."""
+    rank = {s: i for i, s in enumerate(PRICED_SERIES)}
     ordered = sorted((r for r in rows if r["close"] and r["close"] > 0 and r["series"] in rank), key=lambda r: (str(r["date"]), rank[r["series"]]))
     return [next(g) for _, g in groupby(ordered, key=lambda r: str(r["date"]))]
 
@@ -123,12 +124,12 @@ HANDOVER_DAYS = 10  # an ISIN that ends and another that starts within this many
 def stocks_by_isin(model):
     """(isin, newest symbol, its rows oldest first), by symbol, for stocks still trading at the newest priced day. A renamed stock
     is one history under its newest symbol (ADR 0024); so is a stock whose ISIN changed under the same symbol (the history then
-    reports the newest ISIN). Only stocks the master list holds: the exchange also prices funds and ETFs as EQ, and a fund is not a stock
-    to chart, call or rank."""
+    reports the newest ISIN). Stocks and ETFs the master list holds, on any board (main, SME, BSE-only); a fund is a scheme with a NAV, not
+    a price to chart, call or rank."""
     t = model.table("prices_raw", COLUMNS)
     master = model.table("master", ["isin", "kind"])
-    stocks = pa.array(master.filter(pc.equal(master["kind"], "stock"))["isin"].to_pylist() if master.num_rows else [], pa.string())
-    t = t.filter(pc.and_(pc.is_in(t["series"], value_set=pa.array(STOCK_SERIES)), pc.is_in(t["isin"], value_set=stocks)))
+    stocks = pa.array(master.filter(pc.is_in(master["kind"], value_set=pa.array(INSTRUMENT_KINDS)))["isin"].to_pylist() if master.num_rows else [], pa.string())
+    t = t.filter(pc.and_(pc.is_in(t["series"], value_set=pa.array(PRICED_SERIES)), pc.is_in(t["isin"], value_set=stocks)))
     if t.num_rows == 0:
         return
     t = t.sort_by([("isin", "ascending"), ("date", "ascending")])
@@ -153,10 +154,10 @@ def stocks_by_isin(model):
             yield last["isin"], last["symbol"], rows
 
 
-def isin_by_symbol(model) -> dict[str, str]:
-    """{newest symbol: its newest ISIN} for the stocks `stocks_by_isin` yields: the ISIN the stock's own price rows carry, so a call or a
-    rank is keyed by it with no second lookup."""
-    return {symbol: isin for isin, symbol, _ in stocks_by_isin(model)}
+def identity_by_symbol(model) -> dict[str, tuple[str, str]]:
+    """{newest symbol: (its newest ISIN, the exchange of its newest price)} for the stocks and ETFs `stocks_by_isin` yields: what a call or a
+    rank is keyed by, with no second lookup. A stock on both exchanges is priced from NSE when it can be, so its exchange is NSE."""
+    return {symbol: (isin, rows[-1].get("exchange") or "NSE") for isin, symbol, rows in stocks_by_isin(model)}
 
 
 def stocks_by_symbol(model):
@@ -178,7 +179,7 @@ def head_of(rows: list[dict], names: dict[str, str], symbol: str) -> dict:
     days = one_per_day(rows)
     last = days[-1]
     prev = last["prev_close"] or (days[-2]["close"] if len(days) > 1 else None)
-    return {"as_of": str(last["date"]), "symbol": symbol, "name": names.get(last["isin"]) or symbol, "isin": last["isin"], "exchange": "NSE",
+    return {"as_of": str(last["date"]), "symbol": symbol, "name": names.get(last["isin"]) or symbol, "isin": last["isin"], "exchange": last.get("exchange") or "NSE",
             "close": last["close"], "prev_close": prev, "delivery_pct": last["delivery_pct"]}
 
 

@@ -198,6 +198,10 @@ class Client:
                 self._session = None  # the crumb went stale: sign in again on the next try
             if res.status == 404:
                 raise Missing("404 no file")
+            if res.status == 200 and self.policy.absent:
+                gone = self.policy.absent(res)
+                if gone:
+                    raise Missing(gone)
             bad = None
             if res.status in (200, 304):
                 bad = self.policy.reject(res) if (self.policy.reject and res.status == 200) else None

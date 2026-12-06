@@ -5,10 +5,11 @@ import { z } from "zod";
 import type { CallChange } from "../calls/calls";
 import { IsoDate } from "../core/time";
 import { MarkChange } from "../marks/marks";
+import { SearchRows } from "../search/search";
 import { ChartResponse } from "../stocks/stocks";
 
 /** The payload keys. A later ticket adds its screen's key here and a section schema below. */
-export const PAYLOAD_KEYS = ["market", "events", "ideas", "today", "watchlist"] as const;
+export const PAYLOAD_KEYS = ["market", "events", "ideas", "today", "watchlist", "search"] as const;
 export const PayloadKey = z.enum(PAYLOAD_KEYS);
 export type PayloadKey = z.infer<typeof PayloadKey>;
 
@@ -362,6 +363,13 @@ export const WatchlistScreen = PayloadEnvelope.extend({
 });
 export type WatchlistScreen = z.infer<typeof WatchlistScreen>;
 
+/** The search screen: every instrument on the master list, one row each (`search.rows`), read once per run by the top-bar search. */
+export const SearchScreen = PayloadEnvelope.extend({
+  key: z.literal("search"),
+  body: z.object({ version: z.literal(1), sections: z.object({ rows: SearchRows.optional() }) }),
+});
+export type SearchScreen = z.infer<typeof SearchScreen>;
+
 /** The marks screen: what changed per stock since the previous published run, the last runs' marks newest first. It holds no
  * person's data; which marks a person has opened is the owner-data call's `marks_seen`. */
 export const MarksScreen = PayloadEnvelope.extend({
@@ -469,6 +477,7 @@ export const PAYLOAD_SECTIONS = {
   "today.events": EventsSection,
   "today.indices": MarketIndices,
   "watchlist.stocks": StockList,
+  "search.rows": SearchRows,
   "stock.head": StockHead,
   "stock.chart": StockChart,
   "stock.call": StockCall,

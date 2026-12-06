@@ -11,8 +11,8 @@ import numpy as np
 
 from stockpilot.jobs.movers import LIQUIDITY_FLOOR
 from stockpilot.jobs.stock_call import method, panel_of
-from stockpilot.jobs.stock_chart import head_of, isin_by_symbol, stocks_by_symbol
-from stockpilot.platform.calls_history import EXCHANGE, place, row
+from stockpilot.jobs.stock_chart import head_of, identity_by_symbol, stocks_by_symbol
+from stockpilot.platform.calls_history import place, row
 from stockpilot.platform.job import Output, Section
 
 from .framework import Family, Method, family_score, ranks_of, vote
@@ -110,8 +110,9 @@ def _rank(model) -> dict[str, dict]:
 
 def rank_rows(bodies: dict[str, dict], model) -> list[dict]:
     """The day's `rank` sections (symbol -> body) as rows of the calls table: the rank is the call, there is no verdict."""
-    isin = place(bodies, isin_by_symbol(model))
-    return [row(date=b["as_of"], isin=isin[s], symbol=s, exchange=EXCHANGE, kind="rank", horizon_days=0, rank=b["rank"], of=b["of"], score=b["score"])
+    who = identity_by_symbol(model)
+    isin = place(bodies, {s: i for s, (i, _) in who.items()})
+    return [row(date=b["as_of"], isin=isin[s], symbol=s, exchange=who[s][1], kind="rank", horizon_days=0, rank=b["rank"], of=b["of"], score=b["score"])
             for s, b in bodies.items()]
 
 

@@ -36,7 +36,9 @@ def test_the_recorded_window_becomes_prices_raw_with_delivery(real_run):
 def test_a_day_the_source_never_published_is_a_named_gap_not_a_zero_row(real_run):
     store, reports = real_run
     rep = reports["prices_nse"]
-    assert len(rep.gaps) == 24 and 0.97 < rep.coverage < 0.98  # 21 market holidays with no bhavcopy, 3 with no delivery file
+    nse = [g for g in rep.gaps if g.source != "b1p"]
+    assert len(nse) == 24 and 0.96 < rep.coverage < 0.97  # 21 market holidays with no bhavcopy, 3 with no delivery file; BSE's holiday stubs are gaps beside them
+    assert all(g.reason == "no BSE file that day (an HTML page)" or g.reason.startswith("404") for g in rep.gaps if g.source == "b1p")  # never a refusal that would stop the watermark
     assert any("20250815" in g.what for g in rep.gaps)  # Independence Day
     assert "2025-08-15" not in {r["date"].isoformat() for r in prices(store)}
 

@@ -173,21 +173,15 @@ def read_table(store, table: str, since: str | None = None, as_of: str | None = 
     return out
 
 
-PAYLOAD_TAG = "payloads"
-
-
-def publish_payloads(store, files: dict[str, bytes]) -> int:
-    """Payload files (search index files), each written only when its bytes differ from the release asset's. Returns files written."""
-    have = store.assets(PAYLOAD_TAG)
-    written = 0
-    for name, data in sorted(files.items()):
-        if name in have and have[name].sha256 == hashlib.sha256(data).hexdigest():
-            continue
-        store.put(PAYLOAD_TAG, name, data)
-        written += 1
-    return written
-
-
+def _with_columns(raw: bytes, columns: list[str] | None, filters) -> pa.Table:
+    """One parquet file's `columns`; a column the file was written without (the table gained it since) reads as empty, so a table can grow a
+    column before every year's file has been rewritten."""
+    have = set(pq.read_schema(io.BytesIO(raw)).names)
+    t = pq.read_table(io.BytesIO(raw), columns=[c for c in columns if c in have] if columns else None, filters=filters)
+    for c in (columns or []):
+        if c not in have:
+            t = t.append_column(c, pa.nulls(t.num_rows))
+    return t.select(columns) if columns else t
 
 
 class ModelReader:
@@ -206,12 +200,12 @@ class ModelReader:
                 continue
             identity = _identity(pq.read_schema(io.BytesIO(raw)))
             if identity is None:
-                parts.append(pq.read_table(io.BytesIO(raw), columns=columns, filters=filters))
+                parts.append(_with_columns(raw, columns, filters))
                 continue
             full = pq.read_table(io.BytesIO(raw))
             keep = latest(full.to_pylist(), identity, as_of)
             parts.append(pa.Table.from_pylist(keep, schema=full.schema).select(columns or full.column_names))
-        return pa.concat_tables(parts) if parts else pa.table({c: [] for c in columns or []})
+        return pa.concat_tables(parts, promote_options="default") if parts else pa.table({c: [] for c in columns or []})
 
     def rows(self, table: str, columns: list[str] | None = None, since: str | None = None, as_of: str | None = None) -> list[dict]:
         return self.table(table, columns, since, as_of).to_pylist()

@@ -8,6 +8,7 @@ import {
   MarketPayload,
   MarksScreen,
   PayloadEnvelope,
+  SearchScreen,
   StockCall,
   StockChart,
   StockHead,
@@ -43,6 +44,7 @@ export const SCREENS = {
   ideas: IdeasPayload,
   market: MarketPayload,
   marks: MarksScreen,
+  search: SearchScreen,
 } as const satisfies Record<string, z.ZodType>;
 export type ScreenName = keyof typeof SCREENS;
 /** Every screen a client can read: the named ones and the stock shards. */

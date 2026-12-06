@@ -26,7 +26,6 @@ from .publish import (
     MODEL_TAG,
     check_rows,
     merge_existing,
-    publish_payloads,
     publish_table,
     read_table,
 )
@@ -232,7 +231,6 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                 check_rows(more, output, raw)
                 if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=window.end).written:
                     rep.rows_written += len(more)
-            rep.rows_written += publish_payloads(ctx["store"], dict(extra.payloads))
             rep.notes.update(extra.notes)
         if job.screen_sections or job.stock_sections:
             rep.sections_built = publish(ctx["store"], job, merge_existing(ctx["store"], job.output, []), lambda: ist_now().isoformat(timespec="seconds"))

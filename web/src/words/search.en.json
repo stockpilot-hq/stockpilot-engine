@@ -2,5 +2,8 @@
   "none": "No stock found.",
   "list": "Matching stocks",
   "new.title": "What's new",
-  "new.ok": "Got it"
+  "new.ok": "Got it",
+  "etf": "ETF",
+  "sme": "SME",
+  "bse": "BSE only"
 }

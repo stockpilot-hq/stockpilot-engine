@@ -12,6 +12,7 @@ describe("the section registry (ADR 0026 C1)", () => {
         "market.movers",
         "market.news",
         "market.sector",
+        "search.rows",
         "today.events",
         "today.indices",
         "today.stocks",
