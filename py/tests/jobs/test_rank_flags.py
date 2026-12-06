@@ -14,7 +14,7 @@ from stockpilot.platform.publish import ModelReader
 
 DAY = "2026-12-03"
 nan = float("nan")
-CALM = dict(liq=5 * LIQUIDITY_FLOOR, volume_ratio=1.0, delivery_pct=40.0, surveillance=False)
+CALM = dict(liq=5e7, thin_below=2e7, volume_ratio=1.0, delivery_pct=40.0, surveillance=False)
 
 
 def test_a_calm_liquid_stock_on_no_list_has_no_flag():
@@ -22,7 +22,7 @@ def test_a_calm_liquid_stock_on_no_list_has_no_flag():
 
 
 @pytest.mark.parametrize("change, flag", [
-    (dict(liq=5 * LIQUIDITY_FLOOR - 1), "thin"),
+    (dict(liq=2e7 - 1), "thin"),
     (dict(surveillance=True), "surveillance"),
     (dict(volume_ratio=10.0), "volume"),
     (dict(delivery_pct=90.0), "delivery"),
@@ -32,11 +32,18 @@ def test_each_red_flag_has_its_own_edge(change, flag):
 
 
 def test_a_number_the_exchange_did_not_give_is_no_flag():
-    assert flags.flags_of(**{**CALM, "volume_ratio": None, "delivery_pct": None, "liq": nan}) == []
+    assert flags.flags_of(**{**CALM, "volume_ratio": None, "delivery_pct": None, "liq": nan, "thin_below": nan}) == []
 
 
 def test_flags_come_in_a_fixed_order():
-    assert flags.flags_of(liq=1.0, volume_ratio=50.0, delivery_pct=99.0, surveillance=True) == ["thin", "surveillance", "volume", "delivery"]
+    assert flags.flags_of(liq=1.0, thin_below=2.0, volume_ratio=50.0, delivery_pct=99.0, surveillance=True) == ["thin", "surveillance", "volume", "delivery"]
+
+
+def test_thin_is_the_thinnest_twentieth_of_the_stocks_that_trade_enough():
+    liq = np.concatenate([np.linspace(1e7, 4e7, 100), [nan, nan]])  # two stocks with no turnover figure do not count
+    cut = flags.thin_below(liq)
+    assert (liq < cut).sum() == 5 and np.isnan(flags.thin_below(np.array([nan])))
+    assert flags.thin_below(np.linspace(1e8, 1e9, 100)) == 5 * LIQUIDITY_FLOOR  # a market of liquid stocks: the twentieth is still not thin
 
 
 def days(volumes, delivery=None):

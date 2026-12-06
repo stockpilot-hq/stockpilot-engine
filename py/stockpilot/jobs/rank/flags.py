@@ -1,5 +1,5 @@
 """Red flags (docs/research/signals.md: "flags, not rank inputs"): a warning sign caps a stock's rank, it never zeroes it and never sits in a Family.
-Four flags, in this order: `thin` (little traded), `surveillance` (on the exchange's ASM or GSM list), `volume` (the last day's volume is a spike
+Four flags, in this order: `thin` (among the thinnest traded of the ranked stocks), `surveillance` (on the exchange's ASM or GSM list), `volume` (the last day's volume is a spike
 against the stock's own norm), `delivery` (an extreme share of the day's volume taken for delivery). The thresholds are judgement, not fitted
 to data. Pure numbers: the Job reads the table and the prices and hands the figures over."""
 from datetime import date
@@ -9,7 +9,8 @@ import numpy as np
 from stockpilot.jobs.movers import LIQUIDITY_FLOOR
 
 CAP = 100  # the best place a flagged stock can hold: it can never reach Ideas (the top 40)
-THIN = 5 * LIQUIDITY_FLOOR  # median daily turnover (rupees) under 5 crore: above the floor that unranks a stock, still too thin to recommend
+THIN_SHARE = 0.05  # the thinnest twentieth of the stocks that pass the liquidity floor is flagged `thin` (a red flag is rare: GLOSSARY, at most 10% of the universe)...
+THIN_MOST = 5 * LIQUIDITY_FLOOR  # ...and only a stock under 5 crore of median daily turnover: in a market of liquid stocks nobody is thin
 VOLUME_SPIKE = 10.0  # the last day's volume at least this many times the median of the sixty days before it
 EXTREME_DELIVERY = 90.0  # percent of the last day's volume taken for delivery
 BASELINE_DAYS, MIN_BASELINE = 60, 20
@@ -27,10 +28,16 @@ def trading_figures(days: list[dict]) -> dict[str, float | None]:
     return {"volume_ratio": ratio, "delivery_pct": days[-1].get("delivery_pct")}
 
 
-def flags_of(*, liq: float, volume_ratio: float | None, delivery_pct: float | None, surveillance: bool) -> list[str]:
+def thin_below(liq: np.ndarray) -> float:
+    """The median turnover under which a stock is `thin`: the `THIN_SHARE` quantile of the stocks that have one, never above `THIN_MOST` (NaN: none has)."""
+    ok = liq[np.isfinite(liq)]
+    return float(min(np.quantile(ok, THIN_SHARE), THIN_MOST)) if len(ok) else float("nan")
+
+
+def flags_of(*, liq: float, thin_below: float, volume_ratio: float | None, delivery_pct: float | None, surveillance: bool) -> list[str]:
     """The red flags a stock carries, in the fixed order of this module's doc. A figure the exchange did not give is no flag."""
     out = []
-    if np.isfinite(liq) and liq < THIN:
+    if np.isfinite(liq) and liq < thin_below:
         out.append("thin")
     if surveillance:
         out.append("surveillance")

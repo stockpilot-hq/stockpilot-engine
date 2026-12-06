@@ -13,6 +13,7 @@ year of closes and at least `LIQUIDITY_FLOOR` rupees of median daily turnover; o
 The closes are the chart's split-adjusted ones, so a split the exchange's file leaves uncorrected is no crash."""
 import numpy as np
 
+from stockpilot.jobs.movers import LIQUIDITY_FLOOR
 from stockpilot.jobs.stock_call import panel_of
 from stockpilot.jobs.stock_chart import head_of, identity_by_symbol, one_per_day, stocks_by_symbol
 from stockpilot.platform.calls_history import place, row
@@ -80,7 +81,9 @@ def ranking_of(model) -> dict:
     counting = [s for s, r in zip(scores, results) if backtest.counted(r)]
     score = vote(counting) if counting else np.full(len(panel.symbols), np.nan)
     listed = flags.surveillance_now(model.rows("surveillance", ["date", "isin"]), panel.dates[-1])
-    carried = [flags.flags_of(liq=inputs["liq"][i], surveillance=heads[symbol]["isin"] in listed, **figures[symbol]) for i, symbol in enumerate(panel.symbols)]
+    passing_liq = np.where(inputs["liq"] >= LIQUIDITY_FLOOR, inputs["liq"], np.nan)
+    thin = flags.thin_below(passing_liq)
+    carried = [flags.flags_of(liq=passing_liq[i], thin_below=thin, surveillance=heads[symbol]["isin"] in listed, **figures[symbol]) for i, symbol in enumerate(panel.symbols)]
     ranks = ranks_of(flags.cap_scores(score, np.array([bool(c) for c in carried])), panel.symbols)  # a red flag caps the rank; the shadow rank is the vote alone
     shadow = ranks_of(vote(scores), panel.symbols)
     out = []
