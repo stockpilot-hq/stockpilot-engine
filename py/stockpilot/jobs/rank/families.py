@@ -133,10 +133,15 @@ def inputs_for(ctx: Context, t: int) -> dict[str, np.ndarray] | None:
         return None
     n = len(p.symbols)
     mapped = ctx.sector_of >= 0
-    sec = ctx.sector_close[:, np.where(mapped, ctx.sector_of, 0)] if ctx.sector_close.shape[1] else np.full((len(p.dates), n), np.nan)
+    # each sector index's rise, then laid on the stocks (never the whole (T, N) history of indices: that copy ran once a month of the replay)
+    def sector_rise(days: int) -> np.ndarray:
+        if not ctx.sector_close.shape[1]:
+            return np.full(n, np.nan)
+        return _rise(ctx.sector_close, t, days)[np.where(mapped, ctx.sector_of, 0)]
+
     market = lambda days: np.full(n, _rise(p.bench[:, None], t, days)[0])  # noqa: E731
     # a stock with no sector index, or whose index has too little history, takes the market as its sector: the Nifty 50 against itself is 0
-    sec_short, sec_long = _rise(sec, t, RS_SHORT), _rise(sec, t, RS_LONG)
+    sec_short, sec_long = sector_rise(RS_SHORT), sector_rise(RS_LONG)
     sec_short, sec_long = np.where(np.isfinite(sec_short) & mapped, sec_short, market(RS_SHORT)), np.where(np.isfinite(sec_long) & mapped, sec_long, market(RS_LONG))
     with np.errstate(invalid="ignore"):
         out = {**base, "beta": _beta(p, t), "lead3": _rise(p.close, t, RS_SHORT) - sec_short, "tide6": sec_long - market(RS_LONG)}

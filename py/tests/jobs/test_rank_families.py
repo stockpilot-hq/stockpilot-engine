@@ -67,6 +67,23 @@ def test_the_sector_inputs_are_the_stock_and_its_sector_index_against_the_market
     assert got["lead3"][2] == pytest.approx(r63[2] - (p.bench[t] / p.bench[t - 63] - 1))
 
 
+def test_a_day_s_inputs_do_not_see_the_days_after_it():
+    p = planted_panel(n=20, months=2)
+    t = 252 + 21
+    sector = np.exp(np.linspace(0, 0.3, len(p.dates)))[:, None]
+    flows = np.full(len(p.dates), 100.0)
+    before = families.inputs_for(context(p, np.zeros(20, dtype=int), sector, flows), t)
+    p.close[t + 1 :] *= 7.0
+    p.bench[t + 1 :] *= 3.0
+    sector = sector.copy()
+    sector[t + 1 :] *= 5.0
+    flows[t + 1 :] = -9e9
+    after = families.inputs_for(context(p, np.zeros(20, dtype=int), sector, flows), t)
+    assert before.keys() == after.keys()
+    for k in before:
+        assert np.array_equal(before[k], after[k], equal_nan=True), k
+
+
 def test_beta_is_the_stock_s_move_for_a_move_of_the_market():
     p = planted_panel(n=3, months=0)
     t = len(p.dates) - 1
