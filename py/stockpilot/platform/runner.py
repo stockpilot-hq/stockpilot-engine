@@ -1,7 +1,6 @@
 """The dependency-ordered runner: fetch (fan-out, reroute) -> raw layer -> transform -> invariants -> content-hash publish -> report."""
 from __future__ import annotations
 
-import gzip
 import json
 import os
 import threading
@@ -34,7 +33,8 @@ from .publish import (
     publish_table,
     read_table,
 )
-from .releases import RAW_LIMIT, RawLimit, compress, raw_name, raw_tag
+from .raw_store import RawStore
+from .releases import raw_name, raw_tag
 from .report import Gap, JobReport, post_summaries
 from .watermark import Watermarks
 
@@ -60,10 +60,9 @@ class _Outcome:
 class _Fetch:
     """One Job's fetching: the raw layer is the run cache; clients are made per (source, runner)."""
 
-    def __init__(self, job: Job, store, transport: Transport, http: HttpCache, sleep, refetch: bool):
-        self.job, self.store, self.transport, self.http, self.sleep, self.refetch = job, store, transport, http, sleep, refetch
+    def __init__(self, job: Job, raw: RawStore, transport: Transport, http: HttpCache, sleep, refetch: bool):
+        self.job, self.raw, self.transport, self.http, self.sleep, self.refetch = job, raw, transport, http, sleep, refetch
         self._clients: dict[tuple[str, str], Client] = {}
-        self._assets: dict[str, dict] = {}
         self._lock = threading.RLock()
 
     def client(self, source: str, runner: str) -> Client:
@@ -73,18 +72,9 @@ class _Fetch:
                 self._clients[key] = Client(self.transport, self.job.sources[source].policy, runner, self.sleep)
             return self._clients[key]
 
-    def _names(self, tag: str) -> dict:
-        with self._lock:
-            if tag not in self._assets:
-                self._assets[tag] = dict(self.store.assets(tag))
-            return self._assets[tag]
-
     def _stored(self, source: str, item: Item) -> Raw | None:
-        tag, name = raw_tag(source, item.day, item.part), raw_name(item.url, item.day)
-        if name not in self._names(tag):
-            return None
-        data = self.store.get(tag, name)
-        return Raw(source, item.url, item.day, gzip.decompress(data)) if data is not None else None
+        data = self.raw.get(raw_tag(source, item.day), raw_name(item.url, item.day))
+        return Raw(source, item.url, item.day, data) if data is not None else None
 
     def one(self, source: str, item: Item, runner: str) -> _Outcome:
         if self.job.sources[source].private:  # owner data: straight from the door, never kept
@@ -109,13 +99,7 @@ class _Fetch:
             kept = self._stored(source, item)
             return _Outcome(item, kept) if kept else _Outcome(item, gap="304 with no raw file kept", refused=True)
         self.http.remember(item.url, res.headers)
-        tag, name = raw_tag(source, item.day, item.part), raw_name(item.url, item.day)
-        with self._lock:
-            names = self._names(tag)
-            if name not in names and len(names) >= RAW_LIMIT:
-                raise RawLimit(f"{tag} already holds {RAW_LIMIT} files ")
-            self.store.put(tag, name, compress(res.body))
-            names[name] = True
+        self.raw.put(raw_tag(source, item.day), raw_name(item.url, item.day), res.body)
         return _Outcome(item, Raw(source, item.url, item.day, res.body))
 
     def pass_over(self, source: str, items: list[Item], runner: str, workers: int) -> list[_Outcome]:
@@ -154,9 +138,9 @@ def _symbols(releases, given: list[str] | None) -> list[str]:
 
 
 def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | None = None, symbols: list[str] | None = None) -> list[str]:
-    """Every raw release the run writes that is known before any file is fetched: one per source per year of its files (and per
-    part). The plan job creates them before the legs start, so twenty legs never race to create the same one. Files a source
-    finds inside other answers land in releases made on demand, which is safe because an existing release is done."""
+    """Every raw release the run writes that is known before any file is fetched: one per source per year of its files.
+    The plan job creates them before the legs start, so twenty legs never race to create the same one. Files a source finds inside
+    other answers land in releases made on demand, which is safe because an existing release is done."""
     wm, _ = _load_state(releases)
     tags: set[str] = set()
     symbols = _symbols(releases, symbols) if any(s.symbol_urls for j in jobs for s in j.sources.values()) else []
@@ -164,7 +148,7 @@ def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | No
         window = _window(job, start, end, wm)
         for name, source in job.sources.items():
             if not source.private and not source.follow:
-                tags.update(raw_tag(name, i.day, i.part) for i in source.items(window, symbols))
+                tags.update(raw_tag(name, i.day) for i in source.items(window, symbols))
     return sorted(tags)
 
 
@@ -191,10 +175,11 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         if deps_failed:
             raise RuntimeError(f"blocked by failed Job {', '.join(deps_failed)}")
         window = _window(job, ctx["start"], ctx["end"], wm)
-        f = _Fetch(job, ctx["store"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
+        f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
         legs, workers = ctx["legs"], ctx["workers"]
         raw: dict[str, list[Raw]] = {}
         planned = got = 0
+        advance: dict[str, str] = {}
         symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.symbol_urls for s in job.sources.values()) else []
         for name, source in job.sources.items():
             items = source.items(window, symbols, raw)
@@ -226,7 +211,10 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
             through = _complete_through(outcomes)
             if through:
-                wm.advance(name, through)
+                advance[name] = through
+        ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched
+        for name, through in advance.items():
+            wm.advance(name, through)
         rep.coverage = got / planned if planned else 1.0
         if ctx["leg"]:
             return _finish(rep, t0)
@@ -256,6 +244,10 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         rep.ok, rep.error = False, f"no recording: {e}"
     except Exception as e:
         rep.ok, rep.error = False, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)
+    try:
+        ctx["raw"].flush()  # a Job that failed midway still keeps the files it fetched
+    except Exception as e:
+        rep.ok, rep.error = False, rep.error or f"raw store: {type(e).__name__}: {e}"
     return _finish(rep, t0)
 
 
@@ -300,7 +292,7 @@ def run(
         transport, sleep = replay_transport(env["STOCKPILOT_REPLAY"]), (lambda _s: None)  # recordings never need cooling down
     transport = transport or urllib_transport
     wm, http = _load_state(releases)
-    ctx = dict(store=releases, transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch, sleep=sleep, payload_sink=payload_sink, symbols=symbols)
+    ctx = dict(store=releases, raw=RawStore(releases), transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch, sleep=sleep, payload_sink=payload_sink, symbols=symbols)
     reports: dict[str, JobReport] = {}
     for job in _order(jobs):
         failed = [a for a in job.after if a in reports and not reports[a].ok]

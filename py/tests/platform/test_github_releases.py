@@ -1,64 +1,12 @@
 """GithubReleases against a fake GitHub (#388): twenty legs of one run race to create the same `raw-<source>-<year>` release and to
 upload the same asset. GitHub answers the loser `422 Unprocessable Entity`; an existing release or asset is done, never a failure."""
 import io
-import json
 import urllib.error
 
 import pytest
+from fake_github import ASSETS_PER_PAGE, FakeGithub
 
 from stockpilot.platform.releases import GithubReleases
-
-
-class FakeGithub:
-    """The slice of the GitHub REST API the writer uses. `rival_creates` / `rival_uploads` list what another runner creates
-    just before our own create or upload arrives (so ours is the duplicate)."""
-
-    def __init__(self):
-        self.releases: dict[str, dict] = {}
-        self.assets: dict[int, dict[str, bytes]] = {}
-        self.rival_creates: set[str] = set()
-        self.rival_uploads: set[str] = set()
-        self.calls: list[tuple[str, str]] = []
-
-    def _new_release(self, tag):
-        rid = len(self.releases) + 1
-        self.releases[tag] = {"id": rid, "tag_name": tag}
-        self.assets[rid] = {}
-
-    def __call__(self, method, url, body=None, ctype="application/json", accept="application/vnd.github+json"):
-        self.calls.append((method, url))
-        err = lambda code: urllib.error.HTTPError(url, code, "x", {}, io.BytesIO(b'{"message":"Validation Failed"}'))  # noqa: E731
-        if method == "GET" and "/releases/tags/" in url:
-            tag = url.rsplit("/", 1)[-1]
-            if tag not in self.releases:
-                raise err(404)
-            return json.dumps(self.releases[tag]).encode()
-        if method == "POST" and url.endswith("/releases"):
-            tag = json.loads(body)["tag_name"]
-            if tag in self.rival_creates:
-                self.rival_creates.discard(tag)
-                self._new_release(tag)
-            if tag in self.releases:
-                raise err(422)
-            self._new_release(tag)
-            return json.dumps(self.releases[tag]).encode()
-        if method == "GET" and "/assets?" in url:
-            rid = int(url.split("/releases/")[1].split("/")[0])
-            return json.dumps([{"name": n, "size": len(b), "url": f"https://api.github.com/assets/{rid}/{n}"} for n, b in self.assets[rid].items()]).encode()
-        if method == "POST" and "uploads.github.com" in url:
-            rid, name = int(url.split("/releases/")[1].split("/")[0]), url.split("name=")[1]
-            if name in self.rival_uploads:
-                self.rival_uploads.discard(name)
-                self.assets[rid][name] = body
-            if name in self.assets[rid]:
-                raise err(422)
-            self.assets[rid][name] = body
-            return json.dumps({"name": name, "size": len(body), "url": f"https://api.github.com/assets/{rid}/{name}"}).encode()
-        if method == "DELETE":
-            rid, name = url.rsplit("/", 2)[1:]
-            del self.assets[int(rid)][name]
-            return b""
-        raise AssertionError(f"unexpected call {method} {url}")
 
 
 def releases(fake):
@@ -106,3 +54,14 @@ def test_a_422_that_leaves_no_such_asset_is_still_an_error():
     store = GithubReleases("o/r", "token", call=always_422)
     with pytest.raises(urllib.error.HTTPError):
         store.put("raw-n2-2006", "a.gz", b"1")
+
+
+def test_a_release_with_more_assets_than_one_answer_holds_is_listed_page_by_page():
+    fake = FakeGithub()
+    store = releases(fake)
+    store.ensure("raw-n2-2006")
+    for i in range(ASSETS_PER_PAGE + 20):
+        fake.assets[1][f"a{i}"] = b"x"
+    fresh = releases(fake)
+    assert len(fresh.assets("raw-n2-2006")) == ASSETS_PER_PAGE + 20
+    assert sum("/assets?" in u for _, u in fake.calls) == 2

@@ -198,11 +198,11 @@ def test_the_report_names_the_earliest_quarter_each_source_gave(run_results):
     assert "earliest day:" in render([rep])
 
 
-def test_the_xbrl_files_land_in_releases_split_by_year_and_part(run_results):
+def test_the_xbrl_files_land_in_one_release_a_year_as_bundles(run_results):
     store, _, _, _ = run_results
     tags = sorted(p.name for p in store.root.iterdir() if p.name.startswith("raw-xbrl-"))
-    assert tags and all(len(t.split("-")) == 4 for t in tags)  # raw-xbrl-<year>-<part>
-    assert all(len(store.assets(t)) <= 900 for t in tags)
+    assert tags and all(len(t.split("-")) == 3 for t in tags)  # raw-xbrl-<year>
+    assert all(len(store.assets(t)) == 2 for t in tags)  # one bundle and its index
 
 
 def test_a_filing_with_no_quarter_context_is_skipped_not_a_failure():

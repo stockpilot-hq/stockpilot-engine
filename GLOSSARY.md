@@ -183,8 +183,16 @@ Stored with the date each fact became knowable, so any past day can be rebuilt a
 _Avoid_: as-of data, snapshot
 
 **Raw layer**:
-Source files kept exactly as fetched, compressed (ADR 0013).
+Source files kept exactly as fetched, in bundles (ADR 0022).
 _Avoid_: bronze, landing
+
+**Raw store**:
+The port that keeps and reads the raw layer: put a file, then flush; read by release and file name. Adapters: GitHub Releases and a local folder (ADR 0022).
+_Avoid_: raw bucket
+
+**Bundle**:
+One zip of the raw files a leg fetched for one source-year, named by its content and listed in an index uploaded after it. Used only for the raw layer: the screen that holds a stock's sections is a Stock shard, never a bundle (ADR 0022).
+_Avoid_: archive, chunk
 
 **Model table**:
 A parquet table derived from the raw layer, keyed by ISIN, that scores and forecasts read (ADR 0013).

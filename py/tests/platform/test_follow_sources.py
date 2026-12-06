@@ -14,13 +14,13 @@ DAY = "2026-11-20"
 
 
 def index_url(symbol, window):
-    yield Item(f"https://idx.test/{symbol}", window.end, part="0")
+    yield Item(f"https://idx.test/{symbol}", window.end)
 
 
 def follow_links(fetched, window):
     for raw in fetched["idx"]:
         for link in json.loads(raw.body):
-            yield Item(link["url"], link["day"], part="1")
+            yield Item(link["url"], link["day"])
 
 
 def job():
@@ -69,11 +69,11 @@ def test_a_source_asks_once_per_listed_stock_of_the_master_list_and_a_follow_sou
     assert rep.rows_written == 3
 
 
-def test_the_raw_files_of_a_follow_source_land_in_the_year_of_the_day_the_item_names_with_its_part(store):
+def test_the_raw_files_of_a_follow_source_land_in_the_year_of_the_day_the_item_names(store):
     master(store, ["AAA", "BBB"])
     go(store, FakeSource(SCRIPT))
-    assert sorted(p.name for p in store.root.iterdir() if p.name.startswith("raw-")) == ["raw-file-2025-1", "raw-file-2026-1", "raw-idx-2026-0"]
-    assert raw_tag("file", "2025-03-31", "1") == "raw-file-2025-1" and raw_tag("file", "2025-03-31") == "raw-file-2025"
+    assert sorted(p.name for p in store.root.iterdir() if p.name.startswith("raw-")) == ["raw-file-2025", "raw-file-2026", "raw-idx-2026"]
+    assert raw_tag("file", "2025-03-31") == "raw-file-2025"
 
 
 def test_a_given_symbol_list_replaces_the_master_list(store):

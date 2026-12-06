@@ -17,7 +17,6 @@ the raw layer on every later run. About 100,000 XBRL files for the whole market,
 holds at most 900 files). `x1` ends at the quarter of December 2024, so a run that starts later never asks it.
 Read for rules only: v2's valuation module (price over the sum of four quarters' EPS), never imported."""
 import json
-import zlib
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
@@ -37,14 +36,9 @@ IF = "https://www.nseindia.in/api/integrated-filing-results?index=equities&symbo
 FIRST_DAY = "2012-01-01"  # XBRL results begin in 2012 (the report names the earliest quarter that answered)
 X1_LAST_DAY = "2024-12-31"  # the old index stops at the December 2024 quarter; the integrated filing carries on from 2025
 LOOKBACK_DAYS = 730  # the integrated-filing index is asked for at least this far back from the run's end
-XBRL_PARTS = 24  # about 4 quarters x 3,800 stocks a year over 24 releases stays under 900 files each
 MAX_PAGES = 10
 XBRL_POLICY = Policy(min_interval=0.1, retries=3, backoff=2.0, breaker=5, headers=NSE_POLICY.headers,
                      reject=lambda r: "not an XBRL file" if b"<" not in r.body[:200] else None)  # NSE: at most about 10 requests a second per runner
-
-
-def _part(symbol: str) -> str:
-    return str(zlib.crc32(symbol.encode()) % XBRL_PARTS)
 
 
 def _dmy(day: str) -> str:
@@ -127,7 +121,7 @@ def _filings(fetched) -> list[dict]:
 
 def xbrl_urls(fetched, window: Window):
     for f in _filings(fetched):
-        yield Item(f["xbrl"], f["period_end"], part=_part(f["symbol"]))
+        yield Item(f["xbrl"], f["period_end"])
 
 
 SOURCES = [Source("x1", symbol_urls=x1_urls, policy=NSE_POLICY, private=True, first_day=FIRST_DAY, last_day=X1_LAST_DAY),
