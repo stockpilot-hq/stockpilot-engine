@@ -107,3 +107,8 @@ def test_full_history_passes_and_a_listing_before_the_exchange_files_begin_is_he
 def test_the_history_check_runs_only_when_prices_ran(tmp_path):
     store = history_store(tmp_path, ["2001-03-05"], ["2020-01-01"])
     assert problems(store, "2026-12-03", {"rank"}) == []
+
+
+def test_a_run_on_recordings_is_not_held_to_full_history(tmp_path):
+    store = history_store(tmp_path, ["2001-03-05"], ["2020-01-01"])
+    assert problems(store, "2026-12-03", {"prices_nse"}, history=False) == []

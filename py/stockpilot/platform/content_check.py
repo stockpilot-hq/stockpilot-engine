@@ -61,8 +61,8 @@ def short_history(store) -> list[str]:
     return [f"{len(short)} listed stock{'s have' if len(short) > 1 else ' has'} less price history than its listing age allows, first {symbol} (listed {listed}, prices from {since or 'none'})."]
 
 
-def problems(store, today: str, ran: set[str]) -> list[str]:
-    """Every problem in what the run left in the model store, as plain sentences; [] when the run is good. `ran` names the Jobs this
+def problems(store, today: str, ran: set[str], history: bool = True) -> list[str]:
+    """Every problem in what the run left in the model store, as plain sentences; [] when the run is good. `history` is False for a run on recordings, which hold a few recent days by design. `ran` names the Jobs this
     run ran: a check of one Job's output applies only when that Job ran, so a rerun of other Jobs is not failed for it."""
     screens = current_screens(store)
-    return [*empty_screens(screens), *big_shards(screens), *(no_tagged_events(store, today) if "events" in ran else []), *(short_history(store) if "prices_nse" in ran else [])]
+    return [*empty_screens(screens), *big_shards(screens), *(no_tagged_events(store, today) if "events" in ran else []), *(short_history(store) if history and "prices_nse" in ran else [])]
