@@ -3,7 +3,6 @@ recorder saw refused), NSE filings (X9 JSON, one file a day) and the BSE RSS (B2
 table, `events` payload), the merge step on reports, the section builder and the pure name matcher. No network.
 The recorded BSE feed names a company and a scrip code but no subject ("Company Ltd (500112)"), so none of its filings can be
 classified: BSE gives no events yet and the section names it as missing. The Market news section is `news_tag`'s (test_news_tag.py)."""
-import gzip
 import io
 import re
 from datetime import date
@@ -15,6 +14,7 @@ from stockpilot.jobs import events
 from stockpilot.jobs.events import exchange, merge, rss, tags
 from stockpilot.platform import Job, run
 from stockpilot.platform.publish import publish_table, read_table
+from stockpilot.platform.raw_store import RawStore
 from stockpilot.platform.releases import DirReleases
 
 DAY = "2026-12-03"
@@ -84,9 +84,10 @@ def test_the_report_names_what_was_left_out_and_the_two_refused_feeds(real_run):
 
 def test_every_filing_is_kept_raw_whether_or_not_its_subject_is_allowed(real_run):
     store, _ = real_run
-    assert len(store.assets("raw-x9-2026")) == 28  # one file a day for the last 28 days of the window
-    (name,) = store.assets("raw-b2-2026")
-    assert gzip.decompress(store.get("raw-b2-2026", name)).count(b"<item>") == 11165
+    raw = RawStore(store)
+    assert len(raw.names("raw-x9-2026")) == 28  # one file a day for the last 28 days of the window
+    (name,) = raw.names("raw-b2-2026")
+    assert raw.get("raw-b2-2026", name).count(b"<item>") == 11165
 
 
 def test_a_publisher_story_keeps_its_link_time_source_and_thumbnail(real_run):

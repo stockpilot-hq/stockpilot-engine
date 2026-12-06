@@ -27,7 +27,6 @@ class Item:
 
     url: str
     day: str  # YYYY-MM-DD
-    part: str = ""  # splits one year's raw files over several releases (`raw-<source>-<year>-<part>`) where a year holds more than RAW_LIMIT
 
 
 @dataclass(frozen=True)

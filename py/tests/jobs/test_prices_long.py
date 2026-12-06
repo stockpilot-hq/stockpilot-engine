@@ -75,10 +75,11 @@ def test_a_later_daily_run_appends_from_the_watermark(tmp_path, with_master):
     with_master(store)
     job = Job.from_module("prices_nse", prices_nse)
     run([job], releases=store, env=REAL_ENV, start="2006-01-02", end="2006-01-06")
-    first = store.assets("raw-n2-2006")
+    from stockpilot.platform.raw_store import RawStore
+    first = RawStore(store).names("raw-n2-2006")
     days_before = {r["date"].isoformat() for r in prices(store)}
     [rep] = run([job], releases=store, env=REAL_ENV, end="2006-01-13")  # no `from`: the day after the watermark
     assert rep.ok, rep.error
-    added = set(store.assets("raw-n2-2006")) - set(first)
+    added = RawStore(store).names("raw-n2-2006") - first
     assert added and all(name[:10] > "2006-01-06" for name in added)  # only the days after the watermark were fetched
     assert {r["date"].isoformat() for r in prices(store)} > days_before

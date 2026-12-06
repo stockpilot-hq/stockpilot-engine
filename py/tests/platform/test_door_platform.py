@@ -52,7 +52,7 @@ def test_a_private_source_and_a_door_output_leave_the_releases_empty(tmp_path):
     assert rep.ok, rep.error
     assert sent == [{"n": 5}, {"n": 1}]
     assert (rep.rows_read, rep.rows_written) == (2, 1)
-    assert list((tmp_path / "rel").rglob("*.gz")) == [] and list((tmp_path / "rel").rglob("*.parquet")) == []
+    assert list((tmp_path / "rel").rglob("*.zip")) == [] and list((tmp_path / "rel").rglob("*.parquet")) == []
 
 
 def test_a_missing_upload_fails_the_job_with_its_reason(tmp_path):

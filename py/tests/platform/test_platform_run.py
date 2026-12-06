@@ -137,17 +137,24 @@ def test_invariant_violation_fails_the_job_and_publishes_nothing(store):
     assert not rep.ok and "duplicate" in rep.error and "feed_t.parquet" not in store.assets("model")
 
 
-def test_raw_files_are_kept_compressed_one_release_per_source_per_year(store):
-    go([feed_job()], store, FakeSource(GOOD))
-    names = store.assets("raw-feed-2026")
-    assert len(names) == 2 and all(n.endswith(".gz") for n in names)
+def test_raw_files_are_kept_one_bundle_and_index_per_source_per_year_and_read_back_without_fetching(store):
+    src = FakeSource(GOOD)
+    go([feed_job()], store, src)
+    assert sorted(n.rsplit(".", 1)[-1] for n in store.assets("raw-feed-2026")) == ["json", "zip"]  # two files fetched, one bundle, one index
+    fetched = len(src.calls)
+    [rep] = go([feed_job()], store, src)
+    assert rep.ok and len(src.calls) == fetched
 
 
-def test_raw_release_holds_at_most_900_files(store):
-    for i in range(900):
-        store.put("raw-feed-2026", f"f{i}.gz", b"x")
+def test_a_raw_release_holds_any_number_of_files(store):
+    from stockpilot.platform.raw_store import RawStore
+
+    raw = RawStore(store)
+    for i in range(1200):
+        raw.put("raw-feed-2026", f"f{i}", b"x")
+    raw.flush()
     [rep] = go([feed_job()], store, FakeSource(GOOD))
-    assert not rep.ok and "900" in rep.error
+    assert rep.ok and len(store.assets("raw-feed-2026")) == 4
 
 
 def test_replay_answers_from_recordings_and_fails_without_one(store, tmp_path):

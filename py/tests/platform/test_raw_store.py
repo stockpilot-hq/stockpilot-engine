@@ -1,0 +1,140 @@
+"""The raw store (ADR 0022, #434): one bundle per source-year and leg, an index from file name to member, a bundle downloaded once per
+run, and back-off on 403 and 429. Tested through the raw store port over both adapters: a local folder and a fake GitHub."""
+import io
+import urllib.error
+import zipfile
+
+import pytest
+from fake_github import FakeGithub
+
+from stockpilot.platform.raw_store import RawStore
+from stockpilot.platform.releases import DirReleases, GithubReleases
+
+NSE = [f"raw-n2-{y}" for y in range(1994, 2027)]
+BSE = [f"raw-n1-{y}" for y in range(2006, 2027)]
+
+
+def github(fake, sleeps=None):
+    return GithubReleases("o/r", "token", call=fake, sleep=(sleeps.append if sleeps is not None else (lambda s: None)), now=lambda: 1000.0)
+
+
+def test_a_leg_uploads_one_bundle_and_its_index_per_release_however_many_files(tmp_path):
+    store = DirReleases(tmp_path)
+    raw = RawStore(store)
+    for i in range(50):
+        raw.put("raw-n2-2020", f"2020-01-01-{i}-f.csv", f"body {i}".encode())
+    raw.flush()
+    names = sorted(store.assets("raw-n2-2020"))
+    assert [n.rsplit(".", 1)[-1] for n in names] == ["json", "zip"]  # the index and the bundle
+    assert store.puts == 2
+
+
+def test_a_file_put_is_readable_at_once_and_after_a_fresh_start(tmp_path):
+    store = DirReleases(tmp_path)
+    raw = RawStore(store)
+    raw.put("raw-n2-2020", "a", b"alpha")
+    assert raw.has("raw-n2-2020", "a") and raw.get("raw-n2-2020", "a") == b"alpha"  # before the flush
+    raw.flush()
+    again = RawStore(store)
+    assert again.has("raw-n2-2020", "a") and again.get("raw-n2-2020", "a") == b"alpha"
+    assert not again.has("raw-n2-2020", "b") and again.get("raw-n2-2020", "b") is None
+    assert not RawStore(store).has("raw-n2-1999", "a")
+
+
+def test_the_bundles_of_two_legs_read_as_one_release_and_a_rerun_adds_nothing(tmp_path):
+    store = DirReleases(tmp_path)
+    for leg, name in enumerate(["a", "b"]):
+        raw = RawStore(store)
+        raw.put("raw-n2-2020", name, f"leg {leg}".encode())
+        raw.flush()
+    both = RawStore(store)
+    assert both.get("raw-n2-2020", "a") == b"leg 0" and both.get("raw-n2-2020", "b") == b"leg 1"
+    before = sorted(store.assets("raw-n2-2020"))
+    rerun = RawStore(store)
+    rerun.put("raw-n2-2020", "a", b"leg 0")
+    rerun.flush()
+    assert sorted(store.assets("raw-n2-2020")) == before
+
+
+def test_a_bundle_is_downloaded_once_however_many_members_are_read():
+    fake = FakeGithub()
+    store = github(fake)
+    writer = RawStore(store)
+    for i in range(20):
+        writer.put("raw-n2-2020", f"f{i}", b"x" * 100)
+    writer.flush()
+    fake.calls.clear()
+    reader = RawStore(github(fake))
+    assert all(reader.get("raw-n2-2020", f"f{i}") == b"x" * 100 for i in range(20))
+    downloads = [u for _, u in fake.calls if "/download/" in u and u.endswith(".zip")]
+    assert len(downloads) == 1
+
+
+def test_a_bundle_whose_index_never_arrived_is_not_read(tmp_path):
+    store = DirReleases(tmp_path)
+    raw = RawStore(store)
+    raw.put("raw-n2-2020", "a", b"alpha")
+    raw.flush()
+    [index] = [n for n in store.assets("raw-n2-2020") if n.endswith(".index.json")]
+    (tmp_path / "raw-n2-2020" / index).unlink()  # the leg died between the two uploads
+    assert not RawStore(store).has("raw-n2-2020", "a")
+
+
+def test_a_full_read_of_nse_1994_to_2026_and_bse_2006_to_2026_uses_fewer_than_200_api_calls():
+    fake = FakeGithub()
+    writer_store = github(fake)
+    writer_store.ensure_all(NSE + BSE)
+    for leg in range(3):  # three legs each leave a bundle in every release
+        writer = RawStore(writer_store)
+        for tag in NSE + BSE:
+            writer.put(tag, f"leg{leg}-{tag}", f"{leg}".encode() * 10)
+        writer.flush()
+    fake.calls.clear()
+    reader = RawStore(github(fake))
+    for tag in NSE + BSE:
+        for leg in range(3):
+            assert reader.get(tag, f"leg{leg}-{tag}") == f"{leg}".encode() * 10
+    assert 0 < len(fake.api_calls) < 200
+    assert len(fake.api_calls) == len(NSE + BSE)  # one release lookup per release, nothing else
+
+
+@pytest.mark.parametrize("code", [403, 429])
+def test_a_refused_call_backs_off_and_the_run_completes(code):
+    fake = FakeGithub()
+    sleeps: list[float] = []
+    store = github(fake, sleeps)
+    raw = RawStore(store)
+    raw.put("raw-n2-2020", "a", b"alpha")
+    fake.refuse = [(code, {"Retry-After": "7"}), (code, {}), (code, {})]
+    raw.flush()
+    assert sleeps[0] == 7 and sleeps[1] > 0 and sleeps[2] >= sleeps[1]  # Retry-After first, then growing waits
+    assert RawStore(github(fake)).get("raw-n2-2020", "a") == b"alpha"
+
+
+def test_back_off_waits_for_the_rate_limit_reset_when_none_remains():
+    fake = FakeGithub()
+    sleeps: list[float] = []
+    store = github(fake, sleeps)
+    fake.refuse = [(403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1060"})]
+    store.ensure("raw-n2-2020")
+    assert sleeps == [61]  # now is 1000; reset at 1060; one second of slack
+    assert "raw-n2-2020" in fake.releases
+
+
+def test_a_call_refused_every_time_fails_after_the_retries():
+    fake = FakeGithub()
+    store = github(fake, [])
+    fake.refuse = [(429, {})] * 50
+    with pytest.raises(urllib.error.HTTPError) as e:
+        store.ensure("raw-n2-2020")
+    assert e.value.code == 429
+    assert len(fake.calls) < 12
+
+
+def test_a_bundle_is_a_plain_zip_a_person_can_open(tmp_path):
+    store = DirReleases(tmp_path)
+    raw = RawStore(store)
+    raw.put("raw-n2-2020", "a.csv", b"1,2,3")
+    raw.flush()
+    [bundle] = [n for n in store.assets("raw-n2-2020") if n.endswith(".zip")]
+    assert zipfile.ZipFile(io.BytesIO(store.get("raw-n2-2020", bundle))).read("a.csv") == b"1,2,3"

@@ -1,17 +1,19 @@
-"""GitHub releases as storage: raw files (one release per source per year) and model tables (release tag `model`).
-`DirReleases` is the same interface on a local folder, for tests and full local runs."""
+"""GitHub releases as storage: the raw layer (one release per source per year, written as bundles by `raw_store`) and model tables
+(release tag `model`). `DirReleases` is the same interface on a local folder, for tests and full local runs."""
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import os
 import re
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-RAW_LIMIT = 900  # assets per raw release (GitHub allows 1000); a source with more files a year than this splits them by Item.part
+RETRIES = 6  # a call refused with 403 or 429 is retried this many times, waiting longer each time
+MAX_WAIT = 900.0  # seconds; the longest single wait (GitHub's hourly limit is waited out by the next run, not by one call)
 
 
 @dataclass(frozen=True)
@@ -21,21 +23,13 @@ class Asset:
     size: int
 
 
-def raw_tag(source: str, day: str, part: str = "") -> str:
-    return f"raw-{source}-{day[:4]}" + (f"-{part}" if part else "")
+def raw_tag(source: str, day: str) -> str:
+    return f"raw-{source}-{day[:4]}"
 
 
 def raw_name(url: str, day: str) -> str:
     base = re.sub(r"[^A-Za-z0-9._-]", "_", url.rsplit("/", 1)[-1].split("?")[0])[:60]
-    return f"{day}-{hashlib.sha1(url.encode()).hexdigest()[:8]}-{base}.gz"
-
-
-def compress(body: bytes) -> bytes:
-    return gzip.compress(body, mtime=0)
-
-
-class RawLimit(Exception):
-    pass
+    return f"{day}-{hashlib.sha1(url.encode()).hexdigest()[:8]}-{base}"
 
 
 class DirReleases:
@@ -76,26 +70,45 @@ class DirReleases:
 
 class GithubReleases:
     """The same interface over the GitHub REST API (releases and assets). Needs GITHUB_TOKEN with contents:write.
-    Many runners write one release at once, so an existing release or asset is done: GitHub's 422 for a duplicate is never a failure."""
+    Many runners write one release at once, so an existing release or asset is done: GitHub's 422 for a duplicate is never a failure.
+    A call GitHub refuses with 403 or 429 is retried after the wait it names (`Retry-After`, or the rate-limit reset when none is
+    left), else after a growing wait. A release is one call and carries its assets; files are read from their download URLs, which
+    are not API calls."""
 
-    def __init__(self, repo: str, token: str | None = None, call=None):
+    def __init__(self, repo: str, token: str | None = None, call=None, sleep=time.sleep, now=time.time):
         self.repo, self.token = repo, token or os.environ.get("GITHUB_TOKEN", "")
         self._ids: dict[str, int] = {}
         self._cache: dict[str, dict[str, dict]] = {}
         self.puts = 0
-        self._send = call or self._http
+        self._send, self._sleep, self._now = call or self._http, sleep, now
 
     def _http(self, method: str, url: str, body: bytes | None = None, ctype: str = "application/json", accept: str = "application/vnd.github+json"):
-        req = urllib.request.Request(url, data=body, method=method, headers={"Authorization": f"Bearer {self.token}", "Accept": accept, "Content-Type": ctype, "User-Agent": "stockpilot-job"})
-        with urllib.request.urlopen(req, timeout=120) as r:
+        headers = {"Accept": accept, "Content-Type": ctype, "User-Agent": "stockpilot-job"}
+        if "/releases/download/" not in url:  # the download URL answers anyone; the token is for the API
+            headers["Authorization"] = f"Bearer {self.token}"
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, method=method, headers=headers), timeout=120) as r:
             return r.read()
 
-    def _call(self, method: str, url: str, body: bytes | None = None, ctype: str = "application/json", accept: str = "application/vnd.github+json"):
-        return self._send(method, url, body, ctype, accept)
+    def _wait(self, e: urllib.error.HTTPError, attempt: int) -> float:
+        h = e.headers or {}
+        if h.get("Retry-After"):
+            return min(float(h["Retry-After"]), MAX_WAIT)
+        if h.get("X-RateLimit-Remaining") == "0" and h.get("X-RateLimit-Reset"):
+            return min(max(float(h["X-RateLimit-Reset"]) - self._now(), 0) + 1, MAX_WAIT)
+        return min(2.0 ** (attempt + 1), MAX_WAIT)
 
-    def _find(self, tag: str) -> int | None:
+    def _call(self, method: str, url: str, body: bytes | None = None, ctype: str = "application/json", accept: str = "application/vnd.github+json"):
+        for attempt in range(RETRIES + 1):
+            try:
+                return self._send(method, url, body, ctype, accept)
+            except urllib.error.HTTPError as e:
+                if e.code not in (403, 429) or attempt == RETRIES:
+                    raise
+                self._sleep(self._wait(e, attempt))
+
+    def _find(self, tag: str) -> dict | None:
         try:
-            return json.loads(self._call("GET", f"https://api.github.com/repos/{self.repo}/releases/tags/{tag}"))["id"]
+            return json.loads(self._call("GET", f"https://api.github.com/repos/{self.repo}/releases/tags/{tag}"))
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
@@ -104,19 +117,22 @@ class GithubReleases:
     def _release(self, tag: str, create: bool = False) -> int | None:
         if tag in self._ids:
             return self._ids[tag]
-        rid = self._find(tag)
-        if rid is None and create:
+        rel = self._find(tag)
+        if rel is None and create:
             try:
-                rid = json.loads(self._call("POST", f"https://api.github.com/repos/{self.repo}/releases", json.dumps({"tag_name": tag, "name": tag, "body": "Public data written by Jobs."}).encode()))["id"]
+                rel = json.loads(self._call("POST", f"https://api.github.com/repos/{self.repo}/releases", json.dumps({"tag_name": tag, "name": tag, "body": "Public data written by Jobs."}).encode()))
             except urllib.error.HTTPError as e:
                 if e.code != 422:
                     raise
-                rid = self._find(tag)  # another runner created it a moment ago
-                if rid is None:
+                rel = self._find(tag)  # another runner created it a moment ago
+                if rel is None:
                     raise
-        if rid is not None:
-            self._ids[tag] = rid
-        return rid
+        if rel is None:
+            return None
+        self._ids[tag] = rel["id"]
+        if tag not in self._cache and len(rel.get("assets", [])) < 100:  # the release already named every asset
+            self._cache[tag] = {a["name"]: a for a in rel.get("assets", [])}
+        return rel["id"]
 
     def ensure(self, tag: str) -> None:
         """The release exists afterwards (created now, or by someone else)."""
@@ -129,15 +145,16 @@ class GithubReleases:
     def _assets(self, tag: str) -> dict[str, dict]:
         if tag not in self._cache:
             rid = self._release(tag)
-            found: dict[str, dict] = {}
-            page = 1
-            while rid is not None:
-                batch = json.loads(self._call("GET", f"https://api.github.com/repos/{self.repo}/releases/{rid}/assets?per_page=100&page={page}"))
-                found.update({a["name"]: a for a in batch})
-                if len(batch) < 100:
-                    break
-                page += 1
-            self._cache[tag] = found
+            if tag not in self._cache:
+                found: dict[str, dict] = {}
+                page = 1
+                while rid is not None:
+                    batch = json.loads(self._call("GET", f"https://api.github.com/repos/{self.repo}/releases/{rid}/assets?per_page=100&page={page}"))
+                    found.update({a["name"]: a for a in batch})
+                    if len(batch) < 100:
+                        break
+                    page += 1
+                self._cache[tag] = found
         return self._cache[tag]
 
     def assets(self, tag: str) -> dict[str, Asset]:
@@ -145,7 +162,11 @@ class GithubReleases:
 
     def get(self, tag: str, name: str) -> bytes | None:
         a = self._assets(tag).get(name)
-        return self._call("GET", a["url"], accept="application/octet-stream") if a else None
+        if a is None:
+            return None
+        if a.get("browser_download_url"):
+            return self._call("GET", a["browser_download_url"], accept="application/octet-stream")
+        return self._call("GET", a["url"], accept="application/octet-stream")
 
     def put(self, tag: str, name: str, data: bytes) -> None:
         rid = self._release(tag, create=True)
