@@ -144,8 +144,11 @@ export const ChartResponse = z.object({
   l: z.array(z.number().nullable()),
   c: z.array(z.number()),
   v: z.array(z.number().nullable()),
-  ma2: z.array(z.number().nullable()),
-  ma10: z.array(z.number().nullable()),
+  ma50: z.array(z.number().nullable()),
+  ma200: z.array(z.number().nullable()),
+  /** The Nifty 50 close and the close of the stock's sector index on each day (the last one before it on a day with none; null before the index starts); there only when the Job held that index. */
+  nf: z.array(z.number().nullable()).optional(),
+  sx: z.array(z.number().nullable()).optional(),
   /** The with-dividend close (dividends added back on their ex-dates, ending on the real close); there only for a stock that paid a dividend. */
   tr: z.array(z.number()).optional(),
 });
