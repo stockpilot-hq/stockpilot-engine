@@ -138,8 +138,9 @@ def _symbols(releases, given: list[str] | None) -> list[str]:
 
 
 def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | None = None, symbols: list[str] | None = None) -> list[str]:
-    """Every raw release the run writes that is known before any file is fetched: one per source per year of its files. The plan job creates them before the legs start, so twenty legs never race to create the same one. Files a source
-    finds inside other answers land in releases made on demand, which is safe because an existing release is done."""
+    """Every raw release the run writes that is known before any file is fetched: one per source per year of its files.
+    The plan job creates them before the legs start, so twenty legs never race to create the same one. Files a source finds inside
+    other answers land in releases made on demand, which is safe because an existing release is done."""
     wm, _ = _load_state(releases)
     tags: set[str] = set()
     symbols = _symbols(releases, symbols) if any(s.symbol_urls for j in jobs for s in j.sources.values()) else []

@@ -4,7 +4,7 @@ import io
 import urllib.error
 
 import pytest
-from fake_github import FakeGithub
+from fake_github import ASSETS_PER_PAGE, FakeGithub
 
 from stockpilot.platform.releases import GithubReleases
 
@@ -54,3 +54,14 @@ def test_a_422_that_leaves_no_such_asset_is_still_an_error():
     store = GithubReleases("o/r", "token", call=always_422)
     with pytest.raises(urllib.error.HTTPError):
         store.put("raw-n2-2006", "a.gz", b"1")
+
+
+def test_a_release_with_more_assets_than_one_answer_holds_is_listed_page_by_page():
+    fake = FakeGithub()
+    store = releases(fake)
+    store.ensure("raw-n2-2006")
+    for i in range(ASSETS_PER_PAGE + 20):
+        fake.assets[1][f"a{i}"] = b"x"
+    fresh = releases(fake)
+    assert len(fresh.assets("raw-n2-2006")) == ASSETS_PER_PAGE + 20
+    assert sum("/assets?" in u for _, u in fake.calls) == 2

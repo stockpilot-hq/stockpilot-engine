@@ -12,6 +12,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+ASSETS_PER_PAGE = 100  # GitHub lists at most this many assets in a release answer or a page; a release with that many may have more
 RETRIES = 6  # a call refused with 403 or 429 is retried this many times, waiting longer each time
 MAX_WAIT = 900.0  # seconds; the longest single wait (GitHub's hourly limit is waited out by the next run, not by one call)
 
@@ -130,7 +131,7 @@ class GithubReleases:
         if rel is None:
             return None
         self._ids[tag] = rel["id"]
-        if tag not in self._cache and len(rel.get("assets", [])) < 100:  # the release already named every asset
+        if tag not in self._cache and len(rel.get("assets", [])) < ASSETS_PER_PAGE:  # the release already named every asset
             self._cache[tag] = {a["name"]: a for a in rel.get("assets", [])}
         return rel["id"]
 
@@ -149,9 +150,9 @@ class GithubReleases:
                 found: dict[str, dict] = {}
                 page = 1
                 while rid is not None:
-                    batch = json.loads(self._call("GET", f"https://api.github.com/repos/{self.repo}/releases/{rid}/assets?per_page=100&page={page}"))
+                    batch = json.loads(self._call("GET", f"https://api.github.com/repos/{self.repo}/releases/{rid}/assets?per_page={ASSETS_PER_PAGE}&page={page}"))
                     found.update({a["name"]: a for a in batch})
-                    if len(batch) < 100:
+                    if len(batch) < ASSETS_PER_PAGE:
                         break
                     page += 1
                 self._cache[tag] = found

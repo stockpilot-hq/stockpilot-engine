@@ -3,6 +3,8 @@ import io
 import json
 import urllib.error
 
+ASSETS_PER_PAGE = 100  # what GitHub answers in a release or an assets page
+
 
 class FakeGithub:
     """The slice of the GitHub REST API the stores use. `rival_creates` / `rival_uploads` list what another runner creates
@@ -32,7 +34,7 @@ class FakeGithub:
 
     def _release_json(self, tag):
         rid = self.releases[tag]["id"]
-        return json.dumps({**self.releases[tag], "assets": [self._asset(rid, tag, n, b) for n, b in list(self.assets[rid].items())[:100]]}).encode()
+        return json.dumps({**self.releases[tag], "assets": [self._asset(rid, tag, n, b) for n, b in list(self.assets[rid].items())[:ASSETS_PER_PAGE]]}).encode()
 
     def __call__(self, method, url, body=None, ctype="application/json", accept="application/vnd.github+json"):
         self.calls.append((method, url))
@@ -63,7 +65,8 @@ class FakeGithub:
         if method == "GET" and "/assets?" in url:
             rid = int(url.split("/releases/")[1].split("/")[0])
             tag = next(t for t, r in self.releases.items() if r["id"] == rid)
-            return json.dumps([self._asset(rid, tag, n, b) for n, b in self.assets[rid].items()]).encode()
+            page = int(url.rsplit("&page=", 1)[1])
+            return json.dumps([self._asset(rid, tag, n, b) for n, b in list(self.assets[rid].items())[(page - 1) * ASSETS_PER_PAGE:page * ASSETS_PER_PAGE]]).encode()
         if method == "POST" and "uploads.github.com" in url:
             rid, name = int(url.split("/releases/")[1].split("/")[0]), url.split("name=")[1]
             tag = next(t for t, r in self.releases.items() if r["id"] == rid)
