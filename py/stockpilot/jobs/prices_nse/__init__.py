@@ -8,7 +8,7 @@ import zipfile
 from datetime import date, datetime
 
 from stockpilot.platform.aliases import alias_table, with_isin
-from stockpilot.platform.job import Item, Output, Policy, Source, Window
+from stockpilot.platform.job import Extra, Item, Output, Policy, Source, Window
 
 ARCHIVES = "https://nsearchives.nseindia.com"
 NEW_FORMAT_FROM = date(2024, 7, 8)  # the first day NSE publishes the UDiFF bhavcopy; every earlier day is the old format
@@ -16,6 +16,7 @@ DELIVERY_FROM = date(2019, 8, 23)  # the first day sec_bhavdata_full exists (eve
 FIRST_DAY = "1994-11-03"  # the exchange's first trading day: a first run with no `from` asks back to here; the report names the earliest file that answered
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 BAD_ROW_SHARE = 0.001  # old files carry a few bad prints; the run fails only when more than this share of rows breaks an order check
+UNMAPPED_MAX_SHARE = 0.02  # a run fails when more than this share of its rows has no ISIN (#435)
 STOCK_SERIES = ("EQ", "BE")  # rolling and trade-for-trade segments, best first; SME, bonds and gold bonds are other things
 POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,
                 reject=lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None)
@@ -104,6 +105,12 @@ def _delivery(raw):
 READS = ("master",)  # a row with no ISIN (before about 2010) gets it from the master list's symbols, old ones included
 
 
+class PriceRows(list):
+    """The mapped rows, with the rows no ISIN could be found for (`unmapped`) riding along to `also`."""
+
+    unmapped: list[dict] = []
+
+
 def transform(raw, tables):
     delivery = {}
     for f in raw.get("n1", []):
@@ -113,7 +120,22 @@ def transform(raw, tables):
         for r in _n2_rows(f):
             r["delivery_qty"], r["delivery_pct"] = delivery.get((r["symbol"], r["series"], r["date"]), (None, None))
             rows.append(r)
-    return with_isin(rows, alias_table(tables["master"], [r for r in rows if r["isin"]]))[0]  # a symbol nobody can place is dropped, never keyed by symbol
+    kept, unresolved = with_isin(rows, alias_table(tables["master"], [r for r in rows if r["isin"]]))
+    out = PriceRows(kept)  # a symbol nobody can place is never keyed by symbol: its rows go to the side file (ADR 0012, delisted names are kept)
+    gone = set(unresolved)
+    out.unmapped = [{**r, "isin": ""} for r in rows if r["symbol"] in gone and not r["isin"]]
+    return out
+
+
+def also(rows, raw, tables):
+    unmapped = getattr(rows, "unmapped", [])
+    lost = [r for r in unmapped if r["series"] in STOCK_SERIES]  # the share is of stock rows: old bond and fund series carry no ISIN and are not stocks
+    total = len(lost) + sum(1 for r in rows if r["series"] in STOCK_SERIES)
+    share = len(lost) / total if total else 0
+    if share > UNMAPPED_MAX_SHARE:
+        names = sorted({r["symbol"] for r in lost})
+        raise RuntimeError(f"{len(lost)} of {total} stock price rows ({share:.1%}) are unmapped, over {UNMAPPED_MAX_SHARE:.0%}; first symbols {', '.join(names[:8])}")
+    return Extra(tables=((UNMAPPED, unmapped),) if unmapped else (), notes={"unmapped_share": round(share, 4)})
 
 
 def _prices_ordered(rows, raw):
@@ -140,3 +162,6 @@ def _row_count_near_source(rows, raw):
 
 OUTPUT = Output(table="prices_raw", key=("date", "isin", "series"), columns=COLUMNS, by_year=True,
                 invariants=(_prices_ordered, _volume_not_negative, _row_count_near_source))
+
+
+UNMAPPED = Output(table="prices_unmapped", key=("date", "isin", "symbol", "series"), columns=COLUMNS, by_year=True)  # the rows no ISIN could be found for (delisted names, kept); their isin is "" so the key stays by ISIN

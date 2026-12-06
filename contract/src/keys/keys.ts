@@ -3,7 +3,7 @@
 // both languages make the same text. A new key format is added here and nowhere else (keys.test.ts scans for strays).
 import screensConfig from "../../../config/screens.json" with { type: "json" };
 
-/** `{name}` is filled by the caller. `stockShard` is the two-digit shard of a stock: the name of its screen. */
+/** `{name}` is filled by the caller. `stockShard` is the shard of a stock (two digits at least): the name of its screen. */
 export const KEY_FORMATS = {
   screen: "screen:{run}:{name}",
   runPointer: "pointer:run",

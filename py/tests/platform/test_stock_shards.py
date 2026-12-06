@@ -47,8 +47,8 @@ class Store:
 
 
 def test_a_stock_is_placed_by_crc32_of_its_symbol_as_the_client_places_it():
-    assert STOCK_SHARDS == 32
-    assert [stock_shard(s) for s in ("RELIANCE", "M&M", "TCS", "A")] == [8, 8, 22, 11]
+    assert STOCK_SHARDS == 128
+    assert [stock_shard(s) for s in ("RELIANCE", "M&M", "TCS", "A")] == [104, 8, 118, 11]
 
 
 def test_each_stocks_sections_from_different_jobs_land_in_its_shard_screen(tmp_path):
@@ -56,11 +56,11 @@ def test_each_stocks_sections_from_different_jobs_land_in_its_shard_screen(tmp_p
     publish_stock_sections(rel, job("head", {"TCS": head("TCS"), "A": head("A")}), None)
     publish_stock_sections(rel, job("rank", {"TCS": rank("TCS")}), None)
     screens = current_screens(rel)
-    assert sorted(screens) == ["stock-11", "stock-22"]
-    tcs = screens["stock-22"]["body"]["stocks"]["TCS"]
+    assert sorted(screens) == ["stock-11", "stock-118"]
+    tcs = screens["stock-118"]["body"]["stocks"]["TCS"]
     assert tcs["head"]["close"] == 100.0 and tcs["rank"]["rank"] == 1 and tcs["calls"] == []
     assert "rank" not in screens["stock-11"]["body"]["stocks"]["A"]
-    assert screens["stock-22"]["key"] == "stock-22" and screens["stock-22"]["as_of"] == DAY
+    assert screens["stock-118"]["key"] == "stock-118" and screens["stock-118"]["as_of"] == DAY
 
 
 def test_a_job_rerun_replaces_its_section_and_drops_a_stock_it_no_longer_builds(tmp_path):
@@ -68,7 +68,7 @@ def test_a_job_rerun_replaces_its_section_and_drops_a_stock_it_no_longer_builds(
     publish_stock_sections(rel, job("head", {"TCS": head("TCS", 100.0), "A": head("A")}), None)
     publish_stock_sections(rel, job("head", {"TCS": head("TCS", 105.0)}), None)
     screens = current_screens(rel)
-    assert screens["stock-22"]["body"]["stocks"]["TCS"]["head"]["close"] == 105.0
+    assert screens["stock-118"]["body"]["stocks"]["TCS"]["head"]["close"] == 105.0
     assert "stock-11" not in screens
 
 
@@ -76,7 +76,7 @@ def test_a_shard_carries_the_stocks_recent_calls_newest_first(tmp_path):
     rel = DirReleases(tmp_path)
     publish_stock_sections(rel, job("head", {"TCS": head("TCS")}), None)
     publish_table(rel, CALLS, [call_row("TCS", "2026-12-03", verdict="Hold"), call_row("TCS", DAY), call_row("OTHER", DAY)])
-    calls = current_screens(rel)["stock-22"]["body"]["stocks"]["TCS"]["calls"]
+    calls = current_screens(rel)["stock-118"]["body"]["stocks"]["TCS"]["calls"]
     assert [(c["made_on"], c["verdict"], c["horizon_days"], c["exchange"]) for c in calls] == [(DAY, "Buy", 63, "NSE"), ("2026-12-03", "Hold", 63, "NSE")]
     assert calls[0]["could_rise_to"] == 120.0 and calls[0]["sell_at_once_at"] == 90.0
 
@@ -85,6 +85,6 @@ def test_shards_go_to_the_store_with_the_run_pointer_last_and_only_when_they_cha
     rel, store = DirReleases(tmp_path), Store()
     publish_stock_sections(rel, job("head", {"TCS": head("TCS")}), None)
     assert publish_screens(rel, store, "r1") is True
-    assert list(store.puts) == ["screen:r1:stock-22", "pointer:overlay:prices", "pointer:run"]
-    assert json.loads(store.puts["screen:r1:stock-22"])["body"]["stocks"]["TCS"]["head"]["symbol"] == "TCS"
+    assert list(store.puts) == ["screen:r1:stock-118", "pointer:overlay:prices", "pointer:run"]
+    assert json.loads(store.puts["screen:r1:stock-118"])["body"]["stocks"]["TCS"]["head"]["symbol"] == "TCS"
     assert publish_screens(rel, store, "r2") is False
