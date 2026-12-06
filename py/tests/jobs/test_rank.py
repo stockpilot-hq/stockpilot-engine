@@ -98,29 +98,33 @@ def adjusted(store, symbol):
 
 
 def rows_of(body):
-    t = body["table"]
-    return [dict(zip(t, v)) for v in zip(*t.values())]
+    return body["top"]
 
 
 def test_the_rank_is_the_same_on_every_run_over_the_recordings(built):
     store, body, _ = built
     assert rank.SECTIONS[0].build([], ModelReader(store)) == body
-    assert body["as_of"] == DAY and body["universe"] == 30 and 20 <= body["ranked"] <= 30
+    assert body["as_of"] == DAY and body["universe"] == 30 and 20 <= body["ranked"] <= 30 and len(body["top"]) == body["ranked"]
 
 
 def test_the_recorded_day_s_ranking_is_pinned_and_a_stock_with_an_uncorrected_split_is_ranked_on_adjusted_prices(built):
     _, body, _ = built
-    symbols = body["table"]["symbol"]
+    symbols = [t["symbol"] for t in body["top"]]
     assert symbols[:3] == ["INDHOTEL", "KOTAKBANK", "ICICIBANK"] and symbols[-1] == "INFY" and body["ranked"] == 30
     assert "KOTAKBANK" in symbols  # its 14 Jan 2026 5:1 split is in the exchange's file with an uncorrected previous close
 
 
-def test_the_table_lists_every_ranked_stock_best_first_with_its_figures(built):
+def test_the_screen_ships_only_the_candidates_not_a_table_of_every_ranked_stock(built):
+    _, body, _ = built
+    assert set(body) == {"as_of", "universe", "ranked", "families", "sector_strength", "top"}  # no screener table, no sector list
+
+
+def test_the_candidates_are_the_ranked_stocks_best_first_with_their_figures(built):
     store, body, per_stock = built
     rows = rows_of(body)
     assert len(rows) == body["ranked"] == len(per_stock) and len({r["symbol"] for r in rows}) == len(rows)
     assert [per_stock[r["symbol"]]["rank"] for r in rows] == list(range(1, len(rows) + 1))
-    assert rows[0]["close"] > 0 and all(r["name"] and -1 <= r["sector"] < len(body["sectors"]) for r in rows)
+    assert rows[0]["close"] > 0 and all(r["name"] and r["isin"].startswith("INE") for r in rows)
     day = {r["symbol"]: r for r in prices(store) if r["series"] == "EQ" and r["date"].isoformat() == DAY}
     for r in rows:
         assert r["close"] == day[r["symbol"]]["close"]
@@ -143,9 +147,9 @@ def test_the_rank_is_the_vote_of_the_counted_families_and_the_shadow_rank_the_vo
     assert list(by_name) == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood"]
     # a year of recordings holds too few months to judge a Family: untested, so every graded Family counts until history says otherwise
     assert all(f["status"] == "untested" and f["counted"] and f["ic"] is None and f["months"] < 24 for f in by_name.values())
-    scores = [per_stock[s]["score"] for s in body["table"]["symbol"]]
+    scores = [per_stock[t["symbol"]]["score"] for t in body["top"]]
     assert scores == sorted(scores, reverse=True) and all(0 <= x <= 1 for x in scores)
-    shadow = body["table"]["shadow"]
+    shadow = [t["shadow"] for t in body["top"]]
     assert shadow == list(range(1, len(shadow) + 1))  # every Family counts, so the shadow rank is the rank
 
 
@@ -159,9 +163,9 @@ def test_a_family_that_fails_its_past_data_test_votes_in_the_shadow_rank_only(bu
     monkeypatch.setattr(rank.backtest, "past_test", failing_mood)
     got = rank.ranking_of(ModelReader(store))
     assert {f["name"]: f["counted"] for f in got["families"]} == {**{f: True for f in ("momentum", "low_volatility", "near_high", "sector_leader", "sector_tide")}, "market_mood": False}
-    assert [s["symbol"] for s in got["stocks"]] != body["table"]["symbol"]  # five Families vote, not six
+    assert [s["symbol"] for s in got["stocks"]] != [t["symbol"] for t in body["top"]]  # five Families vote, not six
     assert sorted(s["shadow"] for s in got["stocks"]) == list(range(1, len(got["stocks"]) + 1))  # the shadow rank still has all six
-    assert [s["symbol"] for s in sorted(got["stocks"], key=lambda s: s["shadow"])] == body["table"]["symbol"]
+    assert [s["symbol"] for s in sorted(got["stocks"], key=lambda s: s["shadow"])] == [t["symbol"] for t in body["top"]]
 
 
 def test_the_sector_strength_series_is_each_sector_index_over_the_nifty_a_point_a_week(built):
@@ -176,10 +180,10 @@ def test_the_sector_strength_series_is_each_sector_index_over_the_nifty_a_point_
     assert known == sorted(known, reverse=True) and len(known) >= 8  # strongest first
 
 
-def test_the_ideas_list_is_the_top_of_the_table_with_one_plain_sentence_each(built):
+def test_the_ideas_screen_carries_the_top_forty_each_with_one_plain_sentence(built):
     _, body, _ = built
     top = body["top"]
-    assert rank.TOP == 50 and 1 <= len(top) <= rank.TOP and [t["symbol"] for t in top] == body["table"]["symbol"][: len(top)]
+    assert rank.TOP == 40 and 20 <= len(top) <= rank.TOP
     for t in top:
         why = t["why"]
         assert re.search("[ঀ-৿]", why["bn"]) and why["en"].endswith(".") and why["en"].count(".") == 1
@@ -196,10 +200,10 @@ def test_the_ideas_screen_and_a_rank_for_every_ranked_stock_are_kept_for_the_scr
     assert screens["ideas"]["body"]["sections"]["ranking"]["ranked"] == len(per_stock)
 
 
-def test_a_full_market_still_fits_one_part_under_200_kb(built):
+def test_a_full_market_still_fits_one_screen_under_200_kb(built):
     _, body, _ = built
     dump = lambda x: len(json.dumps(x, ensure_ascii=False, separators=(",", ":")))  # noqa: E731
-    assert dump(body["table"]) / body["ranked"] * 2000 + dump(body["top"]) < 200_000  # 2,000 ranked stocks: about every stock above the floor
+    assert dump(body["top"]) / len(body["top"]) * rank.TOP + dump(body["families"]) + dump(body["sector_strength"]) < 200_000  # the screen is the top 40, not every ranked stock
 
 
 def test_the_job_names_what_it_reads_and_runs_after_it(real_run):

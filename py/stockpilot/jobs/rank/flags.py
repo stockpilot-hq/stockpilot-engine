@@ -1,0 +1,65 @@
+"""Red flags (docs/research/signals.md: "flags, not rank inputs"): a warning sign caps a stock's rank, it never zeroes it and never sits in a Family.
+Four flags, in this order: `thin` (little traded), `surveillance` (on the exchange's ASM or GSM list), `volume` (the last day's volume is a spike
+against the stock's own norm), `delivery` (an extreme share of the day's volume taken for delivery). The thresholds are judgement, not fitted
+to data. Pure numbers: the Job reads the table and the prices and hands the figures over."""
+from datetime import date
+
+import numpy as np
+
+from stockpilot.jobs.movers import LIQUIDITY_FLOOR
+
+CAP = 100  # the best place a flagged stock can hold: it can never reach Ideas (the top 40)
+THIN = 5 * LIQUIDITY_FLOOR  # median daily turnover (rupees) under 5 crore: above the floor that unranks a stock, still too thin to recommend
+VOLUME_SPIKE = 10.0  # the last day's volume at least this many times the median of the sixty days before it
+EXTREME_DELIVERY = 90.0  # percent of the last day's volume taken for delivery
+BASELINE_DAYS, MIN_BASELINE = 60, 20
+SURVEILLANCE_FRESH_DAYS = 7  # a list older than this against the price day is a fetch that stopped: no flag from it
+
+
+def trading_figures(days: list[dict]) -> dict[str, float | None]:
+    """The two figures a stock's last day gives the flags, from its rows oldest first (`one_per_day`): `volume_ratio` (the last day's volume over
+    the median of the sixty before it; None under twenty of them) and `delivery_pct` (None when the exchange's file gave none)."""
+    if not days:
+        return {"volume_ratio": None, "delivery_pct": None}
+    before = [d["volume"] for d in days[-BASELINE_DAYS - 1 : -1] if d.get("volume")]
+    last = days[-1].get("volume")
+    ratio = float(last / np.median(before)) if last is not None and len(before) >= MIN_BASELINE else None
+    return {"volume_ratio": ratio, "delivery_pct": days[-1].get("delivery_pct")}
+
+
+def flags_of(*, liq: float, volume_ratio: float | None, delivery_pct: float | None, surveillance: bool) -> list[str]:
+    """The red flags a stock carries, in the fixed order of this module's doc. A figure the exchange did not give is no flag."""
+    out = []
+    if np.isfinite(liq) and liq < THIN:
+        out.append("thin")
+    if surveillance:
+        out.append("surveillance")
+    if volume_ratio is not None and volume_ratio >= VOLUME_SPIKE:
+        out.append("volume")
+    if delivery_pct is not None and delivery_pct >= EXTREME_DELIVERY:
+        out.append("delivery")
+    return out
+
+
+def cap_scores(score: np.ndarray, flagged: np.ndarray, cap: int | None = None) -> np.ndarray:
+    """The scores with each flagged stock held just under the clean stock before place `cap`, so the best place a flagged stock can take is
+    `cap` (below every clean stock when there are fewer than that). Clean stocks and a flagged stock already lower keep their score, and a stock
+    with no score stays unscored."""
+    cap = CAP if cap is None else cap
+    clean = np.sort(score[np.isfinite(score) & ~flagged])[::-1]
+    k = min(cap - 1, len(clean))
+    if k < 1:
+        return score
+    ceiling = np.nextafter(clean[k - 1], -np.inf)
+    return np.where(flagged & np.isfinite(score), np.minimum(score, ceiling), score)
+
+
+def surveillance_now(rows: list[dict], as_of: str) -> set[str]:
+    """The ISINs on the newest surveillance list (`rows`: date and isin), or none when the newest list is more than `SURVEILLANCE_FRESH_DAYS`
+    older than the price day `as_of` (the fetch stopped: a stale list would flag stocks that have left it) or no list was ever fetched."""
+    if not rows:
+        return set()
+    newest = max(r["date"] for r in rows)
+    if (date.fromisoformat(as_of) - newest).days > SURVEILLANCE_FRESH_DAYS:
+        return set()
+    return {r["isin"] for r in rows if r["date"] == newest}

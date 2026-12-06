@@ -20,7 +20,7 @@ def head(symbol, close=100.0, day=DAY):
 
 
 def rank(symbol):
-    return {"as_of": DAY, "symbol": symbol, "rank": 1, "of": 10, "score": 0.5}
+    return {"as_of": DAY, "symbol": symbol, "rank": 1, "of": 10, "score": 0.5, "flags": []}
 
 
 def job(section, bodies):
