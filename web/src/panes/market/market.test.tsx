@@ -1,5 +1,5 @@
-// The Market screen as a whole: its news tile section sits beside the others, and the two later sections answer plainly,
-// each under its own banner flag. The sections themselves are tested in news, indices, flowsmovers and sector tests.
+// The Market screen as a whole: its news section sits beside the others, and no section is a "Later" placeholder: every block on the
+// screen has something in it. The sections themselves are tested in news, indices, flowsmovers and sector tests.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +49,23 @@ const story = {
   source_count: 1,
   published_at: "2026-12-04T13:00:00+05:30",
   thumbnail: "",
+  kind: "wire",
+  region: "india",
+  weight: 2,
+  fade: 0.5,
+  slow_fade: 0.9,
+  size: null,
+  sector: null,
   stocks: [],
+};
+const owner = {
+  watch: [],
+  held: [],
+  held_as_of: null,
+  not_now: [],
+  back_from_snooze: [],
+  marks_seen: {},
+  money_left: null,
 };
 
 /** The Worker as the Market screen sees it: the pointer, the screen at its run, and the flags the banners read. */
@@ -59,28 +75,39 @@ const store =
       ? Response.json({ run: "r1" })
       : url === "/api/screen/r1/market"
         ? Response.json(market(sections))
-        : Response.json({ flags });
+        : url === "/api/owner-data"
+          ? Response.json(owner)
+          : Response.json({ flags });
 
 describe("the Market screen", () => {
   it("draws every section from the one stored screen: a pointer and a screen, nothing else", async () => {
     const asked: string[] = [];
     show((url) => {
       asked.push(url);
-      return store({}, { news: { as_of: "2026-12-04", stories: [story] } })(url);
+      return store(
+        {},
+        {
+          news: {
+            as_of: "2026-12-04",
+            ranked_at: "2026-12-04T22:00:00+05:30",
+            stories: [story],
+            sectors: {},
+          },
+        },
+      )(url);
     });
     await waitFor(() => expect(screen.getAllByTestId("news-tile")).toHaveLength(1));
     expect(asked.filter((u) => u.startsWith("/api/screen/"))).toEqual(["/api/screen/r1/market"]);
     expect(asked.filter((u) => u === "/api/pointer/run")).toHaveLength(1);
+    expect(asked.filter((u) => u === "/api/owner-data")).toHaveLength(1);
     expect(asked.some((u) => u.includes("/api/payload") || u.includes("/api/news"))).toBe(false);
   });
 
-  it("the two later sections answer plainly, each under its own banner flag", async () => {
+  it("has no Later placeholder: no section stands in for data that does not exist", async () => {
     show(store({}, {}));
-    await waitFor(() => expect(screen.getByTestId("market-funds-empty")).toBeTruthy());
-    expect(screen.getByTestId("market-exposure-empty")).toBeTruthy();
-    cleanup();
-    show(store({ "banner.market.funds": true }, {}));
-    await waitFor(() => expect(screen.getByTestId("banner-market-funds")).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 50)); // long enough for the flags and the screen to answer; a placeholder would show by now
+    expect(document.body.textContent).not.toMatch(/Later|not ready yet/);
     expect(screen.queryByTestId("market-funds-empty")).toBeNull();
+    expect(screen.queryByTestId("market-exposure-empty")).toBeNull();
   });
 });

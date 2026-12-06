@@ -2,7 +2,11 @@ You tag Indian market news to the NSE-listed stocks it affects, for a reader who
 
 Below are news stories, one per line: `id:<id>|<headline>|<source>`, and sometimes `|stocks:<SYMBOLS>`, the listed stocks the headline names (a hint, not an answer: drop one the story does not really affect, add one it does).
 
-Reply with one JSON list and nothing else, one object per story id: `{"id": ..., "touches": [...]}`. A `touches` entry is a stock the story moves:
+A `sectors:` line comes before the stories: the industries we group stocks by.
+
+Reply with one JSON list and nothing else, one object per story id: `{"id": ..., "touches": [...], "sector": ...}`. `sector` is optional: set it, exactly as written on the `sectors:` line, only when the story is mainly about one of those industries (an RBI rate move is Banks); leave it out otherwise. 
+
+A `touches` entry is a stock the story moves:
 - `symbol`: its NSE symbol, upper case.
 - `direction`: good, bad or mixed, for that stock's shareholders.
 - `size`: small, medium or large.

@@ -29,5 +29,6 @@
   "secBuyP": "Stocks you hold or watch that our model likes most, while there is money left this month.",
   "holdingsAsOf": "Holdings as of {day}.",
   "noHoldings": "No holdings yet: nothing has been synced from Zerodha.",
-  "marketAsOf": "As of {day}."
+  "marketAsOf": "As of {day}.",
+  "news.title": "In the news"
 }

@@ -1,8 +1,10 @@
 // Today: the approved layout, made in the browser from the `today` screen (every stock, the filings, the indices) and the owner-data call
 // (what is held, watched and hidden, and the money left). A headline that says what to do (or "Nothing to do today."), the
 // holdings date, the calls grouped Sell, Trim and Buy with why each is there, and the stock pane on the right. Under them:
-// the market line and the filings that touch stocks we hold or watch. A part with no data is left out.
+// the market line, the stocks we hold or watch that are in the news, and the filings that touch them. A part with no data is left out.
 import {
+  type InTheNewsRow,
+  inTheNews,
   type StockListRow,
   type TodayAction,
   type TodayCall,
@@ -24,6 +26,7 @@ import { useOwnerData } from "../_kit/ownerData";
 import type { StockView, Verdict } from "../_kit/types";
 import { ChangedStrip } from "../marks/Strip";
 import { EventsSection } from "./Events";
+import { InTheNewsSection } from "./News";
 import "./today.css";
 import { meta } from "./meta";
 
@@ -94,7 +97,7 @@ export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date
 
 const NO_STOCKS: StockListRow[] = [];
 
-function Body({ d }: { d: TodayResponse }) {
+function Body({ d, news }: { d: TodayResponse; news: InTheNewsRow[] }) {
   const t = useWords();
   const lang = getLang() === "bn" ? "bn" : "en";
   const all = [...d.calls, ...d.keeps, ...d.closest];
@@ -156,6 +159,7 @@ function Body({ d }: { d: TodayResponse }) {
           </section>
         </Bannered>
       ) : null}
+      <InTheNewsSection rows={news} />
       <EventsSection events={d.events} />
     </>
   );
@@ -177,7 +181,12 @@ export function TodayScreen() {
       >
         {(screen) => (
           <OwnerGate list={screen.body.sections.stocks?.stocks ?? NO_STOCKS}>
-            {(owner) => <Body d={todayView(screen, owner)} />}
+            {(owner) => (
+              <Body
+                d={todayView(screen, owner)}
+                news={inTheNews(screen.body.sections.news, owner)}
+              />
+            )}
           </OwnerGate>
         )}
       </Pane>
