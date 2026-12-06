@@ -6,6 +6,8 @@ export type StockView = {
   id: string;
   name: string;
   symbol: string;
+  /** The stock's ISIN as its screen carries it; absent for a watched stock the screen does not hold. */
+  isin?: string;
   sector: string;
   exchange: "NSE" | "BSE";
   /** Null when we hold no call for the stock: no chip is drawn. */

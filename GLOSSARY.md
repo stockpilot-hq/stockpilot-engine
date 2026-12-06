@@ -218,6 +218,13 @@ _Avoid_: cache, CDN
 A small bundle of fast-changing data (latest prices, latest events, Analyse results) with its own pointer, which the client lays over a screen (ADR 0023).
 _Avoid_: live layer, patch
 
+**Stock ref**:
+A stock named by its ISIN and, where a row was saved without one, by its symbol. One matcher joins them everywhere (ISIN first, then symbol): `stockIndex` in `contract/src/stocks/stockref.ts`, `StockIndex` in `py/stockpilot/stockref.py`.
+_Avoid_: ticker match, symbol join
+
+**Store key**:
+The text a screen, pointer, overlay, stock shard or part is stored under. Every format is defined once in `contract/src/keys/keys.ts`; Python gets generated constants and a shared test vector proves both sides agree.
+
 **Known-from**:
 The date a fact became known to us. Every revisable row carries it, so a past day sees only what was known then (ADR 0024).
 _Avoid_: as-of, valid-from

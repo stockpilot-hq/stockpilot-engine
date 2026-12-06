@@ -5,41 +5,21 @@
 import { type HoldCall, todayCalls as holdCalls } from "../../../money/src/callline/holdcalls";
 import { type EventRow, listChange, type StockListRow, type TodayScreen } from "../payload/payload";
 import type { OwnerData } from "../screens/screens";
+import { type StockRef, stockIndex } from "../stocks/stockref";
 import { marketLine } from "./marketline";
 import type { TodayCall, TodayResponse } from "./today";
 
-type Ref = { symbol: string; isin: string | null };
-
-/** Finds the owner's row for a stock: by ISIN when both have one, else by symbol (any case). */
-function finder<T extends Ref>(rows: readonly T[]) {
-  const byIsin = new Map<string, T>();
-  const bySymbol = new Map<string, T>();
-  for (const r of rows) {
-    if (r.isin) byIsin.set(r.isin, r);
-    else bySymbol.set(r.symbol.toUpperCase(), r);
-  }
-  return (s: Ref): T | undefined =>
-    byIsin.get(s.isin ?? "") ?? bySymbol.get(s.symbol.toUpperCase());
-}
-
-/** The stock of the list an owner row names: by ISIN when the row has one, else by symbol (any case). */
-export function stockOf(list: readonly StockListRow[], ref: Ref): StockListRow | undefined {
-  return list.find((s) =>
-    ref.isin ? s.isin === ref.isin : s.symbol.toUpperCase() === ref.symbol.toUpperCase(),
-  );
-}
-
 export function ownerLens(owner: OwnerData) {
-  const watched = finder(
+  const watched = stockIndex(
     owner.watch.filter((w) => w.kind === "stock").map((w) => ({ symbol: w.id, isin: w.isin })),
   );
-  const held = finder(owner.held);
-  const hidden = finder(owner.not_now);
+  const held = stockIndex(owner.held);
+  const hidden = stockIndex(owner.not_now);
   return {
-    isWatched: (s: Ref) => watched(s) !== undefined,
+    isWatched: (s: StockRef) => watched.find(s) !== undefined,
     /** The shares held (summed over accounts), or null when none are held. */
-    heldQuantity: (s: Ref): number | null => held(s)?.quantity ?? null,
-    isHidden: (s: Ref) => hidden(s) !== undefined,
+    heldQuantity: (s: StockRef): number | null => held.find(s)?.quantity ?? null,
+    isHidden: (s: StockRef) => hidden.find(s) !== undefined,
   };
 }
 

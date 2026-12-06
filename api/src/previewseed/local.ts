@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { bannerKey } from "@stockpilot/contract";
+import { bannerKey, stockPartKey } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry, repoRoot } from "../../migrate/discover";
@@ -48,7 +48,7 @@ if (process.env.REFUSE === "1") {
   const at = new Date().toISOString();
   for (const r of copy.results)
     await controls.put(
-      `part:${r.dataset}/${r.part}`,
+      stockPartKey(r.dataset, r.part),
       `{"run_id":${JSON.stringify(r.run_id)},"at":${JSON.stringify(at)},"body":${r.body}}`,
     );
   // Ideas is closed by default until the owner opens it; the flags live in KV, which still answers.

@@ -1,5 +1,5 @@
 // Turns the shared stock list and the owner's watchlist into the rows the list page draws. Pure, so it is tested without a screen.
-import { listChange, type OwnerData, type StockListRow, stockOf } from "@stockpilot/contract";
+import { listChange, type OwnerData, type StockListRow, stockIndex } from "@stockpilot/contract";
 import { verdictOf } from "../_kit/stockbits";
 import type { StockView } from "../_kit/types";
 
@@ -11,6 +11,7 @@ export function rowOf(s: StockListRow): StockView {
     id: s.symbol,
     name: s.name,
     symbol: s.symbol,
+    isin: s.isin,
     sector: s.sector ?? "",
     exchange: "NSE",
     verdict: verdictOf(s.verdict),
@@ -47,10 +48,11 @@ const bare = (w: Watched): StockView => ({
  *  the day each was added to the watchlist, by row id. */
 export function watchedRows(list: readonly StockListRow[], owner: OwnerData) {
   const added = new Map<string, string>();
+  const stocks = stockIndex(list);
   const rows = owner.watch
     .filter((w) => w.kind === "stock")
     .map((w) => {
-      const s = stockOf(list, { symbol: w.id, isin: w.isin });
+      const s = stocks.find({ symbol: w.id, isin: w.isin });
       const row = s ? rowOf(s) : bare(w);
       added.set(row.id, w.added_at.slice(0, 10));
       return row;

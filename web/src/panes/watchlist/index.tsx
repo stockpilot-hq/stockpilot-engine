@@ -5,7 +5,7 @@ import {
   isBannered,
   type OwnerData,
   type StockListRow,
-  stockOf,
+  stockIndex,
   type WatchlistScreen,
 } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
@@ -25,10 +25,11 @@ import { meta } from "./meta";
 function Hidden({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
   const t = useWords();
   const w = useWatch();
+  const stocks = stockIndex(list);
   const names = new Map(
     owner.not_now.map((n) => [
       n.symbol,
-      stockOf(list, n)?.name ?? owner.watch.find((i) => i.id === n.symbol)?.name ?? n.symbol,
+      stocks.find(n)?.name ?? owner.watch.find((i) => i.id === n.symbol)?.name ?? n.symbol,
     ]),
   );
   const ids = [...w.snooze];
@@ -63,7 +64,11 @@ function Funds({ owner }: { owner: OwnerData }) {
             type="button"
             className="k-link"
             onClick={() =>
-              watch.toggleStar(f.id, t("_kit.added"), t("_kit.removed"), f.name, "fund")
+              watch.toggleStar(
+                { id: f.id, name: f.name, kind: "fund" },
+                t("_kit.added"),
+                t("_kit.removed"),
+              )
             }
           >
             {t("watchlist.remWl")}

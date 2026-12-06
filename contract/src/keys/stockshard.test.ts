@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STOCK_SHARDS, stockScreenName, stockShard } from "./screens";
+import { STOCK_SHARDS, stockScreenName, stockShard } from "./keys";
 
 // The expected shards are from Python's zlib.crc32(symbol) % 32: the Job and the client must agree on them.
 describe("stock shards", () => {

@@ -21,7 +21,7 @@ export function useStockEntry(symbol: string): StockEntry | undefined {
   const name = stockScreenName(symbol);
   const qc = useQueryClient();
   return useQuery({
-    queryKey: ["pane", `screen:${name}`],
+    queryKey: ["pane", "screen", name],
     queryFn: async () => ({ etag: null, data: await readScreenKept(qc, name, emptyShard) }),
     retry: false,
   }).data?.data.body.stocks[symbol];

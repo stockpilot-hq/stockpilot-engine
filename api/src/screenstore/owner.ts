@@ -1,6 +1,6 @@
 // The owner's small tables as the browser needs them (`OwnerData`): watchlist, holdings, hidden stocks, money left. One read for the
 // owner-data call and for the morning email's Today build.
-import type { OwnerData } from "@stockpilot/contract";
+import { type OwnerData, stockIndex } from "@stockpilot/contract";
 import { type Ctx, istDay, istText } from "../app";
 import { latestHoldings } from "../portfolio/store";
 
@@ -44,22 +44,26 @@ export async function readOwner(ctx: Ctx, person = "owner"): Promise<OwnerData> 
       .bind(person)
       .all() as Rows<{ row_key: string; run: string }>,
   ]);
-  const held = new Map<string, OwnerData["held"][number]>();
+  const held = stockIndex<OwnerData["held"][number]>(); // one stock, whatever its ticker was on each account
+  const heldRows: OwnerData["held"] = [];
   let heldAsOf: string | null = null;
   for (const h of holdings) {
     if (h.kind !== "stock") continue;
     const symbol = String(h.symbol);
     const isin = (h.isin as string | null) ?? null;
-    const key = isin ?? `symbol:${symbol}`; // one stock is one ISIN, whatever its ticker was on each account
-    const row = held.get(key) ?? { symbol, isin, quantity: 0 };
+    let row = held.find({ symbol, isin });
+    if (!row) {
+      row = { symbol, isin, quantity: 0 };
+      held.add(row);
+      heldRows.push(row);
+    }
     row.quantity += Number(h.quantity);
-    held.set(key, row);
     const at = String(h.snapshot_at).slice(0, 10);
     if (!heldAsOf || at > heldAsOf) heldAsOf = at;
   }
   return {
     watch: watch.results,
-    held: [...held.values()],
+    held: heldRows,
     held_as_of: heldAsOf,
     not_now: notNow.results,
     back_from_snooze: back.results.map((r) => r.symbol),

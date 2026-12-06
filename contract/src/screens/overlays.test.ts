@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  AnalyseOverlay,
-  analyseOverlayName,
-  overlayPath,
-  PRICES_OVERLAY,
-  PricesOverlay,
-} from "./screens";
+import { analyseOverlayName } from "../keys/keys";
+import { AnalyseOverlay, overlayPath, PRICES_OVERLAY, PricesOverlay } from "./screens";
 
 // The expected names are what the Python Job writes (`analyse_overlay_name`): the Job and the client must agree.
 describe("overlays", () => {

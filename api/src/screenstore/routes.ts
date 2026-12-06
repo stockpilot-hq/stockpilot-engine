@@ -1,15 +1,20 @@
 // The screen routes (ADR 0020, 0023). A screen lives at a run-keyed address and never changes, so it is cached for a
 // year. The run pointer is tiny, `no-cache` with an ETag, so a warm open is a 304; an overlay is one bundle at its own pointer, cached 30 s. Owner data
 // (watchlist, holdings) never enters a shared screen: `/api/owner-data` is its own small call and the client filters.
+import {
+  isPointerKey,
+  isScreenKey,
+  overlayPointerKey,
+  RUN_POINTER_KEY,
+  screenKey,
+} from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
 import { personOf } from "../auth/lib";
 import { readOwner } from "./owner";
-import { overlayPointerKey, RUN_POINTER_KEY, screenKey, screenStoreOf } from "./store";
+import { screenStoreOf } from "./store";
 
 // What a Job may write: a screen at its run address, the run pointer, an overlay pointer.
-const SCREEN_KEY = /^screen:[A-Za-z0-9][A-Za-z0-9._-]{0,63}:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const POINTER_KEY = /^pointer:(run|overlay:[A-Za-z0-9][A-Za-z0-9._-]{0,63})$/;
 const MAX_BODY = 5_000_000;
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -49,7 +54,7 @@ export function screenStoreApp(ctx: Ctx) {
       return c.json({ error: "bad body" }, 400);
     }
     const { key, body } = req;
-    if (typeof key !== "string" || !(SCREEN_KEY.test(key) || POINTER_KEY.test(key)))
+    if (typeof key !== "string" || !(isScreenKey(key) || isPointerKey(key)))
       return c.json({ error: "bad key" }, 400);
     if (typeof body !== "string" || body.length > MAX_BODY)
       return c.json({ error: "bad body" }, 400);

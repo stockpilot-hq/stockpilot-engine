@@ -1,5 +1,5 @@
 // A tiny shared store so the star, "Hide for 30 days" and "Never show" agree on every screen. Star and Hide write to the API (/api/watchlist, /api/not-now); the Watchlist pane loads the saved sets.
-import { type OwnerData, type StockListRow, stockOf } from "@stockpilot/contract";
+import { type OwnerData, type StockListRow, stockIndex } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { useWords } from "../../words";
@@ -16,6 +16,7 @@ type S = {
   loaded: boolean;
   toast: { text: string; undo: () => void } | null;
 };
+export type StarTarget = { id: string; name?: string; kind?: "stock" | "fund"; isin?: string };
 let s: S = {
   star: new Set(),
   snooze: new Set(),
@@ -67,8 +68,9 @@ export const watch = {
     onSaved: () => void = saved,
     failed: string = failedText,
   ) {
+    const stocks = stockIndex(list);
     const current = (id: string, isin: string | null) =>
-      stockOf(list, { symbol: id, isin })?.symbol ?? id;
+      stocks.find({ symbol: id, isin })?.symbol ?? id;
     s.star = new Set(owner.watch.map((w) => (w.kind === "stock" ? current(w.id, w.isin) : w.id)));
     s.snooze = new Set(owner.not_now.map((n) => current(n.symbol, n.isin)));
     s.back = new Set(owner.back_from_snooze);
@@ -77,25 +79,27 @@ export const watch = {
     failedText = failed;
     emit();
   },
-  toggleStar(
-    id: string,
-    msgOn: string,
-    msgOff: string,
-    name?: string,
-    kind: "stock" | "fund" = "stock",
-  ) {
+  /** `isin` is a stock's ISIN as its screen carries it: the star is saved with it so a symbol rename keeps it. */
+  toggleStar({ id, name, kind = "stock", isin }: StarTarget, msgOn: string, msgOff: string) {
     const was = s.star.has(id);
     was ? s.star.delete(id) : s.star.add(id);
-    toast(was ? msgOff : msgOn, () => this.toggleStar(id, msgOn, msgOff, name, kind));
+    toast(was ? msgOff : msgOn, () => this.toggleStar({ id, name, kind, isin }, msgOn, msgOff));
     emit();
     const back = () => {
       was ? s.star.add(id) : s.star.delete(id);
       emit();
     };
     if (was) void send("DELETE", `/api/watchlist/${encodeURIComponent(id)}`, null, back);
-    else void send("POST", "/api/watchlist", { id, kind, ...(name ? { name } : {}) }, back);
+    else
+      void send(
+        "POST",
+        "/api/watchlist",
+        { id, kind, ...(name ? { name } : {}), ...(isin ? { isin } : {}) },
+        back,
+      );
   },
-  set(kind: "snooze" | "never", id: string, on: boolean, msg?: string) {
+  /** `isin` is the stock's ISIN as its screen carries it; a Not now is saved with it so a symbol rename keeps it. */
+  set(kind: "snooze" | "never", id: string, on: boolean, msg?: string, isin?: string) {
     const had = s[kind].has(id);
     on ? s[kind].add(id) : s[kind].delete(id);
     if (kind === "snooze" && on) s.back.delete(id);
@@ -104,10 +108,16 @@ export const watch = {
         had ? s.snooze.add(id) : s.snooze.delete(id);
         emit();
       };
-      if (on) void send("POST", "/api/not-now", { symbol: id, for: "month" }, back);
+      if (on)
+        void send(
+          "POST",
+          "/api/not-now",
+          { symbol: id, ...(isin ? { isin } : {}), for: "month" },
+          back,
+        );
       else void send("DELETE", `/api/not-now/${encodeURIComponent(id)}`, null, back);
     }
-    if (on && msg) toast(msg, () => this.set(kind, id, false));
+    if (on && msg) toast(msg, () => this.set(kind, id, false, undefined, isin));
     else if (!on) s.toast = null;
     emit();
   },

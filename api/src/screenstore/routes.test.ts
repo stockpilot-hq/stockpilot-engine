@@ -1,16 +1,10 @@
 // The screen routes (ADR 0020, 0023): immutable screens, pointers with an ETag, one small owner-data call.
-import { OwnerData } from "@stockpilot/contract";
+import { OwnerData, overlayPointerKey, RUN_POINTER_KEY, screenKey } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { memoryKv } from "../controls/controls";
 import { makeApp } from "../testkit";
 import { readScreen } from "./reader";
-import {
-  d1ScreenStore,
-  kvScreenStore,
-  overlayPointerKey,
-  RUN_POINTER_KEY,
-  screenKey,
-} from "./store";
+import { d1ScreenStore, kvScreenStore } from "./store";
 
 async function appWithScreens() {
   const kv = memoryKv();

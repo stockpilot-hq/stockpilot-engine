@@ -9,7 +9,7 @@ import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
 import { atClose, Section } from "./Section";
 
 /** The watch star and "Hide for 30 days": the same writes the lists make. */
-function Actions({ symbol, name }: { symbol: string; name: string }) {
+function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: string }) {
   const t = useWords();
   useStarsLoaded();
   const w = useWatch();
@@ -23,7 +23,9 @@ function Actions({ symbol, name }: { symbol: string; name: string }) {
         className="sk-btn sk-tonal"
         aria-pressed={on}
         data-testid="stock-watch"
-        onClick={() => watch.toggleStar(symbol, t("_kit.added"), t("_kit.removed"), name)}
+        onClick={() =>
+          watch.toggleStar({ id: symbol, name, isin }, t("_kit.added"), t("_kit.removed"))
+        }
       >
         {on ? `★ ${t("stock.inWl")}` : `＋ ${t("stock.addWl")}`}
       </button>
@@ -34,8 +36,8 @@ function Actions({ symbol, name }: { symbol: string; name: string }) {
         data-testid="stock-hide"
         onClick={() =>
           hidden
-            ? watch.set("snooze", symbol, false)
-            : watch.set("snooze", symbol, true, t("stock.snoozed"))
+            ? watch.set("snooze", symbol, false, undefined, isin)
+            : watch.set("snooze", symbol, true, t("stock.snoozed"), isin)
         }
       >
         {hidden ? t("_kit.backSnooze") : t("stock.snooze")}
@@ -101,7 +103,7 @@ function Head({ symbol }: { symbol: string }) {
                 </p>
               </div>
             </header>
-            <Actions symbol={h.symbol} name={h.name} />
+            <Actions symbol={h.symbol} name={h.name} isin={h.isin} />
           </>
         );
       }}

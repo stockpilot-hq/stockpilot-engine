@@ -1,8 +1,8 @@
 // Test world for the morning email: the real app over an in-memory D1 and an in-memory screen store holding a published `today`
 // screen (stocks, filings, indices) the way the stock_list and events Jobs publish it, plus invented holdings and a watchlist.
-import type { EventRow } from "@stockpilot/contract";
+import { type EventRow, RUN_POINTER_KEY, screenKey } from "@stockpilot/contract";
 import { memoryKv } from "../controls/controls";
-import { kvScreenStore, RUN_POINTER_KEY, screenKey } from "../screenstore/store";
+import { kvScreenStore } from "../screenstore/store";
 import { makeApp } from "../testkit";
 
 export const NOW = () => new Date("2026-12-04T05:00:00Z");

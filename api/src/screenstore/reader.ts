@@ -1,9 +1,16 @@
 // The Worker's own typed read of a screen (ADR 0020): the run pointer, then the screen at that run's address, checked against its
 // schema. The morning email reads Today through it, so the email and the app show the same stored screen. Both reads are store reads
 // (one KV read each, or one D1 row each on the fallback); nothing is composed here.
-import { RunPointer, type ScreenName, type ScreenOf, screenShape } from "@stockpilot/contract";
+import {
+  RUN_POINTER_KEY,
+  RunPointer,
+  type ScreenName,
+  type ScreenOf,
+  screenKey,
+  screenShape,
+} from "@stockpilot/contract";
 import type { Ctx } from "../app";
-import { RUN_POINTER_KEY, screenKey, screenStoreOf } from "./store";
+import { screenStoreOf } from "./store";
 
 /** The newest run's screen, or null while no run is published or the screen is not in it (or does not match its schema). */
 export async function readScreen<N extends ScreenName>(
