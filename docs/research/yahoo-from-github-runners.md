@@ -24,7 +24,7 @@ Status: spike #453, 6 Dec 2026. One `ubuntu-latest` run (Azure, westus), run id 
 | Use | Verdict | Batch and pace |
 |---|---|---|
 | 15-minute quotes (#449) | Viable. | 20 symbols a batch, 1 s between batches, one crumb per run, retry once on 401 with a fresh crumb. |
-| Daily fundamentals | Viable. | `v7/quote` for the whole universe, 20 a batch, 1 s pace: 2,600 stocks is 130 batches, about 2.5 minutes. |
-| Weekly fundamentals (quoteSummary) | Viable. | One symbol a call, 1 s pace. 2,600 stocks is about 45 minutes; shard it if the run must be shorter. |
+| Daily fundamentals | Viable. | `v7/quote` for the whole universe, 20 a batch, 1 s pace: 2,600 stocks is 130 batches, about 2.5 minutes (extrapolated from a 500-symbol test, untested above 500; watch for throttling on the first full sweep). |
+| Weekly fundamentals (quoteSummary) | Viable. | One symbol a call, 1 s pace. 2,600 stocks is about 45 minutes (extrapolated from a 500-symbol test, untested above 500; watch for throttling on the first full sweep); shard it if the run must be shorter. |
 
 Guard rails for #436: stop the sweep on the first 429 and keep what arrived; fail loudly only when the share of missing stocks passes the Job's own limit. Yahoo is unofficial and can change without notice, so the source sits behind the port with a second adapter (ADR 0022 pattern).
