@@ -1,4 +1,4 @@
-// The stock chart, v2's behaviour in the new theme: price line with fill, volume, 2- and 10-month
+// The stock chart: price line with fill, volume, 50- and 200-day
 // averages, levels, forecast bands, our buys and sells. Drag moves it; Ctrl or Cmd + scroll zooms; plain scroll never does.
 import {
   AreaSeries,
@@ -22,22 +22,32 @@ import {
   addDays,
   bandsOf,
   type Call,
+  chartSentence,
+  HORIZON_DAYS,
   monthLabel,
   type Ohlc,
   RANGES,
   type RangeId,
   rangeStart,
-  sma,
+  rebased,
+  rollingRange,
+  viewRange,
   wheelZoom,
 } from "./series";
 
-export type Layer = "vol" | "avg" | "band" | "levels" | "trades";
+export type Layer = "vol" | "avg" | "range52" | "nifty" | "sector" | "band" | "levels" | "trades";
 const SWATCH: Record<Layer, [string, string][]> = {
   vol: [["bx", "var(--c3)"]],
   avg: [
     ["ln", "var(--warn)"],
     ["ln dash", "var(--text-2)"],
   ],
+  range52: [
+    ["ln dash", "var(--gain)"],
+    ["ln dash", "var(--loss)"],
+  ],
+  nifty: [["ln", "var(--text-2)"]],
+  sector: [["ln dash", "var(--primary)"]],
   band: [["bx", "color-mix(in srgb, var(--primary) 30%, transparent)"]],
   levels: [["ln dash", "var(--loss)"]],
   trades: [
@@ -45,8 +55,58 @@ const SWATCH: Record<Layer, [string, string][]> = {
     ["dot", "var(--loss)"],
   ],
 };
-export const LAYERS: Layer[] = ["vol", "avg", "band", "levels", "trades"];
+export const LAYERS: Layer[] = [
+  "vol",
+  "avg",
+  "range52",
+  "nifty",
+  "sector",
+  "band",
+  "levels",
+  "trades",
+];
+/** What the stock's shard gave the chart besides the candles, each aligned to the bars (null where it has no value). */
+export type ChartExtras = {
+  ma50?: (number | null)[];
+  ma200?: (number | null)[];
+  nf?: (number | null)[];
+  sx?: (number | null)[];
+};
+/** The prices at which our view would move up or down a step (the call's `up_at`, `down_at`). */
+export type ChartLevels = { up: number | null; down: number | null };
+/** The layers that have something to draw for this stock, in menu order: a layer with no data is not offered. */
+export function layersAvailable(
+  extras: ChartExtras,
+  call: Call | null,
+  levels: ChartLevels | null,
+  trades: number,
+  bars: number,
+): Layer[] {
+  const has = (a?: (number | null)[]) => !!a?.some((v) => v !== null);
+  const on: Record<Layer, boolean> = {
+    vol: bars > 0,
+    avg: has(extras.ma50) || has(extras.ma200),
+    range52: bars > 0,
+    nifty: has(extras.nf),
+    sector: has(extras.sx),
+    band: call !== null,
+    levels: !!levels && (levels.up !== null || levels.down !== null),
+    trades: trades > 0,
+  };
+  return LAYERS.filter((k) => on[k]);
+}
 export type ChartTrade = { date: string; kind: "buy" | "sell"; qty: number };
+const NO_EXTRAS: ChartExtras = {};
+const DEFAULT_LAYERS: Record<Layer, boolean> = {
+  vol: true,
+  avg: true,
+  range52: false,
+  nifty: false,
+  sector: false,
+  band: true,
+  levels: true,
+  trades: true,
+};
 const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const inr = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -68,9 +128,14 @@ export function StockChart(props: {
   bars: Ohlc[];
   call: Call | null;
   trades: ChartTrade[];
+  extras?: ChartExtras;
+  levels?: ChartLevels | null;
   extra?: React.ReactNode;
 }) {
   const { bars, call, trades, extra } = props;
+  const extras = props.extras ?? NO_EXTRAS;
+  const levels = props.levels ?? null;
+  const offered = layersAvailable(extras, call, levels, trades.length, bars.length);
   const words = useWords();
   const wordsRef = useRef(words);
   wordsRef.current = words;
@@ -79,15 +144,14 @@ export function StockChart(props: {
   const langKey = words("stock.up");
   const host = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const [range, setRange] = useState<RangeId | null>(() => {
-    const r = load<{ r: RangeId }>("sk-range", { r: "1Y" }).r;
-    return RANGES.includes(r) ? r : "1Y";
-  });
+  // Every stock opens on one year, whatever the last one was left on.
+  const [range, setRange] = useState<RangeId | null>("1Y");
   const [menu, setMenu] = useState(false);
   const [full, setFull] = useState(false);
   const lastIdx = useRef(0);
+  const aheadBars = useRef(HORIZON_DAYS);
   const [layers, setLayers] = useState<Record<Layer, boolean>>(() =>
-    load("sk-layers", { vol: true, avg: true, band: true, levels: true, trades: true }),
+    load("sk-layers", DEFAULT_LAYERS),
   );
   const [theme, setTheme] = useState(0);
   const [readout, setReadout] = useState("");
@@ -194,6 +258,32 @@ export function StockChart(props: {
       color: c.avg10,
       ...none,
     });
+    const thin = { lineWidth: 1, ...none } as const;
+    const hi52 = chart.addSeries(LineSeries, {
+      priceScaleId: "left",
+      color: c.gain,
+      lineStyle: LineStyle.Dashed,
+      ...thin,
+    });
+    const lo52 = chart.addSeries(LineSeries, {
+      priceScaleId: "left",
+      color: c.loss,
+      lineStyle: LineStyle.Dashed,
+      ...thin,
+    });
+    const vsNifty = chart.addSeries(LineSeries, {
+      priceScaleId: "left",
+      lineWidth: 2,
+      color: c.avg10,
+      ...none,
+    });
+    const vsSector = chart.addSeries(LineSeries, {
+      priceScaleId: "left",
+      lineWidth: 2,
+      lineStyle: LineStyle.Dashed,
+      color: c.primary,
+      ...none,
+    });
     vol.setData(
       bars.map((b) => ({
         time: b.time,
@@ -201,9 +291,18 @@ export function StockChart(props: {
         color: b.close >= b.open ? `${c.gain}73` : `${c.loss}73`,
       })) as never,
     );
-    a2.setData(sma(bars, 42) as never);
-    a10.setData(sma(bars, 210) as never);
+    const along = (a?: (number | null)[]) =>
+      bars.flatMap((b, i) => {
+        const v = a?.[i];
+        return v === null || v === undefined ? [] : [{ time: b.time, value: v }];
+      });
+    a2.setData(along(extras.ma50) as never);
+    a10.setData(along(extras.ma200) as never);
+    const yearRange = rollingRange(bars);
+    hi52.setData(yearRange.hi as never);
+    lo52.setData(yearRange.lo as never);
     const bands = bandsOf(call, lastBar.time, lastBar.close);
+    aheadBars.current = bands ? bands.points.length - 1 : HORIZON_DAYS;
     price.setData([
       ...bars.map((b) => ({ time: b.time, value: b.close })),
       ...(bands ? bands.points.slice(1).map((p) => ({ time: p.time })) : []),
@@ -231,14 +330,18 @@ export function StockChart(props: {
       vol.applyOptions({ visible: L.vol });
       a2.applyOptions({ visible: L.avg });
       a10.applyOptions({ visible: L.avg });
+      hi52.applyOptions({ visible: L.range52 });
+      lo52.applyOptions({ visible: L.range52 });
+      vsNifty.applyOptions({ visible: L.nifty });
+      vsSector.applyOptions({ visible: L.sector });
       if (state) state.show = L.band;
       prim.redraw();
       for (const l of lines) price.removePriceLine(l);
       lines = [];
-      if (L.levels && call) {
+      if (L.levels && levels?.up != null) {
         lines.push(
           price.createPriceLine({
-            price: call.high[1] as number,
+            price: levels.up,
             color: c.gain,
             lineWidth: 1,
             lineStyle: LineStyle.Dotted,
@@ -246,9 +349,11 @@ export function StockChart(props: {
             title: t("stock.up"),
           }),
         );
+      }
+      if (L.levels && levels?.down != null) {
         lines.push(
           price.createPriceLine({
-            price: call.low[0] as number,
+            price: levels.down,
             color: c.loss,
             lineWidth: 1,
             lineStyle: LineStyle.Dotted,
@@ -295,7 +400,10 @@ export function StockChart(props: {
       if (!r) return;
       const li = dates.length - 1;
       const from = Math.max(0, dates.indexOf(rangeStart(r, dates)));
-      showWithForecast(chart, li, from);
+      // an index line starts on the price at the first day shown, so it reads as "this stock, had it moved with the index"
+      vsNifty.setData(rebased(bars, extras.nf ?? [], from) as never);
+      vsSector.setData(rebased(bars, extras.sx ?? [], from) as never);
+      showWithForecast(chart, li, from, aheadBars.current);
       if (host.current) {
         // what a whole-app check reads: the oldest day held and the first day the range shows
         host.current.dataset.first = dates[0] ?? "";
@@ -334,7 +442,7 @@ export function StockChart(props: {
       const f = wheelZoom(e);
       if (f === null) return; // plain scroll: the page scrolls, the chart stays
       e.preventDefault();
-      zoom(chart, f, dates.length - 1);
+      zoom(chart, f, dates.length - 1, aheadBars.current);
       setRange(null);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -344,17 +452,14 @@ export function StockChart(props: {
       chartRef.current = null;
       apiRef.current = null;
     };
-  }, [bars, call, trades, theme, t, langKey]);
+  }, [bars, call, trades, extras, levels, theme, t, langKey]);
 
   useEffect(() => {
     apiRef.current?.apply(layers);
     save("sk-layers", layers);
   }, [layers]);
   useEffect(() => {
-    if (range) {
-      apiRef.current?.setRange(range);
-      save("sk-range", { r: range });
-    }
+    if (range) apiRef.current?.setRange(range);
   }, [range]);
 
   useEffect(() => {
@@ -370,7 +475,7 @@ export function StockChart(props: {
   }, [full]);
 
   const step = useCallback((f: number) => {
-    if (chartRef.current) zoom(chartRef.current, f, lastIdx.current);
+    if (chartRef.current) zoom(chartRef.current, f, lastIdx.current, aheadBars.current);
     setRange(null);
   }, []);
   const last = bars[bars.length - 1];
@@ -427,7 +532,7 @@ export function StockChart(props: {
             </button>
             {menu && (
               <div className="sk-menu">
-                {LAYERS.map((k) => (
+                {offered.map((k) => (
                   <label key={k} className="sk-mi">
                     <input
                       type="checkbox"
@@ -476,23 +581,30 @@ export function StockChart(props: {
             ))}
         </div>
       </div>
+      {last ? (
+        <p className="sk-sentence" data-testid="chart-sentence">
+          {chartSentence(bars, extras.nf, t)}
+        </p>
+      ) : null}
       <div className="sk-legend">
         <span>
           <i className="ln" style={{ borderColor: "var(--primary)" }} />
           {t("stock.price")}
         </span>
-        {LAYERS.filter((k) => layers[k] && (k !== "band" || call)).map((k) => (
-          <span key={k}>
-            {SWATCH[k].map(([cls, color]) => (
-              <i
-                key={color}
-                className={cls}
-                style={{ borderColor: color, background: cls.includes("ln") ? undefined : color }}
-              />
-            ))}
-            {t(`stock.layer.${k}`)}
-          </span>
-        ))}
+        {offered
+          .filter((k) => layers[k])
+          .map((k) => (
+            <span key={k}>
+              {SWATCH[k].map(([cls, color]) => (
+                <i
+                  key={color}
+                  className={cls}
+                  style={{ borderColor: color, background: cls.includes("ln") ? undefined : color }}
+                />
+              ))}
+              {t(`stock.layer.${k}`)}
+            </span>
+          ))}
       </div>
       <p className="note">
         {t("stock.hint")} · Lightweight Charts™ · TradingView
@@ -502,20 +614,15 @@ export function StockChart(props: {
   );
 }
 
-/** History takes 70% of the width and the forecast 30%, whatever the zoom. */
-const FORECAST_SHARE = 0.3;
-function showWithForecast(chart: IChartApi, last: number, from: number) {
-  const hist = Math.max(4, last - from);
-  chart.timeScale().setVisibleLogicalRange({
-    from: last - hist,
-    to: last + (hist * FORECAST_SHARE) / (1 - FORECAST_SHARE),
-  });
+/** The forecast takes the right fifth on a year, shrinks when zoomed out and is cut at the fifth when zoomed in (`viewRange`). */
+function showWithForecast(chart: IChartApi, last: number, from: number, ahead: number) {
+  chart.timeScale().setVisibleLogicalRange(viewRange(last, from, ahead));
 }
-function zoom(chart: IChartApi, k: number, last: number) {
+function zoom(chart: IChartApi, k: number, last: number, ahead: number) {
   const r = chart.timeScale().getVisibleLogicalRange();
   if (!r) return;
   const hist = (last - r.from) * k;
-  if (hist < 4 || hist > last + 1) return;
-  showWithForecast(chart, last, last - hist);
+  if (hist < 4) return;
+  showWithForecast(chart, last, Math.max(0, last - hist), ahead); // zooming out past the first day stops at the whole life
 }
 export { addDays };

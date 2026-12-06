@@ -29,7 +29,7 @@ def test_the_chart_of_a_recorded_stock_ends_on_the_last_real_close(real_run):
     assert chart["as_of"] == DAY and chart["d"][-1] == DAY
     assert chart["c"][-1] == raw[-1]["close"]  # the latest candle is the real price
     assert chart["d"] == sorted(chart["d"]) and len(set(chart["d"])) == len(chart["d"])
-    assert all(len(chart[k]) == len(chart["d"]) for k in ("o", "h", "l", "c", "v", "ma2", "ma10"))
+    assert all(len(chart[k]) == len(chart["d"]) for k in ("o", "h", "l", "c", "v", "ma50", "ma200"))
     recent = [r["date"].isoformat() for r in raw[-stock_chart.DAILY_DAYS :]]
     assert chart["d"][-len(recent) :] == recent  # every one of the last 500 trading days, one candle each
 
@@ -126,7 +126,7 @@ def test_a_day_with_a_main_and_a_trade_for_trade_row_counts_once_and_the_main_on
 def test_a_moving_average_starts_only_when_its_window_is_full():
     days = [f"2026-{m:02d}-{d:02d}" for m in (1, 2, 3, 4) for d in range(1, 29)]
     c = stock_chart.chart_of([row(d, 100.0 + i, 100.0 + i - 1) for i, d in enumerate(days)])
-    assert c["ma2"][40] is None and c["ma2"][41] is not None and c["ma10"][-1] is None
+    assert c["ma50"][48] is None and c["ma50"][49] is not None and c["ma200"][-1] is None
 
 
 def test_a_stock_that_stopped_trading_long_before_the_newest_day_has_no_payload(tmp_path):
@@ -246,3 +246,43 @@ def test_the_corporate_actions_table_is_read_by_isin_and_empty_before_its_first_
     publish_table(store, corporate_actions.OUTPUT, [r], known_from="2026-11-01")
     [a] = stock_chart.actions_by_isin(ModelReader(store))["INE000A01010"]
     assert (a["kind"], a["share_factor"], str(a["ex_date"])) == ("split", 10.0, "2026-11-04")
+
+
+def test_the_averages_are_the_fifty_and_two_hundred_day_ones_of_the_adjusted_close():
+    days = [row(f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}", 100.0 + i, 100.0 + i - 1) for i in range(210)]
+    c = stock_chart.chart_of(days)
+    assert c["ma50"][49] == round(sum(100.0 + i for i in range(50)) / 50, 2)
+    assert c["ma200"][199] == round(sum(100.0 + i for i in range(200)) / 200, 2) and c["ma200"][198] is None
+    assert "ma2" not in c and "ma10" not in c
+
+
+def test_the_nifty_and_the_sector_index_ride_the_chart_filled_forward_over_a_day_without_an_index_close():
+    days = [row("2026-11-02", 100.0, 100.0), row("2026-11-03", 101.0, 100.0), row("2026-11-04", 102.0, 101.0)]
+    nifty = {"2026-11-03": 24000.0, "2026-11-04": 24100.0}
+    sector = {"2026-11-02": 50.0, "2026-11-04": 52.0}
+    c = stock_chart.chart_of(days, nifty=nifty, sector=sector)
+    assert c["nf"] == [None, 24000.0, 24100.0]  # nothing before the index's first close
+    assert c["sx"] == [50.0, 50.0, 52.0]
+    assert "nf" not in stock_chart.chart_of(days) and "sx" not in stock_chart.chart_of(days, nifty=nifty)
+
+
+def test_old_weekly_candles_carry_the_index_close_of_the_week_s_last_day():
+    days = [f"2026-10-{d:02d}" for d in (5, 6, 7, 8, 9, 12, 13, 14, 15, 16)]
+    nifty = {d: 24000.0 + i for i, d in enumerate(days)}
+    c = stock_chart.chart_of([row(d, 100.0, 100.0) for d in days], daily_days=2, nifty=nifty)
+    assert c["nf"] == [24004.0, 24007.0, 24008.0, 24009.0]
+
+
+def test_a_stock_is_matched_to_its_sector_index_by_its_industry_and_an_unmatched_one_has_none():
+    assert stock_chart.sector_index_of("Banks") == "Nifty Bank"
+    assert stock_chart.sector_index_of("Computers - Software") == "Nifty IT"
+    assert stock_chart.sector_index_of("Miscellaneous") is None and stock_chart.sector_index_of(None) is None
+    from stockpilot.jobs.indices import SECTORS
+    assert set(stock_chart.SECTOR_INDEX.values()) <= set(SECTORS)
+
+
+def test_twenty_years_with_the_index_columns_still_fit_a_part():
+    days = [row(f"{2007 + i // 250}-{1 + i % 250 // 21:02d}-{1 + i % 21:02d}", 1000.0 + i * 0.37, 1000.0 + (i - 1) * 0.37) for i in range(20 * 250)]
+    nifty = {str(r["date"]): 20000.0 + i for i, r in enumerate(days)}
+    c = stock_chart.chart_of(days, nifty=nifty, sector=nifty)
+    assert len(json.dumps(c, separators=(",", ":"))) < 200_000

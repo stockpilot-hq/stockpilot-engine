@@ -20,18 +20,6 @@ export const addDays = (s: string, n: number) => {
 };
 const isWeekday = (s: string) => parse(s).getUTCDay() % 6 !== 0;
 
-export function sma(bars: { time: string; close: number }[], days: number): Point[] {
-  const out: Point[] = [];
-  let sum = 0;
-  bars.forEach((b, i) => {
-    sum += b.close;
-    const old = bars[i - days];
-    if (old) sum -= old.close;
-    if (i >= days - 1) out.push({ time: b.time, value: +(sum / days).toFixed(2) });
-  });
-  return out;
-}
-
 const BACK: Record<string, [number, number]> = {
   "1M": [0, 1],
   "3M": [0, 3],
@@ -63,9 +51,9 @@ export function wheelZoom(e: {
 }
 
 export type Call = {
-  low: [number, number, number];
-  likely: [number, number, number];
-  high: [number, number, number];
+  low: [number, number];
+  likely: [number, number];
+  high: [number, number];
 };
 export type BandPoint = {
   time: string;
@@ -75,43 +63,37 @@ export type BandPoint = {
   hi50: number;
   mid: number;
 };
-/** The published calls (one row a horizon, 63 and 126 trading days) as the chart's three-node call. The rows carry the
- * low and high levels only, so the middle of each range is the half-way point and the 1-month node is read off the
- * 3-month one by the square-root-of-time rule. Null when either horizon is missing or a level is. */
+/** The three-month horizon, in trading days: the forecast is drawn to here and no further. */
+export const HORIZON_DAYS = 63;
+/** The published calls (one row a horizon) as the chart's two-node call: one month and the three-month horizon. The rows
+ * carry the low and high levels only, so the middle of each range is the half-way point and the 1-month node is read off the
+ * 3-month one by the square-root-of-time rule. Null when the 3-month row is missing or a level is. */
 export function callFromViews(
   rows: { horizon_days: number; could_rise_to: number | null; sell_at_once_at: number | null }[],
   lastClose: number,
 ): Call | null {
-  const pick = (h: number) => rows.find((r) => r.horizon_days === h);
-  const a = pick(63);
-  const b = pick(126);
-  if (!a || !b) return null;
-  const [lo3, hi3, lo6, hi6] = [
-    a.sell_at_once_at,
-    a.could_rise_to,
-    b.sell_at_once_at,
-    b.could_rise_to,
-  ].map((x) => x ?? 0) as [number, number, number, number];
-  if (![lo3, hi3, lo6, hi6].every((x) => x > 0)) return null;
-  if (!(lo3 <= hi3 && lo6 <= hi6)) return null;
+  const a = rows.find((r) => r.horizon_days === HORIZON_DAYS);
+  if (!a) return null;
+  const lo3 = a.sell_at_once_at ?? 0;
+  const hi3 = a.could_rise_to ?? 0;
+  if (!(lo3 > 0 && hi3 > 0 && lo3 <= hi3)) return null;
   const k = Math.sqrt(30 / 91);
   const lo1 = lastClose + (lo3 - lastClose) * k;
   const hi1 = lastClose + (hi3 - lastClose) * k;
   const mid = (lo: number, hi: number) => (lo + hi) / 2;
   return {
-    low: [lo1, lo3, lo6],
-    likely: [mid(lo1, hi1), mid(lo3, hi3), mid(lo6, hi6)],
-    high: [hi1, hi3, hi6],
+    low: [lo1, lo3],
+    likely: [mid(lo1, hi1), mid(lo3, hi3)],
+    high: [hi1, hi3],
   };
 }
 const HZ: [number, number][] = [
   [0, 30],
   [1, 91],
-  [2, 182],
 ];
 const K50 = 0.674 / 1.282;
 
-/** Forecast bands from the 10th/50th/90th percentile at 1, 3 and 6 months; spread grows with sqrt(time). */
+/** Forecast bands from the 10th/50th/90th percentile at 1 and 3 months; spread grows with sqrt(time). */
 export function bandsOf(call: Call | null, lastDate: string, lastClose: number) {
   if (!call) return null;
   const nodes = HZ.map(([i, days]) => {
@@ -161,7 +143,7 @@ export function bandsOf(call: Call | null, lastDate: string, lastClose: number) 
       mid: lastClose,
     },
   ];
-  for (let d = 1; d <= 182; d++) {
+  for (let d = 1; d <= 91; d++) {
     const time = addDays(lastDate, d);
     if (!isWeekday(time)) continue;
     points.push({
@@ -198,4 +180,91 @@ export function withLatestClose(bars: Ohlc[], day: string, close: number): Ohlc[
       { ...last, close, high: Math.max(last.high, close), low: Math.min(last.low, close) },
     ];
   return [...bars, { time: day, open: close, high: close, low: close, close, volume: 0 }];
+}
+
+/** The most of the view the forecast may take. */
+export const FORECAST_SHARE = 0.2;
+/** The logical range to show: history from bar `from` to the last bar `last`, then room for the forecast. The forecast takes the
+ * right fifth on a year (63 bars beside 252), shrinks to its own width when zoomed out and is cut at the fifth when zoomed in. */
+export function viewRange(last: number, from: number, aheadBars: number = HORIZON_DAYS) {
+  const hist = Math.max(4, last - from);
+  const ahead = Math.min(aheadBars, (hist * FORECAST_SHARE) / (1 - FORECAST_SHARE));
+  return { from: last - hist, to: last + ahead };
+}
+
+/** The 52-week high and low at each bar from the first day a full year is held (an earlier bar would be a shorter window). */
+export function rollingRange(bars: Ohlc[]): { hi: Point[]; lo: Point[] } {
+  const hi: Point[] = [];
+  const lo: Point[] = [];
+  const first = bars[0];
+  if (!first) return { hi, lo };
+  const ready = addDays(first.time, 365);
+  let start = 0;
+  bars.forEach((b, i) => {
+    if (b.time < ready) return;
+    const from = addDays(b.time, -365);
+    while ((bars[start] as Ohlc).time <= from) start++;
+    let h = -Infinity;
+    let l = Infinity;
+    for (let j = start; j <= i; j++) {
+      const x = bars[j] as Ohlc;
+      if (x.high > h) h = x.high;
+      if (x.low < l) l = x.low;
+    }
+    hi.push({ time: b.time, value: h });
+    lo.push({ time: b.time, value: l });
+  });
+  return { hi, lo };
+}
+
+/** An index laid on the price: from the first bar at or after `from` that has an index close, the line is the price the stock would
+ * have if it had moved with the index. A stock above the line is beating the index. */
+export function rebased(bars: Ohlc[], index: (number | null)[], from: number): Point[] {
+  const base = index.findIndex((v, i) => i >= from && v !== null && v > 0);
+  if (base < 0) return [];
+  const b0 = bars[base] as Ohlc;
+  const v0 = index[base] as number;
+  const out: Point[] = [];
+  for (let i = base; i < bars.length; i++) {
+    const v = index[i];
+    if (v === null || v === undefined) continue;
+    out.push({ time: (bars[i] as Ohlc).time, value: +((b0.close * v) / v0).toFixed(2) });
+  }
+  return out;
+}
+
+const pct = (a: number, b: number) => (b / a - 1) * 100;
+/** The one plain sentence under the chart: the year's move (or the move since our first price, under a year), the lead or lag against
+ * the Nifty and, with a full year held, how far the price sits from its 52-week high. `t` looks words up. Empty when there is no price. */
+export function chartSentence(
+  bars: Ohlc[],
+  nf: (number | null)[] | undefined,
+  t: (key: string) => string,
+): string {
+  const last = bars[bars.length - 1];
+  const first = bars[0];
+  if (!last || !first) return "";
+  const yearAgo = addDays(last.time, -365);
+  const full = first.time <= yearAgo;
+  let base = 0;
+  if (full) for (let i = 0; i < bars.length && (bars[i] as Ohlc).time <= yearAgo; i++) base = i;
+  const move = pct((bars[base] as Ohlc).close, last.close);
+  const rounded = Math.round(Math.abs(move));
+  const dir = rounded < 1 ? "flat" : move > 0 ? "up" : "down";
+  const span = t(full ? "stock.sent.year" : "stock.sent.listed");
+  const parts = [t(`stock.sent.${dir}`).replace("{p}", String(rounded)).replace("{span}", span)];
+  const n0 = nf?.[base];
+  const n1 = nf?.[bars.length - 1];
+  if (n0 && n1) {
+    const gap = Math.round(move - pct(n0, n1));
+    const key = gap > 0 ? "stock.sent.ahead" : gap < 0 ? "stock.sent.behind" : "stock.sent.level";
+    parts.push(t(key).replace("{n}", String(Math.abs(gap))));
+  }
+  let text = `${parts.join(", ")}.`;
+  if (full) {
+    const top = rollingRange(bars).hi.at(-1)?.value ?? last.close;
+    const below = Math.round(-pct(top, last.close));
+    text += ` ${t(below < 1 ? "stock.sent.atHigh" : "stock.sent.belowHigh").replace("{p}", String(below))}`;
+  }
+  return text;
 }

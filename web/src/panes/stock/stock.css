@@ -416,6 +416,11 @@ svg.sp.dn path.a {
 .sk-readout:empty {
   display: none;
 }
+.sk-sentence {
+  margin: var(--sp-2) 0;
+  font-size: var(--fs-body, 1rem);
+  color: var(--text);
+}
 .sk-legend {
   border: 0;
   padding: 0;

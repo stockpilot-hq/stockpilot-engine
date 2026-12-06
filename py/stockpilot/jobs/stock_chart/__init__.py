@@ -1,9 +1,11 @@
 """stock_chart: the `head` and `chart` sections of every stock's payload (ADR 0019), a Part each. Built from the model table
 `prices_raw` and the master list; no source and no table of its own. The chart is the stock's whole price history with
-splits and bonuses taken out, even one the exchange's file leaves uncorrected (the latest candle is the real price) and the 2- and 10-month averages; the last
+splits and bonuses taken out, even one the exchange's file leaves uncorrected (the latest candle is the real price), the 50- and 200-day averages and the
+close of the Nifty 50 and of the stock's sector index on each day (the browser draws strength against them); the last
 `DAILY_DAYS` trading days are daily candles, older ones weekly, so a stock with twenty years fits one Part (under 200 KB).
 A Job on the platform (ADR 0018)."""
 import math
+from bisect import bisect_right
 from datetime import date
 from itertools import groupby
 
@@ -15,12 +17,23 @@ from stockpilot.jobs.prices_nse import PRICED_SERIES
 from stockpilot.jobs.stock_chart.adjust import adjust, adjustment, split_ratio  # noqa: F401  (stock_call and the content check read these here)
 from stockpilot.platform.job import Output, Section
 
-AFTER = ("prices_nse", "master")
+AFTER = ("prices_nse", "master", "indices")
 SOURCES: list = []
 OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 
 DAILY_DAYS = 500  # trading days kept as daily candles; older days are weekly
-MA_DAYS = {"ma2": 42, "ma10": 210}  # the 2- and 10-month averages, in trading days
+MA_DAYS = {"ma50": 50, "ma200": 200}  # the 50- and 200-day averages, in trading days
+BENCHMARK = "Nifty 50"
+# The sector index that stands for a stock's industry (the master list's `industry`); an industry with no index of its own (a miscellany, a mix) has none.
+SECTOR_INDEX = {
+    "Banks": "Nifty Bank", "Finance": "Nifty Financial Services", "Insurance": "Nifty Financial Services", "Computers - Software": "Nifty IT",
+    "IT Enabled Services": "Nifty IT", "Pharmaceuticals": "Nifty Pharma", "Healthcare Services": "Nifty Pharma", "Automobiles - 4 Wheelers": "Nifty Auto",
+    "Automobiles - 2 and 3 Wheelers": "Nifty Auto", "Auto Ancillaries": "Nifty Auto", "Steel And Steel Products": "Nifty Metal", "Non Ferrous Metals": "Nifty Metal",
+    "Mining And Minerals": "Nifty Metal", "Realty": "Nifty Realty", "Consumer Durables": "Nifty Consumer Durables", "Engineering": "Nifty Capital Goods",
+    "Power": "Nifty Energy", "Refineries": "Nifty Oil & Gas", "Oil Exploration": "Nifty Oil & Gas", "Gas Distribution": "Nifty Oil & Gas",
+    "FMCG": "Nifty FMCG", "Food Processing": "Nifty FMCG", "Tobacco Products": "Nifty FMCG", "Media & Entertainment": "Nifty Media",
+}
+LAST_OF_WEEK = ("ma50", "ma200", "tr", "nf", "sx")  # the columns a weekly candle takes from the week's last day
 STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload
 COLUMNS = ["date", "isin", "symbol", "series", "exchange", "open", "high", "low", "close", "prev_close", "volume", "turnover", "delivery_pct"]
 INSTRUMENT_KINDS = ("stock", "etf")  # what a chart, call or rank covers: a fund (a scheme with a NAV) is its own screen
@@ -58,7 +71,21 @@ def one_per_day(rows: list[dict]) -> list[dict]:
     return [next(g) for _, g in groupby(ordered, key=lambda r: str(r["date"]))]
 
 
-def chart_of(rows: list[dict], daily_days: int = DAILY_DAYS, actions=()) -> dict:
+def sector_index_of(industry: str | None) -> str | None:
+    return SECTOR_INDEX.get(industry or "")
+
+
+def _filled(closes: dict[str, float], days: list[str]) -> list[float | None]:
+    """The index close on each of `days`: that day's, else the last one before it (None before the index's first close)."""
+    dates = sorted(closes)
+    out: list[float | None] = []
+    for d in days:
+        i = bisect_right(dates, d)
+        out.append(_r(closes[dates[i - 1]]) if i else None)
+    return out
+
+
+def chart_of(rows: list[dict], daily_days: int = DAILY_DAYS, actions=(), nifty: dict[str, float] | None = None, sector: dict[str, float] | None = None) -> dict:
     """The chart columns of one stock's `prices_raw` rows, adjusted on read (`adjust`): split- and bonus-adjusted, anchored on the latest real
     close. `tr` (the with-dividend close) is there only for a stock that paid a dividend among these days. `actions` are its `corporate_actions` rows."""
     days = one_per_day(rows)
@@ -69,9 +96,13 @@ def chart_of(rows: list[dict], daily_days: int = DAILY_DAYS, actions=()) -> dict
 
     c = [_r(d["close"] * f) for d, f in zip(days, adjusted.factor)]
     full = {"d": [str(d["date"]) for d in days], "o": adj("open"), "h": adj("high"), "l": adj("low"), "c": c,
-            "v": [d["volume"] for d in days], "ma2": _mean(c, MA_DAYS["ma2"]), "ma10": _mean(c, MA_DAYS["ma10"])}
+            "v": [d["volume"] for d in days], "ma50": _mean(c, MA_DAYS["ma50"]), "ma200": _mean(c, MA_DAYS["ma200"])}
     if adjusted.total:
         full["tr"] = [_r(d["close"] * f) for d, f in zip(days, adjusted.total)]
+    if nifty:
+        full["nf"] = _filled(nifty, full["d"])
+    if sector:
+        full["sx"] = _filled(sector, full["d"])
     return _weekly_before_the_last(full, daily_days)
 
 
@@ -87,10 +118,9 @@ def _weekly_before_the_last(full: dict, daily_days: int) -> dict:
         out["l"].append(min((x for x in (full["l"][j] for j in i) if x is not None), default=None))
         out["c"].append(full["c"][last])
         out["v"].append(sum(full["v"][j] or 0 for j in i))
-        out["ma2"].append(full["ma2"][last])
-        out["ma10"].append(full["ma10"][last])
-        if "tr" in full:
-            out["tr"].append(full["tr"][last])
+        for k in LAST_OF_WEEK:
+            if k in full:
+                out[k].append(full[k][last])
     for k in full:
         out[k].extend(full[k][cut:])
     return out
@@ -164,11 +194,24 @@ def actions_of(rows: list[dict], by_isin: dict[str, list[dict]]) -> list[dict]:
     return list(seen.values())
 
 
+def index_closes(model) -> dict[str, dict[str, float]]:
+    """{index name: {day: close}} for the Nifty 50 and the sector indices; {} before the indices' first run."""
+    t = model.table("index_levels", ["date", "index", "close"])
+    out: dict[str, dict[str, float]] = {}
+    for d, name, close in zip(t["date"].to_pylist(), t["index"].to_pylist(), t["close"].to_pylist()):
+        if name == BENCHMARK or name in SECTOR_INDEX.values():
+            out.setdefault(name, {})[str(d)] = close
+    return out
+
+
 def _chart(model) -> dict[str, dict]:
     out = {}
     by_isin = actions_by_isin(model)
+    closes = index_closes(model)
+    industry = {r["isin"]: r["industry"] for r in model.rows("master", ["isin", "industry"])}
     for symbol, rows in stocks_by_symbol(model):
-        chart = chart_of(rows, actions=actions_of(rows, by_isin))
+        chart = chart_of(rows, actions=actions_of(rows, by_isin), nifty=closes.get(BENCHMARK),
+                         sector=closes.get(sector_index_of(industry.get(rows[-1]["isin"])) or ""))
         out[symbol] = {"as_of": chart["d"][-1], "symbol": symbol, **chart}
     return out
 
