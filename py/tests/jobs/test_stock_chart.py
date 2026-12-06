@@ -169,11 +169,11 @@ def test_an_etf_an_sme_stock_and_a_bse_only_stock_are_charted_with_their_exchang
 
     store = DirReleases(tmp_path)
     days = ("2026-12-02", DAY)
-    _priced(store, *[("GOLDETF", "INF000A01010", "EQ", "NSE", d, 60.0) for d in days], *[("SMECO", "INE000S01010", "SM", "NSE", d, 80.0) for d in days],
-            *[("ONLYBSE", "INE000B01010", "B", "BSE", d, 40.0) for d in days], *[("AFUND", "INF000F01010", "EQ", "NSE", d, 9.0) for d in days])
-    list_stocks(store, "INF000A01010", kind="etf")
+    _priced(store, *[("GOLDETF", "INE000E01010", "EQ", "NSE", d, 60.0) for d in days], *[("SMECO", "INE000S01010", "SM", "NSE", d, 80.0) for d in days],
+            *[("ONLYBSE", "INE000B01010", "B", "BSE", d, 40.0) for d in days], *[("AFUND", "INE000F02010", "EQ", "NSE", d, 9.0) for d in days])
+    list_stocks(store, "INE000E01010", kind="etf")
     list_stocks(store, "INE000S01010", "INE000B01010", day=DAY)
-    list_stocks(store, "INF000F01010", kind="fund")
+    list_stocks(store, "INE000F02010", kind="fund")
     got = built(store)
     assert set(got["head"]) == set(got["chart"]) == {"GOLDETF", "SMECO", "ONLYBSE"}
     assert {s: h["exchange"] for s, h in got["head"].items()} == {"GOLDETF": "NSE", "SMECO": "NSE", "ONLYBSE": "BSE"}

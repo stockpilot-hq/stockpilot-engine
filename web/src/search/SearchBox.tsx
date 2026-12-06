@@ -26,13 +26,16 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
   useStarsLoaded();
   const w = useWatch();
 
+  // The list is read when the box is first used, not when the page opens: a tab stays one request (ADR 0020).
+  const [wanted, setWanted] = useState(false);
   useEffect(() => {
+    if (!wanted) return;
     let live = true;
     loadSearch(client).then((rows) => live && setList(rows));
     return () => {
       live = false;
     };
-  }, [client]);
+  }, [client, wanted]);
 
   const found = useMemo<SearchRow[]>(() => (list ? findInSearch(list, q, 8) : []), [q, list]);
   const open = (e: SearchRow) => {
@@ -49,8 +52,12 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
         ref={ref}
         type="search"
         value={q}
+        onFocus={() => setWanted(true)}
         placeholder={t("shell.search.hint")}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => {
+          setWanted(true);
+          setQ(e.target.value);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && found[0]) open(found[0]);
           if (e.key === "Escape") setQ("");

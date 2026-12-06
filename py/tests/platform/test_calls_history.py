@@ -56,16 +56,16 @@ def test_a_priced_instrument_the_master_list_lacks_gets_no_call_and_no_rank(tmp_
     """A priced symbol the master list does not hold is covered by neither Job, so no call is left unplaced."""
     store = DirReleases(tmp_path)
     model = priced(store, ("AAA", "INE001"))
-    priced(store, ("ABSLLIQUID", "INE000ETF001"), listed=False)
+    priced(store, ("ABSLLIQUID", "INE000E02001"), listed=False)
     assert set(identity_by_symbol(model)) == {"AAA"}
 
 
 def test_an_etf_on_the_master_list_gets_a_call_and_a_rank_like_a_stock(tmp_path):
     store = DirReleases(tmp_path)
-    model = priced(store, ("GOLDETF", "INF000A01010"), kind="etf")
+    model = priced(store, ("GOLDETF", "INE000E01010"), kind="etf")
     assert set(identity_by_symbol(model)) == {"GOLDETF"}
     [call] = stock_call.forecast_rows({"GOLDETF": forecast("GOLDETF", DAY1)}, model)
-    assert (call["isin"], call["exchange"]) == ("INF000A01010", "NSE")
+    assert (call["isin"], call["exchange"]) == ("INE000E01010", "NSE")
 
 
 def test_a_stock_priced_only_by_bse_is_called_and_ranked_on_bse(tmp_path):

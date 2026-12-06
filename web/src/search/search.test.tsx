@@ -1,4 +1,4 @@
-// The search box reads the `search` screen (the master rows) once, then searches in the browser: a stock or an ETF by name,
+// The search box reads the `search` screen (the master rows) once, then searches in the browser (read when the box is first used): a stock or an ETF by name,
 // symbol or ISIN, a fund by name, each with its board (the test shows a word as its key: no words are loaded); one search makes no request.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -70,12 +70,14 @@ describe("search box", () => {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 30));
       });
-      const loaded = n.calls.length;
+      expect(n.calls.filter((u) => u.startsWith("/api/screen/"))).toEqual([]); // opening a page reads no search list
       await userEvent.type(screen.getByRole("searchbox"), text);
       await act(async () => {
         await new Promise((r) => setTimeout(r, 100));
       });
-      expect(n.calls.length).toBe(loaded);
+      expect(n.calls.filter((u) => u.startsWith("/api/screen/"))).toEqual([
+        "/api/screen/r1/search",
+      ]); // one read, however much is typed
     } finally {
       globalThis.fetch = real;
     }
