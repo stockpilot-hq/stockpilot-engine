@@ -90,7 +90,7 @@ class JobClient:
         return out
 
     def put_screen(self, key: str, body: str) -> None:
-        """One write to the screen store (ADR 0020): a screen at `screen:<run>:<name>`, or the run pointer, whose body is JSON text."""
+        """One write to the screen store (ADR 0020): a screen, an overlay or the run pointer (keys: contract/src/keys), whose body is JSON text."""
         self._ok("/api/screens/put", {"key": key, "body": body})
 
     def publish_finish(self, dataset: str, run_id: str, **extra) -> dict:

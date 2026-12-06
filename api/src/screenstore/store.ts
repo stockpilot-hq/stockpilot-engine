@@ -1,16 +1,12 @@
 // The screen store port (ADR 0020): `put(key, bytes)` and `get(key)`, three adapters. Workers KV is live, D1 is the
-// fallback when no namespace is bound, in-memory is the test fixture. Keys: `screen:<run>:<name>`, `pointer:run`,
-// `pointer:overlay:<name>`. Jobs write them; the Worker only reads.
+// fallback when no namespace is bound, in-memory is the test fixture. The keys are made in contract/src/keys. Jobs write
+// them; the Worker only reads.
 import type { Ctx, D1Like } from "../app";
 
 export type ScreenStore = {
   put(key: string, body: string): Promise<void>;
   get(key: string): Promise<string | null>;
 };
-
-export const screenKey = (run: string, name: string) => `screen:${run}:${name}`;
-export const RUN_POINTER_KEY = "pointer:run";
-export const overlayPointerKey = (name: string) => `pointer:overlay:${name}`;
 
 export function memoryScreenStore(): ScreenStore {
   const m = new Map<string, string>();

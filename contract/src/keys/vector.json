@@ -1,0 +1,17 @@
+{
+  "_why": "One list of expected keys, read by the TypeScript test (contract/src/keys/keys.test.ts) and the Python test (py/tests/platform/test_keys.py). The Jobs write these keys and the Worker reads them: both must make the same text.",
+  "cases": [
+    { "key": "screen", "args": ["r1", "today"], "expect": "screen:r1:today" },
+    { "key": "screen", "args": ["platform-7", "stock-22"], "expect": "screen:platform-7:stock-22" },
+    { "key": "runPointer", "args": [], "expect": "pointer:run" },
+    { "key": "overlay", "args": ["prices"], "expect": "pointer:overlay:prices" },
+    { "key": "analyseOverlay", "args": ["tcs"], "expect": "pointer:overlay:analyse.TCS" },
+    { "key": "analyseOverlay", "args": ["M&M"], "expect": "pointer:overlay:analyse.M-and-M" },
+    { "key": "stockScreen", "args": ["TCS"], "expect": "stock-22" },
+    { "key": "stockScreen", "args": ["tcs"], "expect": "stock-22" },
+    { "key": "stockScreen", "args": ["RELIANCE"], "expect": "stock-08" },
+    { "key": "stockScreen", "args": ["M&M"], "expect": "stock-08" },
+    { "key": "stockScreen", "args": ["A"], "expect": "stock-11" },
+    { "key": "stockPart", "args": ["lists", "all"], "expect": "part:lists/all" }
+  ]
+}

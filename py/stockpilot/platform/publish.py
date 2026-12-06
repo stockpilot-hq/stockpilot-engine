@@ -15,6 +15,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from stockpilot import keys_generated as keys
 from stockpilot.io.clock import ist_now
 from stockpilot.io.schemas import validate_section
 
@@ -274,11 +275,15 @@ def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Calla
 
 
 SCREENS_SENT = "screens_sent.json"
-RUN_POINTER = "pointer:run"
+RUN_POINTER = keys.RUN_POINTER   # the key formats are defined once, in contract/src/keys/keys.ts
 
 
 def screen_key(run: str, name: str) -> str:
-    return f"screen:{run}:{name}"
+    return keys.SCREEN.format(run=run, name=name)
+
+
+def stock_part_key(dataset: str, part: str) -> str:
+    return keys.STOCK_PART.format(dataset=dataset, part=part)
 
 
 def current_screens(store) -> dict[str, dict]:
@@ -304,6 +309,15 @@ STOCK_CALL_DAYS = 30  # a stock's shard carries its calls of the last month
 def stock_shard(symbol: str) -> int:
     """The shard a stock lives in: crc32 of its upper-case symbol, as the client's `stockShard` computes."""
     return zlib.crc32(symbol.upper().encode()) % STOCK_SHARDS
+
+
+def _stock_screen(shard: int) -> str:
+    return keys.STOCK_SHARD.format(shard=f"{shard:02d}")
+
+
+def stock_screen_name(symbol: str) -> str:
+    """The screen holding a stock: `stock-07`, as the client's `stockScreenName` makes it."""
+    return _stock_screen(stock_shard(symbol))
 
 
 def _shard_file(n: int) -> str:
@@ -357,13 +371,13 @@ def stock_screens(store) -> dict[str, dict]:
         as_of = max(sec["as_of"] for e in stocks.values() for sec in e.values())
         stocks = {s: {**e, "calls": calls.get(s, [])} for s, e in stocks.items()}
         body = {"version": PAYLOAD_VERSION, "stocks": stocks}
-        key = f"stock-{n:02d}"
+        key = _stock_screen(n)
         out[key] = {"key": key, "as_of": as_of, "hash": hashlib.sha256(_canonical(body)).hexdigest(), "body": body}
     return out
 
 
 def overlay_key(name: str) -> str:
-    return f"pointer:overlay:{name}"
+    return keys.OVERLAY.format(name=name)
 
 
 def analyse_overlay_name(symbol: str) -> str:

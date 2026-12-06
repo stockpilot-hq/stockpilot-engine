@@ -58,7 +58,7 @@ function Inner<T>(p: PaneProps<T>) {
   const qc = useQueryClient();
   const path = p.path ?? (p.route ? routePath(p.route, p.params) : "");
   const q = useQuery({
-    queryKey: ["pane", p.screen ? `screen:${p.screen}` : path],
+    queryKey: p.screen ? ["pane", "screen", p.screen] : ["pane", path],
     // The cache keeps the ETag next to the body, so a persisted answer can be revalidated too.
     queryFn: async () => {
       if (p.screen)

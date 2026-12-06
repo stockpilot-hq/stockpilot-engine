@@ -215,7 +215,11 @@ export function ListPage({
                         aria-pressed={w.star.has(s.id)}
                         aria-label={t("_kit.watchStar")}
                         onClick={() =>
-                          watch.toggleStar(s.id, t("_kit.added"), t("_kit.removed"), s.name)
+                          watch.toggleStar(
+                            { id: s.id, name: s.name, isin: s.isin },
+                            t("_kit.added"),
+                            t("_kit.removed"),
+                          )
                         }
                       >
                         {w.star.has(s.id) ? "★" : "☆"}

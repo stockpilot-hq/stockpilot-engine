@@ -1,7 +1,7 @@
 import { z } from "zod";
-import screensConfig from "../../../config/screens.json" with { type: "json" };
 import { AnalyseResponse } from "../analyse/analyse";
 import { IsoDate, IstTime } from "../core/time";
+import type { StockScreenName } from "../keys/keys";
 import { MarksSeen } from "../marks/marks";
 import {
   IdeasPayload,
@@ -54,29 +54,6 @@ export type ScreenOf<N extends AnyScreenName> = N extends ScreenName
 export const screenShape = (name: AnyScreenName): z.ZodType =>
   name.startsWith("stock-") ? StockShardScreen : SCREENS[name as ScreenName];
 
-/** How many bundles the stocks are hash-sharded into (spec #394; the production measurement may change it). One number in
- *  `config/screens.json`, read here and by the Jobs (py/stockpilot/platform/publish.py). */
-export const STOCK_SHARDS: number = screensConfig.stock_shards;
-
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-const crc32 = (text: string) => {
-  let c = 0xffffffff;
-  for (const b of new TextEncoder().encode(text))
-    c = (CRC_TABLE[(c ^ b) & 0xff] as number) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-};
-
-/** The shard a stock's screen lives in: crc32 of its upper-case symbol, modulo the shard count (as Python's `zlib.crc32`). */
-export const stockShard = (symbol: string) => crc32(symbol.toUpperCase()) % STOCK_SHARDS;
-/** The screen holding a stock: `stock-07`. */
-export const stockScreenName = (symbol: string) =>
-  `stock-${String(stockShard(symbol)).padStart(2, "0")}` as StockScreenName;
-export type StockScreenName = `stock-${string}`;
-
 /** One call as the stock pane reads it from the history: the newest days' calls of the stock, NSE first, every horizon. */
 export const CallLine = z.object({
   made_on: IsoDate,
@@ -113,8 +90,8 @@ export const StockShardScreen = PayloadEnvelope.omit({
 });
 export type StockShardScreen = z.infer<typeof StockShardScreen>;
 
-/** An overlay (ADR 0023) is one bundle at its own pointer, `pointer:overlay:<name>`, read at `overlayPath(name)`. The Jobs'
- *  `overlay_key` and `analyse_overlay_name` (py/stockpilot/platform/publish.py) make the same names. */
+/** An overlay (ADR 0023) is one bundle at its own pointer, `pointer:overlay:<name>`, read at `overlayPath(name)`. The key
+ *  formats are in `keys/keys.ts`. */
 export const overlayPath = (name: string) => `/api/pointer/overlay/${encodeURIComponent(name)}`;
 
 /** The latest price of every stock, laid over the screens by the client. */
@@ -125,9 +102,7 @@ export const PricesOverlay = z.object({
 });
 export type PricesOverlay = z.infer<typeof PricesOverlay>;
 
-/** The Analyse overlay of one stock: the answer the run just stored, the same shape the pane reads from `/api/analyse/:symbol`. */
-export const analyseOverlayName = (symbol: string) =>
-  `analyse.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
+/** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run just stored, the same shape the pane reads from `/api/analyse/:symbol`. */
 export const AnalyseOverlay = AnalyseResponse.shape.call.unwrap();
 export type AnalyseOverlay = z.infer<typeof AnalyseOverlay>;
 

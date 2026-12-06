@@ -10,6 +10,7 @@ from stockpilot.sources import fx
 
 from stockpilot.analysis import tax
 from stockpilot.book import kinds
+from stockpilot.stockref import StockIndex
 
 
 @dataclass
@@ -82,11 +83,20 @@ def _identity(db):
     return ident
 
 
-def _kite(db) -> dict:
+@dataclass
+class KiteHolding:
+    kind: str
+    symbol: str
+    isin: str | None
+    quantity: float
+    avg_price: float
+
+
+def _kite(db) -> list[KiteHolding]:
     snap = last_kite_sync(db)
     rows = db.execute("select kind, symbol, isin, sum(quantity), sum(quantity * avg_price) / sum(quantity) from holdings "
                       "where snapshot_at = ? and quantity > 0 group by all", [snap]).fetchall() if snap else []
-    return {(kinds.canon(k), i or s): (s, q, a) for k, s, i, q, a in rows}
+    return [KiteHolding(kinds.canon(k), s, i, q, a) for k, s, i, q, a in rows]
 
 
 def _statement(db) -> dict:
@@ -130,14 +140,21 @@ def without_dust(positions: list[Position]) -> list[Position]:
 def held(db, as_of: date) -> list[Position]:
     ident, rate, funds = _identity(db), fx.usdinr_on(db, as_of), _funds_by_isin(db)
     rate_on = fx.rate_on(db)
-    grouped: dict[tuple, dict] = {}
+    groups: dict[str, StockIndex] = {}   # per kind: the lots of one stock, found by ISIN first, then symbol
+    grouped: list[dict] = []
     for kind, symbol, isin, acquired_on, qty, cost, currency, estimated in db.execute(
             "select kind, symbol, isin, acquired_on, quantity - closed_quantity, cost_per_unit, coalesce(currency, 'INR'), "
             "coalesce(estimated, false) "
             "from lots where quantity - closed_quantity > 1e-9 order by acquired_on, id").fetchall():
         k = kinds.canon(kind)
-        g = grouped.setdefault((k, isin or symbol), {"kind": k, "symbol": symbol, "isin": isin, "lots": [],
-                                                     "foreign": False, "estimated": 0.0})
+        index = groups.setdefault(k, StockIndex())
+        g = index.find(isin, symbol)
+        if g is None:
+            g = {"kind": k, "symbol": symbol, "isin": isin, "lots": [], "foreign": False, "estimated": 0.0}
+            grouped.append(g)
+        if isin and not g["isin"]:
+            g["isin"] = isin
+        index.add(isin, symbol, g)
         g["estimated"] += qty if estimated else 0.0
         foreign = kinds.is_foreign({"kind": kind, "currency": currency})
         g["foreign"] |= foreign
@@ -146,37 +163,44 @@ def held(db, as_of: date) -> list[Position]:
             cost = cost * day_rate if day_rate else None
         g["lots"].append(Lot(acquired_on, qty, cost, tax.turns_long_term_on(_bucket(funds, kind, isin, currency, acquired_on),
                                                                              acquired_on)))
-    kite, statement = _kite(db), _statement(db)
+    kite_rows, statement = _kite(db), _statement(db)
+    kite: dict[str, StockIndex] = {}
+    for h in kite_rows:
+        kite.setdefault(h.kind, StockIndex()).add(h.isin or (h.symbol if h.kind == "mf" else None), h.symbol, h)
+    matched: set[int] = set()
     out, items = [], []
-    for key, g in grouped.items():
+    for g in grouped:
         lots = g["lots"]
         qty = sum(l.quantity for l in lots)
         cost = (sum(l.quantity * l.cost for l in lots) / qty) if all(l.cost is not None for l in lots) else None
-        symbol, name = ident(g["kind"], g["isin"], kite.get(key, (g["symbol"],))[0])   # the NSE list first
+        hit = kite[g["kind"]].find(g["isin"], g["symbol"]) if g["kind"] in kite else None
+        symbol, name = ident(g["kind"], g["isin"], hit.symbol if hit else g["symbol"])   # the NSE list first
         source, check = "lots", None
-        if kite and not g["foreign"]:        # Kite decides what is owned and how many units; the lots add cost, dates, tax
-            if key not in kite:
+        if kite_rows and not g["foreign"]:   # Kite decides what is owned and how many units; the lots add cost, dates, tax
+            if hit is None:
                 continue                     # Kite has no such holding: the nightly unit check names the gap
-            qty, cost, lots, source, check = _by_kite(kite[key][1], kite[key][2], qty, lots, cost)
-        elif not kite and statement and g["isin"] in statement and abs(statement[g["isin"]] - qty) > 1e-6:
+            matched.add(id(hit))
+            qty, cost, lots, source, check = _by_kite(hit.quantity, hit.avg_price, qty, lots, cost)
+        elif not kite_rows and statement and g["isin"] in statement and abs(statement[g["isin"]] - qty) > 1e-6:
             check = f"The depository statement shows {statement[g['isin']]:g}."
         if g["estimated"] > 1e-9:    # units Kite shows that no document explains yet: the lots carry an estimated one
             check = (check + " " if check else "") + (f"Estimated: {_u(g['estimated'])} units are not in a document yet; "
                                                        "their cost is Kite's average price.")
         out.append(Position(g["kind"], symbol, g["isin"], name, qty, cost, None, source, lots, check))
         items.append({"kind": g["kind"], "symbol": g["symbol"], "isin": g["isin"]})
-    for (k, kid), (symbol, qty, avg) in kite.items():
-        if (k, kid) not in grouped:
-            isin = kid if kid != symbol or k == "mf" else None
-            symbol, name = ident(k, isin, symbol)
-            out.append(Position(k, symbol, isin, name, qty, avg, None, "kite"))
-            items.append({"kind": k, "symbol": symbol, "isin": isin})
+    for h in kite_rows:
+        if id(h) not in matched:
+            kid = h.isin or h.symbol
+            isin = kid if kid != h.symbol or h.kind == "mf" else None
+            symbol, name = ident(h.kind, isin, h.symbol)
+            out.append(Position(h.kind, symbol, isin, name, h.quantity, h.avg_price, None, "kite"))
+            items.append({"kind": h.kind, "symbol": symbol, "isin": isin})
     have = {p.isin for p in out}
     shares = {i for (i,) in db.execute("select isin from stocks where isin is not null").fetchall()}
     for isin, qty in statement.items():
         # With no Kite snapshot the depository statement fills any gap. With one, only a fund Kite cannot see (held at
         # the depository, not in Coin) is added: a share or ETF Kite lacks was sold since the statement.
-        if isin not in have and (not kite or (isin.startswith("INF") and isin in funds and isin not in shares)):
+        if isin not in have and (not kite_rows or (isin.startswith("INF") and isin in funds and isin not in shares)):
             kind = "mf" if isin.startswith("INF") else "equity"
             symbol, name = ident(kind, isin, isin)
             out.append(Position(kind, symbol, isin, name, qty, None, None, "statement"))

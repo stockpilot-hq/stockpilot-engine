@@ -1,0 +1,60 @@
+// The one place that spells a store key (ADR 0020, 0023). The Jobs write these keys and the Worker reads them; the formats are
+// data here, `pnpm gen` writes the same templates into `py/stockpilot/keys_generated.py`, and `vector.json` is the shared test that
+// both languages make the same text. A new key format is added here and nowhere else (keys.test.ts scans for strays).
+import screensConfig from "../../../config/screens.json" with { type: "json" };
+
+/** `{name}` is filled by the caller. `stockShard` is the two-digit shard of a stock: the name of its screen. */
+export const KEY_FORMATS = {
+  screen: "screen:{run}:{name}",
+  runPointer: "pointer:run",
+  overlay: "pointer:overlay:{name}",
+  stockShard: "stock-{shard}",
+  stockPart: "part:{dataset}/{part}",
+} as const;
+
+const fill = (template: string, vars: Record<string, string>) =>
+  template.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] as string);
+
+/** A run, screen or overlay name is one safe token: no `/`, no `:`, no `..`. */
+const TOKEN = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}";
+const pattern = (template: string) =>
+  new RegExp(`^${template.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, TOKEN)}$`);
+
+export const screenKey = (run: string, name: string) => fill(KEY_FORMATS.screen, { run, name });
+export const RUN_POINTER_KEY: string = KEY_FORMATS.runPointer;
+export const overlayPointerKey = (name: string) => fill(KEY_FORMATS.overlay, { name });
+export const stockPartKey = (dataset: string, part: string) =>
+  fill(KEY_FORMATS.stockPart, { dataset, part });
+
+const SCREEN_KEY = pattern(KEY_FORMATS.screen);
+const POINTER_KEYS = [pattern(KEY_FORMATS.runPointer), pattern(KEY_FORMATS.overlay)];
+export const isScreenKey = (key: string) => SCREEN_KEY.test(key);
+export const isPointerKey = (key: string) => POINTER_KEYS.some((p) => p.test(key));
+
+/** The Analyse overlay of one stock: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`). */
+export const analyseOverlayName = (symbol: string) =>
+  `analyse.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
+
+/** How many bundles the stocks are hash-sharded into (spec #394). One number in `config/screens.json`, read here and by the Jobs. */
+export const STOCK_SHARDS: number = screensConfig.stock_shards;
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc32 = (text: string) => {
+  let c = 0xffffffff;
+  for (const b of new TextEncoder().encode(text))
+    c = (CRC_TABLE[(c ^ b) & 0xff] as number) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+
+/** The shard a stock's screen lives in: crc32 of its upper-case symbol, modulo the shard count (as Python's `zlib.crc32`). */
+export const stockShard = (symbol: string) => crc32(symbol.toUpperCase()) % STOCK_SHARDS;
+export type StockScreenName = `stock-${string}`;
+/** The screen holding a stock: `stock-07`. */
+export const stockScreenName = (symbol: string) =>
+  fill(KEY_FORMATS.stockShard, {
+    shard: String(stockShard(symbol)).padStart(2, "0"),
+  }) as StockScreenName;

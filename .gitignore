@@ -12,3 +12,4 @@ api/.generated/
 .local/
 .claude/worktrees/
 .history-cache/
+py/stockpilot/keys_generated.py

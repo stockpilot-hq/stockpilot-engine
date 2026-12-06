@@ -60,7 +60,13 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
                 aria-pressed={w.star.has(e[1])}
                 aria-label={`${t("_kit.watchStar")}: ${e[2]}`}
                 title={t("_kit.watchStar")}
-                onClick={() => watch.toggleStar(e[1], t("_kit.added"), t("_kit.removed"), e[2])}
+                onClick={() =>
+                  watch.toggleStar(
+                    { id: e[1], name: e[2], isin: e[0] },
+                    t("_kit.added"),
+                    t("_kit.removed"),
+                  )
+                }
               >
                 {w.star.has(e[1]) ? "★" : "☆"}
               </button>
