@@ -7,7 +7,7 @@ import { type EventRow, listChange, type StockListRow, type TodayScreen } from "
 import type { OwnerData } from "../screens/screens";
 import { type StockRef, stockIndex } from "../stocks/stockref";
 import { marketLine } from "./marketline";
-import type { TodayCall, TodayResponse } from "./today";
+import type { TodayCall, TodayListed, TodayResponse } from "./today";
 
 export function ownerLens(owner: OwnerData) {
   const watched = stockIndex(
@@ -49,7 +49,7 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     notNow: new Set(mine.filter(lens.isHidden).map((s) => s.symbol)),
   });
   const by = new Map(mine.map((s) => [s.symbol, s]));
-  const calls = made.calls.map((c: HoldCall): TodayCall => {
+  const call = (c: HoldCall): TodayCall | TodayListed => {
     const s = by.get(c.symbol) as StockListRow;
     return {
       symbol: s.symbol,
@@ -63,8 +63,13 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
       change: listChange(s),
       why: c.why as TodayCall["why"],
     };
-  });
-  return { calls, line: made.line };
+  };
+  return {
+    calls: made.calls.map(call) as TodayCall[],
+    keeps: made.keeps.map(call) as TodayListed[],
+    closest: made.closest.map(call) as TodayListed[],
+    line: made.line,
+  };
 }
 
 /** The filings that touch a held or watched stock, in the order the screen gives them (newest first). */
@@ -84,13 +89,15 @@ const NO_STOCKS: StockListRow[] = [];
 export function todayView(screen: TodayScreen | null, owner: OwnerData): TodayResponse {
   const sections = screen?.body.sections ?? {};
   const list = sections.stocks?.stocks ?? NO_STOCKS;
-  const { calls, line } = todayCalls(list, owner);
+  const { calls, keeps, closest, line } = todayCalls(list, owner);
   const days = list
     .filter((s) => calls.some((c) => c.symbol === s.symbol))
     .map((s) => s.call_on ?? "");
   return {
     line,
     calls,
+    keeps,
+    closest,
     as_of: days.reduce<string | null>((a, d) => (d && (!a || d > a) ? d : a), null),
     holdings_as_of: owner.held_as_of,
     events: {
