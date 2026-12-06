@@ -4,6 +4,7 @@
 import { z } from "zod";
 import type { CallChange } from "../calls/calls";
 import { IsoDate } from "../core/time";
+import { MarkChange } from "../marks/marks";
 import { ChartResponse } from "../stocks/stocks";
 
 /** The payload keys. A later ticket adds its screen's key here and a section schema below. */
@@ -365,6 +366,19 @@ export const WatchlistScreen = PayloadEnvelope.extend({
   }),
 });
 export type WatchlistScreen = z.infer<typeof WatchlistScreen>;
+
+/** The marks screen: what changed per stock since the previous published run, the last runs' marks newest first. It holds no
+ * person's data; which marks a person has opened is the owner-data call's `marks_seen`. */
+export const MarksScreen = PayloadEnvelope.extend({
+  key: z.literal("marks"),
+  body: z.object({
+    version: z.literal(1),
+    sections: z.object({
+      changes: z.object({ as_of: IsoDate.nullable(), items: z.array(MarkChange) }),
+    }),
+  }),
+});
+export type MarksScreen = z.infer<typeof MarksScreen>;
 
 /** `stock.news`: the newest 20 stories of the last 14 days that name this stock, newest first. `as_of` is the price day the Part
  *  joins (every stock Part of a run shares it); each story carries its own time. */

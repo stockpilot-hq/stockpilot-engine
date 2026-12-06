@@ -1,15 +1,15 @@
-// Marks (MARKS area): one shared "seen" row per dataset row and run, so opening it clears it for both of us.
+// Marks (MARKS area): what each person has opened of the marks screen. One row per person, stock (`row_key`, an ISIN; `*` for
+// "mark all seen") and run; the newest run per stock is what counts.
 import { primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const markSeen = sqliteTable(
   "mark_seen",
   {
-    dataset: text("dataset").notNull(),
+    person: text("person").notNull(),
     rowKey: text("row_key").notNull(),
     runId: text("run_id").notNull(),
     seenAt: text("seen_at").notNull(),
-    byPerson: text("by_person"),
     isin: text("isin"),
   },
-  (t) => [primaryKey({ columns: [t.dataset, t.rowKey, t.runId] })],
+  (t) => [primaryKey({ columns: [t.person, t.rowKey, t.runId] })],
 );

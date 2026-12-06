@@ -138,6 +138,7 @@ it("says nothing when the owner has nothing, and no money left to count without 
     held_as_of: null,
     not_now: [],
     back_from_snooze: [],
+    marks_seen: {},
     money_left: null,
   });
 });

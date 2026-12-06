@@ -10,11 +10,14 @@ export function StockLink({
   className,
   children,
   label,
+  onOpen,
 }: {
   symbol: string;
   className?: string;
   children: ReactNode;
   label?: string;
+  /** Called when the link is followed (a click of any kind), for a screen that records the stock as opened. */
+  onOpen?: () => void;
 }) {
   const router = useRouter({ warn: false });
   return (
@@ -23,6 +26,7 @@ export function StockLink({
       className={className}
       aria-label={label}
       onClick={(e) => {
+        onOpen?.();
         if (!router || e.defaultPrevented || e.button !== 0) return;
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();

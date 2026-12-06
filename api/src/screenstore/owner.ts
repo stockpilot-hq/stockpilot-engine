@@ -7,10 +7,11 @@ import { latestHoldings } from "../portfolio/store";
 const WEEK_MS = 7 * 86400_000;
 type Rows<T> = Promise<{ results: T[] }>;
 
-export async function readOwner(ctx: Ctx): Promise<OwnerData> {
+/** `person` is whose marks seen to read; the morning email reads for the owner. */
+export async function readOwner(ctx: Ctx, person = "owner"): Promise<OwnerData> {
   const now = istText(ctx.now());
   const month = istDay(ctx.now()).slice(0, 7);
-  const [watch, notNow, back, holdings, budget, spent] = await Promise.all([
+  const [watch, notNow, back, holdings, budget, spent, seen] = await Promise.all([
     ctx.d1
       .prepare("select id, kind, name, isin, added_at from watchlist order by added_at desc")
       .all() as Rows<OwnerData["watch"][number]>,
@@ -36,6 +37,12 @@ export async function readOwner(ctx: Ctx): Promise<OwnerData> {
       )
       .bind(`${month}-01`, `${month}-32`)
       .first() as Promise<{ s: number } | null>,
+    ctx.d1
+      .prepare(
+        "select row_key, max(run_id) as run from mark_seen where person = ? group by row_key",
+      )
+      .bind(person)
+      .all() as Rows<{ row_key: string; run: string }>,
   ]);
   const held = new Map<string, OwnerData["held"][number]>();
   let heldAsOf: string | null = null;
@@ -56,6 +63,7 @@ export async function readOwner(ctx: Ctx): Promise<OwnerData> {
     held_as_of: heldAsOf,
     not_now: notNow.results,
     back_from_snooze: back.results.map((r) => r.symbol),
+    marks_seen: Object.fromEntries(seen.results.map((r) => [r.row_key, r.run])),
     money_left: budget ? budget.amount_inr - (spent?.s ?? 0) : null,
   };
 }

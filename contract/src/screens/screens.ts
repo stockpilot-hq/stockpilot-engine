@@ -2,9 +2,11 @@ import { z } from "zod";
 import screensConfig from "../../../config/screens.json" with { type: "json" };
 import { AnalyseResponse } from "../analyse/analyse";
 import { IsoDate, IstTime } from "../core/time";
+import { MarksSeen } from "../marks/marks";
 import {
   IdeasPayload,
   MarketPayload,
+  MarksScreen,
   PayloadEnvelope,
   StockCall,
   StockChart,
@@ -40,6 +42,7 @@ export const SCREENS = {
   watchlist: WatchlistScreen,
   ideas: IdeasPayload,
   market: MarketPayload,
+  marks: MarksScreen,
 } as const satisfies Record<string, z.ZodType>;
 export type ScreenName = keyof typeof SCREENS;
 /** Every screen a client can read: the named ones and the stock shards. */
@@ -160,6 +163,8 @@ export const OwnerData = z.object({
   ),
   /** Stocks whose 30-day snooze ended within the last week and that are not hidden again. */
   back_from_snooze: z.array(z.string()),
+  /** What this person has opened of the marks: per ISIN the newest run seen, and `*` the run of "mark all seen". */
+  marks_seen: MarksSeen.default({}),
   /** The month's budget less what was bought this month; null when no budget is set. */
   money_left: z.number().nullable(),
 });

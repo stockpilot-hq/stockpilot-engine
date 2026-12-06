@@ -1,4 +1,19 @@
 {
+  "title": "What changed",
+  "headline": "What changed since you last looked",
+  "intro": "Calls, chances, results, announcements and news that moved at the last runs.",
+  "markAll": "Mark all seen",
+  "new": "New since you last looked",
+  "earlier": "Earlier",
+  "none": "Nothing has changed since the last run.",
   "mark.label": "Changed since you last looked",
+  "line.verdict": "The call moved from {from} to {to}.",
+  "line.chance": "The chance moved from {from}% to {to}%.",
+  "line.result": "New results filed: {to}.",
+  "line.announcement": "New announcement: {to}.",
+  "line.news": "In the news: {to}.",
+  "strip.count": "{n} stocks changed since you last looked",
+  "strip.one": "1 stock changed since you last looked",
+  "strip.all": "See what changed",
   "back": "Back from snooze"
 }
