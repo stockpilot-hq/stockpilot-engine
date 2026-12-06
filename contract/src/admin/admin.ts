@@ -9,27 +9,19 @@ export const UsageHit = z.object({
 export type UsageHit = z.infer<typeof UsageHit>;
 export const UsageStored = z.object({ screen: z.string(), button: z.string(), n: z.number() });
 
-export const AdminFreshness = z.object({
-  dataset: z.string(),
+/** One Job of the registry as Admin shows it: the health summary it last posted, and when Try again last asked for it. */
+export const AdminJob = z.object({
   job: z.string(),
-  schedule: z.string(),
-  updated_at: IstTime.nullable(),
-  window_hours: z.number(),
-  state: z.enum(["fresh", "stale", "never"]),
+  group: z.string(),
+  /** `none`: the Job has posted no summary yet. */
+  status: z.enum(["ok", "red", "skipped", "none"]),
+  rows: z.number().nullable(),
+  at: z.string().nullable(),
+  detail: z.string().nullable(),
+  /** When Try again dispatched it, while that is still the latest word on the Job; else null. */
+  requested_at: z.string().nullable(),
 });
-export const AdminRun = z.object({
-  key: z.string(),
-  kind: z.string(),
-  day: z.string(),
-  status: z.enum(["queued", "running", "done", "failed"]),
-  attempts: z.number(),
-  started_at: z.string().nullable(),
-  finished_at: z.string().nullable(),
-  error: z.string().nullable(),
-  /** Median seconds of the kind's last finished runs: the time a running Job is expected to take. */
-  expected_seconds: z.number().nullable().default(null),
-  trail: z.array(z.object({ at: z.string().nullable(), text: z.string() })),
-});
+export type AdminJob = z.infer<typeof AdminJob>;
 export const AdminProblem = z.object({
   id: z.string(),
   at: IstTime,
@@ -54,8 +46,7 @@ export const AdminKey = z.object({
 export const AdminOverview = z.object({
   at: IstTime,
   needs_you: z.array(AdminNeed),
-  freshness: z.array(AdminFreshness),
-  runs: z.array(AdminRun),
+  jobs: z.array(AdminJob),
   problems: z.array(AdminProblem),
   usage: z.array(AdminUsage),
   keys: z.array(AdminKey).default([]),
