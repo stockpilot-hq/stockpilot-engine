@@ -1,7 +1,7 @@
 /* Stock screen, after v2's approved look, on the new tokens. */
 .sk-lp {
   display: grid;
-  grid-template-columns: minmax(0, 32fr) minmax(0, 68fr);
+  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
   gap: var(--sp-4);
   align-items: start;
 }

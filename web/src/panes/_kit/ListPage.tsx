@@ -1,10 +1,12 @@
 // One list page shape for Ideas, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AsOfLine } from "../../panekit/asof";
+import { usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
 import { Detail } from "../stock";
 import { markChangeSeen } from "./changed";
 import { type Fold, useFold } from "./fold";
+import { withPricesNow } from "./pricesnow";
 import { Toast } from "./Toast";
 import type { StockView } from "./types";
 import { Seg, StockRow, StockTable } from "./ui";
@@ -13,11 +15,14 @@ import { useStarsLoaded, useWatch, watch } from "./watch";
 export type Group = { id: string; label: string; sentence?: string; cls: string };
 export type ChipDef = { id: string; label: string; test: (s: StockView) => boolean };
 
+/** The keys that step the selected row: arrows, and j / k as in a mail client. */
+const STEP: Record<string, 1 | -1 | undefined> = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 };
+
 export function ListPage({
   eyebrow,
   title,
   sub,
-  rows,
+  rows: screenRows,
   chips,
   groupOf,
   groupOrder,
@@ -63,6 +68,8 @@ export function ListPage({
   const t = useWords();
   useStarsLoaded();
   const w = useWatch();
+  const prices = usePrices();
+  const rows = useMemo(() => withPricesNow(screenRows, prices), [screenRows, prices]);
   const [chip, setChip] = useState("all");
   const [q, _setQ] = useState("");
   const [view, setView] = useState<"list" | "table">("list");
@@ -91,10 +98,10 @@ export function ListPage({
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
       if (e.key === "Escape") setFull(false);
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const dir = STEP[e.key];
+      if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
       const i = shown.findIndex((x) => x.id === cur?.id);
-      const n =
-        shown[Math.max(0, Math.min(shown.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+      const n = shown[Math.max(0, Math.min(shown.length - 1, i + dir))];
       if (n) {
         e.preventDefault();
         setSel(n.id);
