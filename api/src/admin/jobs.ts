@@ -37,7 +37,7 @@ export async function adminJobs(ctx: Ctx): Promise<AdminJob[]> {
         at: h?.at ?? null,
         detail: h?.detail ?? null,
         // Newer than the Job's last word: the request is still open.
-        requested_at: asked && (!h || asked > h.at) ? asked : null,
+        requested_at: asked && (!h || Date.parse(asked) > Date.parse(h.at)) ? asked : null,
       };
     }),
   );

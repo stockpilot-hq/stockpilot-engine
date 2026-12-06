@@ -91,6 +91,8 @@ it("shows exactly the registry's Jobs with their last summary", async () => {
   const cards = await screen.findAllByTestId("admin-job");
   expect(cards).toHaveLength(3);
   const rank = cards[0] as HTMLElement;
+  expect(rank.className).toContain("s-red");
+  expect(cards[2]?.className).toContain("s-ok");
   expect(rank.textContent).toContain("no prices");
   expect(rank.textContent).toContain("0 rows");
   // What needs a look comes first: red, then a Job with no result yet, then the ones that are fine.
