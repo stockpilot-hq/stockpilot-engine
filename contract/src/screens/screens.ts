@@ -11,8 +11,11 @@ import {
   SearchScreen,
   StockCall,
   StockChart,
+  StockFacts,
+  StockFilings,
   StockHead,
   StockNews,
+  StockNumbers,
   StockRank,
   StockResults,
   TodayScreen,
@@ -92,6 +95,9 @@ export const StockEntry = z.object({
   rank: StockRank.optional(),
   news: StockNews.optional(),
   results: StockResults.optional(),
+  numbers: StockNumbers.optional(),
+  facts: StockFacts.optional(),
+  filings: StockFilings.optional(),
   calls: z.array(CallLine),
 });
 export type StockEntry = z.infer<typeof StockEntry>;

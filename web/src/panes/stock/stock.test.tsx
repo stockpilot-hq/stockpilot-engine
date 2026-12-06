@@ -794,3 +794,138 @@ describe("the Analyse section", () => {
     expect(screen.getByRole("button", { name: "Analysing…" }).hasAttribute("disabled")).toBe(true);
   });
 });
+
+describe("numbers, facts and filings (#442)", () => {
+  const NUMBERS = {
+    as_of: "2026-12-07",
+    symbol: "DEMO",
+    market_cap_cr: 50000,
+    week52: { low: 80, high: 120 },
+    stale: false,
+  };
+  const FACTS = {
+    as_of: "2026-12-07",
+    symbol: "DEMO",
+    sector: "Industrials",
+    industry: "Machinery",
+    about: "Makes widgets for factories.",
+    insiders_pct: 52,
+    stale: false,
+  };
+  const FILINGS = {
+    as_of: "2026-11-26",
+    symbol: "DEMO",
+    filings: [
+      {
+        id: "f1",
+        kind: "dividend",
+        headline: "Demo Ltd: Dividend of Rs 2 a share",
+        url: "https://nse.example/f1",
+        disclosed_at: "2026-11-26T17:30:00+05:30",
+        source: "nse",
+      },
+    ],
+  };
+  const RANK = { as_of: "2026-11-27", symbol: "DEMO", rank: 3, of: 500, score: 0.9 };
+  const quiet = {
+    "/api/flags": { flags: OPEN },
+    "/api/portfolio/trades": { trades: [] },
+    "/api/owner-data": {
+      watch: [],
+      held: [],
+      held_as_of: null,
+      not_now: [],
+      back_from_snooze: [],
+      money_left: null,
+    },
+  };
+
+  it("a large stock's numbers card is filled, each figure with its date", async () => {
+    serve({
+      ...stock({
+        head: HEAD,
+        chart: CHART,
+        numbers: NUMBERS,
+        rank: RANK,
+        results: resultsPart().body,
+      }),
+      ...quiet,
+    });
+    show();
+    const card = await screen.findByTestId("stock-numbers");
+    const text = card.textContent ?? "";
+    expect(text).toContain("₹50,000 crore");
+    expect(text).toContain("7 Dec 2026");
+    expect(text).toContain("41% of the shares traded were taken for delivery");
+    expect(text).toContain("27 Nov 2026");
+    expect(text).toContain("No. 3 of 500");
+    expect(text).toContain("6 times");
+    expect(text).toContain("₹80");
+    expect(text).toContain("₹120");
+    expect(screen.getByTestId("stock-range-marker").getAttribute("style")).toContain("left: 50%");
+  });
+
+  it("an SME stock with nothing to put in a card hides it", async () => {
+    serve({
+      ...stock({ head: { ...HEAD, delivery_pct: null }, chart: CHART }),
+      ...quiet,
+    });
+    show();
+    await screen.findByText("Demo Ltd");
+    await screen.findByTestId("chart");
+    expect(screen.queryByTestId("stock-numbers")).toBeNull();
+    expect(screen.queryByTestId("stock-facts")).toBeNull();
+    expect(screen.queryByTestId("stock-filings")).toBeNull();
+    expect(screen.queryByText("What the company is")).toBeNull();
+  });
+
+  it("the facts card says what the company is, and the filings list is its own announcements", async () => {
+    serve({
+      ...stock({ head: HEAD, chart: CHART, facts: FACTS, filings: FILINGS }),
+      ...quiet,
+    });
+    show();
+    const facts = (await screen.findByTestId("stock-facts")).textContent ?? "";
+    expect(facts).toContain("Makes widgets for factories.");
+    expect(facts).toContain("Industrials");
+    expect(facts).toContain("Machinery");
+    expect(facts).toContain("52%");
+    expect(facts).toContain("7 Dec 2026");
+    const filings = await screen.findByTestId("stock-filings");
+    expect(filings.textContent).toContain("Dividend of Rs 2 a share");
+    expect(filings.textContent).toContain("26 Nov");
+    expect(filings.querySelector("a[href='https://nse.example/f1']")).toBeTruthy();
+  });
+
+  it("one plain sentence sits under the chart", async () => {
+    serve({ ...stock({ head: HEAD, chart: CHART }), ...quiet });
+    show();
+    const say = (await screen.findByTestId("stock-chart-say")).textContent ?? "";
+    expect(say).toBe("Up 2% since 26 Nov, and at its high.");
+  });
+
+  it("follows the v10 order: chart, numbers, our view, facts", async () => {
+    serve({
+      ...stock({
+        head: HEAD,
+        chart: CHART,
+        call: callPart({}).body,
+        calls: [line({})],
+        numbers: NUMBERS,
+        facts: FACTS,
+      }),
+      ...quiet,
+      "/api/analyse/DEMO": { symbol: "DEMO", call: null },
+    });
+    show();
+    const chart = await screen.findByTestId("chart");
+    const numbers = await screen.findByTestId("stock-numbers");
+    const call = await screen.findByTestId("stock-call");
+    const facts = await screen.findByTestId("stock-facts");
+    const before = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(chart, numbers)).toBe(true);
+    expect(before(numbers, call)).toBe(true);
+    expect(before(call, facts)).toBe(true);
+  });
+});

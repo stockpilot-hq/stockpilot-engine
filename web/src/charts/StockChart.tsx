@@ -22,7 +22,6 @@ import {
   addDays,
   bandsOf,
   type Call,
-  chartSentence,
   HORIZON_DAYS,
   monthLabel,
   type Ohlc,
@@ -581,11 +580,6 @@ export function StockChart(props: {
             ))}
         </div>
       </div>
-      {last ? (
-        <p className="sk-sentence" data-testid="chart-sentence">
-          {chartSentence(bars, extras.nf, t)}
-        </p>
-      ) : null}
       <div className="sk-legend">
         <span>
           <i className="ln" style={{ borderColor: "var(--primary)" }} />

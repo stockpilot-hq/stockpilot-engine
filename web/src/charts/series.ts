@@ -232,39 +232,3 @@ export function rebased(bars: Ohlc[], index: (number | null)[], from: number): P
   }
   return out;
 }
-
-const pct = (a: number, b: number) => (b / a - 1) * 100;
-/** The one plain sentence under the chart: the year's move (or the move since our first price, under a year), the lead or lag against
- * the Nifty and, with a full year held, how far the price sits from its 52-week high. `t` looks words up. Empty when there is no price. */
-export function chartSentence(
-  bars: Ohlc[],
-  nf: (number | null)[] | undefined,
-  t: (key: string) => string,
-): string {
-  const last = bars[bars.length - 1];
-  const first = bars[0];
-  if (!last || !first) return "";
-  const yearAgo = addDays(last.time, -365);
-  const full = first.time <= yearAgo;
-  let base = 0;
-  if (full) for (let i = 0; i < bars.length && (bars[i] as Ohlc).time <= yearAgo; i++) base = i;
-  const move = pct((bars[base] as Ohlc).close, last.close);
-  const rounded = Math.round(Math.abs(move));
-  const dir = rounded < 1 ? "flat" : move > 0 ? "up" : "down";
-  const span = t(full ? "stock.sent.year" : "stock.sent.listed");
-  const parts = [t(`stock.sent.${dir}`).replace("{p}", String(rounded)).replace("{span}", span)];
-  const n0 = nf?.[base];
-  const n1 = nf?.[bars.length - 1];
-  if (n0 && n1) {
-    const gap = Math.round(move - pct(n0, n1));
-    const key = gap > 0 ? "stock.sent.ahead" : gap < 0 ? "stock.sent.behind" : "stock.sent.level";
-    parts.push(t(key).replace("{n}", String(Math.abs(gap))));
-  }
-  let text = `${parts.join(", ")}.`;
-  if (full) {
-    const top = rollingRange(bars).hi.at(-1)?.value ?? last.close;
-    const below = Math.round(-pct(top, last.close));
-    text += ` ${t(below < 1 ? "stock.sent.atHigh" : "stock.sent.belowHigh").replace("{p}", String(below))}`;
-  }
-  return text;
-}

@@ -2,15 +2,7 @@ import { describe, expect, it } from "vitest";
 import bn from "../words/stock.bn.json";
 import en from "../words/stock.en.json";
 import { LAYERS, layersAvailable } from "./StockChart";
-import {
-  bandsOf,
-  callFromViews,
-  chartSentence,
-  type Ohlc,
-  rebased,
-  rollingRange,
-  viewRange,
-} from "./series";
+import { bandsOf, callFromViews, type Ohlc, rebased, rollingRange, viewRange } from "./series";
 
 describe("forecast from published calls", () => {
   const row = (h: number, lo: number | null, hi: number | null) => ({
@@ -82,48 +74,6 @@ describe("what the chart shows", () => {
     ]);
     expect(rebased(bars, [10, 11, 12], 1).map((p) => p.value)).toEqual([110, 120]);
     expect(rebased(bars, [null, null, null], 0)).toEqual([]);
-  });
-});
-
-describe("the sentence under the chart", () => {
-  const files = { en, bn } as Record<string, Record<string, string>>;
-  const words = (lang: string) => (k: string) => files[lang]?.[k.replace("stock.", "")] ?? k;
-  const t = words("en");
-  const days = (n: number, close: (i: number) => number) =>
-    Array.from({ length: n }, (_, i): Ohlc => {
-      const d = new Date(Date.UTC(2025, 0, 1) + i * 86400000).toISOString().slice(0, 10);
-      return { time: d, open: close(i), high: close(i), low: close(i), close: close(i), volume: 1 };
-    });
-  it("says the year's move, the lead over the Nifty and the distance from the 52-week high", () => {
-    const bars = days(400, (i) => (i < 200 ? 100 + i : 300 - (i - 200)));
-    const nf = bars.map((_, i) => 1000 + i);
-    expect(chartSentence(bars, nf, t)).toBe(
-      "Down 25% over the past year, 60 points behind the Nifty. It is 66% below its 52-week high.",
-    );
-  });
-  it("says at the high when the last close is the year's top", () => {
-    const bars = days(400, (i) => 100 + i);
-    expect(chartSentence(bars, undefined, t)).toBe(
-      "Up 272% over the past year. It is at its 52-week high.",
-    );
-  });
-  it("says behind the Nifty when the index did better", () => {
-    const bars = days(400, () => 100);
-    const nf = bars.map((_, i) => 1000 + i);
-    expect(chartSentence(bars, nf, t)).toBe(
-      "Little changed over the past year, 35 points behind the Nifty. It is at its 52-week high.",
-    );
-  });
-  it("drops the 52-week part and counts from the first price when under a year is held", () => {
-    const bars = days(100, (i) => 100 + i);
-    expect(chartSentence(bars, undefined, t)).toBe("Up 99% since our first price.");
-  });
-  it("is empty with nothing to say, and reads in Bengali too", () => {
-    expect(chartSentence([], undefined, t)).toBe("");
-    const bars = days(400, (i) => 100 + i);
-    const out = chartSentence(bars, undefined, words("bn"));
-    expect(out).not.toMatch(/\{|stock\./);
-    expect(out).toContain("272");
   });
 });
 

@@ -28,5 +28,7 @@
   "email.owner": "Owner copy",
   "email.father": "Reader copy",
   "email.en": "English",
-  "email.bn": "Bengali"
+  "email.bn": "Bengali",
+  "sec.stock.numbers": "Key numbers",
+  "sec.stock.filings": "Announcements"
 }

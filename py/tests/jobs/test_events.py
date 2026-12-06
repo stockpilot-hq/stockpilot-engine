@@ -398,3 +398,47 @@ def test_an_event_older_than_ninety_days_stays_in_the_table_after_a_run(tmp_path
     kept = {r["id"]: r for r in read_table(store, "events")}
     assert old["id"] in kept, "nothing already in the table is trimmed"
     assert (kept[recent["id"]]["source_kind"], kept[recent["id"]]["region"]) == ("wire", "india"), "a recent row takes the new columns"
+
+
+# ---- the stock's own announcements (#442) ----
+
+def test_a_stock_gets_its_own_filings_newest_first_at_most_ten_with_the_day_of_the_newest():
+    rows = [filing(f"2026-11-{d:02d}", "nse", d) for d in range(1, 13)]
+    bodies = events.filings_of(rows, {ID["FIXALPHA"]: "ALPHA"})
+    body = bodies["ALPHA"]
+    assert body["symbol"] == "ALPHA" and body["as_of"] == "2026-11-12"
+    assert [f["id"] for f in body["filings"]][:2] == ["nse-2026-11-12-12", "nse-2026-11-11-11"] and len(body["filings"]) == 10
+    assert set(body["filings"][0]) == {"id", "kind", "headline", "url", "disclosed_at", "source"}
+
+
+def test_news_and_unplaced_filings_make_no_filings_section():
+    story = {**filing("2026-11-20"), "filing_kind": "", "source": "Mint", "sources": "Mint"}
+    assert events.filings_of([story], {ID["FIXALPHA"]: "ALPHA"}) == {}
+    assert events.filings_of([filing("2026-11-20")], {}) == {}
+
+
+def test_the_run_puts_each_stocks_own_filings_in_its_shard_and_they_fit_the_contract(real_run):
+    import json
+
+    from stockpilot.io.schemas import validate_section
+    from stockpilot.platform.screens import STOCK_SHARDS, _shard_file, stock_shard
+    store, _ = real_run
+    placed = {}
+    for n in range(STOCK_SHARDS):
+        raw = store.get("model", _shard_file(n))
+        for symbol, entry in (json.loads(raw) if raw else {}).items():
+            if "filings" in entry:
+                placed[symbol] = entry["filings"]
+                assert stock_shard(symbol) == n
+    assert placed, "the recorded window has filings for listed stocks"
+    for symbol, body in placed.items():
+        validate_section("stock", "filings", body)
+        assert body["symbol"] == symbol and len(body["filings"]) <= events.FILINGS_SHOWN
+        times = [f["disclosed_at"] for f in body["filings"]]
+        assert times == sorted(times, reverse=True) and body["as_of"] == times[0][:10]
+
+
+def test_a_stocks_filings_come_from_either_exchange_and_the_one_filing_is_not_listed_twice():
+    rows = [filing("2026-11-20", "nse", 1), filing("2026-11-21", "bse", 2), filing("2026-11-22", "nse", 3, sources="nse|bse")]
+    ids = [f["id"] for f in events.filings_of(rows, {ID["FIXALPHA"]: "ALPHA"})["ALPHA"]["filings"]]
+    assert ids == ["nse-2026-11-22-3", "bse-2026-11-21-2", "nse-2026-11-20-1"]

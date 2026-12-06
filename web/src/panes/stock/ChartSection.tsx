@@ -16,11 +16,14 @@ import {
   StockChart,
 } from "../../charts/StockChart";
 import { callFromViews, type Ohlc, withLatestClose } from "../../charts/series";
+import { money, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { fetchPane } from "../../panekit/fetchPane";
+import { fill } from "../../panekit/freshness";
 import { usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
 import { Sec } from "../_kit/ui";
+import { type YearView, yearView } from "./figures";
 import { atClose, Section } from "./Section";
 
 export function barsOfChart(c: Omit<StockChartBody, "as_of">): Ohlc[] {
@@ -67,6 +70,23 @@ export function extrasOfChart(c: Omit<StockChartBody, "as_of">): ChartExtras {
   return { ma50: c.ma50, ma200: c.ma200, nf: c.nf, sx: c.sx };
 }
 
+/** The one plain sentence under the chart: the year's move and where the price is against the year's high. */
+export function chartSentence(v: YearView, t: (key: string) => string): string {
+  const up = v.change >= 0;
+  const head = fill(t(`stock.cs.${up ? "up" : "down"}.${v.since ? "since" : "year"}`), {
+    n: Math.abs(v.change).toFixed(0),
+    day: v.since ? shortDay(v.since) : "",
+  });
+  return v.belowHigh < 1
+    ? fill(t("stock.cs.atHigh"), { head })
+    : fill(t("stock.cs.below"), {
+        head,
+        g: v.belowHigh.toFixed(0),
+        high: money(v.high),
+        day: shortDay(v.highOn),
+      });
+}
+
 function ChartBody({
   symbol,
   screenBars,
@@ -97,13 +117,24 @@ function ChartBody({
         )
       : null;
   const trades = useMemo(() => (tr ? chartTradesOf(tr.trades, symbol) : []), [tr, symbol]);
+  const t = useWords();
+  const year = useMemo(() => yearView(bars), [bars]);
   const up = levels?.up ?? null;
   const down = levels?.down ?? null;
   const has = levels !== null;
   const steady = useMemo(() => (has ? { up, down } : null), [has, up, down]);
   const { ma50, ma200, nf, sx } = extras;
   const columns = useMemo(() => ({ ma50, ma200, nf, sx }), [ma50, ma200, nf, sx]);
-  return <StockChart bars={bars} call={call} trades={trades} extras={columns} levels={steady} />;
+  return (
+    <>
+      <StockChart bars={bars} call={call} trades={trades} extras={columns} levels={steady} />
+      {year ? (
+        <p className="note" data-testid="stock-chart-say">
+          {chartSentence(year, t)}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 export function ChartSection({ symbol }: { symbol: string }) {

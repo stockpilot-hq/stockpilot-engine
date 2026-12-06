@@ -16,14 +16,7 @@
     "today": ["auth", "feedback", "trades", "pointer", "screen", "owner_data"],
     "watchlist": ["auth", "trades", "pointer", "screen", "owner_data"],
     "ideas": ["auth", "trades", "pointer", "screen", "owner_data"],
-    "stock": [
-      "auth",
-      "analyse",
-      "trades",
-      "pointer",
-      "screen",
-      "owner_data"
-    ],
+    "stock": ["auth", "analyse", "trades", "pointer", "screen", "owner_data"],
     "market": ["auth", "pointer", "screen"],
     "portfolio": ["auth", "portfolio", "trades", "pointer", "screen", "owner_data"]
   },
@@ -141,7 +134,7 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 3,
-      "_why": "#406 (ADR 0025): the news feeds and the NSE and BSE filings merge into the `events` model table (a release asset, no D1 rows); the events section's screen is one KV write through the signed door, as announcements was. The Market news section is news_tag's",
+      "_why": "#406 (ADR 0025): the news feeds and the NSE and BSE filings merge into the `events` model table (a release asset, no D1 rows); the events section's screen is one KV write through the signed door, as announcements was. #442: each stock's own filings (its `filings` section, newest 10) go into the stock shards in the same write. The Market news section is news_tag's",
       "kv_writes": 1
     },
     "stock_chart": {
@@ -183,7 +176,8 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "#436: the weekly group (one run a week, 2,600 quoteSummary calls at one a second, about 45 minutes). Its `fundamentals` model table (about 15 rows a stock) is a release asset: no D1 row, no screen, no KV write. The run record and health report are the Job runtime's, counted in 'run records'"
+      "_why": "#436: the weekly group (one run a week, 2,600 quoteSummary calls at one a second, about 45 minutes). Its `fundamentals` model table (about 15 rows a stock) is a release asset: no D1 row. #442: its `numbers` and `facts` sections go into the stock shard screens (KV writes, no database row; one run a week). The run record and health report are the Job runtime's, counted in 'run records'",
+      "kv_writes": 1
     },
     "corporate_actions": {
       "platform": true,
@@ -195,7 +189,7 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "#382, #388: it keeps the `results` model table (a release asset, every quarter of every stock) and the XBRL files it fetched (raw files, release assets); its `results` section for each stock with a filing goes into the stock shard screens (KV writes, no database row)",
+      "_why": "#442: runs weekly in its own `results` group. #382, #388: it keeps the `results` model table (a release asset, every quarter of every stock) and the XBRL files it fetched (raw files, release assets); its `results` section for each stock with a filing goes into the stock shard screens (KV writes, no database row)",
       "kv_writes": 1
     },
     "morning run": {

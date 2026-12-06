@@ -275,7 +275,17 @@ export const IdeasPayload = PayloadEnvelope.extend({
 export type IdeasPayload = z.infer<typeof IdeasPayload>;
 
 /** The sections of a stock's payload, one body each in its stock's shard. */
-export const STOCK_SECTIONS = ["head", "chart", "call", "rank", "news", "results"] as const;
+export const STOCK_SECTIONS = [
+  "head",
+  "chart",
+  "call",
+  "rank",
+  "news",
+  "results",
+  "numbers",
+  "facts",
+  "filings",
+] as const;
 export const StockSection = z.enum(STOCK_SECTIONS);
 export type StockSection = z.infer<typeof StockSection>;
 
@@ -478,6 +488,51 @@ export const StockResults = z.object({
 });
 export type StockResults = z.infer<typeof StockResults>;
 
+/** `stock.numbers` (the fundamentals Job, weekly): the market value in rupees crore and the 52-week low and high, each null when the
+ *  source gave none. `as_of` is the day the oldest of these figures was read; `stale` when any was kept from an earlier read. A stock
+ *  with neither figure has no numbers section. */
+export const StockNumbers = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  market_cap_cr: z.number().nullable(),
+  week52: z.object({ low: z.number(), high: z.number() }).nullable(),
+  stale: z.boolean(),
+});
+export type StockNumbers = z.infer<typeof StockNumbers>;
+
+/** `stock.facts` (the fundamentals Job, weekly): what the company is: sector, industry, one sentence about it and the percent held by
+ *  promoters and insiders. Each null when the source gave none; `as_of` and `stale` as in `numbers`. */
+export const StockFacts = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  sector: z.string().nullable(),
+  industry: z.string().nullable(),
+  about: z.string().nullable(),
+  insiders_pct: z.number().nullable(),
+  stale: z.boolean(),
+});
+export type StockFacts = z.infer<typeof StockFacts>;
+
+/** `stock.filings` (the events Job): the stock's own exchange announcements, newest first, at most 10. `as_of` is the day of the newest. */
+export const StockFilings = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  filings: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        kind: z.string(),
+        headline: z.string().min(1),
+        url: z.string(),
+        disclosed_at: z.string().min(1),
+        source: z.string().min(1),
+      }),
+    )
+    .min(1)
+    .max(10),
+});
+export type StockFilings = z.infer<typeof StockFilings>;
+
 const stockEnvelope = <S extends StockSection, B extends z.ZodType>(section: S, body: B) =>
   z.object({
     key: z.literal("stock"),
@@ -498,6 +553,12 @@ export const StockNewsPayload = stockEnvelope("news", StockNews);
 export type StockNewsPayload = z.infer<typeof StockNewsPayload>;
 export const StockResultsPayload = stockEnvelope("results", StockResults);
 export type StockResultsPayload = z.infer<typeof StockResultsPayload>;
+export const StockNumbersPayload = stockEnvelope("numbers", StockNumbers);
+export type StockNumbersPayload = z.infer<typeof StockNumbersPayload>;
+export const StockFactsPayload = stockEnvelope("facts", StockFacts);
+export type StockFactsPayload = z.infer<typeof StockFactsPayload>;
+export const StockFilingsPayload = stockEnvelope("filings", StockFilings);
+export type StockFilingsPayload = z.infer<typeof StockFilingsPayload>;
 export const StockRankPayload = stockEnvelope("rank", StockRank);
 export type StockRankPayload = z.infer<typeof StockRankPayload>;
 /** Every payload section's shape, once, keyed `<payload key>.<section>` (ADR 0026, design C1). `pnpm gen` writes each as
@@ -521,4 +582,7 @@ export const PAYLOAD_SECTIONS = {
   "stock.rank": StockRank,
   "stock.news": StockNews,
   "stock.results": StockResults,
+  "stock.numbers": StockNumbers,
+  "stock.facts": StockFacts,
+  "stock.filings": StockFilings,
 } as const satisfies Record<string, z.ZodType>;

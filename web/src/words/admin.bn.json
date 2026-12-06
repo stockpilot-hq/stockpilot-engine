@@ -28,5 +28,7 @@
   "email.owner": "মালিকের কপি",
   "email.father": "পাঠকের কপি",
   "email.en": "ইংরেজি",
-  "email.bn": "বাংলা"
+  "email.bn": "বাংলা",
+  "sec.stock.numbers": "প্রধান সংখ্যা",
+  "sec.stock.filings": "ঘোষণা"
 }
