@@ -4,7 +4,8 @@
 - its sector: the middle figure of the other stocks in its Yahoo sector (five or more).
 Each comparison is None when its source gave too little, and a stock with neither has no section. "Below" and "above" mean more than 15% under or over
 the middle figure. A history point needs four consecutive quarters on one basis (consolidated or standalone, never a mix) adding to a profit, a close
-within a week of the quarter end, and no split or bonus in the year before it (EPS filed before it and the close after it are on different share counts)."""
+within a week of the quarter end, and no split or bonus from the year before it until the last of those four quarters was filed (EPS filed before
+a split and the close after it, or the close before it and EPS filed after it, are on different share counts)."""
 from bisect import bisect_right
 from datetime import date, timedelta
 from statistics import median
@@ -14,6 +15,7 @@ MAX_POINTS = 20  # five years
 MIN_PEERS = 5
 NEAR = 0.15
 CLOSE_WITHIN_DAYS = 7
+FILING_LAG_DAYS = 90  # when a quarter has no filing day on record
 YEAR_DAYS = 365
 
 
@@ -42,7 +44,8 @@ def own_history(quarters: list[dict], closes: list[tuple[date, float]], split_da
             continue
         eps = sum(r["eps"] for r in year)
         end = q["period_end"]
-        if eps <= 0 or any(end - timedelta(days=YEAR_DAYS) < ex <= end for ex in split_days):
+        filed = max((r.get("filed_on") or end + timedelta(days=FILING_LAG_DAYS)) for r in year)
+        if eps <= 0 or any(end - timedelta(days=YEAR_DAYS) < ex <= filed for ex in split_days):
             continue
         close = _close_on(days, closes, end)
         if close:

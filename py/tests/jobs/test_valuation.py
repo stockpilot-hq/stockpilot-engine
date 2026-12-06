@@ -32,7 +32,7 @@ def quarter_ends(n, last=date(2026, 9, 30)):
 def history(n=12, eps=5.0, price=300.0, basis="consolidated"):
     """n quarters of EPS and a close on each quarter end: the trailing four quarters add to 4 x eps, so the PE at every point is price / (4 x eps)."""
     ends = quarter_ends(n)
-    quarters = [{"period_end": e, "basis": basis, "eps": eps} for e in ends]
+    quarters = [{"period_end": e, "basis": basis, "eps": eps, "filed_on": e + timedelta(days=45)} for e in ends]
     closes = [(e, price) for e in ends]
     return quarters, closes
 
@@ -84,6 +84,14 @@ def test_a_split_or_bonus_in_the_year_before_a_quarter_end_drops_that_point():
     got = go(pe=24.0, quarters_closes=(quarters, closes), splits=[ex])
     assert got["own"]["points"] == 17 - 4
     assert go(pe=24.0, n=20, splits=[date(2001, 1, 1)])["own"]["points"] == 17
+
+
+def test_a_split_after_the_quarter_end_but_before_it_was_filed_drops_that_point():
+    quarters, closes = history(20)
+    end = quarters[10]["period_end"]
+    kept = lambda ex: [d for d, _ in valuation.own_history(quarters, closes, [ex])]  # noqa: E731
+    assert end not in kept(end + timedelta(days=20)), "EPS filed after the split is on the new share count, the close on the quarter end is not"
+    assert end in kept(end + timedelta(days=60)), "a split after the filing leaves that point alone"
 
 
 def test_only_the_last_twenty_quarter_ends_count():
@@ -150,7 +158,7 @@ def model():
                  {"isin": f"I{i}", "symbol": sym, "field": "sector", "number": None, "text": sector, "as_of": date.fromisoformat(AS_OF), "stale": 0}]
     prices = [price("I0", "ALPHA", c[0], c[1]) for c in closes] + [price("I0", "ALPHA", last, 300.0)]
     return Tables(fundamentals=fund, master=[{"isin": f"I{i}", "kind": "stock"} for i in range(7)], prices_raw=prices,
-                  results=[{"isin": "I0", "period_end": q["period_end"], "basis": q["basis"], "eps": q["eps"]} for q in quarters],
+                  results=[{"isin": "I0", "period_end": q["period_end"], "basis": q["basis"], "eps": q["eps"], "filed_on": q["period_end"] + timedelta(days=40)} for q in quarters],
                   corporate_actions=[{"isin": "I0", "ex_date": date(2001, 1, 1), "kind": "split", "amount": None, "share_factor": 2.0}])
 
 

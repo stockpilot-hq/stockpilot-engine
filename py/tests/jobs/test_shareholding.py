@@ -128,3 +128,14 @@ def test_a_stock_with_one_quarter_has_no_change_and_a_stock_with_none_has_no_sec
 
 def test_the_job_follows_the_master_list_and_nothing_else():
     assert shareholding.READS == ("master",) and shareholding.OUTPUT.table == "shareholding" and shareholding.OUTPUT.revisable
+
+
+def test_a_quarter_missing_between_the_last_two_leaves_the_change_out(tmp_path):
+    store = stocked(tmp_path)
+    assert go(store, X2([row("AAA", "2026-03-31", 50), row("AAA", "2026-09-30", 52)])).ok
+    assert sections(store)["AAA"]["change_pp"] is None
+
+
+def test_filings_none_of_which_a_stock_answers_to_fail_the_run(tmp_path):
+    store = stocked(tmp_path)
+    assert not go(store, X2([row("ZZZ", "2026-09-30", 40)])).ok

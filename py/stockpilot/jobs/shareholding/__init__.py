@@ -19,6 +19,7 @@ from stockpilot.platform.job import Extra, Item, Output, Section, Source, Window
 HOST = "https://www.nseindia.in/api/corporate-share-holdings-master"
 YEARS = 3  # windows of a year each; 8 quarters plus the lateness of filings and revisions
 KEEP = 8  # quarters in the section
+MAX_GAP_DAYS = 125  # between two quarter ends that follow each other
 READS = ("master",)
 AFTER: tuple[str, ...] = ()
 
@@ -106,7 +107,7 @@ def also(rows, raw, tables):
 
 
 def _some(rows, raw):
-    return None if rows or getattr(rows, "unplaced", 0) else "shareholding: no filing in the answers could be read, so the feed's shape has changed"
+    return None if rows else "shareholding: no filing in the answers could be read and placed on a stock, so the feed's shape has changed"
 
 
 OUTPUT = Output(table="shareholding", key=("isin", "period_end"), columns=COLUMNS, invariants=(_some,), revisable=True)
@@ -117,7 +118,9 @@ def build(rows: list[dict], symbol: str) -> dict | None:
     if not rows:
         return None
     newest = sorted(rows, key=lambda r: str(r["period_end"]))[-KEEP:]
-    change = round(newest[-1]["promoter_pct"] - newest[-2]["promoter_pct"], 2) if len(newest) > 1 else None
+    # the change is "on the quarter before": a missing quarter in between (more than four months apart) leaves it out
+    gap = (newest[-1]["period_end"] - newest[-2]["period_end"]).days if len(newest) > 1 else None
+    change = round(newest[-1]["promoter_pct"] - newest[-2]["promoter_pct"], 2) if gap is not None and gap <= MAX_GAP_DAYS else None
     return {"as_of": str(newest[-1]["period_end"]), "symbol": symbol,
             "quarters": [{"period_end": str(r["period_end"]), "promoter_pct": round(r["promoter_pct"], 2)} for r in newest], "change_pp": change}
 

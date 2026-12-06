@@ -177,7 +177,7 @@ def _valuation(model) -> dict[str, dict]:
         if "sector" in f and "pe" in f and f["pe"]["number"] > 0 and f["sector"]["text"]:
             peers.setdefault(f["sector"]["text"], []).append((symbol, f["pe"]["number"]))
     filed: dict[str, list[dict]] = {}
-    for r in model.rows("results", ["isin", "period_end", "basis", "eps"]):
+    for r in model.rows("results", ["isin", "period_end", "basis", "eps", "filed_on"]):
         filed.setdefault(r["isin"], []).append(r)
     wanted = {isin_of[s] for s in fields if isin_of[s] in filed and "pe" in fields[s]}
     closes = {isin: [(d["date"], d["close"]) for d in one_per_day(prices)] for isin, _, prices in stocks_by_isin(model) if isin in wanted} if wanted else {}
