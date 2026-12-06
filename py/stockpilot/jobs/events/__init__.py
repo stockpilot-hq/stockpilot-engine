@@ -1,5 +1,6 @@
-"""events: everything public that can move a stock, one append-only table (ADR 0024, 0025): news from 12 Google News topic feeds and
-6 publisher feeds, and exchange filings (NSE, BSE) -> model table `events`, and the `events` section Today's Events reads.
+"""events: everything public that can move a stock, one append-only table kept forever (ADR 0024, 0025, 0027): news from Google News topic
+feeds (India, US and UK editions) and Indian and world publisher feeds, and exchange filings (NSE, BSE) -> model table `events`, and the
+`events` section Today's Events reads. Each event has a `source_kind` (filing, wire, blog) and a `region` (india, world).
 
 Each source is an adapter (`news`, `exchange`) that reads its raw files into reports, each tagged with its source. One merge step
 (`merge`) turns the reports into events: a happening told by two sources is one row listing both. A row carries `known_from`, the
@@ -22,10 +23,12 @@ SOURCES = [s for a in ADAPTERS for s in a.SOURCES]
 
 COLUMNS = {"id": "string", "title": "string", "url": "string", "text_ref": "string", "source": "string", "sources": "string",
            "isins": "string", "keys": "string", "published_at": "string", "known_from": "date", "type": "string", "filing_kind": "string",
-           "summary": "string", "thumbnail": "string"}
+           "summary": "string", "thumbnail": "string", "source_kind": "string", "region": "string"}
+SOURCE_KINDS = ("filing", "wire", "blog")
+REGIONS = ("india", "world")
 ISIN = re.compile(r"IN[A-Z0-9]{10}")
 SOURCES_SHOWN = ("nse", "bse")
-KEEP_DAYS = 90  # a report older than this against the newest one is not taken in
+STALE_FEED_DAYS = 90  # a report older than this against the newest one is a stale feed and is not taken in; nothing already in the table is ever trimmed (ADR 0027)
 WINDOW_DAYS = 3  # the Events section holds the newest filing day and the two before it
 MAX_EVENTS = 300
 
@@ -36,15 +39,29 @@ def transform(raw, tables):
     if not fresh:
         return []
     newest = max(datetime.fromisoformat(r["published_at"]) for r in fresh)
-    fresh = [r for r in fresh if newest - datetime.fromisoformat(r["published_at"]) <= timedelta(days=KEEP_DAYS)]  # a stale feed (months old) adds nothing
+    fresh = [r for r in fresh if newest - datetime.fromisoformat(r["published_at"]) <= timedelta(days=STALE_FEED_DAYS)]  # a stale feed (months old) adds nothing
     since = min(datetime.fromisoformat(r["published_at"]) for r in fresh) - timedelta(hours=merge.SAME_EVENT_HOURS)
-    known = [r for r in tables.get("events", []) if datetime.fromisoformat(r["published_at"]) >= since]
+    known = [_kinds(r) for r in tables.get("events", []) if datetime.fromisoformat(r["published_at"]) >= since]
     return merge.merge(known, fresh)
+
+
+def _kinds(row: dict) -> dict:
+    """A row written before the table had `source_kind` and `region` was a filing or an Indian wire story: it takes those."""
+    return {**row, "source_kind": row.get("source_kind") or ("filing" if row["filing_kind"] else "wire"), "region": row.get("region") or "india"}
+
+
+def for_haiku(row: dict) -> bool:
+    """Code decides what Haiku reads: a news story from India, or a world story that names a listed stock. A world story that names none
+    stays in the World section untagged. A filing is not a story. Rows from before `region` existed are Indian."""
+    return not row["filing_kind"] and (row.get("region") != "world" or bool(row["isins"]))
 
 
 def also(rows, raw, tables):
     notes = {**news.notes(raw), **exchange.notes(raw, tables)}
+    master = {"master": tables.get("master", [])}
+    fetched = sum(1 for r in news.reports(raw, master))
     stories = [r for r in rows if not r["filing_kind"]]
+    notes["haiku"] = f"{fetched} stories fetched, {len(stories)} after merging duplicates, {sum(1 for r in stories if for_haiku(r))} sent to Haiku"
     notes["stories"] = f"{len(stories)} touched, {sum(1 for r in stories if r['isins'])} naming a stock, {sum(1 for r in stories if r['thumbnail'])} with a picture"
     known = {r["isin"] for r in tables.get("master", [])}
     notes["isin_not_in_master"] = len({i for r in rows for i in r["isins"].split(merge.SEP) if i} - known)
@@ -57,6 +74,8 @@ def _valid(rows, raw):
             return f"event {r['id']} has no title, or a story link or picture that is not https"
         if r["filing_kind"] and not ISIN.fullmatch(r["isins"].split(merge.SEP)[0]):
             return f"filing {r['id']} names no valid isin ({r['isins']!r})"
+        if r["source_kind"] not in SOURCE_KINDS or r["region"] not in REGIONS or (r["filing_kind"] and r["source_kind"] != "filing"):
+            return f"event {r['id']} has source kind {r['source_kind']!r} and region {r['region']!r}"
         try:
             datetime.fromisoformat(r["published_at"])
         except ValueError:
