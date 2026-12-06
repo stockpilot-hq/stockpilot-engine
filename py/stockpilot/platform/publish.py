@@ -177,7 +177,7 @@ PAYLOAD_TAG = "payloads"
 
 
 def publish_payloads(store, files: dict[str, bytes]) -> int:
-    """Payload files (screen payload Parts), each written only when its bytes differ from the release asset's. Returns files written."""
+    """Payload files (search index files), each written only when its bytes differ from the release asset's. Returns files written."""
     have = store.assets(PAYLOAD_TAG)
     written = 0
     for name, data in sorted(files.items()):

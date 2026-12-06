@@ -1,6 +1,6 @@
 """The Analyse Job: one stock, public data only, a call with English and Bengali from one model call.
 
-The button starts it through the Job runtime. Inputs come from the Worker's Job-only read of the stock's published Parts (name, daily closes, the code's
+The button starts it through the Job runtime. Inputs come from the Worker's Job-only read of the stock's shard screen entry (name, daily closes, the code's
 call, the stories tagged to it); the brief carries no holding or tax field (the browser adds those lines on the device). The model's answer
 is checked before it is stored; a rejected, refused or missing answer leaves the code-only call standing."""
 import re

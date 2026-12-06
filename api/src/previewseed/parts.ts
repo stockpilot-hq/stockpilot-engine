@@ -25,7 +25,7 @@ export function stockParts<T extends { symbol: string }>(rows: T[], asOf: string
 export const smallParts = (rows: unknown[]): PartBody[] => [{ part: "all", body: { rows } }];
 
 /** A small dataset whose rows carry one heavy field read for one row at a time (a fund's NAVs or holdings; py/stockpilot/
- * parts.py DETAIL): the list part `all` without the field, and detail slices `d0000`.. of {id, field}, the slice of a
+ * the old Python Parts layout): the list part `all` without the field, and detail slices `d0000`.. of {id, field}, the slice of a
  * row being crc32(id) % n. `perSlice` rows go in a slice. */
 export function keyedParts<T extends { id: string }>(
   rows: T[],
