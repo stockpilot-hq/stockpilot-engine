@@ -15,20 +15,12 @@ from stockpilot.platform.releases import DirReleases
 DAY = "2026-12-03"
 
 
-class Sink:
-    def __init__(self):
-        self.sent: list[tuple[str, dict]] = []
-
-    def publish(self, key: str, envelope: dict) -> None:
-        self.sent.append((key, envelope))
-
-
 def jobs():
     return [Job.from_module("prices_nse", prices_nse), Job.from_module("indices", indices)]
 
 
-def go(store, sink=None, start="2026-11-27", end=DAY):
-    return run(jobs(), releases=store, env=REAL_ENV, start=start, end=end, payload_sink=sink)
+def go(store, start="2026-11-27", end=DAY):
+    return run(jobs(), releases=store, env=REAL_ENV, start=start, end=end)
 
 
 def table(store, name):
@@ -72,14 +64,16 @@ def test_breadth_counts_the_days_eq_stocks(real_run):
     assert next(i for i in sec["indices"] if i["name"] == "Nifty 50")["pe"] == 20.89
 
 
-def test_payload_is_sent_once_and_only_when_it_changed(tmp_path):
-    store, sink = DirReleases(tmp_path / "rel"), Sink()
-    go(store, sink)
-    [(key, env)] = sink.sent
-    assert key == "market" and env["as_of"] == DAY and set(env) == {"key", "as_of", "built_at", "hash", "body"}
+def test_the_market_screen_carries_the_section_and_only_changes_when_its_content_does(tmp_path):
+    from helpers import screen
+
+    store = DirReleases(tmp_path / "rel")
+    go(store)
+    env = screen(store, "market")
+    assert env["key"] == "market" and env["as_of"] == DAY and set(env) == {"key", "as_of", "built_at", "hash", "body"}
     assert "indices" in env["body"]["sections"] and len(env["hash"]) == 64
-    go(store, sink)
-    assert len(sink.sent) == 1  # same content, same hash: nothing is written again
+    go(store)
+    assert screen(store, "market")["hash"] == env["hash"]  # same content, same hash: nothing is sent again
 
 
 def test_a_day_with_prices_but_no_index_close_is_named():

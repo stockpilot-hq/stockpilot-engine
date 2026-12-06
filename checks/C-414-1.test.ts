@@ -9,15 +9,10 @@ const ROOT = new URL("../api/src/", import.meta.url).pathname;
 const PUBLIC_READERS =
   /from\s+["'](\.\.?\/)+(publish\/(read|parts)|calls\/latest|stocks\/info)["']/;
 
-/** Folders and files that may read the Parts. Holdings reads them until it moves to a screen (v4.1). */
+/** Folders and files that may read the Parts. */
 const ALLOWED: Record<string, string> = {
   "publish/": "the Parts adapter itself and the publish door",
   "previewseed/": "writes the invented seed, reads nothing for a request",
-  "calls/latest.ts":
-    "the portfolio overview's call lookup, until Holdings moves to a screen (v4.1)",
-  "stocks/info.ts":
-    "the portfolio overview's name and price lookup, until Holdings moves to a screen (v4.1)",
-  "portfolio/overview.ts": "the Holdings screen, until it moves to a screen (v4.1)",
   "analyse/routes.ts": "one stored Analyse answer for the stock the owner asked about",
   "calendar/routes.ts": "the Jobs' market-open question, signed, not a screen read",
 };

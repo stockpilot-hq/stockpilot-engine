@@ -11,9 +11,9 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
-from .job import Policy
+from .job import Policy, Session
 
 
 @dataclass(frozen=True)
@@ -45,13 +45,21 @@ class Refused(Exception):
     """The source refused after every retry; another runner may still get it."""
 
 
+def _headers(h) -> dict:
+    """Lower-cased headers; every Set-Cookie is kept, one per line."""
+    out = {k.lower(): v for k, v in h.items()}
+    if cookies := h.get_all("set-cookie"):
+        out["set-cookie"] = "\n".join(cookies)
+    return out
+
+
 def urllib_transport(req: Request) -> Response:
     r = urllib.request.Request(req.url, headers={"user-agent": "stockpilot-job", **req.headers})
     try:
         with urllib.request.urlopen(r, timeout=60) as res:
-            return Response(res.status, res.read(), {k.lower(): v for k, v in res.headers.items()})
+            return Response(res.status, res.read(), _headers(res.headers))
     except urllib.error.HTTPError as e:
-        return Response(e.code, e.read() or b"", {k.lower(): v for k, v in e.headers.items()})
+        return Response(e.code, e.read() or b"", _headers(e.headers))
     except OSError as e:  # timeout, reset: treated as a refusal that retries
         return Response(599, str(e).encode())
 
@@ -127,9 +135,11 @@ def record_into(root: str | Path, inner: Transport) -> Transport:
 class Client:
     """One runner's view of one source. Thread-safe: the fan-out pool shares it."""
 
-    def __init__(self, transport: Transport, policy: Policy, runner: str, sleep: Callable[[float], None] = time.sleep):
-        self.transport, self.policy, self.runner, self.sleep = transport, policy, runner, sleep
+    def __init__(self, transport: Transport, policy: Policy, runner: str, sleep: Callable[[float], None] = time.sleep, signin=None):
+        self.transport, self.policy, self.runner, self.sleep, self.signin = transport, policy, runner, sleep, signin
         self._lock = threading.Lock()
+        self._session_lock = threading.Lock()
+        self._session: Session | None = None
         self._next = 0.0
         self._failures = 0
 
@@ -143,6 +153,18 @@ class Client:
         if wait > 0:
             self.sleep(wait)
 
+    def _plain(self, url: str, headers: dict | None = None) -> Response:
+        self._pace()
+        return self.transport(Request(url, {**self.policy.headers, **(headers or {})}, self.runner))
+
+    def _signed_in(self) -> Session | None:
+        if not self.signin:
+            return None
+        with self._session_lock:
+            if self._session is None:
+                self._session = self.signin(self._plain)
+            return self._session
+
     def get(self, url: str, validators: dict | None = None) -> Response:
         """The 200 or 304 answer. Raises Missing (404) or Refused; ReplayMiss passes straight through."""
         headers = dict(self.policy.headers)
@@ -155,8 +177,25 @@ class Client:
         for attempt in range(max(1, self.policy.retries)):
             if self._failures >= self.policy.breaker:
                 raise Refused(f"circuit open after {self._failures} failures ({reason})")
+            try:
+                session = self._signed_in()
+            except Exception as e:  # no cookie or crumb: a refusal like any other
+                reason = f"sign-in failed: {e}"
+                with self._lock:
+                    self._failures += 1
+                continue
+            asked, sent = url, headers
+            if session:
+                asked = url + ("&" if "?" in url else "?") + urlencode(session.params) if session.params else url
+                sent = {**headers, **session.headers}
             self._pace()
-            res = self.transport(Request(url, headers, self.runner))
+            res = self.transport(Request(asked, sent, self.runner))
+            if res.status in self.policy.halt:
+                with self._lock:
+                    self._failures = self.policy.breaker
+                raise Refused(f"HTTP {res.status}: the source said slow down; stopped")
+            if res.status == 401 and self.signin:
+                self._session = None  # the crumb went stale: sign in again on the next try
             if res.status == 404:
                 raise Missing("404 no file")
             bad = None

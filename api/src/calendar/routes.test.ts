@@ -1,4 +1,4 @@
-// The calendar routes read the `calendar` Parts through the read module (spec 293, ticket 303).
+// The calendar routes read the `calendar` Part of the current run.
 import { describe, expect, it } from "vitest";
 import { publishPartsTo, smallParts } from "../previewseed/parts";
 import { makeApp } from "../testkit";

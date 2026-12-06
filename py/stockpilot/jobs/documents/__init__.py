@@ -18,6 +18,7 @@ from stockpilot.platform.releases import DirReleases
 from .read import Document, Unreadable, read
 
 DATASET = "documents"
+TABLE = "document_trades"  # the kept table the ingest door writes the trades to
 ACCOUNT = "primary"
 BATCH = 5000  # the ingest door's most rows in one call
 REASONS = ("password", "unknown", "empty", "broken")
@@ -54,7 +55,7 @@ def build(door, upload_id: str, pan: str, today: date) -> Job:
         lots = [r for r in rows if "acquired_on" in r]
         run_id, written = new_run_id(DATASET), 0
         for i in range(0, len(trades), BATCH):
-            written += door.write_rows(DATASET, run_id, trades[i:i + BATCH]).get("written", 0)
+            written += door.write_rows(TABLE, run_id, trades[i:i + BATCH]).get("written", 0)
         if lots:
             written += door.load_outside_india([], lots)["lots_written"]
         return written

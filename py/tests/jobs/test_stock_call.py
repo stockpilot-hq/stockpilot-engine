@@ -179,45 +179,29 @@ def test_every_recorded_stock_has_a_call_that_says_no_view_yet_because_a_year_is
         assert [s["key"] for s in b["sentences"]] == ["why_none"]
 
 
-def test_the_call_is_the_same_stocks_as_the_chart_and_the_sink_gets_a_part_each(recorded):
+def test_the_call_is_the_same_stocks_as_the_chart_and_every_stock_gets_its_call_in_its_shard(recorded):
     from stockpilot.jobs import stock_chart
     from stockpilot.platform import Job
-    from stockpilot.platform.publish import publish_stock_sections
+    from stockpilot.platform.screens import current_screens, publish
 
-    class Sink:
-        def publish_stock(self, as_of, parts):
-            self.as_of, self.parts = as_of, parts
-
-    sink = Sink()
-    sent = publish_stock_sections(recorded[0], Job.from_module("stock_call", stock_call), sink)
-    assert sink.as_of == DAY and sent == len(sink.parts) == 30
-    env = sink.parts["reliance.call"]
-    assert (env["key"], env["symbol"], env["section"], env["as_of"]) == ("stock", "RELIANCE", "call", DAY) and len(env["hash"]) == 64
-    assert env["body"]["verdict"] == "No view yet"
+    assert publish(recorded[0], Job.from_module("stock_call", stock_call), [], lambda: "now") == 30
+    stocks = {s: e for screen in current_screens(recorded[0]).values() if screen["key"].startswith("stock-") for s, e in screen["body"]["stocks"].items()}
+    assert stocks["RELIANCE"]["call"]["as_of"] == DAY and stocks["RELIANCE"]["call"]["verdict"] == "No view yet"
     assert set(stock_chart.SECTIONS[1].build(recorded[1])) == set(stock_call.SECTIONS[0].build(recorded[1]))
 
 
 def test_the_platform_runs_the_job_after_its_prices_and_indices(recorded):
-    from helpers import REAL_END, REAL_ENV, REAL_START
+    from helpers import REAL_END, REAL_ENV, REAL_START, screen
 
     from stockpilot.jobs import indices, master, prices_nse
     from stockpilot.platform import Job, run
 
-    class Sink:
-        parts = {}
-
-        def publish(self, key, envelope):
-            pass
-
-        def publish_stock(self, as_of, parts):
-            self.parts = parts
-
-    sink = Sink()
     mods = {"stock_call": stock_call, "indices": indices, "prices_nse": prices_nse, "master": master}  # out of order on purpose
     reports = {r.name: r for r in run([Job.from_module(n, m) for n, m in mods.items()], releases=recorded[0], env=REAL_ENV,
-                                      start=REAL_START, end=REAL_END, payload_sink=sink)}
+                                      start=REAL_START, end=REAL_END)}
     assert reports["stock_call"].ok, reports["stock_call"].error
-    assert reports["stock_call"].payloads_sent == len(sink.parts) == 30 and "tcs.call" in sink.parts
+    assert reports["stock_call"].sections_built == 30
+    assert screen(recorded[0], "stock-118")["body"]["stocks"]["TCS"]["call"]["symbol"] == "TCS"
 
 
 def test_a_job_that_finds_a_thin_fitted_forecast_fails_instead_of_publishing_it(monkeypatch, recorded):

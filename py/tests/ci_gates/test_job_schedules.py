@@ -123,13 +123,14 @@ def test_every_job_that_runs_the_platform_generates_the_contract_schemas_first()
                 assert any(g < i for g in gens), f"{path.name}: job {job_id} runs the platform without generating the schemas first"
 
 
-def test_every_registered_runtime_job_is_a_kind_the_door_accepts():
-    """A runtime Job (`run(ctx)`, no SOURCES) opens its run with /api/job/begin, which refuses a kind outside the contract's JobKind
-    (`feeds` was refused with 400 by the first live morning run, 5 Dec)."""
+def test_the_contracts_job_kinds_are_the_registry():
+    """The door refuses a Job kind the contract does not hold (`feeds` was refused with 400 by the first live morning run, 5 Dec). The contract
+    derives `JobKind` from `config/jobs.json`, so a registered Job is always accepted; a Job folder with no registry line, or a line with no
+    folder, fails here."""
     import json
-    import re
 
-    kinds = set(re.findall(r'"(\w+)"', (ROOT / "contract/src/core/jobs.ts").read_text().split("JobKind = z.enum([")[1].split("]);")[0]))
     registry = json.loads((ROOT / "config/jobs.json").read_text())
-    runtime = [n for n in registry if "\nSOURCES" not in (ROOT / f"py/stockpilot/jobs/{n}/__init__.py").read_text()]
-    assert [n for n in runtime if n not in kinds] == []
+    jobs_ts = (ROOT / "contract/src/core/jobs.ts").read_text()
+    assert "config/jobs.json" in jobs_ts and 'z.enum([' not in jobs_ts.split("JobKind")[1].split("export type")[0]
+    folders = sorted(p.name for p in (ROOT / "py/stockpilot/jobs").iterdir() if p.is_dir() and not p.name.startswith("__"))
+    assert folders == sorted(registry)

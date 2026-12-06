@@ -5,8 +5,12 @@ from datetime import date
 import pytest
 from fake_runtime_worker import KEY, FakeRuntimeWorker
 from stockpilot.io import Door
-from stockpilot.runtime import JobClient, JobRefused, parse_range, row_id, run_job, stable_rows
+from stockpilot.runtime import JobClient, JobRefused, parse_range, run_job
 from stockpilot.runtime.progress import Progress
+
+
+TRADE = {"account": "main", "source": "statement", "trade_key": "t1", "source_ref": "r1", "kind": "stock", "symbol": "AAA",
+         "isin": None, "side": "buy", "trade_date": "2026-11-27", "quantity": 1.0, "price": 10.0}
 
 
 def door(worker):
@@ -24,13 +28,6 @@ def test_range_defaults_to_the_day_and_checks_order():
         parse_range("27/11/2026", None, today)
 
 
-def test_row_ids_depend_on_the_natural_key_only():
-    assert row_id("holiday", "2026-12-25") == row_id("holiday", "2026-12-25")
-    assert row_id("holiday", "2026-12-25") != row_id("holiday", "2026-12-26")
-    rows = [{"id": "b", "n": 1}, {"id": "a", "n": 2}, {"id": "b", "n": 3}]
-    assert stable_rows(rows) == [{"id": "a", "n": 2}, {"id": "b", "n": 3}]
-
-
 def test_progress_lines_are_numbered_from_one_without_gaps():
     out = io.StringIO()
     p = Progress("r1", out)
@@ -43,19 +40,19 @@ def test_progress_lines_are_numbered_from_one_without_gaps():
         p.line("bad", "maybe")
 
 
-def test_a_job_begins_publishes_and_ends():
+def test_a_job_begins_keeps_its_rows_and_ends():
     w = FakeRuntimeWorker()
     out = io.StringIO()
 
     def handler(ctx):
-        ctx.publish("calendar", [{"id": "x", "kind": "holiday"}], source="test", as_of="2026-11-27")
+        ctx.record("document_trades", [TRADE])
         return "ok then"
 
     run_id = run_job("feeds", handler, door=door(w), day="2026-11-27", out=out)
     assert w.runs["feeds|all|2026-11-27"]["status"] == "done"
     assert w.runs["feeds|all|2026-11-27"]["run_id"] == run_id
-    assert list(w.rows["calendar"]) == ["x"]
-    assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4, 5]  # started, parts, published, result, rows written
+    assert [r["trade_key"] for r in w.ingested["document_trades"]] == ["t1"]
+    assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4]  # started, kept, result, rows written
     assert "usually about 12 seconds" in out.getvalue()
 
 
@@ -80,80 +77,29 @@ def test_a_refused_begin_runs_nothing():
     assert err.value.status == 423 and ran == []
 
 
-def test_a_second_identical_job_is_refused_and_a_rerun_leaves_the_same_rows():
+def test_a_second_identical_job_is_refused_until_it_is_rerun():
     w = FakeRuntimeWorker()
-    rows = [{"id": row_id("h", "2026-12-25"), "kind": "holiday"}, {"id": row_id("h", "2026-12-26"), "kind": "holiday"}]
-
-    def handler(ctx):
-        ctx.publish("calendar", rows + rows[:1], source="test")   # a duplicate row in the batch is sent once
-
-    run_job("feeds", handler, door=door(w), day="2026-11-27", start="2026-11-20", end="2026-11-27", out=io.StringIO())
-    first = dict(w.rows["calendar"])
+    first = lambda: run_job("feeds", lambda ctx: "ok", door=door(w), day="2026-11-27", out=io.StringIO())
+    first()
     with pytest.raises(JobRefused):
-        run_job("feeds", handler, door=door(w), day="2026-11-27", out=io.StringIO())
-    run_job("feeds", handler, door=door(w), day="2026-11-27", start="2026-11-20", end="2026-11-27", rerun=True, out=io.StringIO())
-    assert w.rows["calendar"] == first and len(first) == 2
-
-
-def test_publish_writes_parts_before_the_finish_and_reports_rows():
-    w = FakeRuntimeWorker()
-    def handler(ctx):
-        ctx.publish("calendar", [{"id": "b"}, {"id": "a"}], source="t")
-        return "ok"
-    run_job("feeds", handler, door=door(w), out=io.StringIO(), run_id="calendar-20261127-aaaa0001")
-    parts = w.parts[("calendar", "calendar-20261127-aaaa0001")]
-    assert set(parts) == {"meta", "all"} and parts["meta"]["rows"] == 2
-    paths = [c[1] for c in w.calls]
-    assert paths.index("/api/publish/parts") < paths.index("/api/publish/finish")
-    end = w.runs["feeds|all|*"]
-    assert end["status"] == "done"
+        first()
+    run_job("feeds", lambda ctx: "ok", door=door(w), day="2026-11-27", rerun=True, out=io.StringIO())
+    assert w.runs["feeds|all|2026-11-27"]["status"] == "done"
 
 
 def test_every_job_run_ends_with_a_line_naming_the_rows_it_wrote():
     w = FakeRuntimeWorker()
-
-    def handler(ctx):
-        ctx.publish("calendar", [{"id": "b"}, {"id": "a"}], source="t")
-        return "ok"
     out = io.StringIO()
-    run_job("feeds", handler, door=door(w), out=out)
+    run_job("feeds", lambda ctx: ctx.record("document_trades", [TRADE]) and "ok", door=door(w), out=out)
     last = [json.loads(x) for x in out.getvalue().splitlines()][-1]
-    assert last["text"].startswith("rows written: ") and int(last["text"].split(": ")[1]) >= 2
-
-
-def test_a_dataset_with_no_layout_writes_no_parts():
-    w = FakeRuntimeWorker()
-    run_job("history", lambda ctx: ctx.publish("history", [{"id": "1"}], source="t") and "ok", door=door(w), out=io.StringIO())
-    assert w.part_calls == []
-
-
-def test_a_publish_sends_parts_and_a_finish_and_no_row_route():
-    w = FakeRuntimeWorker()
-    run_job("feeds", lambda ctx: ctx.publish("calendar", [{"id": "a"}, {"id": "b"}], source="t", as_of="2026-11-27") and "ok",
-            door=door(w), out=io.StringIO())
-    routes = {path for _, path in w.calls if path.startswith("/api/publish/")}
-    assert routes == {"/api/publish/parts", "/api/publish/finish"}
-    assert w.finished["calendar"]["rows"] == 2 and w.finished["calendar"]["as_of"] == "2026-11-27"
-
-
-def test_a_run_summary_dataset_keeps_its_row_in_the_run_record_and_writes_no_part():
-    w = FakeRuntimeWorker()
-    run_job("record", lambda ctx: ctx.publish("history", [{"id": "2026-11-27", "day": "2026-11-27", "scored": 40}], source="t") and "ok",
-            door=door(w), out=io.StringIO())
-    assert w.part_calls == []
-    assert w.finished["history"]["summary"] == {"id": "2026-11-27", "day": "2026-11-27", "scored": 40}
-
-
-TRADE = {"account": "main", "source": "statement", "trade_key": "t1", "source_ref": "r1", "kind": "stock", "symbol": "AAA",
-         "isin": None, "side": "buy", "trade_date": "2026-11-27", "quantity": 1.0, "price": 10.0}
+    assert last["text"] == "rows written: 1"
 
 
 def test_a_kept_record_goes_through_the_ingest_door_not_the_publish_door():
     w = FakeRuntimeWorker()
-    run_job("documents", lambda ctx: ctx.record("documents", [TRADE]) and "ok",
+    run_job("documents", lambda ctx: ctx.record("document_trades", [TRADE]) and "ok",
             door=door(w), out=io.StringIO())
-    assert [r["trade_key"] for r in w.ingested["documents"]] == ["t1"]
-    assert not any(path.startswith("/api/publish/") for _, path in w.calls)
+    assert [r["trade_key"] for r in w.ingested["document_trades"]] == ["t1"]
 
 
 def test_a_failed_job_reports_error_and_a_missing_route_changes_nothing():
@@ -188,16 +134,6 @@ def test_trading_only_exits_quietly_on_a_shut_day(monkeypatch, capsys):
     assert entry.main(["screen", "--trading-only"]) == 0
     assert "not a trading day" in capsys.readouterr().out
     assert w.runs == {}
-
-
-def test_parts_go_in_requests_of_about_a_megabyte():
-    from stockpilot.runtime import JobClient
-    w = FakeRuntimeWorker()
-    parts = {f"s{i:04d}": {"rows": ["x" * 40_000]} for i in range(60)}
-    out = JobClient(door(w)).publish_parts("facts", "r1", parts)
-    assert out["written"] == 60 and len(w.part_calls) >= 2
-    assert all(len(c["parts"]) <= 25 for c in w.part_calls)
-    assert all("expected_rows" not in c for c in w.part_calls)
 
 
 def test_the_trading_gate_reports_skipped_and_runs_anyway_when_the_worker_cannot_answer(monkeypatch, capsys):

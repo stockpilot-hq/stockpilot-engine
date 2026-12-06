@@ -7,7 +7,7 @@ const NOW = () => new Date("2026-11-28T06:00:00Z"); // 11:30 IST
 
 it("a rerun of a Job out of tries starts it", async () => {
   const t = await jobsApp({ now: NOW });
-  const first = await t.begin({ kind: "calendar", run_id: "c1" });
+  const first = await t.begin({ kind: "indices", run_id: "c1" });
   expect(first.status).toBe(200);
   await t.end("c1", "failed", "boom");
   await t.db
@@ -19,9 +19,9 @@ it("a rerun of a Job out of tries starts it", async () => {
   };
 
   // Out of tries: a plain begin is a duplicate.
-  expect((await t.begin({ kind: "calendar", run_id: "c2" })).status).toBe(409);
+  expect((await t.begin({ kind: "indices", run_id: "c2" })).status).toBe(409);
 
-  const again = await t.begin({ kind: "calendar", run_id: "c3", rerun: true });
+  const again = await t.begin({ kind: "indices", run_id: "c3", rerun: true });
   expect(again.status).toBe(200);
   expect((await t.run(key.key)).status).toBe("running");
 });

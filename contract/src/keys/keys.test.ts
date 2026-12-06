@@ -8,7 +8,6 @@ import {
   overlayPointerKey,
   RUN_POINTER_KEY,
   screenKey,
-  stockPartKey,
   stockScreenName,
 } from "./keys";
 import vector from "./vector.json";
@@ -19,7 +18,6 @@ const make: Record<string, (a: string, b: string) => string> = {
   overlay: (name) => overlayPointerKey(name),
   analyseOverlay: (symbol) => overlayPointerKey(analyseOverlayName(symbol)),
   stockScreen: (symbol) => stockScreenName(symbol),
-  stockPart: (dataset, part) => stockPartKey(dataset, part),
 };
 
 describe("key formats", () => {

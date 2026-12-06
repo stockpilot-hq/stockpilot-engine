@@ -1,0 +1,74 @@
+{
+ "quoteSummary": {
+  "result": [
+   {
+    "assetProfile": {
+     "sector": "Industrials",
+     "industry": "Machinery",
+     "longBusinessSummary": "Makes widgets."
+    },
+    "price": {
+     "marketCap": {
+      "raw": 500000000000.0,
+      "fmt": "500000000000.0"
+     }
+    },
+    "summaryDetail": {
+     "trailingPE": {
+      "raw": 21.5,
+      "fmt": "21.5"
+     },
+     "dividendRate": {
+      "raw": 2.5,
+      "fmt": "2.5"
+     },
+     "fiftyTwoWeekLow": {
+      "raw": 100.0,
+      "fmt": "100.0"
+     },
+     "fiftyTwoWeekHigh": {
+      "raw": 180.0,
+      "fmt": "180.0"
+     },
+     "beta": {
+      "raw": 0.9,
+      "fmt": "0.9"
+     }
+    },
+    "defaultKeyStatistics": {
+     "priceToBook": {
+      "raw": 3.1,
+      "fmt": "3.1"
+     },
+     "trailingEps": {
+      "raw": 14.2,
+      "fmt": "14.2"
+     },
+     "heldPercentInsiders": {
+      "raw": 0.52,
+      "fmt": "0.52"
+     },
+     "beta": {
+      "raw": 0.9,
+      "fmt": "0.9"
+     }
+    },
+    "financialData": {
+     "profitMargins": {
+      "raw": 0.11,
+      "fmt": "0.11"
+     },
+     "operatingMargins": {
+      "raw": 0.15,
+      "fmt": "0.15"
+     },
+     "debtToEquity": {
+      "raw": 45.0,
+      "fmt": "45.0"
+     }
+    }
+   }
+  ],
+  "error": null
+ }
+}

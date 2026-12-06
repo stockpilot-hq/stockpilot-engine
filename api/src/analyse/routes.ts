@@ -1,12 +1,12 @@
-// Analyse: the Job's read of public inputs for one stock (the stock payload's Parts), the Job's write of one
+// Analyse: the Job's read of public inputs for one stock (its entry in the stock's shard screen), the Job's write of one
 // call per stock and day, and the person's read of that call. Nothing here knows what anyone holds.
-import { AnalyseCall, analyseCallCheck, type StockSection, stockPart } from "@stockpilot/contract";
+import { AnalyseCall, analyseCallCheck } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istDay, istText, rawBody } from "../app";
 import { expectedSeconds, getJob, jobKey } from "../jobs/runtime";
-import { readCurrent } from "../publish/parts";
 import { dispatchJob, queueJob } from "../schedule/dispatch";
+import { readStockEntries } from "../screenstore/reader";
 
 const KIND = "analyse";
 const SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}$/;
@@ -35,29 +35,16 @@ const shape = (r: Stored) => ({
 export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
 
-  // What the Job reads for one stock: the parts the pane itself shows (name, daily closes, the code's call, the stories tagged to
+  // What the Job reads for one stock: the sections the pane itself shows (name, daily closes, the code's call, the stories tagged to
   // it with their impact lines). Public data only; nothing here knows what anyone holds.
   app.get("/api/analyse/inputs/:symbol", ctx.guard.ingest, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
     if (!SYMBOL.test(symbol)) return c.json({ error: "bad symbol" }, 400);
-    const part = async <T>(section: StockSection) =>
-      (await readCurrent<{ body: T }>(ctx, "payload_stock", stockPart(symbol, section)))?.body
-        .body ?? null;
-    const [head, chart, call, news] = await Promise.all([
-      part<{ name: string }>("head"),
-      part<{ d: string[]; c: number[] }>("chart"),
-      part<Record<string, unknown>>("call"),
-      part<{
-        stories: {
-          id: string;
-          title: string;
-          stocks: { symbol: string; direction: string; why_en: string }[];
-        }[];
-      }>("news"),
-    ]);
+    const entry = (await readStockEntries(ctx, [symbol])).get(symbol);
+    const { head, chart, call, news } = entry ?? {};
     return c.json({
       name: head?.name ?? "",
-      call,
+      call: call ?? null,
       history: (chart?.d ?? []).map((date, i) => ({ date, close: chart?.c[i] ?? null })),
       news: (news?.stories ?? []).flatMap((s) => {
         const mine = s.stocks.find((x) => x.symbol === symbol);

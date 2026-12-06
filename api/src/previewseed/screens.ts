@@ -4,9 +4,9 @@
 // Run after `seedPreview`; running it again replaces its own rows. `now` is the clock (the seed is the same each day).
 
 import { istDay, istText } from "../app";
-import { crc32 } from "../publish/read";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
-import { keyedParts, smallParts, stockParts } from "./parts";
+import { crc32, keyedParts, smallParts, stockParts } from "./parts";
+import { type ShardStock, shardWrites } from "./shards";
 
 type D1 = {
   prepare(sql: string): { bind(...v: unknown[]): unknown };
@@ -384,6 +384,7 @@ export async function seedScreens(
     [];
   let histDates: string[] = [];
   const callRows: Record<string, unknown>[] = [];
+  const shardStocks: ShardStock[] = [];
   cos.forEach((c, k) => {
     const series = historyOf(c, k, days);
     const tail = series.slice(-50);
@@ -393,6 +394,22 @@ export async function seedScreens(
       exchange: "NSE",
       c: histDates.map((d) => tail.find((h) => h.date === d)?.close ?? null),
       p: tail.at(-1)?.prev_close ?? null,
+    });
+    shardStocks.push({
+      symbol: c.symbol,
+      name: c.name,
+      isin: `DEMO${pad(k)}000000`,
+      close: tail.at(-1)?.close ?? c.price,
+      prev_close: tail.at(-1)?.prev_close ?? null,
+      call:
+        c.chance === null
+          ? null
+          : {
+              verdict: c.verdict,
+              chance: c.chance,
+              could_rise_to: r2(c.price * 1.12),
+              sell_at_once_at: r2(c.price * 0.88),
+            },
     });
     for (const h of series)
       out.push(
@@ -785,6 +802,17 @@ export async function seedScreens(
       "short",
     ),
   );
+
+  // The stocks' shard screens of one demo run, in the screen store's D1 fallback table.
+  out.push(q("delete from screen_store"));
+  for (const [key, body] of shardWrites(shardStocks, last))
+    out.push(
+      q(
+        "insert into screen_store (key, body) values (?, ?) on conflict(key) do update set body = excluded.body",
+        key,
+        body,
+      ),
+    );
 
   for (let i = 0; i < out.length; i += 200) await d1.batch(out.slice(i, i + 200) as never[]);
   return { stocks: cos.length };

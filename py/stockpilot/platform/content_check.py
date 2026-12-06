@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from .publish import ModelReader, _canonical, current_screens, table_years
+from .publish import ModelReader, table_years
+from .screens import _canonical, current_screens
 
 FIRST_FILE = "1994-11-03"  # the exchange's first daily file: a stock listed before it can have no older price
 SHARD_MAX_BYTES = 3_000_000  # a stock shard past this is a slow first open: raise `stock_shards` in config/screens.json

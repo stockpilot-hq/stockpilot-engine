@@ -27,15 +27,13 @@ from .publish import (
     check_rows,
     merge_existing,
     publish_payloads,
-    publish_screen_payloads,
-    publish_screens,
-    publish_stock_sections,
     publish_table,
     read_table,
 )
 from .raw_store import RawStore
 from .releases import raw_name, raw_tag
 from .report import Gap, JobReport, post_summaries
+from .screens import publish, publish_screens
 from .watermark import Watermarks
 
 STATE = "_state.json"
@@ -69,7 +67,7 @@ class _Fetch:
         with self._lock:
             key = (source, runner)
             if key not in self._clients:
-                self._clients[key] = Client(self.transport, self.job.sources[source].policy, runner, self.sleep)
+                self._clients[key] = Client(self.transport, self.job.sources[source].policy, runner, self.sleep, self.job.sources[source].signin)
             return self._clients[key]
 
     def _stored(self, source: str, item: Item) -> Raw | None:
@@ -236,10 +234,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                     rep.rows_written += len(more)
             rep.rows_written += publish_payloads(ctx["store"], dict(extra.payloads))
             rep.notes.update(extra.notes)
-        if job.screen_sections:
-            rep.payloads_sent = publish_screen_payloads(ctx["store"], job, merge_existing(ctx["store"], job.output, []), ctx["payload_sink"], lambda: ist_now().isoformat(timespec="seconds"))
-        if job.stock_sections:
-            rep.payloads_sent += publish_stock_sections(ctx["store"], job, ctx["payload_sink"])
+        if job.screen_sections or job.stock_sections:
+            rep.sections_built = publish(ctx["store"], job, merge_existing(ctx["store"], job.output, []), lambda: ist_now().isoformat(timespec="seconds"))
     except ReplayMiss as e:
         rep.ok, rep.error = False, f"no recording: {e}"
     except Exception as e:
@@ -299,7 +295,7 @@ def run(
         reports[job.name] = _run_job(job, ctx, wm, http, failed)
     if not leg:
         _save_state(releases, wm, http)
-        if hasattr(payload_sink, "put") and any(j.screen_sections or j.stock_sections for j in jobs):  # a sink that takes no screens (a test's counter) is skipped
+        if payload_sink is not None and any(j.screen_sections or j.stock_sections for j in jobs):
             publish_screens(releases, payload_sink, payload_sink.run_id)
     out = [reports[j.name] for j in jobs]
     if door is not None and not leg:

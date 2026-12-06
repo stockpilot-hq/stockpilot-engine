@@ -4,7 +4,8 @@ from datetime import date
 from pathlib import Path
 
 from stockpilot.platform.content_check import problems
-from stockpilot.platform.publish import MODEL_TAG, current_screens
+from stockpilot.platform.publish import MODEL_TAG
+from stockpilot.platform.screens import current_screens
 from stockpilot.platform.releases import DirReleases
 
 MORNING = {"events", "rank"}
@@ -51,12 +52,12 @@ def shard_store(tmp_path, blob_bytes):
     from types import SimpleNamespace
 
     from stockpilot.platform.job import Job, Output, Section
-    from stockpilot.platform.publish import publish_stock_sections
+    from stockpilot.platform.screens import publish
 
     body = {"as_of": "2026-12-03", "symbol": "TCS", "name": "x" * blob_bytes, "isin": "INE000A01010", "exchange": "NSE", "close": 1.0, "prev_close": 1.0, "delivery_pct": None}
     section = Section("stock", "head", lambda model: {"TCS": body}, stock=True)
     store = DirReleases(tmp_path)
-    publish_stock_sections(store, Job.from_module("j", SimpleNamespace(SOURCES=(), transform=lambda raw: [], OUTPUT=Output("t", ("k",), {"k": "string"}), SECTIONS=(section,))), None)
+    publish(store, Job.from_module("j", SimpleNamespace(SOURCES=(), transform=lambda raw: [], OUTPUT=Output("t", ("k",), {"k": "string"}), SECTIONS=(section,))), [], lambda: "t")
     return store
 
 

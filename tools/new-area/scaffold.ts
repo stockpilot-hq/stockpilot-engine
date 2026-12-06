@@ -1,17 +1,13 @@
 // `pnpm new-area <name>`: every area starts from the same shape and touches no file outside its own
-// folders and contract/ (story 149). `--registry` adds the dataset's line to the shared registry.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// folders and contract/ (story 149).
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const NAME = /^[a-z][a-z0-9]{1,23}$/;
 const stamp = (d: Date) => d.toISOString().replace(/[-:T]/g, "").slice(0, 14);
 const Pascal = (s: string) => s[0]?.toUpperCase() + s.slice(1);
 
-export function scaffold(
-  root: string,
-  name: string,
-  opts: { registry?: boolean; now?: Date } = {},
-): string[] {
+export function scaffold(root: string, name: string, opts: { now?: Date } = {}): string[] {
   if (!NAME.test(name)) throw new Error(`area name "${name}" must be lowercase letters and digits`);
   const P = Pascal(name);
   const ts = stamp(opts.now ?? new Date());
@@ -82,25 +78,5 @@ export default pane;
     writeFileSync(join(root, rel), text);
   }
   const written = Object.keys(files);
-  if (opts.registry) {
-    const reg = join(root, "contract/src/datasets.ts");
-    const text = readFileSync(reg, "utf8");
-    const end = text.lastIndexOf("} as const satisfies");
-    if (end < 0) throw new Error("contract/src/datasets.ts has no registry to add to");
-    const line = `  ${name}: {
-    name: "${name}",
-    job: "nightly",
-    table: "${name}",
-    schedule: "set when the area's Job exists",
-    freshnessHours: 48,
-    checks: { row: ["id is not empty", "at is IST"], run: [] },
-    recomputable: false,
-    row: ${P}Row,
-  },
-`;
-    const withImport = `import { ${P}Row } from "./${name}/${name}";\n${text.slice(0, end)}${line}${text.slice(end)}`;
-    writeFileSync(reg, withImport);
-    written.push("contract/src/datasets.ts");
-  }
   return written;
 }

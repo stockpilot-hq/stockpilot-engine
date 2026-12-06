@@ -11,16 +11,9 @@ def real_run(tmp_path_factory):
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
 
-    class Sink:  # a payload sink that only counts, so each report says how many D1 payloads a day's run would send
-        def publish(self, key, envelope):
-            pass
-
-        def publish_stock(self, as_of, parts):
-            pass
-
     store = DirReleases(tmp_path_factory.mktemp("real_run"))
     mods = dict(prices_nse=prices_nse, master=master, indices=indices, events=events, flows=flows, movers=movers, stock_chart=stock_chart, rank=rank, results=results)
-    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, payload_sink=Sink(), symbols=REAL_SYMBOLS)
+    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, symbols=REAL_SYMBOLS)
     return store, {r.name: r for r in reports}
 
 
@@ -58,29 +51,19 @@ def long_run(tmp_path_factory, with_master):
 @pytest.fixture(scope="session")
 def full_run(tmp_path_factory, with_master):
     """The backfill, then the recent window, as production runs them: the long-history recordings first, then the recent set on top.
-    Returns (releases, reports by Job name, the sink's stock Parts)."""
+    Returns (releases, reports by Job name)."""
     from helpers import LONG_END, LONG_START, REAL_END, REAL_ENV, REAL_START
 
     from stockpilot.jobs import master, prices_nse, stock_chart
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
 
-    class Sink:
-        def __init__(self):
-            self.parts = {}
-
-        def publish(self, key, envelope):
-            pass
-
-        def publish_stock(self, as_of, parts):
-            self.parts.update(parts)
-
-    store, sink = DirReleases(tmp_path_factory.mktemp("full_run")), Sink()
+    store = DirReleases(tmp_path_factory.mktemp("full_run"))
     with_master(store)
     run([Job.from_module("prices_nse", prices_nse)], releases=store, env=REAL_ENV, start=LONG_START, end=LONG_END)
     mods = dict(prices_nse=prices_nse, master=master, stock_chart=stock_chart)
-    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, payload_sink=sink)
-    return store, {r.name: r for r in reports}, sink.parts
+    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END)
+    return store, {r.name: r for r in reports}
 
 
 # Tests that read the private tree (ops/, docs/, .github/), which the public code copy does not carry (publish.py allow list).

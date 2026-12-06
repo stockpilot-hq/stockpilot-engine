@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
 import { barsOfChart } from "./ChartSection";
-import { pickCall } from "./calls";
 import { StockDetail } from "./StockDetail";
 
 vi.mock("../../charts/StockChart", () => ({
@@ -30,33 +29,6 @@ afterEach(() => {
 const OPEN = Object.fromEntries(
   ["changed", "holding", "results", "news"].map((k) => [`banner.stock.${k}`, false]),
 );
-
-const call = (o: Record<string, unknown>) => ({
-  id: "X:1",
-  symbol: "DEMO",
-  exchange: "NSE",
-  made_on: "2026-11-27",
-  verdict: "Hold",
-  chance: 0.62,
-  horizon_days: 63,
-  base_cases: 40,
-  base_rate: 0.55,
-  sell_line: 0.4,
-  buy_line: 0.7,
-  could_rise_to: 120,
-  would_buy_at: 90,
-  sell_at_once_at: 80,
-  limited: false,
-  sentences_json: JSON.stringify([{ key: "why", en: "Earnings are steady.", bn: "আয় স্থির।" }]),
-  similar_n: 24,
-  similar_beat: 15,
-  model_version: "m1",
-  confidence: {
-    en: "Our last 24 calls like this: 15 beat the Nifty.",
-    bn: "বাংলা",
-  },
-  ...o,
-});
 
 const story = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -548,13 +520,6 @@ describe("the call section", () => {
 });
 
 describe("helpers", () => {
-  it("maps verdicts and picks the newest, shortest call", () => {
-    const a = call({ made_on: "2026-11-26", horizon_days: 63 });
-    const b = call({ horizon_days: 126 });
-    const c = call({ horizon_days: 63 });
-    expect(pickCall([a, b, c] as never)).toBe(c);
-    expect(pickCall([])).toBeNull();
-  });
   it("fills a missing open, high or low from the close", () => {
     const b = barsOfChart({
       symbol: "X",

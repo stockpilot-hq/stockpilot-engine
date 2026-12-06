@@ -81,7 +81,7 @@ One unit of work with a kind, payload, who asked, status (queued, running, done,
 _Avoid_: task, request, ticket
 
 **Job registry**:
-`config/jobs.json`: one line per Job giving its group (`morning`), privacy class and environment (`models` when it needs the model token). The platform runs a Job or a whole group by name through the one run workflow and refuses a name that is not listed. Adding a Job is its module plus one line; a check fails when a module and its line do not match, or an AFTER names an unknown Job or forms a cycle (ADR 0026).
+`config/jobs.json`: one line per Job giving its group (`morning`), privacy class and environment (`models` when it needs the model token). The platform runs a Job or a whole group by name through the one run workflow and refuses a name that is not listed. A Job's name is its **kind**: the contract's `JobKind` is derived from these keys (the Job door refuses any other kind), so a kind needs no second list. Adding a Job is its module plus one line; a check fails when a module and its line do not match, or an AFTER names an unknown Job or forms a cycle (ADR 0026).
 
 **Ask**:
 (1) An owner's question about one stock, answered by the analyst. (2) One separate wish split out of a feedback message, with its original words, a plain line in English and Bengali, a tag and a status.
@@ -141,15 +141,15 @@ One execution of a scheduled job, archived with its brief, calls and dashboard.
 (Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker has no cron trigger and runs no duty; a Job starts only by `workflow_dispatch`, by hand or from a button. From launch (ADR 0018), a Cloudflare cron only *dispatches* GitHub runs; it does no work itself.
 
 **Door**:
-A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports), the publish door (Parts and files only, then a finish), the ingest door (kept records) and the bench door. A request carries a signature made with a shared key.
+A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports), the ingest door (kept records: the owner's trades) and the bench door. A request carries a signature made with a shared key.
 _Avoid_: webhook, API key
 
 **Part**:
-One stored piece of a published data set: a few JSON rows per dataset, keyed by dataset, run and part, each under 200 KB, so a screen reads one to three rows instead of thousands (ADR 0011).
+(Gone, v4.1 #429, except the market calendar's.) One stored piece of a published data set, keyed by dataset, run and part. No Job publishes Parts; screens are in the screen store. Only the calendar's rows are still read from one, until #451 removes the calendar's read.
 _Avoid_: chunk, shard
 
 **Run record**:
-The one small row per published dataset (the `pointers` table) that says which run is served: its run, the run before it, its date, its row count, its file and its summary (a night's calls written, the history window). A Job's finish moves it in one write; nothing else about a run is stored (ADR 0011).
+(Gone with the Parts, except the calendar's.) The one small row per published dataset (the `pointers` table) that says which run is served: its run, the run before it, its date, its row count, its file and its summary (a night's calls written, the history window). A Job's finish moves it in one write; nothing else about a run is stored (ADR 0011).
 _Avoid_: pointer, run row, run bookkeeping
 
 **Owner data**:
@@ -161,8 +161,8 @@ What was said on a day: calls and call scores (kept in the model store's history
 _Avoid_: history (price history is a different kind)
 
 **Published data**:
-What a Job computes, published as Parts and rebuilt by rerunning the Job. Never migrated: a migration that changes its shape just drops the old table. News is published data and keeps 90 days inside its Part (ADR 0011).
-_Avoid_: shared daily data, near-live data, dataset rows
+What a Job computes, published to the screen store and rebuilt by rerunning the Job. Never migrated: a migration that changes its shape just drops the old table. (ADR 0011).
+_Avoid_: shared daily data, near-live data, dataset rows, dataset (a Job is its own registry line in `config/jobs.json`; there is no datasets registry)
 
 **Controls**:
 Flags and Job health. They live in KV, so a database outage cannot hide them (ADR 0011).
@@ -181,6 +181,14 @@ The chain that turns a failure into a retry, an issue, an automated fix and an A
 **Point-in-time**:
 Stored with the date each fact became knowable, so any past day can be rebuilt as it was known (ADR 0012).
 _Avoid_: as-of data, snapshot
+
+**Source port**:
+`Source` and `Policy` in `platform/job.py`: what a Job reads from outside and how politely. A source may need a `Session` (a cookie and a crumb: it signs in once and again after a 401) and a Policy may name a status that means "slow down" (`halt`, a 429): the first one stops the sweep and keeps what arrived. Adapters: the live transport and recorded fixtures (the test adapter).
+_Avoid_: connector, scraper
+
+**Fundamentals**:
+A stock's valuation, margins, debt, 52-week range, sector, industry and profile from Yahoo, one row per stock and field with its source and the day read (the `fundamentals` table, weekly group). A field the source stops giving stays, marked stale.
+_Avoid_: financials, key stats
 
 **Raw layer**:
 Source files kept exactly as fetched, in bundles (ADR 0022).
@@ -203,7 +211,7 @@ What a screen reads: one envelope per key (`market`), built by the Jobs that fee
 _Avoid_: gold, view
 
 **Stock payload**:
-A Screen payload split by stock and section: one Part of the dataset `payload_stock` per stock and section (`reliance.chart`), all in one run a price day, served by `GET /api/payload/stock/:symbol/:section`. The stock pane draws only the sections that exist.
+(Gone, v4.1 #429.) The old per-stock Parts of the dataset `payload_stock`. A stock's sections live in its Stock shard.
 _Avoid_: stock file, chart file
 
 **Stock shard**:

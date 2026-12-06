@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { bannerKey, stockPartKey } from "@stockpilot/contract";
+import { bannerKey } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry, repoRoot } from "../../migrate/discover";
@@ -16,8 +16,7 @@ import { seedScreens } from "./screens";
 export const LOCAL_BOT_KEY = "local-bot-key-".repeat(3);
 
 const db = new SqliteD1(process.env.SQLITE_PATH ?? ":memory:");
-// REFUSE=1 shows the app as it is when the database is at its daily limit: the seeded Parts are copied to the controls KV
-// (as the publish door does on production), then every database query is refused.
+// REFUSE=1 shows the app as it is when the database is at its daily limit: every database query is refused.
 const controls = memoryKv();
 const api = createApp({
   d1: db,
@@ -42,15 +41,6 @@ if (process.env.SEED !== "none") {
   if (full) console.log("full size", seedFull(db));
 }
 if (process.env.REFUSE === "1") {
-  const copy = (await db.prepare("select dataset, run_id, part, body from parts").all()) as {
-    results: { dataset: string; run_id: string; part: string; body: string }[];
-  };
-  const at = new Date().toISOString();
-  for (const r of copy.results)
-    await controls.put(
-      stockPartKey(r.dataset, r.part),
-      `{"run_id":${JSON.stringify(r.run_id)},"at":${JSON.stringify(at)},"body":${r.body}}`,
-    );
   // Ideas is closed by default until the owner opens it; the flags live in KV, which still answers.
   await controls.put("flag:all", JSON.stringify({ [bannerKey("ideas")]: false }));
   const limit = () => {
@@ -59,7 +49,7 @@ if (process.env.REFUSE === "1") {
   db.prepare = limit as never;
   db.exec = limit as never;
   db.batch = limit as never;
-  console.log("refusing every query; Part copies in KV:", copy.results.length);
+  console.log("refusing every query");
 }
 const server = new Hono();
 server.route("/", api);

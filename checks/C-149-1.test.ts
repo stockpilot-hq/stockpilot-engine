@@ -41,23 +41,4 @@ describe("C-149-1 new-area", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
-
-  it("adds the registry line only when asked", () => {
-    const root = mkdtempSync(join(tmpdir(), "area-"));
-    try {
-      mkdirSync(join(root, "contract/src"), { recursive: true });
-      writeFileSync(
-        join(root, "contract/src/datasets.ts"),
-        "export const datasets = {\n  a: { name: 'a' },\n} as const satisfies Record<string, unknown>;\n",
-      );
-      expect(scaffold(root, "plain")).not.toContain("contract/src/datasets.ts");
-      expect(readFileSync(join(root, "contract/src/datasets.ts"), "utf8")).not.toContain("plain");
-      expect(scaffold(root, "withreg", { registry: true })).toContain("contract/src/datasets.ts");
-      const text = readFileSync(join(root, "contract/src/datasets.ts"), "utf8");
-      expect(text).toContain('table: "withreg"');
-      expect(text).toContain("import { WithregRow }");
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
 });

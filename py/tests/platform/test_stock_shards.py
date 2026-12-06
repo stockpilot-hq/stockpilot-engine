@@ -1,23 +1,18 @@
 """Stocks are hash-sharded into screens `stock-NN` (ADR 0020, spec #394): each holds every section of its stocks and their recent
-calls, so the stock pane reads one screen. Seams: `stock_shard`, `publish_stock_sections` (what it keeps), `current_screens` (what it
+calls, so the stock pane reads one screen. Seams: `stock_shard`, `publish` (what it keeps), `current_screens` (what it
 serves) and `publish_screens` (what goes to the store)."""
 import json
 from types import SimpleNamespace
 
-from stockpilot.platform.publish import (
-    STOCK_SHARDS,
-    current_screens,
-    publish_screens,
-    publish_stock_sections,
-    publish_table,
-    stock_shard,
-)
+from stockpilot.platform.publish import publish_table
+from stockpilot.platform.screens import STOCK_SHARDS, current_screens, publish, publish_screens, stock_shard
 from stockpilot.platform.calls_history import CALLS
 from stockpilot.platform.job import Job, Output, Section
 from stockpilot.platform.releases import DirReleases
 
 OUT = Output("t", ("k",), {"k": "string"})
 DAY = "2026-12-04"
+NOW = lambda: "t"  # noqa: E731
 
 
 def head(symbol, close=100.0, day=DAY):
@@ -53,8 +48,8 @@ def test_a_stock_is_placed_by_crc32_of_its_symbol_as_the_client_places_it():
 
 def test_each_stocks_sections_from_different_jobs_land_in_its_shard_screen(tmp_path):
     rel = DirReleases(tmp_path)
-    publish_stock_sections(rel, job("head", {"TCS": head("TCS"), "A": head("A")}), None)
-    publish_stock_sections(rel, job("rank", {"TCS": rank("TCS")}), None)
+    publish(rel, job("head", {"TCS": head("TCS"), "A": head("A")}), [], NOW)
+    publish(rel, job("rank", {"TCS": rank("TCS")}), [], NOW)
     screens = current_screens(rel)
     assert sorted(screens) == ["stock-11", "stock-118"]
     tcs = screens["stock-118"]["body"]["stocks"]["TCS"]
@@ -65,8 +60,8 @@ def test_each_stocks_sections_from_different_jobs_land_in_its_shard_screen(tmp_p
 
 def test_a_job_rerun_replaces_its_section_and_drops_a_stock_it_no_longer_builds(tmp_path):
     rel = DirReleases(tmp_path)
-    publish_stock_sections(rel, job("head", {"TCS": head("TCS", 100.0), "A": head("A")}), None)
-    publish_stock_sections(rel, job("head", {"TCS": head("TCS", 105.0)}), None)
+    publish(rel, job("head", {"TCS": head("TCS", 100.0), "A": head("A")}), [], NOW)
+    publish(rel, job("head", {"TCS": head("TCS", 105.0)}), [], NOW)
     screens = current_screens(rel)
     assert screens["stock-118"]["body"]["stocks"]["TCS"]["head"]["close"] == 105.0
     assert "stock-11" not in screens
@@ -74,7 +69,7 @@ def test_a_job_rerun_replaces_its_section_and_drops_a_stock_it_no_longer_builds(
 
 def test_a_shard_carries_the_stocks_recent_calls_newest_first(tmp_path):
     rel = DirReleases(tmp_path)
-    publish_stock_sections(rel, job("head", {"TCS": head("TCS")}), None)
+    publish(rel, job("head", {"TCS": head("TCS")}), [], NOW)
     publish_table(rel, CALLS, [call_row("TCS", "2026-12-03", verdict="Hold"), call_row("TCS", DAY), call_row("OTHER", DAY)])
     calls = current_screens(rel)["stock-118"]["body"]["stocks"]["TCS"]["calls"]
     assert [(c["made_on"], c["verdict"], c["horizon_days"], c["exchange"]) for c in calls] == [(DAY, "Buy", 63, "NSE"), ("2026-12-03", "Hold", 63, "NSE")]
@@ -83,7 +78,7 @@ def test_a_shard_carries_the_stocks_recent_calls_newest_first(tmp_path):
 
 def test_shards_go_to_the_store_with_the_run_pointer_last_and_only_when_they_changed(tmp_path):
     rel, store = DirReleases(tmp_path), Store()
-    publish_stock_sections(rel, job("head", {"TCS": head("TCS")}), None)
+    publish(rel, job("head", {"TCS": head("TCS")}), [], NOW)
     assert publish_screens(rel, store, "r1") is True
     assert list(store.puts) == ["screen:r1:stock-118", "pointer:overlay:prices", "pointer:run"]
     assert json.loads(store.puts["screen:r1:stock-118"])["body"]["stocks"]["TCS"]["head"]["symbol"] == "TCS"

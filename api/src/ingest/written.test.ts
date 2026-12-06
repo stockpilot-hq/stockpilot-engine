@@ -22,7 +22,7 @@ it("a row already stored with the same values is accepted and not written", asyn
   const send = async (rows: unknown[]) =>
     (
       await t.signed("POST", "/api/ingest", {
-        dataset: "documents",
+        table: "document_trades",
         run_id: "documents-20261201-aaaa",
         rows,
       })

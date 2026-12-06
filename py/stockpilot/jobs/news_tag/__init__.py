@@ -5,7 +5,7 @@ tiles) and the `news` section of each stock's payload (that stock's own stories)
 The model runs through the model kinds and the Worker's answer gate, with the owners' token (the protected `models` environment,
 main only). It reads only public headlines. A story is asked once: the table keeps its tags (an empty list too) and the Job
 reads it back. A story the model skips, an answer that is not JSON, or a missing token leaves the story for the next run; the
-tiles and the stock Parts are still published, with what is tagged. Read for rules only: v2's news Job and tagging prompt.
+tiles and the stock news sections are still kept, with what is tagged. Read for rules only: v2's news Job and tagging prompt.
 A tag the checks refuse (a symbol not on the master list, a direction or size outside the lists, no English or no Bengali line)
 is dropped; the rest of the story's tags stand."""
 import json
@@ -19,7 +19,7 @@ from stockpilot.modeljson import json_in
 from stockpilot.platform.job import Extra, Output, Section
 from stockpilot.prompts import load
 
-AFTER = ("events", "prices_nse", "master")  # the stories, the price day the stock Parts join, the master list
+AFTER = ("events", "prices_nse", "master")  # the stories, the price day the stock sections join, the master list
 READS = ("master", "events", "news_tags")
 SOURCES: list = []
 KIND = "news_tag"  # the model kind (py/stockpilot/model/kinds.py)
@@ -193,7 +193,7 @@ def _market(_rows, model) -> dict:
 
 
 def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], day: str) -> dict[str, dict]:
-    """`{symbol: body}`: for each stock a story is tagged to, its newest 20 stories of the last 14 days. `day` is the price day the Parts join."""
+    """`{symbol: body}`: for each stock a story is tagged to, its newest 20 stories of the last 14 days. `day` is the price day the stock sections join."""
     mine: dict[str, list[dict]] = {}
     for r in _newest_first(_recent(rows, TAG_DAYS)):
         for t in tags.get(r["id"], []):

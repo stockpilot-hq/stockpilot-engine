@@ -52,3 +52,10 @@ def list_stocks(store, *isins, day="2026-12-03"):
 
     rows = [{**{c: None for c in master.OUTPUT.columns}, "isin": i, "kind": "stock", "name": f"Stock {i}", "name_variants": [], "symbol_spans": []} for i in isins]
     publish_table(store, master.OUTPUT, rows, known_from=day)
+
+
+def screen(store, key):
+    """The screen `key` as it stands now in the store: the envelope the client checks."""
+    from stockpilot.platform.screens import current_screens
+
+    return current_screens(store)[key]

@@ -143,25 +143,14 @@ def test_a_stock_that_stopped_trading_long_before_the_newest_day_has_no_payload(
     assert set(built(store)["head"]) == {"LIVE"} == set(built(store)["chart"])
 
 
-def test_the_sink_gets_one_part_per_stock_and_section_under_the_price_day(real_run):
+def test_every_stock_gets_its_head_and_chart_in_its_shard_under_the_price_day(real_run):
     from stockpilot.platform import Job
-    from stockpilot.platform.publish import publish_stock_sections
+    from stockpilot.platform.screens import current_screens, publish
 
     store, _ = real_run
-
-    class Sink:
-        def publish_stock(self, as_of, parts):
-            self.as_of, self.parts = as_of, parts
-
-    sink = Sink()
-    sent = publish_stock_sections(store, Job.from_module("stock_chart", stock_chart), sink)
-    assert sink.as_of == DAY and sent == len(sink.parts) == 2 * len(built(store)["head"])
-    env = sink.parts["reliance.chart"]
-    assert (env["key"], env["symbol"], env["section"], env["as_of"]) == ("stock", "RELIANCE", "chart", DAY) and len(env["hash"]) == 64
-    assert env["body"]["c"][-1] == prices_of(store, "RELIANCE")[-1]["close"]
+    assert publish(store, Job.from_module("stock_chart", stock_chart), [], lambda: "now") == 2 * len(built(store)["head"])
+    stocks = {s: e for sc in current_screens(store).values() if sc["key"].startswith("stock-") for s, e in sc["body"]["stocks"].items()}
+    chart = stocks["RELIANCE"]["chart"]
+    assert chart["as_of"] == DAY and chart["c"][-1] == prices_of(store, "RELIANCE")[-1]["close"]
 
 
-def test_a_part_is_named_from_the_symbol_and_the_section():
-    assert stock_chart.part_name("RELIANCE", "chart") == "reliance.chart"
-    assert stock_chart.part_name("M&M", "head") == "m-and-m.head"
-    assert stock_chart.part_name("BAJAJ-AUTO", "head") == "bajaj-auto.head"

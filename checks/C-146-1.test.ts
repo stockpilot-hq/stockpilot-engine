@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { datasets } from "../contract/src/index";
+import { INGEST_TABLES } from "../contract/src/index";
 import { fakeRows } from "../tools/fake/generate";
 
 const Wide = z.object({
@@ -28,10 +28,9 @@ describe("C-146-1 fake-data generator", () => {
     expect(fakeRows(Wide, 5, 1)).toEqual(fakeRows(Wide, 5, 1));
     expect(fakeRows(Wide, 5, 1)).not.toEqual(fakeRows(Wide, 5, 2));
   });
-  it("makes passing rows for every dataset in the registry", () => {
-    for (const ds of Object.values(datasets)) {
-      for (const r of fakeRows(ds.row as z.ZodObject, 10, 3))
-        expect(ds.row.safeParse(r).success).toBe(true);
+  it("makes passing rows for every table the ingest door takes", () => {
+    for (const row of Object.values(INGEST_TABLES)) {
+      for (const r of fakeRows(row as z.ZodObject, 10, 3)) expect(row.safeParse(r).success).toBe(true);
     }
   });
 });

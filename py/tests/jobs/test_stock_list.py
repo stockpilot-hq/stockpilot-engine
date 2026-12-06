@@ -19,18 +19,11 @@ def built():
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
 
-    class Sink:
-        def publish(self, key, envelope):
-            pass
-
-        def publish_stock(self, as_of, parts):
-            pass
-
     store = DirReleases(tempfile.mkdtemp())
     mods = dict(prices_nse=prices_nse, master=master, indices=indices, events=events, stock_chart=stock_chart, stock_call=stock_call,
                 rank=rank, stock_list=stock_list)
     reports = {r.name: r for r in run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END,
-                                      payload_sink=Sink(), symbols=REAL_SYMBOLS)}
+                                      symbols=REAL_SYMBOLS)}
     assert all(r.ok for r in reports.values()), {n: r.error for n, r in reports.items() if not r.ok}
     return store, {s.key: s.build([], ModelReader(store)) for s in stock_list.SECTIONS}
 
@@ -79,7 +72,7 @@ def test_the_list_holds_no_owner_data(built):
 
 
 def test_the_run_publishes_a_today_and_a_watchlist_screen_and_the_today_screen_has_filings_and_indices(built):
-    from stockpilot.platform.publish import current_screens
+    from stockpilot.platform.screens import current_screens
 
     store, bodies = built
     screens = current_screens(store)

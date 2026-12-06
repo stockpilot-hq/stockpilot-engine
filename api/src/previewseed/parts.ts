@@ -2,7 +2,22 @@
 // `s0000`.. where the slice of a symbol is crc32(symbol) % n. The seed writes it the same way, so the read module is
 // tested against the layout it meets in production.
 import type { DatabaseSync } from "node:sqlite";
-import { crc32 } from "../publish/read";
+
+const TABLE = (() => {
+  const t: number[] = [];
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t.push(c >>> 0);
+  }
+  return t;
+})();
+
+export function crc32(text: string): number {
+  let c = 0xffffffff;
+  for (const b of new TextEncoder().encode(text)) c = (TABLE[(c ^ b) & 0xff] as number) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
 
 export const SLICE_ROWS = 500;
 
@@ -25,7 +40,7 @@ export function stockParts<T extends { symbol: string }>(rows: T[], asOf: string
 export const smallParts = (rows: unknown[]): PartBody[] => [{ part: "all", body: { rows } }];
 
 /** A small dataset whose rows carry one heavy field read for one row at a time (a fund's NAVs or holdings; py/stockpilot/
- * parts.py DETAIL): the list part `all` without the field, and detail slices `d0000`.. of {id, field}, the slice of a
+ * the old Python Parts layout): the list part `all` without the field, and detail slices `d0000`.. of {id, field}, the slice of a
  * row being crc32(id) % n. `perSlice` rows go in a slice. */
 export function keyedParts<T extends { id: string }>(
   rows: T[],

@@ -11,7 +11,6 @@
     { "key": "stockScreen", "args": ["tcs"], "expect": "stock-118" },
     { "key": "stockScreen", "args": ["RELIANCE"], "expect": "stock-104" },
     { "key": "stockScreen", "args": ["M&M"], "expect": "stock-08" },
-    { "key": "stockScreen", "args": ["A"], "expect": "stock-11" },
-    { "key": "stockPart", "args": ["lists", "all"], "expect": "part:lists/all" }
+    { "key": "stockScreen", "args": ["A"], "expect": "stock-11" }
   ]
 }
