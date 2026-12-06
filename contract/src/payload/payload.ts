@@ -238,29 +238,40 @@ export const SectorStrength = z.object({
 });
 export type SectorStrength = z.infer<typeof SectorStrength>;
 
-/** `ideas.ranking`: every stock the ranking ranked, best first, as columns (a stock's rank is its place in them) with
- * `sector` an index into `sectors` (-1: none known), and the sentence for each of the first stocks (`top`). Figures are percent;
- * `m6` and `m12` are the rise from six and twelve months ago to a month ago, `gap` the distance below the 1-year high; `shadow` is the
- * stock's place in the shadow rank (every Family, counted or not; 0: none). `families` is each Family's past-data result. */
+/** The red flags that cap a stock's rank (the rank Job's `flags`): little traded, on the exchange's surveillance list, a volume spike, an extreme
+ * share of the day's volume taken for delivery. */
+export const RED_FLAGS = ["thin", "surveillance", "volume", "delivery"] as const;
+export const RedFlag = z.enum(RED_FLAGS);
+export type RedFlag = z.infer<typeof RedFlag>;
+
+/** One Ideas candidate: the stock, its figures (percent) and the one plain sentence on why. `m6` and `m12` are the rise from six and twelve
+ * months ago to a month ago, `gap` the distance below the 1-year high; `shadow` is the stock's place in the shadow rank (every Family, counted
+ * or not; 0: none). `isin` joins the owner's holdings. */
+export const IdeaCandidate = z.object({
+  symbol: z.string().min(1),
+  isin: z.string().min(1),
+  name: z.string().min(1),
+  sector: z.string(),
+  close: z.number(),
+  day: z.number().nullable(),
+  m6: z.number().nullable(),
+  m12: z.number().nullable(),
+  gap: z.number().nullable(),
+  shadow: z.number().int(),
+  why: IdeaWhy,
+});
+export type IdeaCandidate = z.infer<typeof IdeaCandidate>;
+
+/** `ideas.ranking`: the top candidates of the night's rank, best first, with `ranked` of `universe` stocks ranked. A red-flagged stock is
+ * capped below them. Public Jobs never see what the owner holds, so the browser removes held stocks and shows 20 to 30 (`ideasFor`).
+ * `families` is each Family's past-data result. */
 export const IdeasRanking = z.object({
   as_of: IsoDate.nullable(),
   universe: z.number().int().min(0),
   ranked: z.number().int().min(0),
-  sectors: z.array(z.string()),
-  table: z.object({
-    symbol: z.array(z.string()),
-    name: z.array(z.string()),
-    sector: z.array(z.number().int()),
-    close: z.array(z.number()),
-    day: z.array(z.number().nullable()),
-    m6: z.array(z.number().nullable()),
-    m12: z.array(z.number().nullable()),
-    gap: z.array(z.number().nullable()),
-    shadow: z.array(z.number().int()),
-  }),
   families: z.array(RankFamily),
   sector_strength: SectorStrength,
-  top: z.array(z.object({ symbol: z.string().min(1), why: IdeaWhy })),
+  top: z.array(IdeaCandidate),
 });
 export type IdeasRanking = z.infer<typeof IdeasRanking>;
 
@@ -440,13 +451,14 @@ export const StockNews = z.object({
 export type StockNews = z.infer<typeof StockNews>;
 
 /** `stock.rank`: the stock's place in the momentum ranking (the rank Job): 1 is the best of `of` ranked stocks; `score` is the
- * Family's vote from 0 to 1. A stock that is not ranked has no rank Part. */
+ * Family's vote from 0 to 1; `flags` are its red flags (a flagged stock's place is capped, whatever its score). A stock that is not ranked has no rank Part. */
 export const StockRank = z.object({
   as_of: IsoDate,
   symbol: z.string().min(1),
   rank: z.number().int().min(1),
   of: z.number().int().min(1),
   score: z.number().min(0).max(1),
+  flags: z.array(RedFlag),
 });
 export type StockRank = z.infer<typeof StockRank>;
 

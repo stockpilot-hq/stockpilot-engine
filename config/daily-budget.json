@@ -124,6 +124,12 @@
       "rows_written": 2,
       "kv_writes": 1
     },
+    "surveillance": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#455: the exchange's ASM and GSM lists (two NSE calls a morning) into the `surveillance` model table (a release asset, a few hundred rows a day): no D1 row, no screen, no KV write. The rank reads it as a red flag. The run record and health report are the Job runtime's, counted in 'run records'"
+    },
     "movers": {
       "platform": true,
       "rows_read": 0,
@@ -162,7 +168,7 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "the `ideas` screen and each ranked stock's rank section (stock shard screens): KV writes, no database row. #440: the ideas section also carries each Family's past-data result, the sector strength series (about 14 sectors x 52 points) and a shadow-rank column, about 10 KB in the same screen; the past-data test reads the same release assets as the rank (no extra D1 row, no extra KV write)",
+      "_why": "the `ideas` screen and each ranked stock's rank section (stock shard screens): KV writes, no database row. #440: the ideas section also carries each Family's past-data result and the sector strength series (about 14 sectors x 52 points), about 10 KB in the same screen; the past-data test reads the same release assets as the rank (no extra D1 row, no extra KV write). #455: the ideas screen shrinks to the top 40 candidates (no table of every ranked stock, so a smaller screen), and each stock's rank section gains its red flags (a few words, same shard, no extra write); the rank reads the `surveillance` release asset",
       "kv_writes": 1
     },
     "stock_list": {
