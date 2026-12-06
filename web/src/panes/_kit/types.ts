@@ -8,9 +8,10 @@ export type StockView = {
   symbol: string;
   sector: string;
   exchange: "NSE" | "BSE";
-  verdict: Verdict;
-  /** 0..100 for the Strong / Fair / Weak meter: our chance of beating the Nifty. */
-  strength: number;
+  /** Null when we hold no call for the stock: no chip is drawn. */
+  verdict: Verdict | null;
+  /** 0..100 for the Strong / Fair / Weak meter: our chance of beating the Nifty. Null when there is no forecast: no meter, "No view yet". */
+  strength: number | null;
   /** The newest price we hold, the close before it, and the day it is from; null when we hold none. */
   price: number | null;
   prev: number | null;

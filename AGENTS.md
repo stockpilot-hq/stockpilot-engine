@@ -38,6 +38,10 @@ Work flows spec, tickets, code, with Matt's skills.
 - GitHub writes: use `mcp__github__*` tools when present. Otherwise `gh api` REST writes work even when `gh auth status` fails. Give every call a `--jq`.
 - Waiting: `ci` takes about 3 min and `deploy` up to 5. Use `gh pr checks <n> --watch --fail-fast` under `timeout 360`, never a guessed sleep.
 
+## Recorded fixtures
+
+- `py/tests/fixtures/real/` holds ~28,700 recorded files (62 MB) and is hidden from `rg` and `fd` by `.ignore`. Search it only deliberately: `rg --no-ignore <pattern> py/tests/fixtures/real/<subdir>`.
+
 ## Agent skills
 
 - Issue tracker: GitHub Issues here, the only tracker (`docs/agents/issue-tracker.md`).

@@ -23,6 +23,8 @@
   "meter.strong": "Strong",
   "meter.fair": "Fair",
   "meter.weak": "Weak",
+  "meter.none": "No view yet",
+  "group.none": "No view yet",
   "chartH": "Price chart",
   "chartP": "Every day since listing, with our forecast ahead.",
   "layers": "Layers",

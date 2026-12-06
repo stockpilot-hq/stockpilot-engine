@@ -108,8 +108,8 @@ describe("list table", () => {
     symbol: "XENO",
     sector: "",
     exchange: "NSE",
-    verdict: "watch",
-    strength: 0,
+    verdict: null,
+    strength: null,
     price: null,
     prev: null,
     priceOn: null,
@@ -120,7 +120,7 @@ describe("list table", () => {
     view(<StockTable rows={[row({})]} onPick={() => {}} cols={["sector"]} />);
     const cells = [...document.querySelectorAll("tbody td")] as HTMLElement[];
     expect(cells.map(bare).slice(2)).toEqual([
-      "no view yet",
+      "No view yet",
       "no price yet",
       "no move yet",
       "not known yet",

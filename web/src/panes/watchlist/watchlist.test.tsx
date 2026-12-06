@@ -68,7 +68,17 @@ const owner = (over: Over = {}) => ({
 describe("rows", () => {
   it("maps every verdict to a group", () => {
     const v = ["Sell", "Weak", "Hold", "Watch", "Buy", "Trim", "No view yet", null].map(verdictOf);
-    expect(v).toEqual(["sell", "weak", "keep", "watch", "buy", "weak", "watch", "watch"]);
+    expect(v).toEqual(["sell", "weak", "keep", "watch", "buy", "weak", null, null]);
+  });
+  it("gives a stock with no forecast no strength, so no meter is drawn", () => {
+    const { rows } = watchedRows(
+      [stock("AAA", { verdict: "No view yet", chance: null })],
+      owner({ watch: [star("AAA"), star("BBB")] }) as never,
+    );
+    expect(rows.map((r) => [r.id, r.verdict, r.strength])).toEqual([
+      ["AAA", null, null],
+      ["BBB", null, null],
+    ]);
   });
   it("carries the momentum rank into the row and orders by it, the unranked after, newest added first", () => {
     const { rows } = watchedRows(
@@ -98,7 +108,7 @@ describe("rows", () => {
     );
     expect(rows.map((r) => [r.id, r.strength, r.price])).toEqual([
       ["AAA", 62, 123.4],
-      ["BBB", 0, null],
+      ["BBB", null, null],
     ]);
   });
   it("finds a renamed stock by its ISIN", () => {

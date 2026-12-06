@@ -49,7 +49,7 @@ const viewOf = (c: TodayCall): StockView => ({
   sector: "",
   exchange: "NSE",
   verdict: chipOf(c.action),
-  strength: c.chance === null ? 0 : Math.round(c.chance * 100),
+  strength: c.chance === null ? null : Math.round(c.chance * 100),
   price: c.price,
   prev: c.prev_close,
   priceOn: c.price_on,
