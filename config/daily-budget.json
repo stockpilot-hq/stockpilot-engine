@@ -169,7 +169,7 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "the `ideas` screen and each ranked stock's rank section (stock shard screens): KV writes, no database row",
+      "_why": "the `ideas` screen and each ranked stock's rank section (stock shard screens): KV writes, no database row. #440: the ideas section also carries each Family's past-data result, the sector strength series (about 14 sectors x 52 points) and a shadow-rank column, about 10 KB in the same screen; the past-data test reads the same release assets as the rank (no extra D1 row, no extra KV write)",
       "kv_writes": 1
     },
     "stock_list": {

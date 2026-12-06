@@ -1,6 +1,7 @@
 """rank: the method framework (ADR 0016) with the momentum Family, ranking the stocks the exchange traded at least 1 crore of on the
 newest day. Seams: the framework's rules as tables of numbers, and the Job through the platform's `run` on the real recordings
 (30 stocks, 394 trading days to 3 Dec 2026). No network."""
+import dataclasses
 import io
 import json
 import re
@@ -69,7 +70,7 @@ def test_a_stock_under_the_liquidity_floor_or_without_history_is_not_ranked():
     inputs = {"mom12": np.arange(n, dtype=float), "mom6": np.arange(n, dtype=float), "near": np.arange(n, dtype=float),
               "liq": np.array([2e7, 2e7, 9_999_999.0, 1e7, 2e7, nan, 2e7])}
     inputs["mom12"][4] = nan
-    scored = rank.score_stocks(inputs, [""] * n, rank.FAMILIES)
+    scored = rank.score_stocks(inputs, [""] * n, rank.FAMILIES[:1])  # the momentum Family
     assert np.isnan(scored[[2, 4, 5]]).all() and np.isfinite(scored[[0, 1, 3, 6]]).all()  # exactly one crore passes
 
 
@@ -110,7 +111,7 @@ def test_the_rank_is_the_same_on_every_run_over_the_recordings(built):
 def test_the_recorded_day_s_ranking_is_pinned_and_a_stock_with_an_uncorrected_split_is_ranked_on_adjusted_prices(built):
     _, body, _ = built
     symbols = body["table"]["symbol"]
-    assert symbols[:3] == ["INDHOTEL", "HAL", "COFORGE"] and symbols[-1] == "TRENT" and body["ranked"] == 30
+    assert symbols[:3] == ["INDHOTEL", "KOTAKBANK", "ICICIBANK"] and symbols[-1] == "INFY" and body["ranked"] == 30
     assert "KOTAKBANK" in symbols  # its 14 Jan 2026 5:1 split is in the exchange's file with an uncorrected previous close
 
 
@@ -136,16 +137,43 @@ def test_momentum_figures_are_the_six_and_twelve_month_rise_skipping_the_last_mo
         assert by[sym]["gap"] == pytest.approx((1 - c[-1] / max(c[-252:])) * 100, abs=0.051)
 
 
-def test_the_best_stock_is_the_one_the_three_momentum_methods_agree_on(built):
-    store, body, per_stock = built
-    top = rows_of(body)[0]["symbol"]
-    by = {r["symbol"]: r for r in rows_of(body)}
-    pct = lambda key: {s: (np.argsort(np.argsort([by[x][key] for x in by])) / (len(by) - 1))[i] for i, s in enumerate(by)}  # noqa: E731
-    m12, m6, gap = pct("m12"), pct("m6"), {s: v for s, v in zip(by, 1 - np.argsort(np.argsort([by[x]["gap"] for x in by])) / (len(by) - 1))}
-    mean = {s: (m12[s] + m6[s] + gap[s]) / 3 for s in by}
-    # whole-universe percentiles: the recordings' sectors are too small to rank inside, so this is the framework's fallback
-    assert max(mean, key=mean.get) == top
-    assert per_stock[top]["score"] == pytest.approx(mean[top], abs=0.001)
+def test_the_rank_is_the_vote_of_the_counted_families_and_the_shadow_rank_the_vote_of_all(built):
+    _, body, per_stock = built
+    by_name = {f["name"]: f for f in body["families"]}
+    assert list(by_name) == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood"]
+    # a year of recordings holds too few months to judge a Family: untested, so every graded Family counts until history says otherwise
+    assert all(f["status"] == "untested" and f["counted"] and f["ic"] is None and f["months"] < 24 for f in by_name.values())
+    scores = [per_stock[s]["score"] for s in body["table"]["symbol"]]
+    assert scores == sorted(scores, reverse=True) and all(0 <= x <= 1 for x in scores)
+    shadow = body["table"]["shadow"]
+    assert shadow == list(range(1, len(shadow) + 1))  # every Family counts, so the shadow rank is the rank
+
+
+def test_a_family_that_fails_its_past_data_test_votes_in_the_shadow_rank_only(built, monkeypatch):
+    store, body, _ = built
+    real = rank.backtest.past_test
+
+    def failing_mood(ctx, fams, sector=None):
+        return [r if r.name != "market_mood" else dataclasses.replace(r, status="failed") for r in real(ctx, fams, sector)]
+
+    monkeypatch.setattr(rank.backtest, "past_test", failing_mood)
+    got = rank.ranking_of(ModelReader(store))
+    assert {f["name"]: f["counted"] for f in got["families"]} == {**{f: True for f in ("momentum", "low_volatility", "near_high", "sector_leader", "sector_tide")}, "market_mood": False}
+    assert [s["symbol"] for s in got["stocks"]] != body["table"]["symbol"]  # five Families vote, not six
+    assert sorted(s["shadow"] for s in got["stocks"]) == list(range(1, len(got["stocks"]) + 1))  # the shadow rank still has all six
+    assert [s["symbol"] for s in sorted(got["stocks"], key=lambda s: s["shadow"])] == body["table"]["symbol"]
+
+
+def test_the_sector_strength_series_is_each_sector_index_over_the_nifty_a_point_a_week(built):
+    _, body, _ = built
+    ss = body["sector_strength"]
+    assert 40 <= len(ss["dates"]) <= 52 and ss["dates"] == sorted(ss["dates"]) and ss["dates"][-1] == DAY
+    names = [s["name"] for s in ss["series"]]
+    assert {"Nifty IT", "Nifty FMCG", "Nifty Financial Services"} <= set(names) and len(names) == len(set(names))
+    for s in ss["series"]:
+        assert len(s["rs"]) == len(ss["dates"]) and next(x for x in s["rs"] if x is not None) == 100.0  # rebased to 100 at its first day
+    known = [s["m6"] for s in ss["series"] if s["m6"] is not None]
+    assert known == sorted(known, reverse=True) and len(known) >= 8  # strongest first
 
 
 def test_the_ideas_list_is_the_top_of_the_table_with_one_plain_sentence_each(built):
@@ -175,6 +203,6 @@ def test_a_full_market_still_fits_one_part_under_200_kb(built):
 
 
 def test_the_job_names_what_it_reads_and_runs_after_it(real_run):
-    assert rank.AFTER == ("prices_nse", "master") and rank.SOURCES == []
+    assert rank.AFTER == ("prices_nse", "master", "indices", "flows") and rank.SOURCES == []
     assert [s.key for s in rank.SECTIONS] == ["ideas", "stock"] and [s.section for s in rank.SECTIONS] == ["ranking", "rank"]
     assert method.rank01(np.array([3.0, 1.0, 2.0])).tolist() == [1.0, 0.0, 0.5]  # the percentile the framework builds on

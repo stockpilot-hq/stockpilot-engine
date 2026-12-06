@@ -1,0 +1,158 @@
+"""The rank Families (ADR 0016) and the numbers they read, on a panel of adjusted closes with the Nifty 50, the NSE sector indices and the
+institutional flows beside it. Pure numpy over numbers: the Job gives it the panel, `backtest` replays it over the past.
+
+Six Families, each graded from docs/research/signals.md. Every Family is judged by the past-data test (`backtest`); one that fails ranks in
+the shadow rank only.
+- momentum (A): the rise from a year and from six months ago to a month ago.
+- low_volatility (B): a quiet stock beats a loud one; low volatility and low beta.
+- near_high (B): nearness to the 52-week high (George and Hwang 2004).
+- sector_leader (B): the stock's 3-month rise against its own sector index, ranked inside its sector.
+- sector_tide (B): the stock's sector index against the Nifty 50 over six months, ranked across every stock.
+- market_mood (B): the market's mood (index trend, breadth, institutional flows) tilts toward high-beta stocks in a good market and
+  away from them in a bad one."""
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+
+from stockpilot.jobs.movers import LIQUIDITY_FLOOR
+from stockpilot.jobs.stock_call import method
+
+from .framework import Family, Method, family_score, vote
+
+BETA_DAYS, RS_SHORT, RS_LONG, FLOW_DAYS, MIN_FLOW_DAYS = 125, 63, 126, 20, 10
+BENCHMARK = "Nifty 50"
+
+# the NSE sector index each Industry of the master list (the Nifty Total Market list's) belongs to; the others have no index of their own
+SECTOR_INDEX = {
+    "Automobile and Auto Components": "Nifty Auto", "Capital Goods": "Nifty Capital Goods", "Chemicals": "Nifty Chemicals",
+    "Construction": "Nifty Construction", "Construction Materials": "Nifty Cement", "Consumer Durables": "Nifty Consumer Durables",
+    "Consumer Services": "Nifty Consumer Services", "Fast Moving Consumer Goods": "Nifty FMCG", "Financial Services": "Nifty Financial Services",
+    "Healthcare": "Nifty Healthcare Index", "Information Technology": "Nifty IT", "Media Entertainment & Publication": "Nifty Media",
+    "Metals & Mining": "Nifty Metal", "Oil Gas & Consumable Fuels": "Nifty Oil & Gas", "Power": "Nifty Power", "Realty": "Nifty Realty",
+    "Services": "Nifty Services Sector", "Telecommunication": "Nifty Telecommunications",
+}
+
+FAMILIES = (
+    Family("momentum", (Method("rise_12_1", lambda i: i["mom12"]), Method("rise_6_1", lambda i: i["mom6"])), grade="A"),
+    Family("low_volatility", (Method("quiet", lambda i: -i["vol"]), Method("low_beta", lambda i: -i["beta"])), grade="B"),
+    Family("near_high", (Method("near_high", lambda i: i["near"]),), grade="B"),
+    Family("sector_leader", (Method("rs_3m_in_sector", lambda i: i["rs3"]),), grade="B"),
+    Family("sector_tide", (Method("sector_rs_6m", lambda i: i["sector_rs6"], across=True),), grade="B"),
+    Family("market_mood", (Method("mood_beta", lambda i: i["mood"] * (_pct(i["beta"]) - 0.5), across=True),), grade="B"),
+)
+
+
+def _pct(x: np.ndarray) -> np.ndarray:
+    return method.rank01(x)
+
+
+@dataclass
+class Context:
+    panel: method.Panel
+    sector_of: np.ndarray  # (N,) the column of `sector_close` a stock's sector index is; -1: it has none
+    sector_close: np.ndarray  # (T, S) the sector indices' closes, filled forward; NaN before an index's first day
+    sector_names: list[str]  # (S,)
+    flows: np.ndarray  # (T,) FII and DII net buying in rupees crore; NaN on a day with no flows file
+
+
+def _ffill(level: dict[str, float], dates: list[str]) -> np.ndarray:
+    out, last = np.full(len(dates), np.nan), np.nan
+    for i, d in enumerate(dates):
+        last = level.get(d, last)
+        out[i] = last
+    return out
+
+
+def build_context(model, panel: method.Panel, industry: list[str]) -> Context:
+    """The sector indices and flows of the model tables laid on the panel's days. `industry` is each panel stock's Industry."""
+    wanted = sorted({SECTOR_INDEX[i] for i in industry if i in SECTOR_INDEX})
+    levels = model.table("index_levels", ["date", "index", "close"])
+    levels = levels.filter(pc.is_in(levels["index"], value_set=pa.array(wanted, type=pa.string())))
+    by_index: dict[str, dict[str, float]] = {}
+    for d, name, close in zip(levels["date"].to_pylist(), levels["index"].to_pylist(), levels["close"].to_pylist()):
+        by_index.setdefault(name, {})[str(d)] = close
+    names = [n for n in wanted if n in by_index]
+    close = np.column_stack([_ffill(by_index[n], panel.dates) for n in names]) if names else np.full((len(panel.dates), 0), np.nan)
+    where = {n: j for j, n in enumerate(names)}
+    sector_of = np.array([where.get(SECTOR_INDEX.get(i, ""), -1) for i in industry], dtype=int)
+    net: dict[str, float] = {}
+    for r in model.rows("flows", ["date", "category", "net"]):
+        if r["net"] is not None:
+            net[str(r["date"])] = net.get(str(r["date"]), 0.0) + r["net"]
+    return Context(panel, sector_of, close, names, np.array([net.get(d, np.nan) for d in panel.dates]))
+
+
+def _beta(panel: method.Panel, t: int) -> np.ndarray:
+    c = panel.close[t - BETA_DAYS : t + 1]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        r, b = c[1:] / c[:-1] - 1, panel.bench[t - BETA_DAYS + 1 : t + 1] / panel.bench[t - BETA_DAYS : t] - 1
+    m = np.isfinite(r) & np.isfinite(b)[:, None]
+    n = m.sum(axis=0)
+    bx, rx = np.where(m, b[:, None], 0.0), np.where(m, r, 0.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mb, mr = bx.sum(axis=0) / n, rx.sum(axis=0) / n
+        cov = (m * (bx - mb) * (rx - mr)).sum(axis=0) / (n - 1)
+        var = (m * (bx - mb) ** 2).sum(axis=0) / (n - 1)
+        return np.where(n >= 100, cov / var, np.nan)
+
+
+def _rise(x: np.ndarray, t: int, days: int) -> np.ndarray:
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return x[t] / x[t - days] - 1
+
+
+def mood_at(ctx: Context, t: int, base: dict[str, np.ndarray] | None = None) -> float:
+    """The market's mood on day `t` from -1 to 1: the mean of what is known of the index trend (the Nifty 50 above or below its 200-day
+    average), breadth (the share of stocks above their own 50-day average) and the last month's institutional flows (net buying or selling)."""
+    p = ctx.panel
+    base = base if base is not None else method.inputs_at(p, t)
+    parts = []
+    trend = method.regime_at(p, t)
+    if np.isfinite(trend):
+        parts.append(1.0 if trend else -1.0)
+    if base is not None:
+        c, dma = p.close[t], base["dma50"]
+        ok = np.isfinite(c) & np.isfinite(dma)
+        if ok.any():
+            parts.append(float((c[ok] > dma[ok]).mean()) * 2 - 1)
+    seen = ctx.flows[t - FLOW_DAYS + 1 : t + 1]
+    seen = seen[np.isfinite(seen)]
+    if len(seen) >= MIN_FLOW_DAYS and seen.sum() != 0:
+        parts.append(1.0 if seen.sum() > 0 else -1.0)
+    return float(np.mean(parts)) if parts else 0.0
+
+
+def inputs_for(ctx: Context, t: int) -> dict[str, np.ndarray] | None:
+    """Every number the Families read, for every stock on day `t`; None before a year of closes. A number a stock lacks the history for is NaN."""
+    p = ctx.panel
+    base = method.inputs_at(p, t)
+    if base is None:
+        return None
+    n = len(p.symbols)
+    mapped = ctx.sector_of >= 0
+    sec = ctx.sector_close[:, np.where(mapped, ctx.sector_of, 0)] if ctx.sector_close.shape[1] else np.full((len(p.dates), n), np.nan)
+    market = lambda days: np.full(n, _rise(p.bench[:, None], t, days)[0])  # noqa: E731
+    # a stock with no sector index, or whose index has too little history, takes the market as its sector: the Nifty 50 against itself is 0
+    sec_short, sec_long = _rise(sec, t, RS_SHORT), _rise(sec, t, RS_LONG)
+    sec_short, sec_long = np.where(np.isfinite(sec_short) & mapped, sec_short, market(RS_SHORT)), np.where(np.isfinite(sec_long) & mapped, sec_long, market(RS_LONG))
+    with np.errstate(invalid="ignore"):
+        out = {**base, "beta": _beta(p, t), "rs3": _rise(p.close, t, RS_SHORT) - sec_short, "sector_rs6": sec_long - market(RS_LONG)}
+    ok = np.isfinite(base["vol"])
+    out = {k: np.where(ok, v, np.nan) if k in ("beta", "rs3", "sector_rs6") else v for k, v in out.items()}
+    out["mood"] = np.full(n, mood_at(ctx, t, base))
+    return out
+
+
+def score_stocks(inputs: dict[str, np.ndarray], sector: list[str], families: Sequence[Family]) -> np.ndarray:
+    """The vote of the Families over the stocks that pass the liquidity floor; NaN for the others."""
+    return vote(family_scores(inputs, sector, families))
+
+
+def family_scores(inputs: dict[str, np.ndarray], sector: list[str], families: Sequence[Family]) -> list[np.ndarray]:
+    """Each Family's score for the stocks that pass the liquidity floor, NaN for the others."""
+    passes = inputs["liq"] >= LIQUIDITY_FLOOR  # False for a NaN
+    gated = {k: np.where(passes, v, np.nan) for k, v in inputs.items()}
+    return [family_score(f, gated, sector) for f in families]
