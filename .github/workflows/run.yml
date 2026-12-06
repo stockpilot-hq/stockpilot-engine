@@ -19,10 +19,6 @@ on:
       day:
         description: A runtime Job's day, YYYY-MM-DD (empty = today, IST)
         default: ""
-      rerun:
-        description: Run again a Job locked as failed and out of tries (after a fix, same day). Off unless you set it
-        type: boolean
-        default: false
       from:
         description: First day, YYYY-MM-DD (empty = the day after each source's watermark)
         default: ""
@@ -127,10 +123,8 @@ jobs:
           TO: ${{ inputs.to }}
           SUBJECT: ${{ inputs.subject }}
           DAY: ${{ inputs.day }}
-          RERUN: ${{ inputs.rerun }}
           STOCKPILOT_VERSION: ${{ github.sha }}
         run: |
           args=(--subject "${SUBJECT:-all}")
           [ -n "$DAY" ] && args+=(--day "$DAY")
-          [ "$RERUN" = "true" ] && args+=(--rerun)
           uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --merge "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

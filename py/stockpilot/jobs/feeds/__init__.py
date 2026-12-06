@@ -114,7 +114,7 @@ def replayed(folder: str):
 
 
 def run(ctx) -> str:
-    """The Job: part of the morning group (config/jobs.json), run through the Job runtime. The summary is the run's result.
+    """The Job: part of the morning group (config/jobs.json), run as a runtime Job. The summary is the run's result.
     With STOCKPILOT_REPLAY it reads the recorded feed and saves to memory: the whole morning group then runs with no network."""
     if os.environ.get("STOCKPILOT_REPLAY"):
         return save(replayed(os.environ["STOCKPILOT_REPLAY"]), MemoryStore())

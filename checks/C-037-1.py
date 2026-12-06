@@ -1,4 +1,4 @@
-"""C-037-1: Analyse runs to a call on made-up data, with a progress bar that uses the expected time."""
+"""C-037-1: Analyse runs to a call on made-up data, and says so in its progress lines."""
 import io
 import json
 import sys
@@ -19,4 +19,4 @@ def test_analyse_runs_to_a_call_on_made_up_data(monkeypatch):
     assert stored["symbol"] == "ABC" and stored["source"] == "model" and stored["call"] == "buy"
     assert stored["summary_en"] and stored["summary_bn"]
     first = json.loads(out.getvalue().splitlines()[0])
-    assert "usually about 12 seconds" in first["text"]            # the bar's expected time comes from the Worker's begin answer
+    assert first["text"].startswith("analyse abc started")

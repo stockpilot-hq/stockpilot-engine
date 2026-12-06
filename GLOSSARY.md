@@ -137,20 +137,16 @@ One execution of a scheduled job, archived with its brief, calls and dashboard.
 **Request**:
 (v1) A job an owner asked for from a dashboard button, queued in KV. In v2 this is a **Job**.
 
+**Job start**:
+A button press (Analyse, Refresh) or an Admin Try again makes the Worker dispatch the `run.yml` workflow with the Job's name and subject (`api/src/dispatch.ts`). There is no run queue, key or lock in the database (gone, v4.1 #451): a second press starts a second run, and the workflow's own concurrency group runs them one at a time. How a run ended reaches Admin through the Job's health report.
+_Avoid_: queue, run key, job_runs, Job runtime
+
 **Tick**:
 (Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker has no cron trigger and runs no duty; a Job starts only by `workflow_dispatch`, by hand or from a button. From launch (ADR 0018), a Cloudflare cron only *dispatches* GitHub runs; it does no work itself.
 
 **Door**:
-A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job door (a Job's reports), the ingest door (kept records: the owner's trades) and the bench door. A request carries a signature made with a shared key.
+A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job health door (a Job's report of how it ended), the model gate, the screen-store door, the ingest door (kept records: the owner's trades) and the bench door. A request carries a signature made with a shared key.
 _Avoid_: webhook, API key
-
-**Part**:
-(Gone, v4.1 #429, except the market calendar's.) One stored piece of a published data set, keyed by dataset, run and part. No Job publishes Parts; screens are in the screen store. Only the calendar's rows are still read from one, until #451 removes the calendar's read.
-_Avoid_: chunk, shard
-
-**Run record**:
-(Gone with the Parts, except the calendar's.) The one small row per published dataset (the `pointers` table) that says which run is served: its run, the run before it, its date, its row count, its file and its summary (a night's calls written, the history window). A Job's finish moves it in one write; nothing else about a run is stored (ADR 0011).
-_Avoid_: pointer, run row, run bookkeeping
 
 **Owner data**:
 What a person entered or the owner's documents gave: watchlist, not-now list, marks and their seen state, holdings, trades, broker syncs, documents, corporate actions, outside-India holdings, feedback, budgets, layout, settings. Kept; changed only by a plain one-step migration (ADR 0011).
@@ -168,7 +164,7 @@ _Avoid_: shared daily data, near-live data, dataset rows, dataset (a Job is its 
 Flags and Job health. They live in KV, so a database outage cannot hide them (ADR 0011).
 
 **Rerun**:
-A request to run a job again, from the Rerun button or the doctor. It leaves a file the next tick reads; the tick runs the whole job again.
+Running a Job again: dispatch `run.yml` for it (Admin's Try again, or a merge that touched it). The Job rebuilds what it publishes; nothing marks the earlier run as used up.
 
 **Vault**:
 The encrypted copy of all private data, kept in the repo and opened with one password.
@@ -203,7 +199,7 @@ What a screen reads: one envelope per key (`market`), built by the Jobs that fee
 _Avoid_: gold, view
 
 **Stock payload**:
-(Gone, v4.1 #429.) The old per-stock Parts of the dataset `payload_stock`. A stock's sections live in its Stock shard.
+(Gone, v4.1 #429.) The old per-stock files of the dataset `payload_stock`. A stock's sections live in its Stock shard.
 _Avoid_: stock file, chart file
 
 **Stock shard**:
@@ -223,7 +219,7 @@ A stock named by its ISIN and, where a row was saved without one, by its symbol.
 _Avoid_: ticker match, symbol join
 
 **Store key**:
-The text a screen, pointer, overlay, stock shard or part is stored under. Every format is defined once in `contract/src/keys/keys.ts`; Python gets generated constants and a shared test vector proves both sides agree.
+The text a screen, pointer, overlay or stock shard is stored under. Every format is defined once in `contract/src/keys/keys.ts`; Python gets generated constants and a shared test vector proves both sides agree.
 
 **Known-from**:
 The date a fact became known to us. Every revisable row carries it, so a past day sees only what was known then (ADR 0024).

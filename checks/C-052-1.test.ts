@@ -1,4 +1,4 @@
-// C-052-1: a star writes one row and no Job row.
+// C-052-1: a star writes one watchlist row and nothing else.
 import { expect, it } from "vitest";
 import { makeApp } from "../api/src/testkit";
 
@@ -7,10 +7,9 @@ const count = async (db: { prepare(q: string): { first(): Promise<unknown> } }, 
 
 const MADE_UP_FUND = "INF" + "000A00000";
 
-it("C-052-1 a star is one watchlist row and no Job row; a stock and a fund both star", async () => {
+it("C-052-1 a star is one watchlist row; a stock and a fund both star", async () => {
   const t = await makeApp();
   await t.app.request("/api/ping"); // applies the migrations
-  const jobs = await count(t.db, "job_runs");
   const post = (body: unknown) =>
     t.app.request("/api/watchlist", {
       method: "POST",
@@ -19,7 +18,6 @@ it("C-052-1 a star is one watchlist row and no Job row; a stock and a fund both 
     });
   expect((await post({ id: "abc", kind: "stock" })).status).toBe(200);
   expect(await count(t.db, "watchlist")).toBe(1);
-  expect(await count(t.db, "job_runs")).toBe(jobs);
   // a fund is starred by its ISIN, and starring twice is still one row
   expect((await post({ id: MADE_UP_FUND, kind: "fund", name: "A fund" })).status).toBe(200);
   await post({ id: "ABC", kind: "stock" });
@@ -33,5 +31,4 @@ it("C-052-1 a star is one watchlist row and no Job row; a stock and a fund both 
   expect(await count(t.db, "watchlist")).toBe(1);
   await post({ id: "ABC", kind: "stock" });
   expect(await count(t.db, "watchlist")).toBe(2);
-  expect(await count(t.db, "job_runs")).toBe(jobs);
 });

@@ -3,12 +3,10 @@
 import { AnalyseCall, analyseCallCheck } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
-import { type Ctx, istDay, istText, rawBody } from "../app";
-import { expectedSeconds, getJob, jobKey } from "../jobs/runtime";
-import { dispatchJob, queueJob } from "../schedule/dispatch";
+import { type Ctx, istText, rawBody } from "../app";
+import { startRun } from "../dispatch";
 import { readStockEntries } from "../screenstore/reader";
 
-const KIND = "analyse";
 const SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}$/;
 
 type Stored = {
@@ -99,64 +97,23 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       )
       .bind(symbol)
       .first()) as Stored | null;
-    const job = await getJob(ctx, jobKey(KIND, symbol, istDay(ctx.now())));
-    return c.json({
-      symbol,
-      call: r ? shape(r) : null,
-      job: job ? { state: job.status, error: job.error ?? null } : null,
-      // The progress bar's length: the middle of past runs, or null before there are any.
-      expected_seconds: await expectedSeconds(ctx, KIND),
-    });
+    return c.json({ symbol, call: r ? shape(r) : null });
   });
 
-  // The Analyse button: the Job is dispatched at once. A second press shows the same Job.
+  // The Analyse button: the Job is dispatched at once. The page waits for the call it stores; nothing here tracks the run.
   app.post("/api/analyse/:symbol/run", ctx.guard.person, async (c) => {
     const symbol = c.req.param("symbol").toUpperCase();
     if (!SYMBOL.test(symbol)) return c.json({ error: "bad symbol" }, 400);
-    const day = istDay(ctx.now());
-    const key = jobKey(KIND, symbol, day);
-    const existing = await getJob(ctx, key);
-    if (existing && existing.status !== "failed")
-      return c.json({
-        state: existing.status,
-        key,
-        expected_seconds: await expectedSeconds(ctx, KIND),
-      });
     const bot = opts.github ?? githubFromEnv(ctx.env as Record<string, string | undefined>);
     if (!bot) return c.json({ error: "the dispatcher has no bot key yet" }, 503);
-    if (existing)
-      await ctx.d1
-        .prepare(
-          "update job_runs set status = 'queued', queued_at = ?, dispatched_at = null, dispatch_count = 0, attempts = 0, error = null, retry_at = null where key = ?",
-        )
-        .bind(istText(ctx.now()), key)
-        .run();
-    else await queueJob(ctx, { kind: KIND, subject: symbol, day, from: day, to: day });
     try {
-      await dispatchJob(
-        { github: bot },
-        { kind: KIND, subject: symbol, day, range_from: day, range_to: day },
-      );
-      await ctx.d1
-        .prepare(
-          "update job_runs set dispatched_at = ?, dispatch_count = dispatch_count + 1 where key = ?",
-        )
-        .bind(istText(ctx.now()), key)
-        .run();
+      await startRun(bot, { jobs: "analyse", subject: symbol });
     } catch (e) {
-      // Nothing re-dispatches a queued Job: say it failed and keep why, so the next press starts again.
       const error =
         `could not start the analysis: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
-      await ctx.d1
-        .prepare("update job_runs set status = 'failed', error = ? where key = ?")
-        .bind(error, key)
-        .run();
-      return c.json({ state: "failed", key, error }, 502);
+      return c.json({ state: "failed", error }, 502);
     }
-    return c.json(
-      { state: "queued", key, expected_seconds: await expectedSeconds(ctx, KIND) },
-      202,
-    );
+    return c.json({ state: "queued" }, 202);
   });
 
   return app;

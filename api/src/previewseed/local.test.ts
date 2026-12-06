@@ -15,23 +15,17 @@ async function seeded() {
   return { t, r };
 }
 
-it("seeds about 200 stocks, each with a year of history", async () => {
+it("seeds about 200 stocks, each in a shard screen of one demo run", async () => {
   const { t, r } = await seeded();
   expect(r.stocks).toBeGreaterThanOrEqual(190);
-  expect(await count(t, "select count(distinct symbol) as n from stock_history")).toBe(r.stocks);
-  expect(
-    await count(
-      t,
-      "select count(*) as n from (select symbol from stock_history group by symbol having count(*) < 250)",
-    ),
-  ).toBe(0);
-  const universe = (await t.db
-    .prepare(
-      "select body from parts where dataset = 'universe' and part <> 'meta' and run_id = (select run_id from pointers where dataset = 'universe')",
-    )
+  const shards = (await t.db
+    .prepare("select body from screen_store where key like 'screen:%:stock-%'")
     .all()) as { results: { body: string }[] };
-  const names = universe.results.flatMap((p) =>
-    (JSON.parse(p.body) as { rows: { name: string }[] }).rows.map((x) => x.name),
+  const names = shards.results.flatMap((s) =>
+    Object.values(
+      (JSON.parse(s.body) as { body: { stocks: Record<string, { head: { name: string } }> } }).body
+        .stocks,
+    ).map((e) => e.head.name),
   );
   expect(new Set(names).size).toBe(r.stocks);
 });
@@ -40,9 +34,6 @@ it("seeds a portfolio, watchlist, calls and news", async () => {
   const { t } = await seeded();
   expect(await count(t, "select count(*) as n from holdings")).toBeGreaterThan(50);
   expect(await count(t, "select count(*) as n from watchlist")).toBeGreaterThan(20);
-  expect(
-    await count(t, "select count(*) as n from parts where dataset = 'calls_runs'"),
-  ).toBeGreaterThan(0);
   expect(await count(t, "select count(*) as n from news_impact")).toBeGreaterThan(20);
 });
 
@@ -51,11 +42,6 @@ it("is the same every run, and seeding twice leaves the same rows", async () => 
   await seedScreens(a.t.db as never, { now: NOW, large: true });
   const b = await seeded();
   const dump = async (t: typeof a.t) =>
-    JSON.stringify([
-      await t.db.prepare("select * from stock_history order by symbol, date").all(),
-      await t.db
-        .prepare("select dataset, part, body from parts order by dataset, run_id, part")
-        .all(),
-    ]);
+    JSON.stringify(await t.db.prepare("select key, body from screen_store order by key").all());
   expect(await dump(a.t)).toBe(await dump(b.t));
 });

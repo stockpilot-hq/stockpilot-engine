@@ -5,9 +5,8 @@ import {
   UploadFinish,
   UploadFinishResponse,
 } from "../documents/documents";
-import { JobBeginRequest, JobBeginResponse, JobEndRequest, JobEndResponse } from "../jobs/jobs";
 import { OutsideIndiaLoad, OutsideIndiaLoadResponse } from "../lots/lots";
-import { IngestRequest, IngestResponse, MarketStatus } from "./door";
+import { IngestRequest, IngestResponse } from "./door";
 import { FlagMap, FlagWrite, FlagWriteResponse } from "./flags";
 import { HealthResponse } from "./health";
 import { Heartbeat, HeartbeatAck } from "./heartbeat";
@@ -48,27 +47,6 @@ export const routes = {
     auth: "ingest",
     request: IngestRequest,
     response: IngestResponse,
-  }),
-  job_begin: route({
-    method: "POST",
-    path: "/api/job/begin",
-    auth: "ingest",
-    request: JobBeginRequest,
-    response: JobBeginResponse,
-  }),
-  job_end: route({
-    method: "POST",
-    path: "/api/job/end",
-    auth: "ingest",
-    request: JobEndRequest,
-    response: JobEndResponse,
-  }),
-  market_status: route({
-    method: "GET",
-    path: "/api/market/status",
-    auth: "ingest",
-    request: none,
-    response: MarketStatus,
   }),
   heartbeat_write: route({
     method: "POST",

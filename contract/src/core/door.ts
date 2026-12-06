@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { RawTrade } from "../kite/kite";
-import { IsoDate } from "./time";
 
 /** What the ingest door writes, by kept table: the owner's documents' trades. A row is checked against its table's schema
  * before it is stored (Python checks the same generated schema first, `ingest.<table>`). The door writes nothing else. */
@@ -18,11 +17,4 @@ export const IngestResponse = z.object({
   held_back: z.number().int().min(0),
   /** Rows that changed the table; a row already stored with the same values is accepted and writes nothing. */
   written: z.number().int().min(0).optional(),
-});
-
-/** What Python reads to decide whether today is worth running. */
-export const MarketStatus = z.object({
-  date: IsoDate,
-  is_trading_day: z.boolean(),
-  reason: z.string().nullable(),
 });

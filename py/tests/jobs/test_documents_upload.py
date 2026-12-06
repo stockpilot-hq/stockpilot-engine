@@ -24,7 +24,6 @@ class FakeDoor:
         self.trades: dict[str, dict] = {}
         self.lots: dict[tuple, dict] = {}
         self.finished: dict[str, dict] = {}
-        self.jobs: list = []
 
     def upload(self, upload_id: str, data: bytes, size: int = 700) -> None:
         self.pieces[upload_id] = [base64.b64encode(data[i:i + size]).decode() for i in range(0, len(data), size)]
@@ -49,12 +48,6 @@ class FakeDoor:
         self.finished[upload_id] = {"state": state, "message": message, "counts": counts}
         self.pieces.pop(upload_id, None)
         return {"ok": True}
-
-    def job_begin(self, kind, run_id, subject="all"):
-        self.jobs.append(("begin", kind))
-
-    def job_end(self, run_id, ok, result=None, error=None):
-        self.jobs.append(("end", ok, result, error))
 
 
 def process(door, data: bytes, upload_id=ID, pan=PAN):
@@ -111,11 +104,10 @@ def test_a_wrong_password_is_named():
     assert done["message"] == "password"
 
 
-def test_an_upload_nobody_sent_fails_and_the_job_health_row_names_no_file():
+def test_an_upload_nobody_sent_fails():
     door = FakeDoor()
     documents.process(door, ID, PAN, today=TODAY)
     assert door.finished[ID]["state"] == "failed"
-    assert all("up-" not in str(j) for j in door.jobs)
 
 
 def test_the_rows_pass_the_contract_through_the_real_door():
@@ -136,7 +128,7 @@ def test_the_rows_pass_the_contract_through_the_real_door():
             return 200, {"accepted": len(seen[-1][1]["rows"]), "held_back": 0, "written": len(seen[-1][1]["rows"])}
         if path == "holdings/outside-india":
             return 200, {"ok": True, "holdings": 0, "lots": len(seen[-1][1]["lots"]), "lots_written": len(seen[-1][1]["lots"])}
-        return 200, {"ok": True, "retry_at": None} if path == "job/end" else {"ok": True}  # job health is best effort
+        return 200, {"ok": True}  # job health is best effort
 
     fake = FakeDoor()
     door = Door("http://x", "k" * 40, transport)

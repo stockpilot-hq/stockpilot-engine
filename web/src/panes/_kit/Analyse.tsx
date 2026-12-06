@@ -1,5 +1,6 @@
 // Analyse on the stock pane: one button that starts the Analyse run for this stock (the Worker dispatches it at once), a bar that
-// knows the usual time while it works, and the stored answer in the reader's language (English and Bengali come from one answer).
+// fills over the usual time while it works, and the stored answer in the reader's language (English and Bengali come from one
+// answer). The Worker keeps no run record, so the bar ends when an answer stored after the press arrives (or after a while).
 import {
   AnalyseOverlay,
   type AnalyseResponse,
@@ -18,7 +19,10 @@ import { useWords } from "../../words";
 
 const USUAL_SECONDS = 240;
 const POLL_MS = 5000;
-const WORKING = new Set(["queued", "running", "dispatched"]);
+/** A run that stores nothing in this long has failed: the bar stops and the button is back (Admin shows the Job's failure). */
+const GIVE_UP_MS = 15 * 60_000;
+/** This device's clock may run a little behind the Worker's: an answer stored this close before the press still counts. */
+const CLOCK_SLACK_MS = 60_000;
 
 type Stored = NonNullable<AnalyseResponse["call"]>;
 
@@ -78,14 +82,13 @@ function Body({ symbol, d: read }: { symbol: string; d: AnalyseResponse }) {
   const [started, setStarted] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
-  const state = d.job?.state;
-  const working = started !== null && !(state === "done" || state === "failed");
-  const pending = working || (state !== undefined && WORKING.has(state));
-  const usual = d.expected_seconds ?? USUAL_SECONDS;
-  // A run that ended ends the wait; the answer it stored is already in this read.
+  const answered =
+    started !== null && d.call !== null && Date.parse(d.call.stored_at) >= started - CLOCK_SLACK_MS;
+  const gaveUp = started !== null && now - started > GIVE_UP_MS;
+  const pending = started !== null && !answered && !gaveUp;
   useEffect(() => {
-    if (started !== null && (state === "done" || state === "failed")) setStarted(null);
-  }, [started, state]);
+    if (answered || gaveUp) setStarted(null);
+  }, [answered, gaveUp]);
   useEffect(() => {
     if (!pending) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -114,8 +117,8 @@ function Body({ symbol, d: read }: { symbol: string; d: AnalyseResponse }) {
       setError(e instanceof Error ? e.message : String(e));
     }
   };
-  const p = Math.min(0.95, (now - (started ?? now)) / 1000 / usual);
-  const left = Math.max(1, Math.ceil((usual * (1 - p)) / 60));
+  const p = Math.min(0.95, (now - (started ?? now)) / 1000 / USUAL_SECONDS);
+  const left = Math.max(1, Math.ceil((USUAL_SECONDS * (1 - p)) / 60));
   return (
     <div className="k-analyse" data-testid="stock-analyse-body">
       {d.call ? <Answer c={d.call} /> : null}
@@ -139,7 +142,7 @@ function Body({ symbol, d: read }: { symbol: string; d: AnalyseResponse }) {
           <p className="k-note">
             {t("v3.analyseLeft")
               .replace("{m}", String(left))
-              .replace("{u}", `${Math.max(1, Math.round(usual / 60))} min`)}
+              .replace("{u}", `${Math.max(1, Math.round(USUAL_SECONDS / 60))} min`)}
           </p>
         </>
       ) : null}

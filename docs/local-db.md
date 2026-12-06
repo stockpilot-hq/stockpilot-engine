@@ -48,18 +48,19 @@ production database (the app reads `SQLITE_PATH`, not Cloudflare).
 
 ## Full size: about 8,000 stocks
 
-`SEED=full pnpm dev:local` seeds the same invented data, then grows the stock list and the facts to about 8,000 stocks
+`SEED=full pnpm dev:local` seeds the same invented data, then grows the stock shard screens to about 8,000 stocks
 (`api/src/previewseed/full.ts`, names like `ZZAAB`), the size production has. Use it to see what a screen costs at real
 scale. CI does the same in `api/src/budget.test.ts`.
 
-## Parts: gone
+## Parts, the run queue and the market calendar: gone
 
-No Job publishes Parts and the Worker has no publish door or datasets registry (#432, #429): a Job's sections are kept in the
-model release and sent to the screen store as screens (`py/stockpilot/platform/screens.py`, ADR 0020). What was said on a day
-goes to its kept table with `ctx.record`; the ingest door takes only the registered kept tables
-(`INGEST_TABLES` in `contract/src/core/door.ts`). A Job ends by posting its outcome (`ok` or `error`) and rows used to
-`/api/health/job`, which writes the Job's health to the controls store (`readHealth(c, kind)`). The `parts` and `pointers`
-tables remain only for the market calendar's read (`loadCalendar`) and the preview seed; #451 removes the calendar's read.
+No Job publishes Parts, the Worker has no publish door, datasets registry, run queue (`job_runs`) or market calendar (#432, #429,
+#451): a Job's sections are kept in the model release and sent to the screen store as screens
+(`py/stockpilot/platform/screens.py`, ADR 0020). What was said on a day goes to its kept table with `ctx.record`; the ingest
+door takes only the registered kept tables (`INGEST_TABLES` in `contract/src/core/door.ts`). A Job ends by posting its outcome
+(`ok` or `error`) and rows used to `/api/health/job`, which writes the Job's health to the controls store
+(`readHealth(c, kind)`). A button starts a Job by dispatching `run.yml` (`api/src/dispatch.ts`); nothing in the database says
+whether it is running.
 
 ## Controls (KV)
 

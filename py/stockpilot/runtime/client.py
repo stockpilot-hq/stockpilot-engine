@@ -1,4 +1,4 @@
-"""Signed calls to the Worker's Job runtime and publishing door.
+"""Signed calls to the Worker from a Job: its health report, the screen store and the model gate.
 
 `Door` (stockpilot.io) owns the key and the transport; this client reuses both, so tests talk to a fake
 Worker and never the network. Answers come back as (status, body): a 409 (duplicate) or a 429 (cap
@@ -13,14 +13,6 @@ from dataclasses import dataclass
 from stockpilot.io import Door
 
 DETAIL_MAX = 2000  # what the Worker accepts in a Job health detail (jobhealth.ts DETAIL_MAX): many misses are all named
-
-
-class JobRefused(RuntimeError):
-    """The Worker refused to start the Job: a duplicate, a lock held by another run, or a paused kind."""
-
-    def __init__(self, status: int, reason: str):
-        super().__init__(f"{status}: {reason}")
-        self.status, self.reason = status, reason
 
 
 @dataclass
@@ -40,25 +32,6 @@ class JobClient:
             raise RuntimeError(f"{method} {path} answered {status}: {data.get('error') or data.get('reason') or ''}")
         return data
 
-    def begin(self, kind: str, run_id: str, *, subject: str = "all", day: str | None = None,
-              start: str | None = None, end: str | None = None, rerun: bool = False) -> dict:
-        body: dict = {"kind": kind, "subject": subject, "run_id": run_id}
-        for key, value in (("day", day), ("from", start), ("to", end)):
-            if value:
-                body[key] = value
-        if rerun:
-            body["rerun"] = True
-        status, data = self.post("/api/job/begin", body)
-        if status in (409, 423):
-            raise JobRefused(status, data.get("error") or data.get("reason") or "refused")
-        if status >= 300:
-            raise RuntimeError(f"begin answered {status}: {data.get('error') or data.get('reason') or ''}")
-        return data
-
-    def end(self, run_id: str, ok: bool, result: str | None = None, error: str | None = None) -> dict:
-        return self._ok("/api/job/end", {"run_id": run_id, "status": "done" if ok else "failed",
-                                         "result": result, "error": error})
-
     def report(self, job: str, outcome: str, rows: int = 0, detail: str | None = None) -> None:
         """Tell the controls store how the Job ended (spec 194 D16): outcome is ok, refused (the write door said budget)
         or error. Best effort: a Worker without the route yet, or a refusing database, must not fail the Job."""
@@ -72,5 +45,3 @@ class JobClient:
         """One write to the screen store (ADR 0020): a screen, an overlay or the run pointer (keys: contract/src/keys), whose body is JSON text."""
         self._ok("/api/screens/put", {"key": key, "body": body})
 
-    def market_status(self, day: str | None = None) -> dict:
-        return self._ok("/api/market/status" + (f"?date={day}" if day else ""), None, "GET")

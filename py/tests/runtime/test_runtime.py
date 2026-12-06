@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from fake_runtime_worker import KEY, FakeRuntimeWorker
 from stockpilot.io import Door
-from stockpilot.runtime import JobClient, JobRefused, parse_range, run_job
+from stockpilot.runtime import JobClient, parse_range, run_job
 from stockpilot.runtime.progress import Progress
 
 
@@ -40,51 +40,33 @@ def test_progress_lines_are_numbered_from_one_without_gaps():
         p.line("bad", "maybe")
 
 
-def test_a_job_begins_keeps_its_rows_and_ends():
+def test_a_job_keeps_its_rows_and_reports_ok_to_admin():
     w = FakeRuntimeWorker()
     out = io.StringIO()
+    reports = []
+    orig = w.transport
+
+    def spy(method, url, headers, body):
+        if url.endswith("/api/health/job"):
+            reports.append(json.loads(body))
+            return 200, {"status": "ok"}
+        return orig(method, url, headers, body)
 
     def handler(ctx):
         ctx.record("document_trades", [TRADE])
         return "ok then"
 
-    run_id = run_job("feeds", handler, door=door(w), day="2026-11-27", out=out)
-    assert w.runs["feeds|all|2026-11-27"]["status"] == "done"
-    assert w.runs["feeds|all|2026-11-27"]["run_id"] == run_id
+    run_job("feeds", handler, door=Door("https://x.invalid", KEY, spy), day="2026-11-27", out=out)
     assert [r["trade_key"] for r in w.ingested["document_trades"]] == ["t1"]
     assert [json.loads(x)["seq"] for x in out.getvalue().splitlines()] == [1, 2, 3, 4]  # started, kept, result, rows written
-    assert "usually about 12 seconds" in out.getvalue()
+    assert reports == [{"job": "feeds", "outcome": "ok", "rows": 1}]
 
 
-def test_a_failing_handler_ends_the_job_failed_and_raises():
+def test_a_job_asks_the_worker_for_no_run_key_and_no_lock():
     w = FakeRuntimeWorker()
-
-    def handler(ctx):
-        raise RuntimeError("source down")
-
-    with pytest.raises(RuntimeError, match="source down"):
-        run_job("feeds", handler, door=door(w), day="2026-11-27", out=io.StringIO())
-    row = w.runs["feeds|all|2026-11-27"]
-    assert (row["status"], row["error"]) == ("failed", "source down")
-
-
-def test_a_refused_begin_runs_nothing():
-    w = FakeRuntimeWorker()
-    w.refuse_begin = (423, "locked: another calendar Job is running")
-    ran = []
-    with pytest.raises(JobRefused) as err:
-        run_job("feeds", lambda ctx: ran.append(1), door=door(w), day="2026-11-27", out=io.StringIO())
-    assert err.value.status == 423 and ran == []
-
-
-def test_a_second_identical_job_is_refused_until_it_is_rerun():
-    w = FakeRuntimeWorker()
-    first = lambda: run_job("feeds", lambda ctx: "ok", door=door(w), day="2026-11-27", out=io.StringIO())
-    first()
-    with pytest.raises(JobRefused):
-        first()
-    run_job("feeds", lambda ctx: "ok", door=door(w), day="2026-11-27", rerun=True, out=io.StringIO())
-    assert w.runs["feeds|all|2026-11-27"]["status"] == "done"
+    run_job("feeds", lambda ctx: "ok", door=door(w), day="2026-11-27", out=io.StringIO())
+    run_job("feeds", lambda ctx: "ok", door=door(w), day="2026-11-27", out=io.StringIO())  # the same day twice is fine
+    assert not [c for c in w.calls if c[1].startswith("/api/job/")]
 
 
 def test_every_job_run_ends_with_a_line_naming_the_rows_it_wrote():
@@ -118,46 +100,6 @@ def test_a_failed_job_reports_error_and_a_missing_route_changes_nothing():
     with pytest.raises(RuntimeError):
         run_job("feeds", boom, door=Door("https://x.invalid", KEY, spy), out=io.StringIO())
     assert reports[0]["outcome"] == "error" and reports[0]["detail"] == "boom"
-
-
-def test_trading_only_exits_quietly_on_a_shut_day(monkeypatch, capsys):
-    from stockpilot.runtime import entry
-    w = FakeRuntimeWorker()
-    orig = w.transport
-    def spy(method, url, headers, body):
-        if "/api/market/status" in url:
-            return 200, {"date": "2026-11-28", "is_trading_day": False}
-        return orig(method, url, headers, body)
-    monkeypatch.setenv("STOCKPILOT_API_URL", "https://x.invalid")
-    monkeypatch.setenv("STOCKPILOT_INGEST_KEY", KEY)
-    monkeypatch.setattr(entry.Door, "from_env", classmethod(lambda cls: Door("https://x.invalid", KEY, spy)))
-    assert entry.main(["screen", "--trading-only"]) == 0
-    assert "not a trading day" in capsys.readouterr().out
-    assert w.runs == {}
-
-
-def test_the_trading_gate_reports_skipped_and_runs_anyway_when_the_worker_cannot_answer(monkeypatch, capsys):
-    from stockpilot.runtime import entry
-    w = FakeRuntimeWorker()
-    seen = []
-    orig = w.transport
-    mode = {"down": False}
-
-    def spy(method, url, headers, body):
-        if "/api/market/status" in url:
-            if mode["down"]:
-                raise OSError("down")
-            return 200, {"date": "2026-11-28", "is_trading_day": False}
-        if url.endswith("/api/health/job"):
-            seen.append(json.loads(body))
-        return orig(method, url, headers, body)
-    monkeypatch.setattr(entry.Door, "from_env", classmethod(lambda cls: Door("https://x.invalid", KEY, spy)))
-    assert entry.main(["screen", "--trading-only"]) == 0
-    assert seen == [{"job": "screen", "outcome": "refused", "rows": 0, "detail": "skipped: not a trading day"}]
-    mode["down"] = True
-    monkeypatch.setattr(entry, "load_handler", lambda kind: (lambda ctx: "ran"))
-    assert entry.main(["screen", "--trading-only"]) == 0
-    assert "running anyway" in capsys.readouterr().out and "screen|all|" in "".join(w.runs)
 
 
 def test_a_job_report_keeps_a_detail_naming_many_misses_whole():
