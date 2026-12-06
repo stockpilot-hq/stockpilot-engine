@@ -172,6 +172,95 @@ describe("Today", () => {
     );
   });
 
+  describe("in the news", () => {
+    const tag = (symbol: string, over: Record<string, unknown> = {}) => ({
+      symbol,
+      isin: `INE000${symbol}000`,
+      name: `${symbol} Mills`,
+      sector: "Autos",
+      direction: "good",
+      size: "small",
+      why_en: `${symbol} orders rise.`,
+      why_bn: "অর্ডার বাড়ছে।",
+      ...over,
+    });
+    const tale = (id: string, stocks: unknown[], over: Record<string, unknown> = {}) => ({
+      id,
+      title: `Headline ${id}`,
+      link: `https://news.example/${id}`,
+      source: "Wire",
+      source_count: 1,
+      published_at: "2026-11-27T09:00:00+05:30",
+      thumbnail: "",
+      kind: "wire",
+      region: "india",
+      weight: 2,
+      fade: 0.5,
+      slow_fade: 0.9,
+      size: null,
+      sector: null,
+      stocks,
+      ...over,
+    });
+    const withNews = (stories: unknown[]) =>
+      screenOf({
+        ...(base.body.sections as Record<string, unknown>),
+        news: {
+          as_of: "2026-11-27",
+          ranked_at: "2026-11-27T20:00:00+05:30",
+          stories,
+          sectors: {},
+        },
+      });
+
+    it("lists the held and watched stocks with a story, each with its best headline and why", async () => {
+      show(
+        withNews([
+          tale("a", [tag("AAA")]),
+          tale("c", [tag("CCC", { direction: "bad", why_en: "CCC margins fall." })], { weight: 3 }),
+          tale("d", [tag("DDD")]), // nobody holds or watches it
+        ]),
+      );
+      await waitFor(() => expect(screen.getAllByTestId("inthenews-row")).toHaveLength(2));
+      const [first, second] = screen.getAllByTestId("inthenews-row");
+      expect(first?.textContent).toContain("CCC Mills");
+      expect(first?.textContent).toContain("Headline c");
+      expect(first?.textContent).toContain("CCC margins fall.");
+      expect(first?.textContent).toContain("Bad for it");
+      expect(second?.textContent).toContain("AAA Mills");
+      expect(first?.querySelector("a[href='https://news.example/c']")).toBeTruthy();
+      expect(document.body.textContent).not.toContain("DDD Mills");
+      expect(screen.getByRole("heading", { name: "In the news" })).toBeTruthy();
+    });
+
+    it("shows at most 12 stocks", async () => {
+      const names = Array.from({ length: 14 }, (_, i) => `N${i}`);
+      const rows = names.map((n) => row(n));
+      const owner = {
+        ...mine,
+        held: names.map((n) => ({ symbol: n, isin: `INE000${n}000`, quantity: 1 })),
+      };
+      const screenWith = screenOf({
+        stocks: { as_of: "2026-11-27", stocks: rows },
+        news: {
+          as_of: "2026-11-27",
+          ranked_at: "2026-11-27T20:00:00+05:30",
+          stories: names.map((n, i) => tale(`t${i}`, [tag(n)], { source_count: i + 1 })),
+          sectors: {},
+        },
+      });
+      show(screenWith, owner);
+      await waitFor(() => expect(screen.getAllByTestId("inthenews-row")).toHaveLength(12));
+    });
+
+    it("is left out when no story names a stock we hold or watch", async () => {
+      show(withNews([tale("d", [tag("DDD")])]));
+      await waitFor(() => expect(screen.getByTestId("calls-banner")).toBeTruthy());
+      expect(screen.queryByTestId("inthenews-row")).toBeNull();
+      expect(screen.queryByRole("heading", { name: "In the news" })).toBeNull();
+    });
+  });
+
   describe("groups and folding", () => {
     // AAA breaks its stop (Sell); K1..K7 are held and quiet (Keep); CCC is a Buy; W1..W7 are watched and short of a buy.
     const keepers = ["K1", "K2", "K3", "K4", "K5", "K6", "K7"];

@@ -561,10 +561,10 @@
     {
       "screen": "market",
       "section": "news",
-      "_why": "#380 and #386: news tiles from the recorded Google News and publisher feeds (two publishers refused the recorder): newest story first with its source, a story with a picture, and the stocks Haiku tagged (the fake model tags each stock a headline names, with its impact line in both languages). Stories run to 4 Dec, the day the feeds were recorded.",
+      "_why": "#380 and #386: news tiles from the recorded Google News and publisher feeds (two publishers refused the recorder): newest story first with its source, a story with a picture, and the stocks Haiku tagged (the fake model tags each stock a headline names, with its impact line in both languages). Stories run to 5 Dec: the world feeds were recorded a day after the Indian ones (#445).",
       "expect": [
         "Latest stories",
-        "Stories up to 4 Dec 2026\\.",
+        "Stories up to 5 Dec 2026\\.",
         "AI breakthrough rattles Bitcoin",
         "Mint",
         "Looking to buy defence stocks\\?",

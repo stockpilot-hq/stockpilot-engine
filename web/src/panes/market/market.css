@@ -415,17 +415,17 @@
   padding: var(--sp-3) var(--sp-4) var(--sp-4);
   min-width: 0;
 }
-.mk-story h3 {
+.mk-story h4 {
   margin: 0;
   font-size: var(--fs-body);
   font-weight: 800;
   overflow-wrap: anywhere;
 }
-.mk-story h3 a {
+.mk-story h4 a {
   color: inherit;
   text-decoration: none;
 }
-.mk-story h3 a:hover {
+.mk-story h4 a:hover {
   text-decoration: underline;
 }
 .mk-smeta,
@@ -441,4 +441,25 @@
 .mk-simpact {
   margin: 0;
   padding-left: var(--sp-3);
+}
+
+/* the three parts of the news: your stocks, Indian market, world */
+.mk-part {
+  display: grid;
+  gap: var(--sp-3);
+}
+.mk-part + .mk-part {
+  margin-top: var(--sp-4);
+}
+.mk-sec {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 800;
+}
+.mk-smark {
+  margin: 0;
+}
+.k-pill.sector {
+  background: var(--c3);
+  color: var(--text-2);
 }

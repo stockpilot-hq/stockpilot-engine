@@ -6,6 +6,9 @@ The model runs through the model kinds and the Worker's answer gate, with the ow
 main only). It reads only public headlines. A story is asked once: the table keeps its tags (an empty list too) and the Job
 reads it back. A story the model skips, an answer that is not JSON, or a missing token leaves the story for the next run; the
 tiles and the stock news sections are still kept, with what is tagged. Read for rules only: v2's news Job and tagging prompt.
+Ranking (#445, `rank.py`): each published story also carries its source weight, agreement, fade and size; the browser adds closeness and
+sorts. A story that moves no listed stock may still name a sector (an industry on the master list); it shows as sector news, with no
+direction. Market's news section holds India's and the world's stories; Today's holds the ones that name a stock.
 A tag the checks refuse (a symbol not on the master list, a direction or size outside the lists, no English or no Bengali line)
 is dropped; the rest of the story's tags stand."""
 import json
@@ -19,6 +22,8 @@ from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
 from stockpilot.platform.job import Extra, Output, Section
 from stockpilot.prompts import load
+
+from . import rank
 
 AFTER = ("events", "prices_nse", "master")  # the stories, the price day the stock sections join, the master list
 READS = ("master", "events", "news_tags")
@@ -37,7 +42,7 @@ DIRECTIONS = ("good", "bad", "mixed")
 SIZES = ("small", "medium", "large")
 BENGALI = re.compile(r"[ঀ-৿]")
 
-COLUMNS = {"id": "string", "tagged_at": "string", "tags": "string"}  # tags: JSON list of {isin, direction, size, why_en, why_bn}
+COLUMNS = {"id": "string", "tagged_at": "string", "tags": "string", "sector": "string"}  # tags: JSON list of {isin, direction, size, why_en, why_bn}; sector: "" or an industry of the master list
 
 
 def asker():
@@ -78,7 +83,7 @@ def _recent(rows: list[dict], days: int) -> list[dict]:
 
 def _main_board(master: list[dict]) -> dict[str, dict]:
     """symbol -> {isin, symbol, name} of the main-board stocks still listed (the only ones a tag can name)."""
-    return {r["nse_symbol"]: {"isin": r["isin"], "symbol": r["nse_symbol"], "name": r["name"]}
+    return {r["nse_symbol"]: {"isin": r["isin"], "symbol": r["nse_symbol"], "name": r["name"], "sector": r.get("industry") or None}
             for r in master if r["kind"] == "stock" and r["series"] == "EQ" and r["nse_symbol"] and not r["delisted_on"]}
 
 
@@ -116,12 +121,13 @@ def tag_rows(tables, ask) -> list[dict]:
     rows = [r for r in tables["news_tags"] if r["id"] in feed]
     done = {r["id"] for r in rows}
     todo = [r for r in _newest_first(_recent(list(feed.values()), TAG_DAYS)) if r["id"] not in done and for_haiku(r)][:MAX_TAGGED_PER_RUN]
+    industries = {r["industry"] for r in tables["master"] if r.get("industry")}
     prompt = load("news_tag")
     at = ist_text(ist_now())
     for i in range(0, len(todo), BATCH):
         batch = todo[i:i + BATCH]
         try:
-            got = json_in(ask(prompt + "\n\n" + "\n".join(_line(s, by_isin) for s in batch)))
+            got = json_in(ask(prompt + "\n\nsectors: " + ", ".join(sorted(industries)) + "\n\n" + "\n".join(_line(s, by_isin) for s in batch)))
         except NoModelToken:
             break
         except Exception:  # noqa: BLE001, S112 - a bad answer leaves the batch for the next run
@@ -130,7 +136,9 @@ def tag_rows(tables, ask) -> list[dict]:
         for g in got if isinstance(got, list) else []:
             if isinstance(g, dict) and g.get("id") in ids and g["id"] not in done:
                 done.add(g["id"])
-                rows.append({"id": g["id"], "tagged_at": at, "tags": json.dumps(_tags_of(g.get("touches"), board), ensure_ascii=False)})
+                sector = g.get("sector")
+                rows.append({"id": g["id"], "tagged_at": at, "tags": json.dumps(_tags_of(g.get("touches"), board), ensure_ascii=False),
+                             "sector": sector if sector in industries else ""})
     return rows
 
 
@@ -139,7 +147,7 @@ def transform(raw, tables):
         ask = asker()
     except NoModelToken:
         ask = _no_model
-    return tag_rows(tables, ask)
+    return tag_rows({**tables, "news_tags": [{**r, "sector": r.get("sector") or ""} for r in tables["news_tags"]]}, ask)  # a row from before `sector` has none
 
 
 def _no_model(_brief):
@@ -166,36 +174,47 @@ def also(rows, raw, tables):
     return Extra(notes={"tagged": f"{len(rows)} stories tagged ({asked} new), {sum(1 for r in rows if r['tags'] != '[]')} touching a stock"})
 
 
-def _story(r: dict, tags: list[dict], by_isin: dict[str, dict]) -> dict:
-    named = [{"symbol": by_isin[t["isin"]]["symbol"], "name": by_isin[t["isin"]]["name"], "direction": t["direction"],
-              "why_en": t["why_en"], "why_bn": t["why_bn"]} for t in tags if t["isin"] in by_isin]
+def _story(r: dict, tags: list[dict], by_isin: dict[str, dict], sector: str, now: datetime) -> dict:
+    named = [{"symbol": by_isin[t["isin"]]["symbol"], "isin": t["isin"], "name": by_isin[t["isin"]]["name"], "sector": by_isin[t["isin"]]["sector"],
+              "direction": t["direction"], "size": t["size"], "why_en": t["why_en"], "why_bn": t["why_bn"]} for t in tags if t["isin"] in by_isin]
+    age = (now - _at(r)).total_seconds() / 3600
+    kind = r["source_kind"]
     return {"id": r["id"], "title": r["title"], "link": r["url"], "source": r["source"], "source_count": len(r["sources"].split(SEP)),
-            "published_at": r["published_at"], "thumbnail": r["thumbnail"], "stocks": sorted(named, key=lambda s: s["symbol"])}
+            "published_at": r["published_at"], "thumbnail": r["thumbnail"], "kind": kind, "region": r["region"], "weight": rank.weight(kind),
+            "fade": round(rank.fade(age), 4), "slow_fade": round(rank.slow_fade(age), 4), "size": rank.size_of(tags) if named else None,
+            "sector": sector or None, "stocks": sorted(named, key=lambda s: s["symbol"])}
 
 
 def _tag_map(model) -> dict[str, list[dict]]:
     return {r["id"]: json.loads(r["tags"]) for r in model.rows("news_tags")}
 
 
+def _sector_map(model) -> dict[str, str]:
+    """story id -> the sector the model named for it ("" when none)."""
+    return {r["id"]: r.get("sector") or "" for r in model.rows("news_tags")}
+
+
 def _by_isin(model) -> dict[str, dict]:
-    master = model.rows("master", ["isin", "kind", "series", "nse_symbol", "name", "delisted_on"])
+    master = model.rows("master", ["isin", "kind", "series", "nse_symbol", "name", "delisted_on", "industry"])
     return {s["isin"]: s for s in _main_board(master).values()}
 
 
-def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict]) -> dict:
-    """The `market.news` section: the newest story's day and the two before it, newest first, at most 100 tiles."""
+def _sectors_named(stories: list[dict], by_isin: dict[str, dict]) -> dict[str, list[str]]:
+    """{sector: its stocks' symbols} for every sector a shown story names, so the browser can tell which stories reach a sector we hold."""
+    named = {s for st in stories for s in [st["sector"], *(x["sector"] for x in st["stocks"])] if s}
+    return {sec: sorted(s["symbol"] for s in by_isin.values() if s["sector"] == sec) for sec in sorted(named)}
+
+
+def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], sectors: dict[str, str], now: datetime) -> dict:
+    """The `market.news` section: the newest story's day and the two before it, newest first, at most 100 tiles, each with the numbers the
+    browser ranks by (`rank.py`) and, under `sectors`, the stocks of every sector the tiles name. `now` is the moment the fade is read at."""
     shown = _newest_first(_recent(rows, MARKET_DAYS))[:MARKET_TILES]
-    return {"as_of": shown[0]["published_at"][:10] if shown else None,
-            "stories": [_story(r, tags.get(r["id"], []), by_isin) for r in shown]}
+    stories = [_story(r, tags.get(r["id"], []), by_isin, sectors.get(r["id"], ""), now) for r in shown]
+    return {"as_of": shown[0]["published_at"][:10] if shown else None, "ranked_at": ist_text(now), "stories": stories,
+            "sectors": _sectors_named(stories, by_isin)}
 
 
-def _market(_rows, model) -> dict:
-    """The tiles show India's stories until the World section ships (v4.1 #445); a world story that names a stock still reaches that stock's pane."""
-    indian = [r for r in _news(model.rows("events")) if r.get("region") != "world"]
-    return build_section(indian, _tag_map(model), _by_isin(model))
-
-
-def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], day: str) -> dict[str, dict]:
+def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], day: str, now: datetime) -> dict[str, dict]:
     """`{symbol: body}`: for each stock a story is tagged to, its newest 20 stories of the last 14 days. `day` is the price day the stock sections join."""
     mine: dict[str, list[dict]] = {}
     for r in _newest_first(_recent(rows, TAG_DAYS)):
@@ -203,8 +222,20 @@ def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[
             if t["isin"] in by_isin:
                 mine.setdefault(t["isin"], []).append(r)
     return {by_isin[i]["symbol"]: {"as_of": day, "symbol": by_isin[i]["symbol"],
-                                   "stories": [_story(r, tags[r["id"]], by_isin) for r in rs[:STOCK_STORIES]]}
+                                   "stories": [_story(r, tags[r["id"]], by_isin, "", now) for r in rs[:STOCK_STORIES]]}
             for i, rs in mine.items()}
+
+
+def _market(_rows, model) -> dict:
+    """India's and the world's stories: the browser sorts them into your stocks, Indian market and world."""
+    return build_section(_news(model.rows("events")), _tag_map(model), _by_isin(model), _sector_map(model), ist_now())
+
+
+def _today(_rows, model) -> dict:
+    """The stories that name a stock, for Today's "In the news". The owner's stocks are found by name, so no sector list goes with them."""
+    by_isin, tags = _by_isin(model), _tag_map(model)
+    named = [r for r in _news(model.rows("events")) if any(t["isin"] in by_isin for t in tags.get(r["id"], []))]
+    return {**build_section(named, tags, by_isin, {}, ist_now()), "sectors": {}}
 
 
 def _stock_news(model) -> dict[str, dict]:
@@ -213,7 +244,7 @@ def _stock_news(model) -> dict[str, dict]:
         return {}
     newest = max(_at(r) for r in rows).date()
     days = model.days("prices_raw", since=(newest - timedelta(days=TAG_DAYS)).isoformat())
-    return stock_sections(rows, _tag_map(model), _by_isin(model), days[-1]) if days else {}
+    return stock_sections(rows, _tag_map(model), _by_isin(model), days[-1], ist_now()) if days else {}
 
 
-SECTIONS = (Section("market", "news", _market), Section("stock", "news", _stock_news, stock=True))
+SECTIONS = (Section("market", "news", _market), Section("today", "news", _today), Section("stock", "news", _stock_news, stock=True))

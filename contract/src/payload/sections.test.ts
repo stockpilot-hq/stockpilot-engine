@@ -15,6 +15,7 @@ describe("the section registry (ADR 0026 C1)", () => {
         "search.rows",
         "today.events",
         "today.indices",
+        "today.news",
         "today.stocks",
         "watchlist.stocks",
         ...STOCK_SECTIONS.map((s) => `stock.${s}`),

@@ -293,6 +293,10 @@ _Avoid_: alert, warning
 One public happening that can move a stock: a news story or an exchange filing, one row in the append-only `events` table, listing every source that told it (ADR 0025), kept forever (ADR 0027), with a source kind (filing, wire, blog) and a region (india, world). Shown as news of the day and never counted as a flag (ADR 0016).
 _Avoid_: spike, alert
 
+**News score**:
+How high a story ranks: source weight (filing 3, wire 2, blog 1) x closeness (holding 4, watchlist 3, sector 2, else 1) x fade x the number of sources that told it. The Job publishes weight, agreement and fade; the browser adds closeness, because Jobs never see owner data. Fade halves in 12 hours; a large story close to a holding or watched stock fades in a straight line over 7 days. A story that touches only a sector carries a grey mark and no direction.
+_Avoid_: importance, relevance
+
 **Neighbour**:
 A stock linked to another by the same industry, by prices that move together, or by being held by the same funds or index. Each link has a strength. An Event on one stock flags its Neighbours as possibly affected.
 _Avoid_: peer, comp

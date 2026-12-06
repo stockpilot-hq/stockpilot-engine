@@ -46,7 +46,6 @@ export const DEFAULT_BANNERED_SECTIONS: Readonly<Record<string, readonly string[
 export const SCREEN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   today: ["calls", "market"],
   portfolio: ["analysis", "tax", "plan"],
-  market: ["funds", "exposure"],
   watchlist: ["added"],
   stock: [
     "head",

@@ -2,8 +2,6 @@
   "title": "Market and news",
   "sub": "The latest stories, newest first, with the stocks each one touches.",
   "sources": "{n} sources",
-  "fundsLater": "What the big funds bought and sold is not ready yet. It will show here when that data is collected.",
-  "exposureLater": "What the news means for each holding is not ready yet. It needs the news to be judged first.",
   "idx.title": "Indices and breadth",
   "idx.asOf": "Closing figures of {day}.",
   "idx.missing": "No index close yet for {days}. The numbers above are the last day we have.",
@@ -45,5 +43,12 @@
   "news.asOf": "Stories up to {day}.",
   "news.dir.good": "Good for it",
   "news.dir.bad": "Bad for it",
-  "news.dir.mixed": "Mixed"
+  "news.dir.mixed": "Mixed",
+  "news.yours": "Your stocks",
+  "news.india": "Indian market",
+  "news.world": "World",
+  "news.close.holding": "We hold it",
+  "news.close.watchlist": "On our watchlist",
+  "news.close.sector": "A sector we hold",
+  "news.sectorMark": "Sector news: {sector}"
 }

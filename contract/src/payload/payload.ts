@@ -93,15 +93,22 @@ export type MarketSector = z.infer<typeof MarketSector>;
 /** A stock a story affects, as Haiku tagged it (the news_tag Job): which way it moves the stock and the one-line impact in both languages. */
 export const StoryStock = z.object({
   symbol: z.string().min(1),
+  isin: z.string().min(1),
   name: z.string().min(1),
+  /** The stock's industry on the master list, so the browser can tell a story reaches a sector the owner holds. */
+  sector: z.string().nullable(),
   direction: z.enum(["good", "bad", "mixed"]),
+  size: z.enum(["small", "medium", "large"]),
   why_en: z.string().min(1),
   why_bn: z.string().min(1),
 });
 export type StoryStock = z.infer<typeof StoryStock>;
 
 /** One news story: its best report's link and thumbnail ("" when no source gave a picture), how many sources told it, the time
- *  of its first report (India offset) and the stocks it affects. */
+ *  of its first report (India offset) and the stocks it affects. The rest is what a Job can say of the story for ranking
+ *  (`rankNews` adds closeness in the browser): `kind` and `weight` (filing 3, wire 2, blog 1), `region`, `fade` (halves in 12 hours),
+ *  `slow_fade` (a straight line over 7 days, for a large story close to us), `size` (its largest tag, null when it names no stock) and
+ *  `sector` (an industry the model named for a story that moves no stock; null when none). */
 export const NewsStory = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -110,15 +117,25 @@ export const NewsStory = z.object({
   source_count: z.number().int().min(1),
   published_at: z.string(),
   thumbnail: z.string(),
+  kind: z.enum(["filing", "wire", "blog"]),
+  region: z.enum(["india", "world"]),
+  weight: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  fade: z.number().min(0).max(1),
+  slow_fade: z.number().min(0).max(1),
+  size: z.enum(["small", "medium", "large"]).nullable(),
+  sector: z.string().nullable(),
   stocks: z.array(StoryStock),
 });
 export type NewsStory = z.infer<typeof NewsStory>;
 
-/** `market.news`: the newest 100 stories of the newest story's day and the two before it, newest first. `as_of` is that
- *  newest story's day; null when no story is held. */
+/** `market.news`: the newest 100 stories of the newest story's day and the two before it, newest first, India's and the world's.
+ *  `as_of` is that newest story's day; null when no story is held. `ranked_at` is the moment `fade` was read at. `sectors` lists the
+ *  stocks of every sector a story names. `today.news` is the same shape: only the stories that name a stock, with no sectors. */
 export const MarketNews = z.object({
   as_of: IsoDate.nullable(),
+  ranked_at: z.string(),
   stories: z.array(NewsStory).max(100),
+  sectors: z.record(z.string(), z.array(z.string())),
 });
 export type MarketNews = z.infer<typeof MarketNews>;
 
@@ -408,6 +425,7 @@ export const TodayScreen = PayloadEnvelope.extend({
       stocks: StockList.optional(),
       events: EventsSection.optional(),
       indices: MarketIndices.optional(),
+      news: MarketNews.optional(),
     }),
   }),
 });
@@ -624,6 +642,7 @@ export const PAYLOAD_SECTIONS = {
   "today.stocks": StockList,
   "today.events": EventsSection,
   "today.indices": MarketIndices,
+  "today.news": MarketNews,
   "watchlist.stocks": StockList,
   "search.rows": SearchRows,
   "stock.head": StockHead,

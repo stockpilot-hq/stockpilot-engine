@@ -143,7 +143,7 @@ def test_the_market_section_carries_each_stocks_impact_line_in_both_languages(ra
     store, _ = ran
     stories = screen(store, "market")["body"]["sections"]["news"]["stories"]
     tagged = [x for s in stories for x in s["stocks"]]
-    assert tagged and all(set(x) == {"symbol", "name", "direction", "why_en", "why_bn"} for x in tagged)
+    assert tagged and all(set(x) == {"symbol", "isin", "name", "sector", "direction", "size", "why_en", "why_bn"} for x in tagged)
     assert all(x["why_en"] == "Fixed fake-model answer." for x in tagged)
 
 
@@ -166,12 +166,6 @@ def test_a_world_story_naming_no_stock_is_not_sent_to_the_model_but_one_naming_a
     assert sorted(r["id"] for r in rows) == ["s1", "w2"] and "w1" not in ask.briefs[0]
 
 
-def test_the_market_tiles_hold_no_world_story_until_the_world_section_ships(ran):
-    store, _ = ran
-    titles = [s["title"] for s in screen(store, "market")["body"]["sections"]["news"]["stories"]]
-    assert titles and not [t for t in titles if t.startswith(("Fed holds rates", "FTSE 100 closes", "China factory output"))]
-
-
 def test_a_filing_is_not_a_story_and_is_never_tagged():
     filing = {**story("f1", "Alfa Motors: Change in Management"), "filing_kind": "management"}
     ask = Scripted(answer(("s1", [])))
@@ -179,12 +173,15 @@ def test_a_filing_is_not_a_story_and_is_never_tagged():
     assert "f1" not in ask.briefs[0]
 
 
-def test_market_news_on_the_recorded_data_shows_the_same_stories_as_before_the_events_table(ran):
-    """The golden file is the section as the news_feed table built it, dumped before that table was replaced."""
+def test_market_news_on_the_recorded_data_still_shows_the_indian_stories_the_events_table_replaced(ran):
+    """The golden file is the section as the news_feed table built it, dumped before that table was replaced. The world's stories now
+    share the 100 tiles, so only the golden's own days are compared, and every Indian story of them must be one the golden held."""
     store, _ = ran
     section = screen(store, "market")["body"]["sections"]["news"]
     golden = json.loads((FIXTURES / "market_news_before_events.json").read_text())
     keys = ("title", "link", "source", "source_count", "published_at", "thumbnail")
-    order = lambda stories: sorted(({k: s[k] for k in keys} for s in stories), key=lambda s: (s["published_at"], s["title"]))
-    assert section["as_of"] == golden["as_of"] and len(section["stories"]) == 100
-    assert order(section["stories"]) == order(golden["stories"])
+    key = lambda s: tuple(s[k] for k in keys)
+    assert len(section["stories"]) == 100
+    held = {key(s) for s in golden["stories"]}
+    indian = [s for s in section["stories"] if s["region"] == "india" and s["published_at"][:10] <= golden["as_of"]]
+    assert indian and all(key(s) in held for s in indian)
