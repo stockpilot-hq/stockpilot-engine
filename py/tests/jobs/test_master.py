@@ -1,10 +1,12 @@
 """The master list on the Job platform, replayed from the real recordings of the source files (N8, N9, B1, F1).
-Seams: the platform run (recordings in, parquet tables and `search` Parts out), and `master.transform` over the recorded
+Seams: the platform run (recordings in, parquet tables and the `search` screen out), and `master.transform` over the recorded
 files with a prices_raw history written inline for the cases the 30 recorded stocks never show (a stock that left the lists,
 an old symbol, a price the exchanges disagree on)."""
 import io
 import json
+from datetime import date
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 from helpers import ID, REAL, REAL_END, REAL_ENV, REAL_START
 
@@ -37,8 +39,14 @@ def price(isin, symbol, day, close=1.5, series="EQ"):
     return {"isin": isin, "symbol": symbol, "series": series, "date": day, "close": close}
 
 
+def arrow(prices):
+    """prices_raw rows as the Arrow table the Job is handed (the six columns it reads)."""
+    cols = master.ARROW_READS["prices_raw"]
+    return pa.table({c: pa.array([date.fromisoformat(r[c]) if c == "date" else r.get(c, "NSE" if c == "exchange" else None) for r in prices], pa.date32() if c == "date" else None) for c in cols}) if prices else pa.table({c: [] for c in cols})
+
+
 def built(prices, before=()):
-    rows = master.transform(recorded_files(), {"prices_raw": prices, "master": list(before)})
+    rows = master.transform(recorded_files(), {"prices_raw": arrow(prices), "master": list(before)})
     return {r["isin"]: r for r in rows}
 
 
@@ -84,11 +92,11 @@ def test_a_stock_dropped_by_the_sources_later_is_marked_delisted_from_the_earlie
 def test_report_lists_price_mismatches_and_symbols_without_isin():
     prices = [price(ID["SBIN"], "SBIN", DAY, close=1115.0), price(ID["FORBESCO"], "FORBESCO", DAY, close=1.0), price("", "NOISIN", "2026-08-03")]
     files = recorded_files()
-    rows = master.transform(files, {"prices_raw": prices, "master": []})
-    mm = {(r["kind"], r["isin"] or r["symbol"]): r for r in master._mismatches(rows, files, {"prices_raw": prices})}
+    rows = master.transform(files, {"prices_raw": arrow(prices), "master": []})
+    mm = {(r["kind"], r["isin"] or r["symbol"]): r for r in master._mismatches(rows, files, {"prices_raw": arrow(prices)})}
     assert ("price", ID["SBIN"]) not in mm  # 1115.00 is the BSE close of the day
     assert ("no_isin", "NOISIN") in mm
-    off = master._mismatches(rows, files, {"prices_raw": [price(ID["SBIN"], "SBIN", DAY, close=1170.75)]})
+    off = master._mismatches(rows, files, {"prices_raw": arrow([price(ID["SBIN"], "SBIN", DAY, close=1170.75)])})
     assert [(m["kind"], m["nse_value"], m["bse_value"]) for m in off] == [("price", 1170.75, 1115.0)]  # 5% apart, over the 1% tolerance
 
 
@@ -117,7 +125,7 @@ def bse_file(day, *lines):
 def built_with_bse(*lines, prices=()):
     files = recorded_files()
     files.setdefault("b1", []).append(bse_file(DAY, *lines))
-    return {r["isin"]: r for r in master.transform(files, {"prices_raw": list(prices) or [price(ID["SBIN"], "SBIN", DAY)], "master": []})}
+    return {r["isin"]: r for r in master.transform(files, {"prices_raw": arrow(list(prices) or [price(ID["SBIN"], "SBIN", DAY)]), "master": []})}
 
 
 def test_a_listed_stock_carries_its_board_main_on_nse_and_sme_on_the_sme_list():
@@ -163,3 +171,14 @@ def test_second_run_with_no_source_change_writes_nothing(tmp_path):
     puts = store.puts
     reports = run(jobs(), **window)
     assert all(r.ok and r.rows_written == 0 for r in reports) and store.puts == puts
+
+
+def test_the_runner_hands_master_the_long_table_as_a_six_column_arrow_table_never_python_rows(tmp_path, monkeypatch):
+    # prices_raw holds tens of millions of rows after the backfill: the Job declares it as ARROW_READS, not READS (Python dicts)
+    assert "prices_raw" not in master.READS
+    got = {}
+    real = master.transform
+    monkeypatch.setattr(master, "transform", lambda raw, tables: got.setdefault("t", tables["prices_raw"]) is not None and real(raw, tables))
+    jobs = [Job.from_module(n, __import__(f"stockpilot.jobs.{n}", fromlist=[n])) for n in ("prices_nse", "master")]
+    run(jobs, releases=DirReleases(tmp_path / "rel"), env=REAL_ENV, start="2026-11-27", end=DAY)
+    assert isinstance(got["t"], pa.Table) and got["t"].num_rows > 100 and set(got["t"].column_names) == {"isin", "symbol", "series", "date", "close", "exchange"}

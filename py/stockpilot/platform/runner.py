@@ -26,6 +26,7 @@ from .publish import (
     MODEL_TAG,
     check_rows,
     merge_existing,
+    ModelReader,
     publish_table,
     read_table,
 )
@@ -216,7 +217,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         if ctx["leg"]:
             return _finish(rep, t0)
         tables = {t: read_table(ctx["store"], t) for t in job.reads}
-        rows = job.transform(raw, tables) if job.reads else job.transform(raw)
+        tables.update({t: ModelReader(ctx["store"]).table(t, list(cols)) for t, cols in job.arrow_reads.items()})
+        rows = job.transform(raw, tables) if (job.reads or job.arrow_reads) else job.transform(raw)
         rep.rows_read = len(rows)
         rep.info = getattr(rows, "info", None)
         check_rows(rows, job.output, raw)

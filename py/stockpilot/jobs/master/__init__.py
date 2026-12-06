@@ -3,20 +3,24 @@ Each row has a `kind` (stock, etf, fund; `index` is in the vocabulary, the list 
 is a fund-issuer ISIN (INF...) the exchange prices as an ordinary series: it is on no list file, so `prices_raw` says it exists.
 
 Sources: N8 EQUITY_L and SME_EQUITY_L, N9 Nifty Total Market list (industry), B1 BSE bhavcopy (the union of the last 30 days),
-F1 AMFI NAVAll. It also reads `prices_raw` (older symbols, last traded day) and its own earlier `master` (a stock that left
-the lists stays, marked delisted). Beside the table it writes `master_mismatches` (the cross-check report) and the `search`
-the `search` screen's rows the search box reads. Not built from the sources: F3 (scheme master) and N3 `mcap` (see the ticket's report)."""
+F1 AMFI NAVAll. It also reads `prices_raw` as Arrow columns (older symbols, last traded day) and its own earlier `master` (a stock that left
+the lists stays, marked delisted). Beside the table it writes `master_mismatches` (the cross-check report) and the
+`search` screen's rows the search box reads. Not built from the sources: F3 (scheme master) and N3 `mcap` (see the ticket's report)."""
 import csv
 import io
 import re
 from datetime import date, datetime, timedelta
 
 from stockpilot.platform.aliases import span
-from stockpilot.jobs.prices_nse import BSE_SME_GROUPS, SME_SERIES, STOCK_SERIES
+import pyarrow as pa
+import pyarrow.compute as pc
+
+from stockpilot.jobs.prices_nse import BSE_SME_GROUPS, PRICED_SERIES, SME_SERIES, STOCK_SERIES
 from stockpilot.platform.job import Extra, Item, Output, Policy, Section, Source, Window
 
 AFTER = ("prices_nse",)
-READS = ("prices_raw", "master")
+READS = ("master",)
+ARROW_READS = {"prices_raw": ("isin", "symbol", "series", "date", "close", "exchange")}  # the long table, as Arrow columns: ~25M rows never become Python dicts
 
 NSE = "https://nsearchives.nseindia.com"
 BSE_URL = "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{day:%Y%m%d}_F_0000.CSV"
@@ -129,17 +133,22 @@ def _iso(d):
 
 
 def _history(prices):
-    """prices_raw by ISIN: the symbols it traded under (newest first), its last traded day and the symbol on that day."""
-    by = {}
-    for r in prices:
-        if not r.get("isin"):
-            continue
+    """prices_raw (an Arrow table) by ISIN: the symbols it traded under, its last traded day, and the symbol, series and exchange on that day.
+    Group-bys only: the table holds millions of rows, the answer a few thousand."""
+    t = prices.filter(pc.and_(pc.is_valid(prices["isin"]), pc.not_equal(prices["isin"], "")))
+    if t.num_rows == 0:
+        return {}
+    spans = t.group_by(["isin", "symbol"]).aggregate([("date", "min"), ("date", "max")]).to_pylist()
+    last_by = t.group_by(["isin", "symbol", "series", "exchange"]).aggregate([("date", "max")]).to_pylist()
+    by: dict = {}
+    for r in spans:
         h = by.setdefault(r["isin"], {"last": "", "symbol": "", "series": "", "exchange": "NSE", "symbols": {}, "firsts": {}})
-        d = _iso(r["date"])
-        h["symbols"][r["symbol"]] = max(h["symbols"].get(r["symbol"], ""), d)
-        h["firsts"][r["symbol"]] = min(h["firsts"].get(r["symbol"], d), d)
-        if d >= h["last"]:
-            h["last"], h["symbol"], h["series"], h["exchange"] = d, r["symbol"], r["series"], r.get("exchange") or "NSE"
+        h["symbols"][r["symbol"]] = _iso(r["date_max"])
+        h["firsts"][r["symbol"]] = _iso(r["date_min"])
+    rank = {s: i for i, s in enumerate(PRICED_SERIES)}
+    for r in sorted(last_by, key=lambda r: (_iso(r["date_max"]), -rank.get(r["series"], len(rank)), r["symbol"])):  # the newest day wins; on a tie the better series
+        h = by[r["isin"]]
+        h["last"], h["symbol"], h["series"], h["exchange"] = _iso(r["date_max"]), r["symbol"], r["series"], r["exchange"] or "NSE"
     return by
 
 
@@ -209,11 +218,13 @@ def _mismatches(rows, raw, tables):
     bse = _bse(raw)
     prices = tables["prices_raw"]
     out = []
-    latest = max((_iso(r["date"]) for r in prices), default="")
+    latest = _iso(pc.max(prices["date"]).as_py()) if prices.num_rows else ""
     close = {}
-    for r in prices:
-        if _iso(r["date"]) == latest and r.get("isin") and (r["series"] == "EQ" or r["isin"] not in close):
-            close[r["isin"]] = r["close"]
+    if latest:
+        day = prices.filter(pc.equal(prices["date"], pa.scalar(date.fromisoformat(latest)))).to_pylist()
+        for r in day:
+            if r.get("isin") and (r["series"] == "EQ" or r["isin"] not in close):
+                close[r["isin"]] = r["close"]
     for isin, n in close.items():
         b = bse.get(isin)
         if b and b["date"] == latest and n and abs(n - b["close"]) / n > PRICE_TOLERANCE:
@@ -221,8 +232,11 @@ def _mismatches(rows, raw, tables):
                         "detail": f"NSE {n} against BSE {b['close']} on {latest}"})
     known = {r["nse_symbol"] for r in rows if r["nse_symbol"]} | {s for r in rows for s in r["name_variants"]}
     nse = _nse_lists(raw)
-    for sym in sorted({r["symbol"] for r in prices if not r.get("isin")} | {s for s, r in nse.items() if not r["isin"]}):
-        if not any(r["isin"] for r in prices if r["symbol"] == sym) and sym not in known:
+    has_isin = prices.filter(pc.and_(pc.is_valid(prices["isin"]), pc.not_equal(prices["isin"], "")))
+    placed = set(pc.unique(has_isin["symbol"]).to_pylist())
+    bare = prices.filter(pc.or_(pc.is_null(prices["isin"]), pc.equal(prices["isin"], "")))
+    for sym in sorted(set(pc.unique(bare["symbol"]).to_pylist()) | {s for s, r in nse.items() if not r["isin"]}):
+        if sym not in placed and sym not in known:
             out.append({"kind": "no_isin", "isin": "", "symbol": sym, "date": "", "nse_value": None, "bse_value": None, "detail": "symbol with no ISIN in any source"})
     return out
 

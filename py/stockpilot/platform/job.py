@@ -141,6 +141,7 @@ class Job:
     sections: tuple[Section, ...] = ()  # the payload sections this Job feeds (ADR 0019)
     reads: tuple[str, ...] = ()  # model tables handed to `transform` and `also` as a second argument ({table: rows}; [] before the first run)
     also: Callable[..., Extra] | None = None  # (rows, raw, tables) -> Extra
+    arrow_reads: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # a long model table handed over as an Arrow table of only these columns (never as Python rows), beside `reads`
 
     @property
     def screen_sections(self) -> tuple[Section, ...]:
@@ -154,4 +155,4 @@ class Job:
     def from_module(cls, name: str, module) -> Job:
         """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER, SECTIONS, READS and `also`)."""
         sources = {s.name: s for s in module.SOURCES}
-        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None))
+        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None), dict(getattr(module, "ARROW_READS", {})))
