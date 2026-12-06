@@ -6,6 +6,30 @@
     "from": "2006-01-02",
     "to": "2025-05-01"
   },
+  "actions": [
+    {
+      "_why": "#454: the 1:1 bonuses the exchange's old files leave uncorrected and the volume heuristic cannot see; production's weekly corporate_actions table lists them, the recordings have none, and the content check fails on their 50% drops without it",
+      "symbol": "INFY",
+      "ex_date": "2006-07-13",
+      "kind": "bonus",
+      "subject": "Bonus 1:1",
+      "share_factor": 2.0
+    },
+    {
+      "symbol": "TCS",
+      "ex_date": "2006-07-28",
+      "kind": "bonus",
+      "subject": "Bonus 1:1",
+      "share_factor": 2.0
+    },
+    {
+      "symbol": "RELIANCE",
+      "ex_date": "2017-09-07",
+      "kind": "bonus",
+      "subject": "Bonus 1:1",
+      "share_factor": 2.0
+    }
+  ],
   "from": "2025-05-02",
   "to": "2026-12-03",
   "jobs": ["morning", "results"],

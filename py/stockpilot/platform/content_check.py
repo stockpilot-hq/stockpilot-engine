@@ -12,6 +12,11 @@ FIRST_FILE = "1994-11-03"  # the exchange's first daily file: a stock listed bef
 SHARD_MAX_BYTES = 3_000_000  # a stock shard past this is a slow first open: raise `stock_shards` in config/screens.json
 BACKFILL_YEAR = 2006  # a store with no price file before this year (recordings, or before the backfill) has no history to check
 HISTORY_SLACK_DAYS = 30  # a stock may trade a month after its listing day, or be held at its first file's edge, without failing
+JUMP_LIMIT = 0.40  # an adjusted close that moves more than this in a day, with nothing to explain it, fails
+JUMP_EXPLAINED_BY = ("demerger", "rights")  # an action that really moves a price; a split or bonus is adjusted away, so one that leaves a jump is a defect
+YAHOO_TABLE = "prices_yahoo"  # (isin, date, adj_close): Yahoo's adjusted closes, when a run got them; absent or empty, there is nothing to cross-check
+CROSS_TOLERANCE = 0.03  # how far Yahoo's adjusted close may sit from ours, both anchored on the newest day both hold
+CROSS_NAMED = 5  # stocks named in the cross-check's sentence
 
 
 def _has_rows(node) -> bool:
@@ -64,8 +69,56 @@ def short_history(store) -> list[str]:
     return [f"{len(short)} listed stock{'s have' if len(short) > 1 else ' has'} less price history than its listing age allows, first {symbol} (listed {listed}, prices from {since or 'none'})."]
 
 
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def price_series(store) -> list[str]:
+    """The adjusted close of every stock, read as the chart reads it (`stock_chart.adjust`), held to two checks: no daily move over `JUMP_LIMIT`
+    that a demerger or rights issue does not explain, and, for a stock Yahoo answered for, no day more than `CROSS_TOLERANCE` from Yahoo's
+    adjusted close (against our with-dividend series when the stock paid dividends, else our split-adjusted one)."""
+    from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjust, one_per_day, stocks_by_isin
+
+    reader = ModelReader(store)
+    by_isin = actions_by_isin(reader)
+    yahoo: dict[str, dict[str, float]] = {}
+    for r in reader.rows(YAHOO_TABLE, ["isin", "date", "adj_close"]):
+        yahoo.setdefault(r["isin"], {})[str(r["date"])] = r["adj_close"]
+    jumps, apart = [], []
+    for isin, symbol, rows in sorted(stocks_by_isin(reader), key=lambda s: s[1]):
+        days = one_per_day(rows)
+        actions = actions_of(rows, by_isin)
+        adjusted = adjust(days, actions)
+        close = [d["close"] * f for d, f in zip(days, adjusted.factor)]
+        moving = {str(a["ex_date"]) for a in actions if a["kind"] in JUMP_EXPLAINED_BY}
+        for i in range(1, len(days)):
+            step = close[i] / close[i - 1] - 1
+            if abs(step) > JUMP_LIMIT and not any(str(days[i - 1]["date"]) < ex <= str(days[i]["date"]) for ex in moving):
+                jumps.append((symbol, str(days[i]["date"]), step))
+                break
+        theirs = yahoo.get(isin)
+        if theirs:
+            ours = {str(d["date"]): d["close"] * f for d, f in zip(days, adjusted.total or adjusted.factor)}
+            common = sorted(set(ours) & set(theirs))
+            if common:
+                scale = ours[common[-1]] / theirs[common[-1]]
+                off = next(((day, ours[day], theirs[day] * scale) for day in common if abs(theirs[day] * scale / ours[day] - 1) > CROSS_TOLERANCE), None)
+                if off:
+                    apart.append((symbol, *off))
+    out = []
+    if jumps:
+        symbol, day, step = jumps[0]
+        out.append(f"{_plural(len(jumps), 'stock has', 'stocks have')} an unexplained daily price jump over {JUMP_LIMIT:.0%}, first {symbol} on {day} ({step:+.0%}).")
+    if apart:
+        named = ", ".join(f"{s} (on {day} ours {a:.1f}, Yahoo's {y:.1f})" for s, day, a, y in apart[:CROSS_NAMED])
+        more = f" and {len(apart) - CROSS_NAMED} more" if len(apart) > CROSS_NAMED else ""
+        out.append(f"{_plural(len(apart), 'stock disagrees', 'stocks disagree')} with Yahoo's adjusted close by more than {CROSS_TOLERANCE:.0%}: {named}{more}.")
+    return out
+
+
 def problems(store, today: str, ran: set[str]) -> list[str]:
     """Every problem in what the run left in the model store, as plain sentences; [] when the run is good. `ran` names the Jobs this
     run ran: a check of one Job's output applies only when that Job ran, so a rerun of other Jobs is not failed for it."""
     screens = current_screens(store)
-    return [*empty_screens(screens), *big_shards(screens), *(no_tagged_events(store, today) if "events" in ran else []), *(short_history(store) if "prices_nse" in ran else [])]
+    return [*empty_screens(screens), *big_shards(screens), *(no_tagged_events(store, today) if "events" in ran else []), *(short_history(store) if "prices_nse" in ran else []),
+            *(price_series(store) if "stock_chart" in ran else [])]

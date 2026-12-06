@@ -245,6 +245,10 @@ _Avoid_: P/E ratio, multiple, valuation
 A dividend, bonus, split, buy-back, rights issue or demerger NSE lists for a stock. The `corporate_actions` Job keeps one row per action (stock, ex-date and the exchange's subject), append-only with `known_from`: a changed record date appends a row, nothing is rewritten (ADR 0024). `amount` is a dividend's cash per share; `share_factor` is how many shares one becomes (bonus 1:1 gives 2, a split of face value 10 to 2 gives 5). Prices stay unadjusted; this table adjusts them on read (#454).
 _Avoid_: split table, dividend history, corporate events
 
+**With-dividend series**:
+The chart's `tr` close: the split- and bonus-adjusted close with each dividend added back on its ex-date, ending on the real close, so it shows what holding the stock earned. Only a stock that paid a dividend has one. The content check also holds the adjusted series to a 40% daily-jump limit (a demerger or rights issue on the day explains one) and, when a run holds Yahoo's adjusted closes (`prices_yahoo`), to Yahoo's within 3%.
+_Avoid_: total-return column, adj close
+
 **Unmapped prices**:
 The table `prices_unmapped`: price rows the prices Job could not give an ISIN (a delisted name nobody can place), kept in a side file with an empty ISIN instead of dropped (ADR 0012: delisted names are kept). A run fails when they are over 2% of its stock rows.
 _Avoid_: orphan prices, dropped rows

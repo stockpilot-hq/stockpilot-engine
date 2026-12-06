@@ -148,7 +148,7 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "its head and chart sections go into the stock shard screens: KV writes, no database row",
+      "_why": "its head and chart sections go into the stock shard screens: KV writes, no database row. #454: it adjusts prices on read from the `corporate_actions` release asset (and the content check reads `prices_yahoo` when a run has it): release reads, no database row, no extra KV write (the chart section gains an optional `tr` column in the same shard)",
       "kv_writes": 1
     },
     "news_tag": {

@@ -10,7 +10,7 @@ import pyarrow.compute as pc
 
 import json
 
-from stockpilot.jobs.stock_chart import adjustment, identity_by_symbol, one_per_day, stocks_by_symbol
+from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjustment, identity_by_symbol, one_per_day, stocks_by_symbol
 from stockpilot.platform.calls_history import MODEL_VERSION, place, row
 from stockpilot.platform.job import Output, Section
 
@@ -30,9 +30,10 @@ def panel_of(model, stocks: dict[str, list[dict]] | None = None) -> method.Panel
     """Every stock still trading at the newest priced day as one adjusted-close matrix (days x stocks), with the Nifty 50 beside it.
     `stocks` is `stocks_by_symbol`'s answer when the caller already holds it."""
     per_symbol = {}
+    by_isin = actions_by_isin(model)
     for symbol, rows in (stocks.items() if stocks is not None else stocks_by_symbol(model)):
         days = one_per_day(rows)
-        per_symbol[symbol] = (days, adjustment(days))
+        per_symbol[symbol] = (days, adjustment(days, actions_of(rows, by_isin)))
     dates = sorted({str(d["date"]) for days, _ in per_symbol.values() for d in days})
     where = {d: i for i, d in enumerate(dates)}
     close = np.full((len(dates), len(per_symbol)), np.nan)

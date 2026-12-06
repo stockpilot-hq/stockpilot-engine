@@ -17,6 +17,28 @@ def test_the_real_run_passes(real_run):
     assert problems(store, "2026-12-03", MORNING) == []
 
 
+def test_the_real_run_s_adjusted_prices_hold_no_jump(real_run):
+    assert problems(real_run[0], "2026-12-03", MORNING | {"stock_chart"}) == []
+
+
+def test_twenty_years_of_real_prices_jump_on_three_one_for_one_bonuses_until_the_actions_table_lists_them(full_run, tmp_path):
+    """The recorded 2006 and 2017 bonuses the exchange's file leaves uncorrected and the volume heuristic cannot see (volume fell that day)."""
+    import shutil
+    from datetime import date
+
+    from stockpilot.jobs import corporate_actions, stock_chart
+    from stockpilot.platform.publish import ModelReader, publish_table
+
+    assert problems(full_run[0], "2026-12-03", {"stock_chart"}) == ["3 stocks have an unexplained daily price jump over 40%, first INFY on 2006-07-13 (-50%)."]
+    shutil.copytree(full_run[0].root, tmp_path, dirs_exist_ok=True)
+    store = DirReleases(tmp_path)
+    isin = {symbol: i for i, symbol, _ in stock_chart.stocks_by_isin(ModelReader(store))}
+    bonus = [{"symbol": s, "isin": isin[s], "ex_date": date.fromisoformat(d), "record_date": None, "kind": "bonus", "subject": "Bonus 1:1", "amount": None, "share_factor": 2.0,
+              "face_value": None, "source": "nse"} for s, d in (("INFY", "2006-07-13"), ("TCS", "2006-07-28"), ("RELIANCE", "2017-09-07"))]
+    publish_table(store, corporate_actions.OUTPUT, bonus, known_from="2026-12-01")
+    assert problems(store, "2026-12-03", {"stock_chart"}) == []
+
+
 def test_a_day_with_no_tagged_events_fails(real_run):
     store, _ = real_run
     assert problems(store, "2026-12-04", MORNING) == ["No event today (2026-12-04) is tagged to a stock."]
@@ -113,3 +135,87 @@ def test_the_history_check_runs_only_when_prices_ran(tmp_path):
 def test_a_store_with_no_price_file_before_2006_has_no_history_to_check(tmp_path):
     store = history_store(tmp_path, ["2010-03-05"], ["2020-01-01"])
     assert problems(store, "2026-12-03", {"prices_nse"}) == []
+
+
+# The adjusted price series: the jump check and the cross-check against Yahoo (#454). Each test builds a one-stock store.
+ISIN = "INE000A01010"
+DAYS = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"]
+
+
+def price_store(tmp_path, closes, actions=(), yahoo=None):
+    from datetime import date
+
+    from helpers import list_stocks
+
+    from stockpilot.jobs import corporate_actions, prices_nse
+    from stockpilot.platform.job import Output
+    from stockpilot.platform.publish import publish_table
+
+    store = DirReleases(tmp_path)
+    rows = [{"isin": ISIN, "symbol": "ABC", "series": "EQ", "date": d, "open": c, "high": c, "low": c, "close": c, "prev_close": p, "volume": 1, "turnover": 1.0, "trades": 1,
+             "delivery_qty": None, "delivery_pct": None} for d, c, p in zip(DAYS, closes, [closes[0], *closes])]
+    publish_table(store, prices_nse.OUTPUT, rows)
+    list_stocks(store, ISIN)
+    full = [{"symbol": "ABC", "isin": ISIN, "ex_date": date.fromisoformat(ex), "record_date": None, "kind": kind, "subject": f"{kind} {ex}", "amount": amount, "share_factor": factor,
+             "face_value": None, "source": "nse"} for ex, kind, factor, amount in actions]
+    if full:
+        publish_table(store, corporate_actions.OUTPUT, full, known_from="2026-11-01")
+    if yahoo:
+        table = Output("prices_yahoo", ("isin", "date"), {"isin": "string", "date": "date", "adj_close": "float64"})
+        publish_table(store, table, [{"isin": ISIN, "date": d, "adj_close": v} for d, v in zip(DAYS, yahoo)])
+    return store
+
+
+CHART = {"stock_chart"}
+
+
+def test_an_unexplained_daily_jump_over_forty_percent_fails_naming_the_stock_and_day(tmp_path):
+    store = price_store(tmp_path, [100.0, 100.0, 150.0, 150.0])
+    assert problems(store, "2026-11-05", CHART) == ["1 stock has an unexplained daily price jump over 40%, first ABC on 2026-11-04 (+50%)."]
+
+
+def test_a_fall_of_over_forty_percent_fails_too(tmp_path):
+    assert len(problems(price_store(tmp_path, [100.0, 100.0, 40.0, 40.0]), "2026-11-05", CHART)) == 1  # (a fall to exactly half would read as an uncorrected 1:2 split)
+
+
+def test_a_move_of_thirty_percent_passes(tmp_path):
+    assert problems(price_store(tmp_path, [100.0, 100.0, 130.0, 130.0]), "2026-11-05", CHART) == []
+
+
+def test_a_listed_one_for_ten_split_is_no_jump(tmp_path):
+    store = price_store(tmp_path, [1000.0, 1000.0, 100.0, 100.0], actions=[("2026-11-04", "split", 10.0, None)])
+    assert problems(store, "2026-11-05", CHART) == []
+
+
+def test_a_demerger_on_the_day_explains_a_jump(tmp_path):
+    store = price_store(tmp_path, [100.0, 100.0, 50.0, 50.0], actions=[("2026-11-04", "demerger", None, None)])
+    assert problems(store, "2026-11-05", CHART) == []
+
+
+def test_a_bonus_that_leaves_a_jump_behind_is_not_an_explanation(tmp_path):
+    store = price_store(tmp_path, [100.0, 100.0, 50.0, 50.0], actions=[("2026-11-04", "bonus", 1.1, None)])
+    assert len(problems(store, "2026-11-05", CHART)) == 1
+
+
+def test_the_price_checks_apply_only_when_the_chart_job_ran(tmp_path):
+    assert problems(price_store(tmp_path, [100.0, 100.0, 150.0, 150.0]), "2026-11-05", {"rank"}) == []
+
+
+def test_yahoo_agreeing_with_the_with_dividend_series_passes(tmp_path):
+    # a Rs 5 dividend on 11-04: the with-dividend close is flat; Yahoo's adjusted close, anchored on the same real close, is the same
+    store = price_store(tmp_path, [100.0, 100.0, 95.0, 95.0], actions=[("2026-11-04", "dividend", None, 5.0)], yahoo=[95.0, 95.0, 95.0, 95.0])
+    assert problems(store, "2026-11-05", CHART) == []
+
+
+def test_yahoo_disagreeing_beyond_tolerance_is_listed(tmp_path):
+    store = price_store(tmp_path, [100.0, 100.0, 95.0, 95.0], actions=[("2026-11-04", "dividend", None, 5.0)], yahoo=[90.0, 90.0, 95.0, 95.0])
+    assert problems(store, "2026-11-05", CHART) == ["1 stock disagrees with Yahoo's adjusted close by more than 3%: ABC (on 2026-11-02 ours 95.0, Yahoo's 90.0)."]
+
+
+def test_a_small_difference_inside_tolerance_passes(tmp_path):
+    store = price_store(tmp_path, [100.0, 100.0, 95.0, 95.0], actions=[("2026-11-04", "dividend", None, 5.0)], yahoo=[94.0, 94.0, 95.0, 95.0])
+    assert problems(store, "2026-11-05", CHART) == []
+
+
+def test_no_yahoo_answer_means_no_cross_check(tmp_path):
+    assert problems(price_store(tmp_path, [100.0, 100.0, 95.0, 95.0], actions=[("2026-11-04", "dividend", None, 5.0)]), "2026-11-05", CHART) == []

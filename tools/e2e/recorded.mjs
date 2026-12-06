@@ -61,7 +61,7 @@ async function startApp(dir) {
 }
 
 /** Model data production holds and the recordings do not (tools/e2e/prefill.py): priced funds the master list has never heard of. */
-function prefill(dir) {
+function prefill(dir, mode) {
   const r = spawnSync(
     "uv",
     [
@@ -73,11 +73,13 @@ function prefill(dir) {
       "tools/e2e/prefill.py",
       join(dir, "releases"),
       join(root, "tools/e2e/jobs.json"),
+      mode,
     ],
     { cwd: root, encoding: "utf8" },
   );
   console.log(`${r.stdout}${r.stderr}`.trimEnd());
-  check(r.status === 0, "the model store holds the priced funds");
+  check(r.status === 0, `the model store holds the ${mode}`);
+  return r.status === 0;
 }
 
 function runJobs(dir, spec) {
@@ -376,8 +378,12 @@ async function main() {
   try {
     const spec = read("jobs.json");
     // the one-time backfill first (the long-history recordings), then the recent window on top, as production runs them
-    prefill(dir);
-    if ((!spec.backfill || runJobs(dir, spec.backfill)) && runJobs(dir, spec)) {
+    prefill(dir, "priced funds");
+    // the corporate actions production holds (the weekly Job's table) go in once the backfill has priced the stocks they belong to
+    if (
+      (!spec.backfill || (runJobs(dir, spec.backfill) && prefill(dir, "corporate actions"))) &&
+      runJobs(dir, spec)
+    ) {
       runLiveCheck(app.base);
       runAnalyse(spec);
       seedHoldings(dir, spec.holdings ?? [], spec.holdings_synced_at);
