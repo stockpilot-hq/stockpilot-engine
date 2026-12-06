@@ -241,6 +241,10 @@ _Avoid_: financials, earnings report
 The close divided by the last four quarters' earnings per share added up; it needs four quarters in a row on one basis and a profit, and says "no figure" otherwise. The owners read it as how many years of this profit the price pays for.
 _Avoid_: P/E ratio, multiple, valuation
 
+**Promoter holding**:
+The percent of a company held by its promoters and promoter group at a quarter end, from the exchange's quarterly shareholding filing (the `shareholding` Job, one row per stock and quarter, a revised filing replacing the original). The stock pane shows the last 8 quarters and the change on the quarter before. Pledge is not held.
+_Avoid_: insider holding (that is Yahoo's `insiders_pct` in Facts), ownership
+
 **Corporate action**:
 A dividend, bonus, split, buy-back, rights issue or demerger NSE lists for a stock. The `corporate_actions` Job keeps one row per action (stock, ex-date and the exchange's subject), append-only with `known_from`: a changed record date appends a row, nothing is rewritten (ADR 0024). `amount` is a dividend's cash per share; `share_factor` is how many shares one becomes (bonus 1:1 gives 2, a split of face value 10 to 2 gives 5). Prices stay unadjusted; this table adjusts them on read (#454).
 _Avoid_: split table, dividend history, corporate events

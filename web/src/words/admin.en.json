@@ -30,5 +30,7 @@
   "email.en": "English",
   "email.bn": "Bengali",
   "sec.stock.numbers": "Key numbers",
-  "sec.stock.filings": "Announcements"
+  "sec.stock.filings": "Announcements",
+  "sec.stock.valuation": "Price against profit",
+  "sec.stock.promoters": "Promoter holding"
 }

@@ -669,3 +669,22 @@ svg.sp.dn path.a {
   justify-content: space-between;
   margin: 0;
 }
+
+/* Promoter holding: a small step line, then the quarters as a wrapping row. */
+.sk-step {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  height: auto;
+  margin: var(--sp-2) 0;
+  color: var(--text-2);
+}
+.sk-quarters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-note);
+}

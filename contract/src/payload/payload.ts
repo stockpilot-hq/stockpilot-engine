@@ -296,6 +296,8 @@ export const STOCK_SECTIONS = [
   "numbers",
   "facts",
   "filings",
+  "promoters",
+  "valuation",
 ] as const;
 export const StockSection = z.enum(STOCK_SECTIONS);
 export type StockSection = z.infer<typeof StockSection>;
@@ -545,6 +547,38 @@ export const StockFilings = z.object({
 });
 export type StockFilings = z.infer<typeof StockFilings>;
 
+/** `stock.promoters` (the shareholding Job, weekly): the percent of the company held by its promoters at the end of each of the last
+ *  (up to 8) quarters the exchange has, oldest first, and the change since the quarter before in percentage points. `as_of` is the
+ *  newest quarter's end. A stock the exchange has no filing for has no promoters section. */
+export const StockPromoters = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  quarters: z
+    .array(z.object({ period_end: IsoDate, promoter_pct: z.number().min(0).max(100) }))
+    .min(1)
+    .max(8),
+  change_pp: z.number().nullable(),
+});
+export type StockPromoters = z.infer<typeof StockPromoters>;
+
+/** `stock.valuation` (the fundamentals Job, weekly): the price-to-earnings figure against the stock's own quarter-end history and against
+ *  its sector's middle figure (Yahoo, the stock's peers). Each comparison is null when its source gave too little; a stock with neither
+ *  has no valuation section. `vs_own` and `vs_sector` say where the stock stands: `below` (cheaper), `near` or `above` (dearer). */
+const Standing = z.enum(["below", "near", "above"]);
+export const StockValuation = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  pe: z.number(),
+  own: z.object({ median: z.number(), years: z.number(), points: z.number().int() }).nullable(),
+  sector: z
+    .object({ name: z.string().min(1), median: z.number(), peers: z.number().int() })
+    .nullable(),
+  vs_own: Standing.nullable(),
+  vs_sector: Standing.nullable(),
+  stale: z.boolean(),
+});
+export type StockValuation = z.infer<typeof StockValuation>;
+
 const stockEnvelope = <S extends StockSection, B extends z.ZodType>(section: S, body: B) =>
   z.object({
     key: z.literal("stock"),
@@ -571,6 +605,10 @@ export const StockFactsPayload = stockEnvelope("facts", StockFacts);
 export type StockFactsPayload = z.infer<typeof StockFactsPayload>;
 export const StockFilingsPayload = stockEnvelope("filings", StockFilings);
 export type StockFilingsPayload = z.infer<typeof StockFilingsPayload>;
+export const StockPromotersPayload = stockEnvelope("promoters", StockPromoters);
+export type StockPromotersPayload = z.infer<typeof StockPromotersPayload>;
+export const StockValuationPayload = stockEnvelope("valuation", StockValuation);
+export type StockValuationPayload = z.infer<typeof StockValuationPayload>;
 export const StockRankPayload = stockEnvelope("rank", StockRank);
 export type StockRankPayload = z.infer<typeof StockRankPayload>;
 /** Every payload section's shape, once, keyed `<payload key>.<section>` (ADR 0026, design C1). `pnpm gen` writes each as
@@ -597,4 +635,6 @@ export const PAYLOAD_SECTIONS = {
   "stock.numbers": StockNumbers,
   "stock.facts": StockFacts,
   "stock.filings": StockFilings,
+  "stock.promoters": StockPromoters,
+  "stock.valuation": StockValuation,
 } as const satisfies Record<string, z.ZodType>;

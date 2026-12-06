@@ -16,8 +16,10 @@ import {
   StockHead,
   StockNews,
   StockNumbers,
+  StockPromoters,
   StockRank,
   StockResults,
+  StockValuation,
   TodayScreen,
   WatchlistScreen,
 } from "../payload/payload";
@@ -98,6 +100,8 @@ export const StockEntry = z.object({
   numbers: StockNumbers.optional(),
   facts: StockFacts.optional(),
   filings: StockFilings.optional(),
+  promoters: StockPromoters.optional(),
+  valuation: StockValuation.optional(),
   calls: z.array(CallLine),
 });
 export type StockEntry = z.infer<typeof StockEntry>;

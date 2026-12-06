@@ -8,7 +8,10 @@ import json
 import re
 from urllib.parse import quote, unquote
 
+from stockpilot.jobs.stock_chart import actions_by_isin, one_per_day, stocks_by_isin
 from stockpilot.platform.job import Item, Output, Policy, Section, Session, Source, Window
+
+from . import valuation
 
 HOST = "https://query2.finance.yahoo.com"
 COOKIE_PAGE = "https://finance.yahoo.com/quote/{symbol}"
@@ -160,4 +163,36 @@ def _section(build):
     return go
 
 
-SECTIONS = (Section("stock", "numbers", _section(numbers_of), stock=True), Section("stock", "facts", _section(facts_of), stock=True))
+def _valuation(model) -> dict[str, dict]:
+    """The `valuation` section: Yahoo's PE (and sector) of each stock against its own quarter-end history (`results`, `prices_raw`) and its
+    sector's peers. A stock with neither comparison gets none."""
+    rows = model.rows("fundamentals", ["isin", "symbol", "field", "number", "text", "as_of", "stale"])
+    fields: dict[str, dict[str, dict]] = {}
+    isin_of: dict[str, str] = {}
+    for r in rows:
+        fields.setdefault(r["symbol"], {})[r["field"]] = r
+        isin_of[r["symbol"]] = r["isin"]
+    peers: dict[str, list[tuple[str, float]]] = {}
+    for symbol, f in fields.items():
+        if "sector" in f and "pe" in f and f["pe"]["number"] > 0 and f["sector"]["text"]:
+            peers.setdefault(f["sector"]["text"], []).append((symbol, f["pe"]["number"]))
+    filed: dict[str, list[dict]] = {}
+    for r in model.rows("results", ["isin", "period_end", "basis", "eps", "filed_on"]):
+        filed.setdefault(r["isin"], []).append(r)
+    wanted = {isin_of[s] for s in fields if isin_of[s] in filed and "pe" in fields[s]}
+    closes = {isin: [(d["date"], d["close"]) for d in one_per_day(prices)] for isin, _, prices in stocks_by_isin(model) if isin in wanted} if wanted else {}
+    actions = actions_by_isin(model)
+    out = {}
+    for symbol, f in fields.items():
+        isin = isin_of[symbol]
+        others = [pe for s, pe in peers.get(f["sector"]["text"] if "sector" in f else "", []) if s != symbol]
+        as_of, stale = _dated(f, ("pe", "sector"))
+        splits = [a["ex_date"] for a in actions.get(isin, []) if a["kind"] in ("split", "bonus")]
+        body = valuation.build(symbol, f, filed.get(isin, []), closes.get(isin, []), splits, others, as_of=as_of, stale=stale)
+        if body:
+            out[symbol] = body
+    return out
+
+
+SECTIONS = (Section("stock", "numbers", _section(numbers_of), stock=True), Section("stock", "facts", _section(facts_of), stock=True),
+            Section("stock", "valuation", _valuation, stock=True))
