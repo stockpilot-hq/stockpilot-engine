@@ -8,7 +8,7 @@ import json
 import re
 from urllib.parse import quote, unquote
 
-from stockpilot.platform.job import Item, Output, Policy, Session, Source, Window
+from stockpilot.platform.job import Item, Output, Policy, Section, Session, Source, Window
 
 HOST = "https://query2.finance.yahoo.com"
 COOKIE_PAGE = "https://finance.yahoo.com/quote/{symbol}"
@@ -102,3 +102,59 @@ def transform(raw, tables):
         raise RuntimeError(f"fundamentals: {missing} of {len(listed)} listed stocks missing from {SOURCE}, over the limit of {MAX_MISSING:.0%}; the table is unchanged")
     rows += [{**r, "stale": 1} for k, r in previous.items() if k not in got and not r["stale"]]  # the last value stays, marked stale
     return rows
+
+
+CRORE = 1e7  # rupees
+ABOUT_MAX = 240  # characters of the one sentence about the company
+
+
+def first_sentence(text: str, limit: int = ABOUT_MAX) -> str:
+    """The first sentence of a company profile, cut at a word with an ellipsis when it runs past `limit`."""
+    end = text.find(". ")
+    sentence = text if end < 0 else text[:end + 1]
+    if len(sentence) <= limit:
+        return sentence.strip()
+    return sentence[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def _by_stock(model) -> dict[str, dict[str, dict]]:
+    out: dict[str, dict[str, dict]] = {}
+    for r in model.rows("fundamentals", ["symbol", "field", "number", "text", "as_of", "stale"]):
+        out.setdefault(r["symbol"], {})[r["field"]] = r
+    return out
+
+
+def _dated(fields: dict[str, dict], names: tuple[str, ...]) -> tuple[str, bool]:
+    """The oldest day among the figures a section shows, and whether any was kept from an earlier read."""
+    used = [fields[n] for n in names if n in fields]
+    return str(min(r["as_of"] for r in used)), any(r["stale"] for r in used)
+
+
+def numbers_of(fields: dict[str, dict], symbol: str) -> dict | None:
+    cap, low, high = (fields.get(n) for n in ("market_cap", "week52_low", "week52_high"))
+    week52 = {"low": low["number"], "high": high["number"]} if low and high else None
+    if not cap and not week52:
+        return None
+    as_of, stale = _dated(fields, ("market_cap", "week52_low", "week52_high"))
+    return {"as_of": as_of, "symbol": symbol, "market_cap_cr": round(cap["number"] / CRORE, 1) if cap else None, "week52": week52, "stale": stale}
+
+
+def facts_of(fields: dict[str, dict], symbol: str) -> dict | None:
+    names = ("sector", "industry", "profile", "insider_pct")
+    if not any(n in fields for n in names):
+        return None
+    as_of, stale = _dated(fields, names)
+    text = lambda n: (fields[n]["text"] if n in fields else None)  # noqa: E731
+    return {"as_of": as_of, "symbol": symbol, "sector": text("sector"), "industry": text("industry"),
+            "about": first_sentence(text("profile")) if text("profile") else None,
+            "insiders_pct": fields["insider_pct"]["number"] if "insider_pct" in fields else None, "stale": stale}
+
+
+def _section(build):
+    def go(model) -> dict[str, dict]:
+        bodies = ((symbol, build(fields, symbol)) for symbol, fields in _by_stock(model).items())
+        return {symbol: body for symbol, body in bodies if body}
+    return go
+
+
+SECTIONS = (Section("stock", "numbers", _section(numbers_of), stock=True), Section("stock", "facts", _section(facts_of), stock=True))

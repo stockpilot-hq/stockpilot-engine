@@ -39,7 +39,7 @@ const OPEN: readonly string[] = [...LIVE_SCREENS, ...ALWAYS_OPEN_SCREENS];
 /** Sections that start bannered inside a live screen (an explicit row still wins): the stock pane shows its header, chart, call and news and parks the rest until their tickets land. */
 export const DEFAULT_BANNERED_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["analysis", "tax", "plan"],
-  stock: ["holding", "facts", "similar"],
+  stock: ["holding", "similar"],
 };
 
 /** The parts of a screen the owner can switch off on their own (Admin, Screens): the `section` of `banner.<screen>.<section>`. */
@@ -56,6 +56,8 @@ export const SCREEN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
     "changed",
     "holding",
     "results",
+    "numbers",
+    "filings",
     "facts",
     "news",
     "similar",
