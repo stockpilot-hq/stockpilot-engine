@@ -3,7 +3,8 @@ is empty. The morning run fails on any problem it returns, so a screen with noth
 Later tickets add their checks to `problems`."""
 from __future__ import annotations
 
-from .publish import ModelReader, current_screens
+from .publish import ModelReader
+from .screens import current_screens
 
 
 def _has_rows(node) -> bool:

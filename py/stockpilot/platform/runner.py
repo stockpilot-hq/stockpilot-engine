@@ -295,7 +295,7 @@ def run(
         reports[job.name] = _run_job(job, ctx, wm, http, failed)
     if not leg:
         _save_state(releases, wm, http)
-        if hasattr(payload_sink, "put") and any(j.screen_sections or j.stock_sections for j in jobs):  # a sink that takes no screens (a test's counter) is skipped
+        if payload_sink is not None and any(j.screen_sections or j.stock_sections for j in jobs):
             publish_screens(releases, payload_sink, payload_sink.run_id)
     out = [reports[j.name] for j in jobs]
     if door is not None and not leg:
