@@ -30,5 +30,7 @@
   "email.en": "ইংরেজি",
   "email.bn": "বাংলা",
   "sec.stock.numbers": "প্রধান সংখ্যা",
-  "sec.stock.filings": "ঘোষণা"
+  "sec.stock.filings": "ঘোষণা",
+  "sec.stock.valuation": "দামের মূল্যায়ন",
+  "sec.stock.promoters": "প্রমোটারদের শেয়ার"
 }

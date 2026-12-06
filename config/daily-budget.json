@@ -182,7 +182,14 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "#436: the weekly group (one run a week, 2,600 quoteSummary calls at one a second, about 45 minutes). Its `fundamentals` model table (about 15 rows a stock) is a release asset: no D1 row. #442: its `numbers` and `facts` sections go into the stock shard screens (KV writes, no database row; one run a week). The run record and health report are the Job runtime's, counted in 'run records'",
+      "_why": "#436: the weekly group (one run a week, 2,600 quoteSummary calls at one a second, about 45 minutes). Its `fundamentals` model table (about 15 rows a stock) is a release asset: no D1 row. #442: its `numbers` and `facts` sections go into the stock shard screens (KV writes, no database row; one run a week). #456: its `valuation` section (under 400 bytes a stock, from the `results` and `prices_raw` model tables and the `corporate_actions` release asset: release reads, no database row) goes in the same write. The run record and health report are the Job runtime's, counted in 'run records'",
+      "kv_writes": 1
+    },
+    "shareholding": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#456: the weekly group (one run a week): three one-year windows of the exchange's shareholding filings (three NSE calls, 1.1 s apart, about 7,000 filings each). Its `shareholding` model table (one row a stock and quarter, a revisable release asset) is no D1 row; its `promoters` section (at most 8 quarters, under 700 bytes a stock) goes into the stock shard screens: one KV write a week, no database row. The run record and health report are the Job runtime's, counted in 'run records'",
       "kv_writes": 1
     },
     "corporate_actions": {

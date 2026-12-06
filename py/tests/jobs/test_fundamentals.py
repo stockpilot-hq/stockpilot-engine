@@ -167,7 +167,7 @@ def test_a_dead_yahoo_does_not_fail_the_rest_of_a_run(store):
 
 def sections(store):
     from stockpilot.platform.publish import ModelReader
-    numbers, facts = fundamentals.SECTIONS
+    numbers, facts, _ = fundamentals.SECTIONS
     return numbers.build(ModelReader(store)), facts.build(ModelReader(store))
 
 
