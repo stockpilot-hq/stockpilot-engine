@@ -82,7 +82,17 @@ function prefill(dir, mode) {
   return r.status === 0;
 }
 
+/** The Jobs of `names` (a Job or a group of config/jobs.json), registry order, less the ones jobs.json lists as `unrecorded`. */
+function jobNames(names, skip = []) {
+  const registry = JSON.parse(readFileSync(join(root, "config/jobs.json"), "utf8"));
+  const all = Object.keys(registry);
+  return all.filter(
+    (n) => !skip.includes(n) && names.some((x) => x === n || registry[n].group === x),
+  );
+}
+
 function runJobs(dir, spec) {
+  const jobs = jobNames(spec.jobs, spec.unrecorded);
   const args = [
     "run",
     "--frozen",
@@ -92,7 +102,7 @@ function runJobs(dir, spec) {
     "-m",
     "stockpilot.platform",
     "--jobs",
-    spec.jobs.join(","),
+    jobs.join(","),
     "--local",
     join(dir, "releases"),
   ];
@@ -118,7 +128,7 @@ function runJobs(dir, spec) {
   });
   console.log(r.stdout.trimEnd());
   if (r.stderr.trim()) console.log(r.stderr.trimEnd());
-  check(r.status === 0, `the Jobs ran on the recordings: ${spec.jobs.join(", ")}`);
+  check(r.status === 0, `the Jobs ran on the recordings: ${jobs.join(", ")}`);
   return r.status === 0;
 }
 

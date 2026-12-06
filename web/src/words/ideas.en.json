@@ -5,11 +5,5 @@
   "funnel": "{ranked} of {universe} stocks ranked; the rest trade too thinly or lack a year of prices.",
   "asof": "Prices as of {day}",
   "g.rank": "Strongest momentum first",
-  "g.rankP": "Ranked on the rise over the past year and on how close each price is to its 1-year high, against stocks like it.",
-  "col.rank": "Rank",
-  "col.m6": "6 months",
-  "col.m12": "12 months",
-  "col.gap": "Below 1-year high",
-  "col.note": "6 and 12 months: how much the price rose from then until a month ago.",
-  "tableLabel": "All ranked stocks"
+  "g.rankP": "Ranked on the rise over the past year and on how close each price is to its 1-year high, against stocks like it."
 }

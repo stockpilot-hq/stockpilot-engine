@@ -11,7 +11,7 @@ from stockpilot.platform.screens import current_screens, publish
 
 OUT = Output("t", ("k",), {"k": "string"})
 GOOD_MOVERS = {"as_of": "2026-12-03", "floor_cr": 5.0, "gainers": [], "losers": [], "unnamed": 0}
-GOOD_RANK = {"as_of": "2026-12-03", "symbol": "TCS", "rank": 1, "of": 10, "score": 0.5}
+GOOD_RANK = {"as_of": "2026-12-03", "symbol": "TCS", "rank": 1, "of": 10, "score": 0.5, "flags": []}
 
 
 def module(*sections):

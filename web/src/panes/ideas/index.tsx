@@ -1,7 +1,7 @@
-// Ideas (it was "Worth following"): the stocks with the strongest price momentum, best first, each with one plain sentence, and a
-// screener table of every ranked stock. Read from the `ideas` screen, built by the rank Job.
-// With no ranking yet the screen says it is being built.
-import type { IdeasPayload } from "@stockpilot/contract";
+// Ideas (it was "Worth following"): the night's best candidates by price momentum, best first, each with one plain sentence. The screen holds the
+// top 40 for everyone (red-flagged stocks are capped below them); the owner's held stocks are taken out here and 20 to 30 show.
+// Read from the `ideas` screen, built by the rank Job. With no ranking yet the screen says it is being built.
+import type { IdeasPayload, OwnerData } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { shortDay } from "../../format";
 import { Banner, Pane } from "../../panekit";
@@ -9,19 +9,18 @@ import { fill } from "../../panekit/freshness";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
+import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
 import { meta } from "./meta";
-import { type IdeaRow, ideaRows } from "./rows";
-import { IdeasTable } from "./Table";
+import { ideaRows } from "./rows";
 
-function Body({ d }: { d: IdeasPayload }) {
+function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
   const t = useWords();
   const lang = getLang() === "bn" ? "bn" : "en";
   const r = d.body.sections.ranking;
   if (!r || r.ranked === 0) return <Banner id="ideas" whole={false} />;
-  const all = ideaRows(r);
+  const list = ideaRows(r, owner);
   const why = new Map(r.top.map((x) => [x.symbol, x.why[lang]]));
-  const list: IdeaRow[] = all.filter((s) => why.has(s.id));
   return (
     <ListPage
       live
@@ -47,7 +46,6 @@ function Body({ d }: { d: IdeasPayload }) {
       })}
       groupOrder={["rank"]}
       reasonsOf={(s) => [why.get(s.id) ?? ""].filter(Boolean)}
-      tableView={(open) => <IdeasTable rows={all} onOpen={open} />}
       empty={t("ideas.empty")}
     />
   );
@@ -69,7 +67,7 @@ function Ideas() {
       }}
       windowHours={96}
     >
-      {(d) => <Body d={d} />}
+      {(d) => <OwnerGate list={[]}>{(owner) => <Body d={d} owner={owner} />}</OwnerGate>}
     </Pane>
   );
 }

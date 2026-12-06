@@ -826,7 +826,7 @@ describe("numbers, facts and filings (#442)", () => {
       },
     ],
   };
-  const RANK = { as_of: "2026-11-27", symbol: "DEMO", rank: 3, of: 500, score: 0.9 };
+  const RANK = { as_of: "2026-11-27", symbol: "DEMO", rank: 3, of: 500, score: 0.9, flags: [] };
   const quiet = {
     "/api/flags": { flags: OPEN },
     "/api/portfolio/trades": { trades: [] },
@@ -863,6 +863,26 @@ describe("numbers, facts and filings (#442)", () => {
     expect(text).toContain("₹80");
     expect(text).toContain("₹120");
     expect(screen.getByTestId("stock-range-marker").getAttribute("style")).toContain("left: 50%");
+  });
+
+  it("a red-flagged stock shows its warning signs in plain words; a clean one has no risks card", async () => {
+    serve({
+      ...stock({ head: HEAD, chart: CHART, rank: { ...RANK, flags: ["thin", "volume"] } }),
+      ...quiet,
+    });
+    show();
+    const risks = (await screen.findByTestId("stock-risks")).textContent ?? "";
+    expect(risks).toContain("hard to buy or sell");
+    expect(risks).toContain("ten times the usual");
+    expect(risks).not.toContain("extra-watch");
+  });
+
+  it("an unflagged stock draws no risks card", async () => {
+    serve({ ...stock({ head: HEAD, chart: CHART, rank: RANK }), ...quiet });
+    show();
+    await screen.findByTestId("stock-rank");
+    expect(screen.queryByTestId("stock-risks")).toBeNull();
+    expect(screen.queryByText("Warning signs")).toBeNull();
   });
 
   it("an SME stock with nothing to put in a card hides it", async () => {

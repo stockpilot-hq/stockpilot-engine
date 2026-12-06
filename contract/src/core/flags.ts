@@ -57,6 +57,7 @@ export const SCREEN_SECTIONS: Readonly<Record<string, readonly string[]>> = {
     "holding",
     "results",
     "numbers",
+    "risks",
     "filings",
     "facts",
     "news",

@@ -17,6 +17,7 @@ JUMP_EXPLAINED_BY = ("demerger", "rights")  # an action that really moves a pric
 YAHOO_TABLE = "prices_yahoo"  # (isin, date, adj_close): Yahoo's adjusted closes, when a run got them; absent or empty, there is nothing to cross-check
 CROSS_TOLERANCE = 0.03  # how far Yahoo's adjusted close may sit from ours, both anchored on the newest day both hold
 CROSS_NAMED = 5  # stocks named in the cross-check's sentence
+MIN_IDEAS = 20  # the Ideas screen's candidates before the client filter (the browser shows 20 to 30 once held stocks are out)
 
 
 def _has_rows(node) -> bool:
@@ -38,6 +39,16 @@ def big_shards(screens: dict) -> list[str]:
     """A built stock shard is a screen a browser downloads whole: over `SHARD_MAX_BYTES` the shard count is too low (config/screens.json)."""
     sizes = {name: len(_canonical(screen["body"])) for name, screen in screens.items() if name.startswith("stock-")}
     return [f"The {name} shard is {size / 1e6:.1f} MB, over the {SHARD_MAX_BYTES // 1_000_000} MB limit." for name, size in sorted(sizes.items()) if size > SHARD_MAX_BYTES]
+
+
+def few_ideas(screens: dict) -> list[str]:
+    """The Ideas screen's candidates before the client takes the owner's held stocks out (#455): under `MIN_IDEAS` leaves the list short of the 20 to
+    30 it shows. A screen with no ranking, no day or no candidate at all is `empty_screens`'s to report."""
+    ranking = screens.get("ideas", {}).get("body", {}).get("sections", {}).get("ranking")
+    top = ranking.get("top") if ranking else None
+    if not top or ranking.get("as_of") is None or len(top) >= MIN_IDEAS:
+        return []
+    return [f"The Ideas list has {len(top)} candidates before the owner's held stocks come out, under the {MIN_IDEAS} it needs."]
 
 
 def no_tagged_events(store, today: str) -> list[str]:
@@ -120,5 +131,6 @@ def problems(store, today: str, ran: set[str]) -> list[str]:
     """Every problem in what the run left in the model store, as plain sentences; [] when the run is good. `ran` names the Jobs this
     run ran: a check of one Job's output applies only when that Job ran, so a rerun of other Jobs is not failed for it."""
     screens = current_screens(store)
-    return [*empty_screens(screens), *big_shards(screens), *(no_tagged_events(store, today) if "events" in ran else []), *(short_history(store) if "prices_nse" in ran else []),
+    return [*empty_screens(screens), *big_shards(screens), *(few_ideas(screens) if "rank" in ran else []), *(no_tagged_events(store, today) if "events" in ran else []),
+            *(short_history(store) if "prices_nse" in ran else []),
             *(price_series(store) if "stock_chart" in ran else [])]

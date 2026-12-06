@@ -33,6 +33,8 @@
   "from": "2025-05-02",
   "to": "2026-12-03",
   "jobs": ["morning", "results"],
+  "_unrecorded_why": "#455: Jobs the recordings hold no answer for, left out of the run (a made-up recording would pass as a real one). surveillance reads NSE's ASM and GSM lists, which were never recorded; the rank then runs with no surveillance list, as on a first morning. Remove it here once a real answer is recorded",
+  "unrecorded": ["surveillance"],
   "analyse": {
     "day": "2026-12-03",
     "stocks": ["TCS"]

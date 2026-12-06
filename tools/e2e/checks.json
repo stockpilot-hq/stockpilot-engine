@@ -720,7 +720,7 @@
     {
       "screen": "ideas",
       "section": "ideas",
-      "_why": "#379: the momentum list on the 3 Dec close: all 30 recorded stocks are ranked (the 5:1 split the exchange left uncorrected is adjusted), best first, each with one plain sentence",
+      "_why": "#379: the momentum list on the 3 Dec close: all 30 recorded stocks are ranked (the 5:1 split the exchange left uncorrected is adjusted), best first, each with one plain sentence; the funnel line counts every ranked stock, the list is the candidates less the held ones",
       "expect": [
         "Stocks with the strongest momentum",
         "30 of 30 stocks ranked",
@@ -730,8 +730,7 @@
         "Up 16% in the year to a month ago, and 2% below its 1-year high\\.",
         "Hindustan Aeronautics Limited.*#3|#2.*Hindustan Aeronautics",
         "Up 15% in the year to a month ago, and at its 1-year high\\.",
-        "Prices as of 3 Dec 2026",
-        "Table"
+        "Prices as of 3 Dec 2026"
       ],
       "expect_bn": [
         "যেসব শেয়ারের দাম সবচেয়ে জোরে বাড়ছে",
@@ -749,26 +748,18 @@
     {
       "screen": "ideas",
       "section": "ideas",
-      "click": "^(Table|ছক)$",
-      "_why": "#379: the screener table lists every ranked stock (the list shows the top 50), with the six- and twelve-month rise and the gap to the year high",
-      "expect": [
-        "Rank",
-        "Below 1-year high",
-        "6 months",
-        "12 months",
-        "The Indian Hotels Company Limited",
+      "_why": "#455: the screen ships the top 40 and the browser takes out what the owner holds (the run holds four of the recorded stocks, invented), so none of them is on the list; there is no table of every ranked stock",
+      "expect": ["Stocks with the strongest momentum", "The Indian Hotels Company Limited"],
+      "expect_bn": ["যেসব শেয়ারের দাম সবচেয়ে জোরে বাড়ছে", "The Indian Hotels Company Limited"],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
         "Tata Consultancy Services Limited",
         "Infosys Limited",
-        "Kotak Mahindra Bank Limited",
-        "[−-]2[12]\\.\\d%"
+        "Reliance Industries Limited",
+        "Larsen & Toubro Limited"
       ],
-      "expect_bn": [
-        "র‍্যাঙ্ক",
-        "বছরের সর্বোচ্চ থেকে নিচে",
-        "The Indian Hotels Company Limited",
-        "Tata Consultancy Services Limited"
-      ],
-      "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "max_open_ms": 1000
     },

@@ -219,3 +219,37 @@ def test_a_small_difference_inside_tolerance_passes(tmp_path):
 
 def test_no_yahoo_answer_means_no_cross_check(tmp_path):
     assert problems(price_store(tmp_path, [100.0, 100.0, 95.0, 95.0], actions=[("2026-11-04", "dividend", None, 5.0)]), "2026-11-05", CHART) == []
+
+
+# Ideas candidates (#455): the client takes held stocks out of the top 40, so under 20 before that filter leaves it short.
+
+def ideas_screen(n, as_of="2026-12-03"):
+    return {"ideas": {"key": "ideas", "body": {"version": 1, "sections": {"ranking": {"as_of": as_of, "top": [{"symbol": f"S{i}"} for i in range(n)]}}}}}
+
+
+def test_the_real_run_has_twenty_ideas_candidates_or_more(real_run):
+    from stockpilot.platform.content_check import few_ideas
+
+    assert few_ideas(current_screens(real_run[0])) == []
+
+
+def test_nineteen_ideas_candidates_fail_and_twenty_pass():
+    from stockpilot.platform.content_check import few_ideas
+
+    assert few_ideas(ideas_screen(19)) == ["The Ideas list has 19 candidates before the owner's held stocks come out, under the 20 it needs."]
+    assert few_ideas(ideas_screen(20)) == [] and few_ideas(ideas_screen(40)) == []
+
+
+def test_an_ideas_screen_with_no_day_is_the_empty_screen_check_s_to_report_not_this_one():
+    from stockpilot.platform.content_check import few_ideas
+
+    assert few_ideas(ideas_screen(0, as_of=None)) == [] and few_ideas(ideas_screen(0)) == [] and few_ideas({}) == []
+
+
+def test_the_ideas_check_runs_only_when_rank_ran(monkeypatch):
+    from stockpilot.platform import content_check
+
+    monkeypatch.setattr(content_check, "current_screens", lambda store: ideas_screen(3))
+    monkeypatch.setattr(content_check, "empty_screens", lambda screens: [])
+    assert content_check.problems(None, "2026-12-03", {"flows"}) == []
+    assert len(content_check.problems(None, "2026-12-03", {"rank"})) == 1
