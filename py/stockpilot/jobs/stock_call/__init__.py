@@ -5,6 +5,8 @@ call text (`calls`) rebuilt on the Job platform, for price history only (no fund
 The chance is for three months against the Nifty. When the history is too thin to fit and test the method (the recorded year of
 30 stocks is), every stock's call says "No view yet" and claims nothing else; a fitted forecast whose universe is thin or whose
 range missed its coverage is refused, which fails the Job so Admin shows it."""
+from collections.abc import Iterable
+
 import numpy as np
 import pyarrow.compute as pc
 
@@ -26,22 +28,23 @@ def transform(raw):
     return []
 
 
-def panel_of(model, stocks: dict[str, list[dict]] | None = None) -> method.Panel:
+def panel_of(model, stocks: Iterable[tuple[str, list[dict]]] | None = None) -> method.Panel:
     """Every stock still trading at the newest priced day as one adjusted-close matrix (days x stocks), with the Nifty 50 beside it.
-    `stocks` is `stocks_by_symbol`'s answer when the caller already holds it."""
+    `stocks` is `stocks_by_symbol`'s answer (a stream: one stock's rows alive at a time) when the caller wants to see each stock as it passes."""
     per_symbol = {}
     by_isin = actions_by_isin(model)
-    for symbol, rows in (stocks.items() if stocks is not None else stocks_by_symbol(model)):
+    for symbol, rows in (stocks if stocks is not None else stocks_by_symbol(model)):
         days = one_per_day(rows)
-        per_symbol[symbol] = (days, adjustment(days, actions_of(rows, by_isin)))
-    dates = sorted({str(d["date"]) for days, _ in per_symbol.values() for d in days})
+        factor = adjustment(days, actions_of(rows, by_isin))
+        # only the numbers the model reads are kept, so twenty years of rows for 2,600 stocks never sit in memory as dicts
+        per_symbol[symbol] = ([str(d["date"]) for d in days], [d["close"] * f for d, f in zip(days, factor)], [d["turnover"] for d in days])
+    dates = sorted({d for days, _, _ in per_symbol.values() for d in days})
     where = {d: i for i, d in enumerate(dates)}
     close = np.full((len(dates), len(per_symbol)), np.nan)
     value = np.full_like(close, np.nan)
-    for j, (days, factor) in enumerate(per_symbol.values()):
-        at = [where[str(d["date"])] for d in days]
-        close[at, j] = [d["close"] * f for d, f in zip(days, factor)]
-        value[at, j] = [d["turnover"] for d in days]
+    for j, (days, c, v) in enumerate(per_symbol.values()):
+        at = [where[d] for d in days]
+        close[at, j], value[at, j] = c, v
     return method.Panel(dates, list(per_symbol), close, value, _nifty(model, dates))
 
 
@@ -73,7 +76,8 @@ def _call(model) -> dict[str, dict]:
         body = calls.no_view(symbol, as_of)
         if symbol in f.stocks:
             chance, band = f.stocks[symbol]
-            body = calls.call_body(symbol, as_of, chance, band, f.cases, f.base_rate)
+            levels = calls.step_levels(float(panel.close[-1, panel.symbols.index(symbol)]), chance, f.moves, f.curve[symbol]) if symbol in f.curve else (None, None)
+            body = calls.call_body(symbol, as_of, chance, band, f.cases, f.base_rate, levels=levels)
         held = calls.check(body)
         if held:
             raise RuntimeError(f"{symbol}: call held back: {held}")
@@ -91,7 +95,7 @@ def forecast_rows(bodies: dict[str, dict], model) -> list[dict]:
         out.append(row(
             date=b["as_of"], isin=isin[symbol], symbol=symbol, exchange=who[symbol][1], kind="forecast", horizon_days=b["horizon_days"], verdict=b["verdict"],
             chance=b["chance"], base_cases=n, base_rate=rate, sell_line=calls.SELL_AT, buy_line=calls.BUY_AT, could_rise_to=b["could_rise_to"],
-            would_buy_at=None, sell_at_once_at=b["sell_at_once_at"], limited=int(b["limited"]), sentences_json=json.dumps(b["sentences"], ensure_ascii=False),
+            would_buy_at=None, sell_at_once_at=b["sell_at_once_at"], limited=int(b["limited"]), sentences_json=json.dumps(b["sentences"], ensure_ascii=False), up_at=b["up_at"], down_at=b["down_at"],
             similar_n=n, similar_beat=round(rate * n) if rate is not None else 0, model_version=MODEL_VERSION, low=b["low"], likely=b["likely"], high=b["high"]))
     return out
 

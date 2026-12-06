@@ -25,6 +25,8 @@ const CALL = {
   high: 13,
   could_rise_to: 13,
   sell_at_once_at: 9,
+  up_at: null,
+  down_at: null,
   base_rate: 0.5,
   base_cases: 40,
   limited: false,

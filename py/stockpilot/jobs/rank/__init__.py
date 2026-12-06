@@ -61,25 +61,31 @@ def _why(m12: float, gap: float) -> dict:
 def ranking_of(model) -> dict:
     """The newest priced day's ranking: `as_of`, the stocks on the master list still trading (`universe`), and the ranked ones
     best first, each with its figures."""
-    stocks = dict(stocks_by_symbol(model))
-    panel = panel_of(model, stocks)
+    master = model.rows("master", ["isin", "name", "industry"])
+    names, industry = {r["isin"]: r["name"] for r in master}, {r["isin"]: r["industry"] or "" for r in master}
+    heads, first_isin = {}, {}
+
+    def passing():  # each stock's head and ISIN are taken as its rows pass, so twenty years of rows for every stock are never held at once
+        for symbol, rows in stocks_by_symbol(model):
+            heads[symbol], first_isin[symbol] = head_of(rows, names, symbol), rows[0]["isin"]
+            yield symbol, rows
+
+    panel = panel_of(model, passing())
     if not panel.symbols:
         return {"as_of": None, "universe": 0, "sectors": [], "stocks": []}
     t = len(panel.dates) - 1
-    master = model.rows("master", ["isin", "name", "industry"])
-    names, industry = {r["isin"]: r["name"] for r in master}, {r["isin"]: r["industry"] or "" for r in master}
     inputs = method.inputs_at(panel, t)
     base = {"as_of": panel.dates[-1], "universe": len(panel.symbols)}
     if inputs is None:  # under a year of closes: nothing can be ranked
         return {**base, "sectors": [], "stocks": []}
-    sector = [industry.get(stocks[s][0]["isin"], "") for s in panel.symbols]
+    sector = [industry.get(first_isin[s], "") for s in panel.symbols]
     score = score_stocks(inputs, sector, FAMILIES)
     ranks = ranks_of(score, panel.symbols)
     sectors = sorted({s for s, r in zip(sector, ranks) if r and s})
     out = []
     for i in sorted(np.flatnonzero(ranks), key=lambda i: ranks[i]):
         symbol = panel.symbols[i]
-        head = head_of(stocks[symbol], names, symbol)
+        head = heads[symbol]
         day = (head["close"] / head["prev_close"] - 1) * 100 if head["prev_close"] else None
         out.append({"symbol": symbol, "name": head["name"], "sector": sector[i], "rank": int(ranks[i]), "score": float(score[i]),
                     "close": head["close"], "day": day, "m6": inputs["mom6"][i] * 100, "m12": inputs["mom12"][i] * 100,

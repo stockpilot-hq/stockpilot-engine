@@ -279,6 +279,9 @@ export const StockCall = z.object({
   high: z.number().nullable(),
   could_rise_to: z.number().nullable(),
   sell_at_once_at: z.number().nullable(),
+  /** The price at which the verdict moves up (down) one step; null at that end of the scale or when no price within half to double moves it. */
+  up_at: z.number().nullable(),
+  down_at: z.number().nullable(),
   base_rate: z.number().min(0).max(1).nullable(),
   base_cases: z.number().int().min(0),
   limited: z.boolean(),

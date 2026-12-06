@@ -162,7 +162,7 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "its call per stock goes into the stock shard screens: KV writes, no database row",
+      "_why": "its call per stock goes into the stock shard screens: KV writes, no database row. #439: each call also carries its chance, 3-month range and the two prices that move the verdict (up_at, down_at: two numbers a stock, same shard, no extra write); the calls table (a release asset, about 2,600 forecast rows a day, 2 more float columns) is no database row",
       "kv_writes": 1
     },
     "rank": {
