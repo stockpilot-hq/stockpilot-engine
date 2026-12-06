@@ -1,10 +1,10 @@
 // LO279: Admin's Needs you lists issues labelled prototype-waiting, with links.
 import { Hono } from "hono";
 import { expect, it } from "vitest";
-import { fakeGithub } from "../adapters/src/github";
-import { adminRoutes } from "../api/src/admin/overview";
-import type { Ctx } from "../api/src/app";
-import { makeApp } from "../api/src/testkit";
+import { fakeGithub } from "../../../adapters/src/github";
+import type { Ctx } from "../app";
+import { makeApp } from "../testkit";
+import { adminRoutes } from "./overview";
 
 const repo = "stockpilot-hq/stockpilot";
 const read = async (bot: ReturnType<typeof fakeGithub> | undefined) => {
