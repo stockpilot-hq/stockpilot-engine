@@ -66,9 +66,9 @@ def isin_file(day, isin):
 
 def test_a_symbol_placed_on_some_days_only_sends_just_its_unplaced_days_to_the_side_file():
     # PART meant one stock on 02-JAN-2012 and another on 06-JAN-2012; its row of 03-JAN-2012 (a file with no ISIN column) is nearest the first, so placed, and its row of 04-JAN-2012 is a tie, so unplaced
-    files = [bhav(KNOWN, "04-JAN-1999"), isin_file("02-JAN-2012", "INE901Z01010"), bhav(["PART"], "03-JAN-2012"), bhav(["PART"], "04-JAN-2012"), isin_file("06-JAN-2012", "INE902Z01010")]
+    files = [bhav(KNOWN, "04-JAN-1999"), isin_file("02-JAN-2012", "INE000A01011"), bhav(["PART"], "03-JAN-2012"), bhav(["PART"], "04-JAN-2012"), isin_file("06-JAN-2012", "INE000A01012")]
     rows, extra = run_files(files)
-    assert sorted((r["date"], r["isin"]) for r in rows if r["symbol"] == "PART") == [("2012-01-02", "INE901Z01010"), ("2012-01-03", "INE901Z01010"), ("2012-01-06", "INE902Z01010")]
+    assert sorted((r["date"], r["isin"]) for r in rows if r["symbol"] == "PART") == [("2012-01-02", "INE000A01011"), ("2012-01-03", "INE000A01011"), ("2012-01-06", "INE000A01012")]
     [(_, side)] = extra.tables
     assert [(r["symbol"], r["date"], r["isin"]) for r in side] == [("PART", "2012-01-04", "")]
     assert extra.notes["unmapped_share"] == round(1 / 104, 4)
