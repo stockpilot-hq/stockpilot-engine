@@ -155,8 +155,13 @@ def actions_by_isin(model) -> dict[str, list[dict]]:
 
 
 def actions_of(rows: list[dict], by_isin: dict[str, list[dict]]) -> list[dict]:
-    """The actions of a stock's whole history: a stock whose ISIN changed (a face-value split) holds actions under both."""
-    return [a for isin in sorted({r["isin"] for r in rows}) for a in by_isin.get(isin, [])]
+    """The actions of a stock's whole history: a stock whose ISIN changed (a face-value split) holds actions under both. The exchange can list one
+    event twice (two subject wordings, or both ISINs), so the same day, kind and size counts once: adjusting twice would put a cliff the other way."""
+    seen: dict[tuple, dict] = {}
+    for isin in sorted({r["isin"] for r in rows}):
+        for a in by_isin.get(isin, []):
+            seen.setdefault((str(a["ex_date"]), a["kind"], a.get("share_factor"), a.get("amount")), a)
+    return list(seen.values())
 
 
 def _chart(model) -> dict[str, dict]:

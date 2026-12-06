@@ -225,6 +225,13 @@ def test_the_with_dividend_series_follows_the_weekly_fold_of_old_days():
     assert len(c["tr"]) == len(c["d"]) == 3
 
 
+def test_one_action_listed_twice_adjusts_once():
+    # the exchange can list a split under two subjects, or under a stock's old and new ISIN: same day, kind and size is one event
+    twice = {"INE000A01010": [action("2026-11-04", "split", 10.0)], "INE000A01011": [action("2026-11-04", "split", 10.0), action("2026-11-04", "dividend", amount=1.0)]}
+    got = stock_chart.actions_of([{"isin": "INE000A01010"}, {"isin": "INE000A01011"}], twice)
+    assert [(a["kind"], a["share_factor"], a["amount"]) for a in got] == [("split", 10.0, None), ("dividend", None, 1.0)]
+
+
 def test_the_corporate_actions_table_is_read_by_isin_and_empty_before_its_first_run(tmp_path):
     from datetime import date
 
