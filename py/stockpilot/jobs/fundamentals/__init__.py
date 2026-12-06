@@ -1,7 +1,9 @@
 """fundamentals: Yahoo's per-stock numbers and profile (source Y1, `v10/finance/quoteSummary`, one call per stock) -> model table
 `fundamentals`, one row per stock and field with the source and the day it was read. The weekly group, never the morning one (#436).
 Paced as the spike decided (docs/research/yahoo-from-github-runners.md): one call a second, one crumb a run, stop at the first 429.
-A stock the source fails on keeps its last values, marked stale. A run that misses more than half the stocks fails loudly."""
+A stock the source fails on keeps its last values, marked stale. A run that misses more than half the stocks fails loudly.
+Always a full sweep: the missing-share rule and the stale marking measure against every listed stock, so a run restricted to a few symbols
+would fail falsely or mark the rest stale. Run it whole (`run.yml jobs=fundamentals`), never with `symbols` or `legs`."""
 import json
 import re
 from urllib.parse import quote, unquote
@@ -100,5 +102,3 @@ def transform(raw, tables):
         raise RuntimeError(f"fundamentals: {missing} of {len(listed)} listed stocks missing from {SOURCE}, over the limit of {MAX_MISSING:.0%}; the table is unchanged")
     rows += [{**r, "stale": 1} for k, r in previous.items() if k not in got and not r["stale"]]  # the last value stays, marked stale
     return rows
-
-

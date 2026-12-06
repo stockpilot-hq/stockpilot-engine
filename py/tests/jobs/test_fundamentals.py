@@ -112,7 +112,6 @@ def test_a_stock_the_source_fails_on_keeps_its_last_value_marked_stale(store):
 
 def test_a_field_that_vanished_from_a_good_answer_is_stale_not_deleted(store):
     go(store, YahooFixture(), MONDAY)
-    (FIXTURES / "ALPHA.json").read_bytes()
     both = YahooFixture()
     both_call = both.__call__
 
