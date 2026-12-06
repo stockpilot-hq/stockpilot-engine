@@ -48,7 +48,7 @@ COLUMNS = {"symbol": "string", "isin": "string", "ex_date": "date", "record_date
            "amount": "float64", "share_factor": "float64", "face_value": "float64", "source": "string", "known_from": "date"}
 OUTPUT = Output(table="corporate_actions", key=("isin", "ex_date", "subject"), columns=COLUMNS, revisable=True)
 
-_RS = re.compile(r"rs\.?\s*([\d.]+)", re.IGNORECASE)
+_RS = re.compile(r"\b(?:rs|re)\b\.?\s*([\d.]+)", re.IGNORECASE)  # NSE writes both "Rs 5" and "Re. 1"
 _BONUS = re.compile(r"bonus\s+(\d+)\s*:\s*(\d+)", re.IGNORECASE)
 _SPLIT = re.compile(r"from\s+rs\.?\s*([\d.]+).*?to\s+rs\.?\s*([\d.]+)", re.IGNORECASE)
 
