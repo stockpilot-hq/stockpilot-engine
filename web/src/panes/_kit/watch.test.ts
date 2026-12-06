@@ -27,9 +27,9 @@ it("starring a stock sends its ISIN", () => {
 });
 
 it("starring a fund sends the fund's id and no ISIN field", () => {
-  watch.toggleStar({ id: "INF000R00008", name: "Some Fund", kind: "fund" }, "on", "off");
+  watch.toggleStar({ id: "INE000R00008", name: "Some Fund", kind: "fund" }, "on", "off");
   expect(sent()).toEqual([
-    ["POST", "/api/watchlist", { id: "INF000R00008", kind: "fund", name: "Some Fund" }],
+    ["POST", "/api/watchlist", { id: "INE000R00008", kind: "fund", name: "Some Fund" }],
   ]);
 });
 
