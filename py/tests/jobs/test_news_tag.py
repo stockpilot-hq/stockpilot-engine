@@ -158,6 +158,20 @@ def test_a_stocks_news_holds_only_stories_tagged_to_it(ran):
         assert all(any(x["symbol"] == body["symbol"] for x in s["stocks"]) for s in body["stories"])
 
 
+def test_a_world_story_naming_no_stock_is_not_sent_to_the_model_but_one_naming_a_stock_is():
+    world = {"region": "world"}
+    ask = Scripted(answer(("w2", []), ("s1", [])))
+    rows = tag([{**story("w1", "Oil slips as OPEC+ weighs cuts"), **world}, {**story("w2", "Alfa Motors wins a US order", isins="ISIN-A"), **world},
+                {**story("s1", "Markets end flat"), "region": "india"}], ask)
+    assert sorted(r["id"] for r in rows) == ["s1", "w2"] and "w1" not in ask.briefs[0]
+
+
+def test_the_market_tiles_hold_no_world_story_until_the_world_section_ships(ran):
+    store, _ = ran
+    titles = [s["title"] for s in screen(store, "market")["body"]["sections"]["news"]["stories"]]
+    assert titles and not [t for t in titles if t.startswith(("Fed holds rates", "FTSE 100 closes", "China factory output"))]
+
+
 def test_a_filing_is_not_a_story_and_is_never_tagged():
     filing = {**story("f1", "Alfa Motors: Change in Management"), "filing_kind": "management"}
     ask = Scripted(answer(("s1", [])))

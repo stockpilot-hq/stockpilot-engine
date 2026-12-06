@@ -69,7 +69,7 @@ def test_the_report_names_what_was_left_out_and_the_two_refused_feeds(real_run):
     _, reports = real_run
     rep = reports["events"]
     assert rep.notes["nse"] == "1875 filings, 133 kept" and rep.notes["bse"] == "11165 filings, 0 kept"
-    assert rep.notes["feeds"] == "16 of 18 answered"
+    assert rep.notes["feeds"] == "29 of 31 answered"
     gaps = [g.what.split("//")[1].split("/")[0] for g in rep.gaps]
     assert sorted(g for g in gaps if "business-standard" in g or "ndtvprofit" in g) == ["www.business-standard.com", "www.ndtvprofit.com"]
 
@@ -174,7 +174,8 @@ def test_a_second_source_arriving_later_appends_a_revision_and_an_earlier_day_st
 
 def filing(day, source="nse", n=0, time="10:00:00", sources=None):
     return {"id": f"{source}-{day}-{n}", "title": "h", "url": "u", "text_ref": "u", "source": source, "sources": sources or source, "isins": ID["FIXALPHA"],
-            "keys": "", "published_at": f"{day}T{time}+05:30", "type": "", "filing_kind": "dividend", "summary": "s", "thumbnail": ""}
+            "keys": "", "published_at": f"{day}T{time}+05:30", "type": "", "filing_kind": "dividend", "summary": "s", "thumbnail": "",
+            "source_kind": "filing", "region": "india"}
 
 
 def test_the_section_holds_the_last_three_days_newest_first_and_at_most_300():
@@ -252,7 +253,8 @@ def test_a_headline_tags_the_listed_stocks_it_names_by_symbol_or_name(title, exp
 def report(title, source, at, isins="", thumbnail="", url=None, day="2026-12-04"):
     url = url or f"https://{source.lower()}.example/{title[:5]}"
     return {"title": title, "url": url, "text_ref": "", "source": source, "published_at": f"{day}T{at}:00+05:30", "isins": isins,
-            "thumbnail": thumbnail, "summary": "", "filing_kind": "", "key": merge.key_of(source, url)}
+            "thumbnail": thumbnail, "summary": "", "filing_kind": "", "key": merge.key_of(source, url),
+            "source_kind": "wire", "region": "india"}
 
 
 def test_two_sources_reporting_one_event_become_one_event_led_by_the_publisher_with_a_picture():
@@ -265,7 +267,7 @@ def test_two_sources_reporting_one_event_become_one_event_led_by_the_publisher_w
 
 
 def filed(source, key, at="16:00", title="Alfa Motors: Outcome of Board Meeting"):
-    return {**report(title, source, at, isins="ISIN-A", url=f"https://{source}.example/{key}.pdf"), "filing_kind": "board_meeting", "key": merge.key_of(source, key)}
+    return {**report(title, source, at, isins="ISIN-A", url=f"https://{source}.example/{key}.pdf"), "filing_kind": "board_meeting", "key": merge.key_of(source, key), "source_kind": "filing"}
 
 
 def test_a_filing_two_exchanges_gave_is_one_event_with_both_sources():
@@ -323,3 +325,76 @@ def test_reports_more_than_two_days_apart_are_different_events_with_different_id
 ])
 def test_a_stock_quote_page_is_told_from_a_headline(title, page):
     assert rss.is_quote_page(title) is page
+
+
+# ---- source kind and region (v4.1 #444) ----
+
+def test_an_event_told_by_a_blog_and_a_wire_is_a_wire_and_one_told_in_india_and_abroad_is_indian():
+    blog = {**report("Fed signals rate cut as inflation cools", "Some Blog", "10:00"), "source_kind": "blog", "region": "world"}
+    wire = {**report("Fed signals rate cut as inflation cools", "Reuters", "11:00"), "source_kind": "wire", "region": "world"}
+    desk = {**report("Fed signals a rate cut as inflation cools", "Mint", "12:00"), "region": "india"}
+    [one] = merge.merge([], [blog, wire])
+    assert (one["source_kind"], one["region"]) == ("wire", "world")
+    [two] = merge.merge([], [blog, wire, desk])
+    assert (two["source_kind"], two["region"]) == ("wire", "india")
+
+
+def test_a_filing_event_stays_a_filing_when_a_story_joins_it():
+    story = {**report("Alfa Motors: Outcome of Board Meeting", "Mint", "16:30", isins="ISIN-A"), "source_kind": "wire"}
+    [event] = merge.merge([], [filed("nse", "1"), story])
+    assert event["source_kind"] == "filing"
+
+
+def test_world_stories_and_filings_carry_their_source_kind_and_region(real_run):
+    store, _ = real_run
+    assert {r["source_kind"] for r in filings(store).values()} == {"filing"} and {r["region"] for r in filings(store).values()} == {"india"}
+    mint = by_title(store, "AI breakthrough rattles Bitcoin")
+    assert (mint["source_kind"], mint["region"]) == ("wire", "india")
+    china = by_title(store, "China factory output slows")
+    assert (china["source_kind"], china["region"]) == ("wire", "world") and china["sources"] == "BBC News|The Wall Street Journal"
+    assert china["thumbnail"] == "https://ichef.bbci.co.uk/news/240/cpsprodpb/china.jpg"
+    ftse = by_title(store, "FTSE 100 closes at record high")
+    assert (ftse["source"], ftse["region"]) == ("The Times", "world") and ftse["published_at"] == "2026-12-04T22:05:00+05:30"
+
+
+def test_a_story_two_world_sources_told_is_one_event_and_a_blog_joined_by_a_wire_is_a_wire(real_run):
+    store, _ = real_run
+    fed = by_title(store, "Fed holds rates steady")
+    assert fed["sources"] == "CNBC|Reuters" and fed["source"] == "CNBC" and fed["source_kind"] == "wire"
+    oil = by_title(store, "Oil slips as OPEC+")
+    assert oil["sources"] == "CNBC|Markets Daily Blog" and oil["source_kind"] == "wire"
+    assert len([r for r in news(store).values() if r["title"].startswith("US payrolls beat forecasts")]) == 1
+
+
+def test_a_story_only_a_blog_told_is_a_blog():
+    [event] = merge.merge([], [{**report("Gold edges up on a softer dollar", "Markets Daily Blog", "10:00"), "source_kind": "blog", "region": "world"}])
+    assert event["source_kind"] == "blog"
+
+
+def test_only_stories_that_can_touch_a_stock_go_to_haiku(real_run):
+    store, _ = real_run
+    infy = by_title(store, "Infosys wins $1.5 billion")
+    assert infy["region"] == "world" and infy["isins"] and events.for_haiku(infy)
+    assert not events.for_haiku(by_title(store, "Oil slips as OPEC+"))
+    assert events.for_haiku(by_title(store, "AI breakthrough rattles Bitcoin"))  # an Indian story always goes
+    assert not events.for_haiku(next(iter(filings(store).values())))
+
+
+def test_the_report_counts_what_was_fetched_against_what_goes_to_haiku(real_run):
+    _, reports = real_run
+    notes = reports["events"].notes
+    assert notes["feeds"] == "29 of 31 answered"
+    fetched, merged, sent = (int(x) for x in re.fullmatch(r"(\d+) stories fetched, (\d+) after merging duplicates, (\d+) sent to Haiku", notes["haiku"]).groups())
+    assert sent < merged < fetched
+
+
+def test_an_event_older_than_ninety_days_stays_in_the_table_after_a_run(tmp_path):
+    store = DirReleases(tmp_path / "rel")
+    bare = {"source_kind": None, "region": None}  # rows from before the table had these columns
+    old = {**merge.merge([], [report("Bank stocks rally after RBI hikes repo rate", "Mint", "13:14", day="2026-06-01")])[0], **bare}
+    recent = {**merge.merge([], [report("Metal stocks slip on weak China data", "Mint", "09:14", day="2026-12-03")])[0], **bare}
+    publish_table(store, events.OUTPUT, [old, recent], known_from="2026-12-02")
+    assert run([Job.from_module("events", events)], releases=store, env=REAL_ENV, start="2026-12-01", end=DAY)[0].ok
+    kept = {r["id"]: r for r in read_table(store, "events")}
+    assert old["id"] in kept, "nothing already in the table is trimmed"
+    assert (kept[recent["id"]]["source_kind"], kept[recent["id"]]["region"]) == ("wire", "india"), "a recent row takes the new columns"

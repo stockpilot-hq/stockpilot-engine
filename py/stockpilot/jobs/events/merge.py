@@ -2,7 +2,7 @@
 
 A report is what one source says: `title`, `url`, `text_ref` (a pointer to the full text, "" when the source gives none),
 `source`, `published_at`, `isins` (the stocks it concerns, "|" between), and what the adapter adds (`thumbnail`, `summary`,
-`filing_kind`, `key`). Reports of one happening, within 48 hours and sharing most of their title words, are one event that lists
+`filing_kind`, `key`), `source_kind` (filing, wire or blog; an event takes the best of its reports) and `region` (india, or world; Indian when any report is). Reports of one happening, within 48 hours and sharing most of their title words, are one event that lists
 its sources, whoever told it. An event keeps the best report's link and picture (a publisher's own link with a picture first),
 the first report's time and the first report's id. Reports that name different stocks are different events, however alike their titles.
 A report's `key` names the document it came from, and a document already in an event is never added twice, so a source that lists
@@ -15,6 +15,7 @@ from bisect import bisect_left, insort
 from datetime import datetime, timedelta
 
 SEP = "|"
+KIND_WEIGHT = {"blog": 1, "wire": 2, "filing": 3}  # v2's source weights: an event takes the best kind among its sources
 SAME_EVENT = 0.6  # share of title words two reports must have in common
 SAME_EVENT_HOURS = 48
 GOOGLE_HOST = "news.google.com"  # a link that only redirects to the publisher's own page
@@ -80,7 +81,9 @@ def _join(event: dict, report: dict) -> dict:
     isins = sorted(_stocks(event) | _stocks(report))
     keys = sorted(_keys(event) | _keys(report))
     first = min(_at(event), _at(report))
-    return {**lead, "id": event["id"], "type": event["type"], "sources": SEP.join(sources), "isins": SEP.join(isins), "keys": SEP.join(keys),
+    kind = max(event["source_kind"], report["source_kind"], key=KIND_WEIGHT.__getitem__)
+    region = "india" if "india" in (event["region"], report["region"]) else "world"
+    return {**lead, "source_kind": kind, "region": region, "id": event["id"], "type": event["type"], "sources": SEP.join(sources), "isins": SEP.join(isins), "keys": SEP.join(keys),
             "published_at": first.isoformat(timespec="seconds")}
 
 

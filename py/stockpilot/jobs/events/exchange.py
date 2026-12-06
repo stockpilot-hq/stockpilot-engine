@@ -62,7 +62,7 @@ def _text(s: str | None) -> str:
 
 def _report(source: str, key: str, isin: str, kind: str, headline: str, summary: str, url: str, at: str) -> dict:
     return {"title": headline, "url": url, "text_ref": url, "source": source, "published_at": at, "isins": isin,
-            "thumbnail": "", "summary": summary, "filing_kind": kind, "key": key_of(source, key)}
+            "thumbnail": "", "summary": summary, "filing_kind": kind, "key": key_of(source, key), "source_kind": "filing", "region": "india"}
 
 
 def _nse(files):

@@ -13,6 +13,7 @@ import re
 from datetime import datetime, timedelta
 
 from stockpilot.io.clock import ist_now, ist_text
+from stockpilot.jobs.events import for_haiku
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
@@ -114,7 +115,7 @@ def tag_rows(tables, ask) -> list[dict]:
     by_isin = {s["isin"]: s for s in board.values()}
     rows = [r for r in tables["news_tags"] if r["id"] in feed]
     done = {r["id"] for r in rows}
-    todo = [r for r in _newest_first(_recent(list(feed.values()), TAG_DAYS)) if r["id"] not in done][:MAX_TAGGED_PER_RUN]
+    todo = [r for r in _newest_first(_recent(list(feed.values()), TAG_DAYS)) if r["id"] not in done and for_haiku(r)][:MAX_TAGGED_PER_RUN]
     prompt = load("news_tag")
     at = ist_text(ist_now())
     for i in range(0, len(todo), BATCH):
@@ -189,7 +190,9 @@ def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[s
 
 
 def _market(_rows, model) -> dict:
-    return build_section(_news(model.rows("events")), _tag_map(model), _by_isin(model))
+    """The tiles show India's stories until the World section ships (v4.1 #445); a world story that names a stock still reaches that stock's pane."""
+    indian = [r for r in _news(model.rows("events")) if r.get("region") != "world"]
+    return build_section(indian, _tag_map(model), _by_isin(model))
 
 
 def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], day: str) -> dict[str, dict]:
