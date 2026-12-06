@@ -131,6 +131,8 @@ const callPart = (body: Record<string, unknown>) => ({
     high: 1500,
     could_rise_to: 1500,
     sell_at_once_at: 1200,
+    up_at: 1300,
+    down_at: 1100,
     base_rate: 0.55,
     base_cases: 800,
     limited: false,
@@ -483,6 +485,8 @@ describe("the call section", () => {
           high: null,
           could_rise_to: null,
           sell_at_once_at: null,
+          up_at: null,
+          down_at: null,
           base_rate: null,
           base_cases: 0,
           sentences: [

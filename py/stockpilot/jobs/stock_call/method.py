@@ -11,7 +11,7 @@ by more than a cost hurdle, and the price range it implies. Method (the rules, n
   adaptive-conformal steps so its observed coverage tracks 80%;
 - it is tested walk-forward with a purge gap, and a file whose range misses its coverage or whose universe is thin is refused."""
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -97,13 +97,19 @@ def regime_at(panel: Panel, t: int) -> float:
     return float(panel.bench[t] > panel.bench[t - 199 : t + 1].mean()) if t >= 199 else float("nan")
 
 
-def rows_at(panel: Panel, t: int) -> Rows | None:
-    """Model inputs for every stock with the full history on day `t` (no outcomes), or None when no stock has it."""
+def rows_at(panel: Panel, t: int, vol_ref: np.ndarray | None = None) -> Rows | None:
+    """Model inputs for every stock with the full history on day `t` (no outcomes), or None when no stock has it. `vol_ref` ranks each
+    stock's volatility against those numbers instead of against the stocks of this call (one stock moved, the others held: `chance_curve`)."""
     r = inputs_at(panel, t)
     if r is None or not np.isfinite(panel.bench[t - 199 : t + 1]).all():
         return None
     regime = regime_at(panel, t)
-    mom, lowvol, liq = rank01(r["mom6"]), 1 - rank01(r["vol"]), rank01(r["liq"])
+    if vol_ref is None:
+        lowvol = 1 - rank01(r["vol"])
+    else:
+        ref = np.sort(vol_ref[np.isfinite(vol_ref)])
+        lowvol = 1 - np.where(np.isfinite(r["vol"]), np.minimum(np.searchsorted(ref, r["vol"]) / max(len(ref) - 1, 1), 1.0), np.nan)
+    mom, liq = rank01(r["mom6"]), rank01(r["liq"])
     trend = np.where(np.isfinite(r["over200"]), ((r["over200"] > 1).astype(float) + (r["dma50"] > r["dma200"]).astype(float)) / 2, np.nan)
     cols = [mom, rank01(r["mom12"]), np.clip(r["near"], 0, 1), lowvol, trend, np.full_like(mom, regime), regime * (mom - 0.5)]
     X = np.column_stack(cols)
@@ -252,6 +258,32 @@ def walk_forward(rows: Rows, s: Settings) -> dict:
     return {"n_test": int(len(y)), "hit_rate": float(y.mean()), "coverage": float(cov.mean()), "alpha": alpha}
 
 
+MOVE_STEP = 1.015
+MOVES = np.array(sorted([MOVE_STEP ** -k for k in range(1, 48)] + [MOVE_STEP ** k for k in range(1, 48)]))  # the newest price x 0.5 ... 2: the prices tried
+
+
+def chance_curve(panel: Panel, fitted: Fitted, now: Rows, vol_ref: np.ndarray, moves: np.ndarray = MOVES) -> np.ndarray:
+    """(len(now), len(moves)): each stock's chance had its newest close been `moves[k]` times what it is, the others held (so the
+    cross-section ranks do not move). NaN where the model cannot score that price. The panel is put back as it was."""
+    t = len(panel.dates) - 1
+    held = panel.close[t].copy()
+    out = np.full((len(now.stock), len(moves)), np.nan)
+    where = {int(s): k for k, s in enumerate(now.stock)}
+    try:
+        for j, m in enumerate(moves):
+            panel.close[t] = held * m
+            rows = rows_at(panel, t, vol_ref)
+            if rows is None:
+                continue
+            chance = fitted.chance(rows.X, rows.bucket)
+            for s, c in zip(rows.stock, chance):
+                if int(s) in where:
+                    out[where[int(s)], j] = c
+    finally:
+        panel.close[t] = held
+    return out
+
+
 @dataclass
 class Forecast:
     as_of: str
@@ -259,6 +291,8 @@ class Forecast:
     base_rate: float
     coverage: float
     stocks: dict[str, tuple[float, tuple[float, float, float]]]  # symbol -> (chance, price at the 10th, 50th and 90th percentile)
+    moves: np.ndarray = field(default_factory=lambda: MOVES)  # the prices tried, as multiples of the newest close
+    curve: dict[str, np.ndarray] = field(default_factory=dict)  # symbol -> its chance at each tried price (`chance_curve`)
 
 
 def forecast(panel: Panel, s: Settings = V2) -> Forecast | None:
@@ -276,7 +310,9 @@ def forecast(panel: Panel, s: Settings = V2) -> Forecast | None:
     price = panel.close[t, now.stock][:, None] * (1 + fitted.band(now, report["alpha"]))
     chance = fitted.chance(now.X, now.bucket)
     stocks = {panel.symbols[i]: (round(float(c), 3), tuple(round(float(v), 2) for v in p)) for i, c, p in zip(now.stock, chance, price)}
-    return Forecast(panel.dates[t], report["n_test"], report["hit_rate"], report["coverage"], stocks)
+    curve = chance_curve(panel, fitted, now, inputs_at(panel, t)["vol"])
+    curves = {panel.symbols[i]: c for i, c in zip(now.stock, curve)}
+    return Forecast(panel.dates[t], report["n_test"], report["hit_rate"], report["coverage"], stocks, MOVES, curves)
 
 
 def refusal(f: Forecast, s: Settings = V2) -> str | None:

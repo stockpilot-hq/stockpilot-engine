@@ -165,6 +165,8 @@ describe("stock pane", () => {
     high: null,
     could_rise_to: null,
     sell_at_once_at: null,
+    up_at: null,
+    down_at: null,
     base_rate: 0.55,
     base_cases: 40,
     limited: false,

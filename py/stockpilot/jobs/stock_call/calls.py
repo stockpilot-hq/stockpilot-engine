@@ -3,6 +3,8 @@ or Sell. The lines and the wording are v2's. A call that holds the stock (Trim, 
 a public Job never sees: the browser adds those from `money`."""
 import re
 
+import numpy as np
+
 BUY_AT, WATCH_AT, SELL_AT, SELL_HARD = 0.57, 0.52, 0.40, 0.30
 BASE_CASES_MIN = 30  # a base rate on fewer walk-forward cases than this is "limited evidence"
 HORIZON_DAYS = 63  # three months of trading days; the only horizon the call shows
@@ -63,23 +65,40 @@ def _sentences(word: str, chance: float, low: float, high: float, limited: bool)
     return out + [say("limited")] * limited
 
 
+ORDER = ["Sell", "Weak", "Hold", "Watch", "Buy"]
+
+
+def step_levels(price: float, chance: float | None, moves: np.ndarray, curve: np.ndarray) -> tuple[float | None, float | None]:
+    """The prices that change our view: (up, down). `curve[k]` is the model's chance with the price at `price * moves[k]` (NaN where it could
+    not score). Up is the nearest tried price above where the verdict is better than now, down the nearest below where it is worse; None when
+    the verdict is already at that end or no tried price moves it."""
+    if chance is None:
+        return None, None
+    now = ORDER.index(verdict(chance))
+    rank = np.array([ORDER.index(verdict(float(c))) if np.isfinite(c) else now for c in curve])
+    up = [m for m, r in zip(moves, rank) if m > 1 and r > now]
+    down = [m for m, r in zip(moves, rank) if m < 1 and r < now]
+    return (round(price * min(up), 2) if up else None), (round(price * max(down), 2) if down else None)
+
+
 def call_body(symbol: str, as_of: str, chance: float, band: tuple[float, float, float], cases: int, base_rate: float | None,
-              limited: bool | None = None) -> dict:
+              limited: bool | None = None, levels: tuple[float | None, float | None] = (None, None)) -> dict:
     """The `call` section of a stock's payload. `band` is the price at the 10th, 50th and 90th percentile after the horizon;
-    its edges are the levels (could rise to, sell at once at). `cases` is the walk-forward cases behind the base rate."""
+    its edges are the levels (could rise to, sell at once at). `levels` are the prices that move the verdict up and down one step
+    (`step_levels`). `cases` is the walk-forward cases behind the base rate."""
     low, likely, high = band
     limited = cases < BASE_CASES_MIN if limited is None else limited
     word = verdict(chance)
     return {"as_of": as_of, "symbol": symbol, "verdict": word, "chance": chance, "horizon_days": HORIZON_DAYS, "months": MONTHS,
             "low": low, "likely": likely, "high": high, "could_rise_to": high, "sell_at_once_at": low,
-            "base_rate": base_rate, "base_cases": cases, "limited": limited, "sentences": _sentences(word, chance, low, high, limited)}
+            "up_at": levels[0], "down_at": levels[1], "base_rate": base_rate, "base_cases": cases, "limited": limited, "sentences": _sentences(word, chance, low, high, limited)}
 
 
 def no_view(symbol: str, as_of: str) -> dict:
     """A stock the model cannot score (too little history): the verdict says so and nothing else is claimed."""
     return {"as_of": as_of, "symbol": symbol, "verdict": "No view yet", "chance": None, "horizon_days": HORIZON_DAYS, "months": MONTHS,
             "low": None, "likely": None, "high": None, "could_rise_to": None, "sell_at_once_at": None,
-            "base_rate": None, "base_cases": 0, "limited": False, "sentences": [say("why_none")]}
+            "up_at": None, "down_at": None, "base_rate": None, "base_cases": 0, "limited": False, "sentences": [say("why_none")]}
 
 
 def check(body: dict) -> str | None:
