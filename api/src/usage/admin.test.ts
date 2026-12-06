@@ -1,18 +1,19 @@
 import { AdminOverview } from "@stockpilot/contract";
 import { expect, it } from "vitest";
+import { writeHealth } from "../controls/controls";
 import { makeApp } from "../testkit";
 
-it("admin overview parses, a failed Job needs you, a click writes one count", async () => {
-  const { app, db } = await makeApp();
-  await app.request("/api/admin"); // boots migrations
-  await db
-    .prepare(
-      "insert into job_runs (key, kind, subject, day, status, range_from, range_to, attempts, error, started_at, finished_at) values ('ping|all|2026-11-28','ping','all','2026-11-28','failed','2026-11-28','2026-11-28',1,'boom','2026-11-28T09:00:00+05:30','2026-11-28T09:01:00+05:30')",
-    )
-    .run();
+it("admin overview parses, a red Job needs you, a click writes one count", async () => {
+  const { app, env } = await makeApp();
+  await writeHealth({ env }, "rank", {
+    status: "red",
+    rows: 0,
+    at: "2026-11-28T09:01:00+05:30",
+    detail: "boom",
+  });
   const o = AdminOverview.parse(await (await app.request("/api/admin")).json());
-  expect(o.runs[0]?.status).toBe("failed");
-  expect(o.needs_you.length).toBeGreaterThan(0);
+  expect(o.jobs.find((j) => j.job === "rank")?.status).toBe("red");
+  expect(o.needs_you.some((n) => n.kind === "job")).toBe(true);
   for (let i = 0; i < 2; i++)
     await app.request("/api/usage", {
       method: "POST",

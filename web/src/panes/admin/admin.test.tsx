@@ -1,6 +1,6 @@
 // C-099-1 (unit side): Admin sections render; Try again requeues a failed Job. C-106-2: Problems lists stored errors.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
@@ -11,32 +11,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const job = (name: string, over: Record<string, unknown> = {}) => ({
+  job: name,
+  group: "morning",
+  status: "none",
+  rows: null,
+  at: null,
+  detail: null,
+  requested_at: null,
+  ...over,
+});
 const overview = {
   at: "2026-11-28T09:00:00+05:30",
   needs_you: [{ id: "n1", text: "Kite login", kind: "dependency" }],
-  freshness: [
-    {
-      dataset: "history",
-      job: "history",
-      schedule: "daily",
-      updated_at: null,
-      window_hours: 30,
-      state: "never",
-    },
-  ],
-  runs: [
-    {
-      key: "history:all:2026-11-28",
-      kind: "history",
-      day: "2026-11-28",
-      status: "failed",
-      attempts: 1,
-      started_at: null,
-      finished_at: null,
-      error: "boom",
-      expected_seconds: null,
-      trail: [{ at: null, text: "step one" }],
-    },
+  jobs: [
+    job("rank", { status: "red", rows: 0, at: "2026-11-28T08:20:00+05:30", detail: "no prices" }),
+    job("prices_nse", { status: "ok", rows: 1200, at: "2026-11-28T08:10:00+05:30" }),
+    job("master"),
   ],
   problems: [
     { id: "e1", at: "2026-11-28T08:00:00+05:30", message: "it broke", pane: "sync", url: null },
@@ -91,21 +82,53 @@ it("links the morning email's owner and reader copies in both languages for prev
   ]);
 });
 
-it("renders the sections and Try again posts the failed Job's key", async () => {
-  const fetchMock = vi.fn(async (url: string) => {
-    if (url === "/api/admin") return Response.json(overview);
-    if (url === "/api/admin/state") return Response.json({ flags: {}, layout: null });
-    return Response.json({ ok: true });
-  });
+it("shows exactly the registry's Jobs with their last summary", async () => {
+  const fetchMock = vi.fn(async (url: string) =>
+    url === "/api/admin" ? Response.json(overview) : Response.json({ ok: true }),
+  );
   await mount(fetchMock);
   await screen.findByText("Kite login");
-  expect(screen.getByTestId("admin-needs").textContent).toContain("Kite login");
+  const cards = await screen.findAllByTestId("admin-job");
+  expect(cards).toHaveLength(3);
+  const rank = cards[0] as HTMLElement;
+  expect(rank.className).toContain("s-red");
+  expect(cards[2]?.className).toContain("s-ok");
+  expect(rank.textContent).toContain("no prices");
+  expect(rank.textContent).toContain("0 rows");
+  // What needs a look comes first: red, then a Job with no result yet, then the ones that are fine.
+  expect((cards[1] as HTMLElement).textContent).toContain("Not run yet");
+  expect((cards[2] as HTMLElement).textContent).toContain("1,200 rows");
   expect(screen.getByTestId("admin-keys").textContent).toContain("42 days left");
-  fireEvent.click(screen.getAllByRole("button", { name: "Run now" })[0] as HTMLElement);
+});
+
+it("Try again dispatches the Job and the card shows it as requested", async () => {
+  let asked = false;
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/admin/jobs/rank/retry") {
+      asked = true;
+      return Response.json({ ok: true });
+    }
+    if (url === "/api/admin")
+      return Response.json({
+        ...overview,
+        jobs: overview.jobs.map((j) =>
+          j.job === "rank" && asked ? { ...j, requested_at: "2026-11-28T09:01:00+05:30" } : j,
+        ),
+      });
+    return Response.json({ ok: true, init });
+  });
+  await mount(fetchMock);
+  const [rank] = await screen.findAllByTestId("admin-job");
+  fireEvent.click(within(rank as HTMLElement).getByRole("button", { name: "Try again" }));
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/job/press",
+      "/api/admin/jobs/rank/retry",
       expect.objectContaining({ method: "POST" }),
+    ),
+  );
+  await waitFor(() =>
+    expect((screen.getAllByTestId("admin-job")[0] as HTMLElement).textContent).toContain(
+      "Requested",
     ),
   );
 });
