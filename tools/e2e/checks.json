@@ -540,9 +540,9 @@
         "₹1,152",
         "Delivery 51\\.2%",
         "3 Dec",
-        "Momentum rank 18",
-        "Momentum rank 23",
-        "Momentum rank 29",
+        "Momentum rank 22",
+        "Momentum rank 28",
+        "Momentum rank 30",
         "Reliance Industries Limited.*Tata Consultancy Services Limited.*Infosys Limited"
       ],
       "expect_bn": [
@@ -552,7 +552,7 @@
         "ডেলিভারি 60\\.0%",
         "ডেলিভারি 45\\.5%",
         "3 ডিসে",
-        "মোমেন্টাম র‍্যাঙ্ক 18"
+        "মোমেন্টাম র‍্যাঙ্ক 22"
       ],
       "forbid": ["Later", "sample", "under maintenance", "no price yet", "close to a buy"],
       "as_of": false,

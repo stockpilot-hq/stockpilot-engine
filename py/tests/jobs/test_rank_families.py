@@ -60,11 +60,11 @@ def test_the_sector_inputs_are_the_stock_and_its_sector_index_against_the_market
     got = families.inputs_for(ctx, t)
     sec6 = sector[t, 0] / sector[t - 126, 0] - 1
     bench6 = p.bench[t] / p.bench[t - 126] - 1
-    assert got["sector_rs6"][:2] == pytest.approx([sec6 - bench6] * 2)
-    assert got["sector_rs6"][2:].tolist() == [0.0, 0.0]  # no sector index: the sector is the market
+    assert got["tide6"][:2] == pytest.approx([sec6 - bench6] * 2)
+    assert got["tide6"][2:].tolist() == [0.0, 0.0]  # no sector index: the sector is the market
     r63 = p.close[t] / p.close[t - 63] - 1
-    assert got["rs3"][0] == pytest.approx(r63[0] - (sector[t, 0] / sector[t - 63, 0] - 1))
-    assert got["rs3"][2] == pytest.approx(r63[2] - (p.bench[t] / p.bench[t - 63] - 1))
+    assert got["lead3"][0] == pytest.approx(r63[0] - (sector[t, 0] / sector[t - 63, 0] - 1))
+    assert got["lead3"][2] == pytest.approx(r63[2] - (p.bench[t] / p.bench[t - 63] - 1))
 
 
 def test_beta_is_the_stock_s_move_for_a_move_of_the_market():

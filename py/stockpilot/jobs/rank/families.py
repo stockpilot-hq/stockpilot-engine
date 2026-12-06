@@ -39,8 +39,8 @@ FAMILIES = (
     Family("momentum", (Method("rise_12_1", lambda i: i["mom12"]), Method("rise_6_1", lambda i: i["mom6"])), grade="A"),
     Family("low_volatility", (Method("quiet", lambda i: -i["vol"]), Method("low_beta", lambda i: -i["beta"])), grade="B"),
     Family("near_high", (Method("near_high", lambda i: i["near"]),), grade="B"),
-    Family("sector_leader", (Method("rs_3m_in_sector", lambda i: i["rs3"]),), grade="B"),
-    Family("sector_tide", (Method("sector_rs_6m", lambda i: i["sector_rs6"], across=True),), grade="B"),
+    Family("sector_leader", (Method("lead_3m_in_sector", lambda i: i["lead3"]),), grade="B"),
+    Family("sector_tide", (Method("tide_6m", lambda i: i["tide6"], across=True),), grade="B"),
     Family("market_mood", (Method("mood_beta", lambda i: i["mood"] * (_pct(i["beta"]) - 0.5), across=True),), grade="B"),
 )
 
@@ -139,9 +139,9 @@ def inputs_for(ctx: Context, t: int) -> dict[str, np.ndarray] | None:
     sec_short, sec_long = _rise(sec, t, RS_SHORT), _rise(sec, t, RS_LONG)
     sec_short, sec_long = np.where(np.isfinite(sec_short) & mapped, sec_short, market(RS_SHORT)), np.where(np.isfinite(sec_long) & mapped, sec_long, market(RS_LONG))
     with np.errstate(invalid="ignore"):
-        out = {**base, "beta": _beta(p, t), "rs3": _rise(p.close, t, RS_SHORT) - sec_short, "sector_rs6": sec_long - market(RS_LONG)}
+        out = {**base, "beta": _beta(p, t), "lead3": _rise(p.close, t, RS_SHORT) - sec_short, "tide6": sec_long - market(RS_LONG)}
     ok = np.isfinite(base["vol"])
-    out = {k: np.where(ok, v, np.nan) if k in ("beta", "rs3", "sector_rs6") else v for k, v in out.items()}
+    out = {k: np.where(ok, v, np.nan) if k in ("beta", "lead3", "tide6") else v for k, v in out.items()}
     out["mood"] = np.full(n, mood_at(ctx, t, base))
     return out
 
