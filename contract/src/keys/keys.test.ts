@@ -19,7 +19,6 @@ const make: Record<string, (a: string, b: string) => string> = {
   overlay: (name) => overlayPointerKey(name),
   analyseOverlay: (symbol) => overlayPointerKey(analyseOverlayName(symbol)),
   stockScreen: (symbol) => stockScreenName(symbol),
-  stockPart: (dataset, part) => stockPartKey(dataset, part),
 };
 
 describe("key formats", () => {
@@ -27,6 +26,10 @@ describe("key formats", () => {
     expect(
       (make[key] as (a: string, b: string) => string)(args[0] as string, args[1] as string),
     ).toBe(want);
+  });
+
+  it("makes the key of a Part's copy (the Worker's own: no Job writes it)", () => {
+    expect(stockPartKey("lists", "all")).toBe("part:lists/all");
   });
 
   it("tells a store key from text the Worker must refuse", () => {

@@ -68,35 +68,9 @@ class JobClient:
         with contextlib.suppress(Exception):
             self.post("/api/health/job", body)
 
-    def publish_parts(self, dataset: str, run_id: str, parts: dict[str, object], batch: int = 100,
-                      batch_bytes: int = 1_000_000) -> dict:
-        """Write a run's parts through the door. A batch holds at most `batch` parts and about `batch_bytes` of JSON, so
-        one request stays small for the Worker. Returns {"written", "unchanged"}."""
-        chunks: list[list[str]] = [[]]
-        size = 0
-        sized = [(len(json.dumps(body, ensure_ascii=False, separators=(",", ":"))), name) for name, body in parts.items()]
-        for n, name in sized:
-            if chunks[-1] and (len(chunks[-1]) >= batch or size + n > batch_bytes):
-                chunks.append([])
-                size = 0
-            chunks[-1].append(name)
-            size += n
-        out = {"written": 0, "unchanged": 0}
-        for chunk in chunks:
-            res = self._ok("/api/publish/parts", {"dataset": dataset, "run_id": run_id,
-                                                  "parts": [{"part": n, "body": parts[n]} for n in chunk]})
-            out["written"] += res.get("written", 0)
-            out["unchanged"] += res.get("unchanged", 0)
-        return out
-
     def put_screen(self, key: str, body: str) -> None:
         """One write to the screen store (ADR 0020): a screen, an overlay or the run pointer (keys: contract/src/keys), whose body is JSON text."""
         self._ok("/api/screens/put", {"key": key, "body": body})
-
-    def publish_finish(self, dataset: str, run_id: str, **extra) -> dict:
-        """End a run: the Worker checks it and moves the dataset's run record to it. `extra` carries source, fetched_at,
-        as_of, rows (or file) and the run's summary."""
-        return self._ok("/api/publish/finish", {"dataset": dataset, "run_id": run_id, **extra})
 
     def market_status(self, day: str | None = None) -> dict:
         return self._ok("/api/market/status" + (f"?date={day}" if day else ""), None, "GET")

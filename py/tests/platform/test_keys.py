@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from stockpilot.platform import publish
+from stockpilot.platform import screens as publish
 
 VECTOR = json.loads((Path(__file__).resolve().parents[3] / "contract" / "src" / "keys" / "vector.json").read_text())["cases"]
 
@@ -14,7 +14,6 @@ MAKE = {
     "overlay": publish.overlay_key,
     "analyseOverlay": lambda symbol: publish.overlay_key(publish.analyse_overlay_name(symbol)),
     "stockScreen": publish.stock_screen_name,
-    "stockPart": publish.stock_part_key,
 }
 
 

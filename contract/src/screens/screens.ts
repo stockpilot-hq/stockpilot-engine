@@ -66,6 +66,21 @@ export const CallLine = z.object({
 });
 export type CallLine = z.infer<typeof CallLine>;
 
+/** The call to show for a stock: the newest day's, NSE before BSE, then the shortest horizon. null when there is none. The one
+ * rule every screen uses (one stock, one verdict). */
+export function pickCall<T extends CallLine>(calls: T[]): T | null {
+  const day = calls.reduce((m, c) => (c.made_on > m ? c.made_on : m), "");
+  return (
+    calls
+      .filter((c) => c.made_on === day)
+      .sort(
+        (a, b) =>
+          (a.exchange === "NSE" ? 0 : 1) - (b.exchange === "NSE" ? 0 : 1) ||
+          a.horizon_days - b.horizon_days,
+      )[0] ?? null
+  );
+}
+
 /** Everything the stock pane shows of one stock, from one shard: each section as its Job built it (absent while the stock has
  *  none) and the recent calls. Owner data (holding) never enters it. */
 export const StockEntry = z.object({

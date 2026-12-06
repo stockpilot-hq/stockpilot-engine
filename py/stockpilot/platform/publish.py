@@ -1,13 +1,9 @@
-"""Content-hash publish: a model table is written only when its parquet bytes differ from the release asset's."""
+"""Model tables: published only when their parquet bytes differ from the release asset's, read back whole or by day."""
 from __future__ import annotations
 
 import hashlib
 import io
-import json
 import re
-import zlib
-from pathlib import Path
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -15,12 +11,9 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from stockpilot import keys_generated as keys
 from stockpilot.io.clock import ist_now
-from stockpilot.io.schemas import validate_section
 
 from .job import Output
-from .marks import MARKS_STATE, marks_screen, next_state
 from .known_from import IDENTITY, KNOWN_FROM, append_revisions, latest
 
 MODEL_TAG = "model"
@@ -195,9 +188,6 @@ def publish_payloads(store, files: dict[str, bytes]) -> int:
     return written
 
 
-# ---- screen payloads (ADR 0019): sections kept in the model release, one envelope per key, sent only when its hash changed ----
-
-PAYLOAD_VERSION = 1
 
 
 class ModelReader:
@@ -231,267 +221,3 @@ class ModelReader:
         """The distinct days a model table has rows for (from `since`), oldest first; reads the `date` column only."""
         col = self.table(table, ["date"], since)["date"]
         return sorted(d.isoformat() for d in pc.unique(col).to_pylist())
-
-
-def _payload_file(key: str) -> str:
-    return f"payload_{key}.json"
-
-
-def _canonical(body) -> bytes:
-    return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-
-
-# The payload keys the old Parts path still serves (the morning email and the payload routes read them) until #414 deletes it; every other
-# screen goes only through the screen store (`publish_screens`).
-PARTS_KEYS = frozenset({"market", "events", "ideas"})
-
-
-def publish_screen_payloads(store, job, table_rows: list[dict], sink, now: Callable[[], str]) -> int:
-    """Rebuild this Job's sections, merge them into each payload's file in the release, and send the envelope through
-    `sink` only when its content hash differs from the one last sent. Returns how many payloads were sent."""
-    sent = 0
-    reader = ModelReader(store)
-    for key in sorted({p.key for p in job.screen_sections}):
-        name = _payload_file(key)
-        raw = store.get(MODEL_TAG, name)
-        state = json.loads(raw) if raw else {"sections": {}, "sent_hash": None}
-        for p in (p for p in job.screen_sections if p.key == key):
-            body = p.build(table_rows, reader)
-            validate_section(p.key, p.section, body)
-            state["sections"][p.section] = {"as_of": body["as_of"], "body": body}
-        body = {"version": PAYLOAD_VERSION, "sections": {k: v["body"] for k, v in sorted(state["sections"].items())}}
-        digest = hashlib.sha256(_canonical(body)).hexdigest()
-        if digest != state.get("built_hash"):
-            state["built_hash"], state["built_at"] = digest, now()
-        as_of = max((v["as_of"] for v in state["sections"].values() if v["as_of"]), default=None)
-        if sink is not None and key in PARTS_KEYS and as_of and digest != state.get("sent_hash"):  # a payload with no day is kept, not sent
-            sink.publish(key, {"key": key, "as_of": as_of, "built_at": now(), "hash": digest, "body": body})
-            state["sent_hash"] = digest
-            sent += 1
-        out = json.dumps(state, sort_keys=True, indent=1).encode()
-        if out != raw:
-            store.put(MODEL_TAG, name, out)
-    return sent
-
-
-SCREENS_SENT = "screens_sent.json"
-RUN_POINTER = keys.RUN_POINTER   # the key formats are defined once, in contract/src/keys/keys.ts
-
-
-def screen_key(run: str, name: str) -> str:
-    return keys.SCREEN.format(run=run, name=name)
-
-
-def stock_part_key(dataset: str, part: str) -> str:
-    return keys.STOCK_PART.format(dataset=dataset, part=part)
-
-
-def current_screens(store) -> dict[str, dict]:
-    """Every screen as it stands now, by name: the payload files' sections (a Job that did not run keeps the section it built
-    last, so a failed Job shows its older data) wrapped in the envelope the client checks."""
-    screens = {}
-    for name in sorted(store.assets(MODEL_TAG)):
-        if not (name.startswith("payload_") and name.endswith(".json")):
-            continue
-        state = json.loads(store.get(MODEL_TAG, name))
-        sections = {k: v["body"] for k, v in sorted(state["sections"].items())}
-        body = {"version": PAYLOAD_VERSION, "sections": sections}
-        key = name[len("payload_"):-len(".json")]
-        screens[key] = {"key": key, "as_of": max((v["as_of"] for v in state["sections"].values() if v["as_of"]), default=None),
-                        "built_at": state.get("built_at"), "hash": hashlib.sha256(_canonical(body)).hexdigest(), "body": body}
-    return {**screens, **stock_screens(store)}
-
-
-STOCK_SHARDS = json.loads((Path(__file__).resolve().parents[3] / "config" / "screens.json").read_text())["stock_shards"]  # the stocks' bundles; the client reads the same file
-STOCK_CALL_DAYS = 30  # a stock's shard carries its calls of the last month
-
-
-def stock_shard(symbol: str) -> int:
-    """The shard a stock lives in: crc32 of its upper-case symbol, as the client's `stockShard` computes."""
-    return zlib.crc32(symbol.upper().encode()) % STOCK_SHARDS
-
-
-def _stock_screen(shard: int) -> str:
-    return keys.STOCK_SHARD.format(shard=f"{shard:02d}")
-
-
-def stock_screen_name(symbol: str) -> str:
-    """The screen holding a stock: `stock-07`, as the client's `stockScreenName` makes it."""
-    return _stock_screen(stock_shard(symbol))
-
-
-def _shard_file(n: int) -> str:
-    return f"stock_shard.{n:02d}.json"
-
-
-def _keep_in_shards(store, section: str, built: dict[str, dict]) -> None:
-    """Make `built` (symbol -> body) the shards' `section`: a stock the Job no longer builds loses it, every other section stays."""
-    by_shard: dict[int, dict[str, dict]] = {n: {} for n in range(STOCK_SHARDS)}
-    for symbol, body in built.items():
-        by_shard[stock_shard(symbol)][symbol] = body
-    for n, bodies in by_shard.items():
-        raw = store.get(MODEL_TAG, _shard_file(n))
-        stocks = json.loads(raw) if raw else {}
-        for symbol in [s for s in stocks if s not in bodies]:
-            stocks[symbol].pop(section, None)
-            if not stocks[symbol]:
-                del stocks[symbol]
-        for symbol, body in bodies.items():
-            stocks.setdefault(symbol, {})[section] = body
-        out = json.dumps(stocks, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-        if out != raw and (raw or stocks):
-            store.put(MODEL_TAG, _shard_file(n), out)
-
-
-def _recent_calls(store, newest: str) -> dict[str, list[dict]]:
-    """The forecasts of the last month by symbol, newest day first, NSE first within a day, the shortest horizon first."""
-    from datetime import timedelta
-
-    since = (date.fromisoformat(newest) - timedelta(days=STOCK_CALL_DAYS)).isoformat()
-    rows = [r for r in read_table(store, "calls", since=since) if r["kind"] == "forecast" and str(r["date"]) >= since]
-    rows.sort(key=lambda r: (-r["date"].toordinal(), r["exchange"] != "NSE", r["horizon_days"]))
-    out: dict[str, list[dict]] = {}
-    for r in rows:
-        out.setdefault(r["symbol"], []).append({"made_on": str(r["date"]), "exchange": r["exchange"], "horizon_days": r["horizon_days"], "verdict": r["verdict"],
-                                                "chance": r["chance"], "could_rise_to": r["could_rise_to"], "sell_at_once_at": r["sell_at_once_at"]})
-    return out
-
-
-def stock_screens(store) -> dict[str, dict]:
-    """The `stock-NN` screens: every stock's sections as its Jobs built them, with its recent calls. An empty shard has no screen."""
-    shards = {}
-    for n in range(STOCK_SHARDS):
-        raw = store.get(MODEL_TAG, _shard_file(n))
-        if raw and json.loads(raw):
-            shards[n] = json.loads(raw)
-    newest = max((sec["as_of"] for stocks in shards.values() for e in stocks.values() for sec in e.values()), default=None)
-    calls = _recent_calls(store, newest) if newest else {}
-    out = {}
-    for n, stocks in shards.items():
-        as_of = max(sec["as_of"] for e in stocks.values() for sec in e.values())
-        stocks = {s: {**e, "calls": calls.get(s, [])} for s, e in stocks.items()}
-        body = {"version": PAYLOAD_VERSION, "stocks": stocks}
-        key = _stock_screen(n)
-        out[key] = {"key": key, "as_of": as_of, "hash": hashlib.sha256(_canonical(body)).hexdigest(), "body": body}
-    return out
-
-
-def overlay_key(name: str) -> str:
-    return keys.OVERLAY.format(name=name)
-
-
-def analyse_overlay_name(symbol: str) -> str:
-    """The overlay of one stock's Analyse result: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`).
-    The client's `analyseOverlayName` (contract/src/screens) makes the same name."""
-    return f"analyse.{symbol.upper().replace('&', '-and-')}"
-
-
-def _json(body: dict) -> str:
-    return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
-def publish_overlay(sink, name: str, body: dict) -> None:
-    """One overlay update is one store write: the bundle lives at its own pointer key (ADR 0023)."""
-    sink.put(overlay_key(name), _json(body))
-
-
-def prices_overlay(store) -> dict | None:
-    """The latest close and previous close of every stock the shards hold, or None before any stock has a head."""
-    prices: dict[str, dict] = {}
-    days: list[str] = []
-    for n in range(STOCK_SHARDS):
-        raw = store.get(MODEL_TAG, _shard_file(n))
-        for symbol, entry in (json.loads(raw) if raw else {}).items():
-            head = entry.get("head")
-            if head:
-                prices[symbol] = {"close": head["close"], "prev_close": head["prev_close"]}
-                days.append(head["as_of"])
-    return {"as_of": max(days), "prices": prices} if prices else None
-
-
-def publish_run(sink, run: str, screens: dict[str, dict], overlays: dict[str, dict] | None = None) -> None:
-    """Send a run's screens to the screen store, its overlays, then the run pointer last: a crash anywhere before the pointer
-    leaves the previous run live. `sink.put(key, json_text)` is the store's write (the signed door, or a fake in tests)."""
-    for name in sorted(screens):
-        sink.put(screen_key(run, name), _json(screens[name]))
-    for name in sorted(overlays or {}):
-        publish_overlay(sink, name, overlays[name])
-    sink.put(RUN_POINTER, json.dumps({"run": run}))
-
-
-def publish_screens(store, sink, run: str) -> bool:
-    """Publish the current screens as run `run` unless they are what the last published run held. Returns whether it wrote."""
-    screens = current_screens(store)
-    digest = hashlib.sha256(_canonical({n: s["hash"] for n, s in screens.items()})).hexdigest()
-    sent = store.get(MODEL_TAG, SCREENS_SENT)
-    if not screens or (sent and json.loads(sent)["hash"] == digest):
-        return False
-    prices = prices_overlay(store)
-    marks = None
-    if "today" in screens:  # marks are about stocks: no Today screen, no marks
-        raw = store.get(MODEL_TAG, MARKS_STATE)
-        marks = next_state(json.loads(raw) if raw else None, screens, run)
-        screens = {**screens, "marks": marks_screen(marks, screens)}
-    publish_run(sink, run, screens, {"prices": prices} if prices else None)
-    if marks:
-        store.put(MODEL_TAG, MARKS_STATE, json.dumps(marks, sort_keys=True).encode())
-    store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": digest, "run": run}).encode())
-    return True
-
-
-STOCK_DATASET = "payload_stock"
-
-
-def stock_part_name(symbol: str, section: str) -> str:
-    """The Part that holds one section of one stock's payload: `reliance.chart`. The Worker's `stockPart` (contract/src/payload)
-    makes the same name; a symbol's `&` is spelled `-and-` because a Part name allows only a-z, 0-9, `_`, `.` and `-`."""
-    return f"{symbol.lower().replace('&', '-and-')}.{section}"
-
-
-def publish_stock_sections(store, job, sink) -> int:
-    """Rebuild this Job's stock sections and send them, one Part per stock and section, through `sink`. The run is the newest
-    price day's (every Job of that day adds its Parts to it); a Part whose bytes did not change writes nothing in the app.
-    Returns the Parts sent."""
-    from .calls_history import CALLS
-
-    reader = ModelReader(store)
-    parts: dict[str, dict] = {}
-    for sec in job.stock_sections:
-        built = sec.build(reader)
-        if sec.record and built:  # the day's calls join the history (one file per date), sink or not
-            publish_table(store, CALLS, sec.record(built, reader))
-        _keep_in_shards(store, sec.section, built)
-        for symbol, body in built.items():
-            validate_section(sec.key, sec.section, body)
-            hashed = hashlib.sha256(_canonical(body)).hexdigest()
-            parts[stock_part_name(symbol, sec.section)] = {"key": "stock", "symbol": symbol, "section": sec.section, "as_of": body["as_of"], "hash": hashed, "body": body}
-    if sink is None or not parts:
-        return 0
-    sink.publish_stock(max(p["as_of"] for p in parts.values()), parts)
-    return len(parts)
-
-
-class DoorSink:
-    """Sends an envelope to the app as one Part `body` of dataset `payload_<key>` (ADR 0011), then finishes the run."""
-
-    def __init__(self, client, run_id: str, fetched_at: Callable[[], str]):
-        self.client, self.run_id, self.fetched_at = client, run_id, fetched_at
-
-    def publish(self, key: str, envelope: dict) -> None:
-        dataset, run_id = f"payload_{key}", f"{self.run_id}-{envelope['hash'][:8]}"
-        self.client.publish_parts(dataset, run_id, {"body": envelope})
-        out = self.client.publish_finish(dataset, run_id, source="platform", fetched_at=self.fetched_at(), as_of=envelope["as_of"] or "", rows=1)
-        if not out.get("published"):
-            raise RuntimeError(f"{dataset} was not published: {out.get('reason')}")
-
-    def put(self, key: str, body: str) -> None:
-        """One write to the screen store, through the signed door."""
-        self.client.put_screen(key, body)
-
-    def publish_stock(self, as_of: str, parts: dict[str, dict]) -> None:
-        """Parts of the `payload_stock` dataset under the run of the price day `as_of`, then the run finishes (its pointer moves)."""
-        run_id = f"stock-{as_of}"
-        self.client.publish_parts(STOCK_DATASET, run_id, parts)
-        out = self.client.publish_finish(STOCK_DATASET, run_id, source="platform", fetched_at=self.fetched_at(), as_of=as_of, rows=len(parts))
-        if not out.get("published"):
-            raise RuntimeError(f"{STOCK_DATASET} was not published: {out.get('reason')}")

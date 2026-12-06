@@ -1,19 +1,17 @@
-// The Holdings screen's one read (spec 293, #308), in three round trips at most: (1) the owner's small tables and the
-// layouts of the Parts, side by side; (2) the slices of those Parts for the held stocks, and the US closes of any RSUs;
-// (3) the stored fallbacks for a stock the Parts do not cover. A figure with no source is null, never zero: the screen
-// says why it is blank.
+// The Holdings screen's one read (spec 293, #308, #432): the owner's own rows and tables, joined with each held stock's name,
+// price and call from its shard screen (ADR 0020: public data is read from screens, never composed here). A figure with no
+// source is null, never zero: the screen says why it is blank.
 import {
   BUSY_MOVE_PCT,
   type HoldingCall,
   type HoldingQuote,
   type OverviewResponse,
+  pickCall,
 } from "@stockpilot/contract";
 import type { Ctx } from "../app";
-import { currentCall, latestCalls } from "../calls/latest";
-import { readList, warmStocks } from "../publish/read";
-import { stockInfo } from "../stocks/info";
+import { readStockEntries } from "../screenstore/reader";
 import { mixOf } from "./mix";
-import { all, budgetRows, latestHoldings, outsideHoldings, type Row, spentIn } from "./store";
+import { all, budgetRows, latestHoldings, outsideHoldings, spentIn } from "./store";
 
 const CHIP: Record<string, HoldingCall["chip"]> = {
   Sell: "sell",
@@ -26,15 +24,13 @@ const CHIP: Record<string, HoldingCall["chip"]> = {
 
 /** The owner's own tables, read only for the owner (the budget and the target mix are theirs alone, C-057-1). */
 async function ownerTables(ctx: Ctx, month: string) {
-  const [budget, spent, mix, fx, funds] = await Promise.all([
+  const [budget, spent, mix, fx] = await Promise.all([
     budgetRows(ctx),
     spentIn(ctx, month),
     all(ctx, "select asset_class, share from money_mix"),
     all(ctx, "select usd_inr from fx_rates order by day desc limit 1"),
-    // The funds Part prices a held fund (its NAV and category): one trip, `meta` and `all` asked together.
-    readList<Row>(ctx, "funds").then((l) => l.rows),
   ]);
-  return { budget, spent, mix, funds, usdInr: (fx[0]?.usd_inr as number | undefined) ?? null };
+  return { budget, spent, mix, usdInr: (fx[0]?.usd_inr as number | undefined) ?? null };
 }
 
 export async function readOverview(
@@ -45,13 +41,11 @@ export async function readOverview(
     latestHoldings(ctx),
     outsideHoldings(ctx),
     opts.owner ? ownerTables(ctx, opts.month) : Promise.resolve(null),
-    warmStocks(ctx, ["universe", "facts", "history", "calls_runs"]),
   ]);
   const symbols = [...new Set(held.filter((h) => h.kind === "stock").map((h) => String(h.symbol)))];
   const rsus = [...new Set(held.filter((h) => h.kind === "rsu").map((h) => String(h.symbol)))];
-  const [info, current, usRows] = await Promise.all([
-    stockInfo(ctx, symbols),
-    latestCalls(ctx, symbols),
+  const [entries, usRows] = await Promise.all([
+    readStockEntries(ctx, symbols),
     own
       ? Promise.all(
           rsus.map((s) =>
@@ -62,20 +56,20 @@ export async function readOverview(
   ]);
 
   const quotes: HoldingQuote[] = symbols.map((symbol) => {
-    const i = info.get(symbol);
+    const head = entries.get(symbol)?.head;
     return {
       symbol,
-      name: i?.name ?? null,
-      sector: i?.sector ?? null,
-      price: i?.price ?? null,
-      prev_close: i?.prev_close ?? null,
-      price_on: i?.price_on ?? null,
+      name: head?.name ?? null,
+      sector: null, // a stock's sector arrives with its facts (#442)
+      price: head?.close ?? null,
+      prev_close: head?.prev_close ?? null,
+      price_on: head?.as_of ?? null,
     };
   });
   const calls: HoldingCall[] = [];
   let callsAsOf: string | null = null;
   for (const symbol of symbols) {
-    const c = currentCall(current.get(symbol) ?? []);
+    const c = pickCall(entries.get(symbol)?.calls ?? []);
     if (!c) continue;
     if (callsAsOf === null || c.made_on > callsAsOf) callsAsOf = c.made_on;
     const chip = CHIP[c.verdict];
@@ -117,10 +111,9 @@ export async function readOverview(
       mixOf({
         held,
         outside,
-        funds: own.funds,
         usdInr: own.usdInr,
         usClose: new Map(rsus.flatMap((s, i) => (usRows[i]?.[0] ? [[s, usRows[i][0].close]] : []))),
-        closeOf: (s) => info.get(s.toUpperCase())?.price ?? null,
+        closeOf: (s) => entries.get(s.toUpperCase())?.head?.close ?? null,
         target: own.mix.length
           ? Object.fromEntries(own.mix.map((r) => [r.asset_class, r.share]))
           : null,

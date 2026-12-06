@@ -13,7 +13,8 @@ from stockpilot.jobs import rank
 from stockpilot.jobs.rank import framework
 from stockpilot.jobs.stock_call import method
 from stockpilot.platform import Job
-from stockpilot.platform.publish import ModelReader, read_table, publish_screen_payloads, publish_stock_sections
+from stockpilot.platform.publish import ModelReader, read_table
+from stockpilot.platform.screens import current_screens, publish
 
 DAY = "2026-12-03"
 nan = float("nan")
@@ -157,27 +158,14 @@ def test_the_ideas_list_is_the_top_of_the_table_with_one_plain_sentence_each(bui
         assert set(re.findall(r"\d+(?:\.\d+)?", why["bn"])) <= set(re.findall(r"\d+(?:\.\d+)?", why["en"])), why
 
 
-def test_the_payload_envelope_and_a_part_for_every_ranked_stock_reach_the_sink(real_run, built):
+def test_the_ideas_screen_and_a_rank_for_every_ranked_stock_are_kept_for_the_screens(real_run, built):
     store, _, per_stock = built
-
-    class Sink:
-        def __init__(self):
-            self.sent, self.parts = [], {}
-
-        def publish(self, key, envelope):
-            self.sent.append((key, envelope))
-
-        def publish_stock(self, as_of, parts):
-            self.as_of, self.parts = as_of, parts
-
-    sink = Sink()
     job = Job.from_module("rank", rank)
-    assert publish_screen_payloads(store, job, [], sink, lambda: "2026-12-04T07:40:00+05:30") in (0, 1)
-    assert publish_stock_sections(store, job, sink) == len(per_stock) == len(sink.parts) and sink.as_of == DAY
-    env = sink.parts[f"{next(iter(per_stock)).lower()}.rank"]
-    assert (env["key"], env["section"], env["as_of"]) == ("stock", "rank", DAY) and len(env["hash"]) == 64
-    payload = json.loads(store.get("model", "payload_ideas.json"))
-    assert payload["sections"]["ranking"]["body"]["ranked"] == len(per_stock)
+    assert publish(store, job, [], lambda: "2026-12-04T07:40:00+05:30") == 1 + len(per_stock)
+    screens = current_screens(store)
+    ranked = {s: e["rank"] for screen in screens.values() if screen["key"].startswith("stock-") for s, e in screen["body"]["stocks"].items() if "rank" in e}
+    assert set(ranked) == set(per_stock) and all(r["as_of"] == DAY for r in ranked.values())
+    assert screens["ideas"]["body"]["sections"]["ranking"]["ranked"] == len(per_stock)
 
 
 def test_a_full_market_still_fits_one_part_under_200_kb(built):

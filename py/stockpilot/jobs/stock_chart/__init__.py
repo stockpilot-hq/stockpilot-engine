@@ -13,7 +13,6 @@ import pyarrow.compute as pc
 
 from stockpilot.jobs.prices_nse import STOCK_SERIES
 from stockpilot.platform.job import Output, Section
-from stockpilot.platform.publish import stock_part_name
 
 AFTER = ("prices_nse", "master")
 SOURCES: list = []
@@ -28,10 +27,6 @@ COLUMNS = ["date", "isin", "symbol", "series", "open", "high", "low", "close", "
 
 def transform(raw):
     return []
-
-
-def part_name(symbol: str, section: str) -> str:
-    return stock_part_name(symbol, section)
 
 
 def iso_week(day: str) -> str:

@@ -1,5 +1,7 @@
 import type { OverviewResponse } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
+import { shardWrites } from "../previewseed/shards";
+import { d1ScreenStore } from "../screenstore/store";
 import { makeApp } from "../testkit";
 
 describe("portfolio routes", () => {
@@ -53,7 +55,7 @@ describe("portfolio routes", () => {
     expect(budget.results).toEqual([{ month: "default", amount_inr: 900 }]);
   });
 
-  it("works out this month's money left and the mix against the target from stored rows", async () => {
+  it("works out this month's money left and the mix against the target from stored rows and the stocks' shard screens", async () => {
     const { app, db } = await makeApp();
     await app.request("/api/portfolio/trades");
     const month = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
@@ -63,10 +65,24 @@ describe("portfolio routes", () => {
       insert into money_mix values ('gold', 0.5, 'x');
       insert into holdings values ('main','kite','2026-11-02T10:00:00+05:30','stock','AAA',null,10,10);
       insert into holdings values ('main','kite','2026-11-02T10:00:00+05:30','stock','NOPRICE',null,1,10);
-      insert into stock_history (symbol, exchange, date, close) values ('AAA','NSE','2026-11-02',30);
       insert into trades (trade_key,account,source,source_ref,kind,symbol,isin,side,trade_date,quantity,price,currency,status)
         values ('t1','main','tradebook','r','stock','AAA',null,'buy','${month}-01',4,100,'INR','confirmed');
     `);
+    const store = d1ScreenStore(db as never);
+    for (const [key, body] of shardWrites(
+      [
+        {
+          symbol: "AAA",
+          name: "Aaa Ltd",
+          isin: "TESTID0001",
+          close: 30,
+          prev_close: 29,
+          call: null,
+        },
+      ],
+      "2026-11-02",
+    ))
+      await store.put(key, body);
     const p = (await (await app.request("/api/portfolio/overview")).json()) as OverviewResponse;
     expect([p.money?.budget, p.money?.spent]).toEqual([1000, 400]);
     expect(p.mix?.total).toBe(300);

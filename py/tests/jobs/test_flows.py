@@ -31,8 +31,8 @@ def replay(tmp_path):
     return {"STOCKPILOT_REPLAY": str(tmp_path / "rec")}
 
 
-def go(store, replay, sink=None):
-    return run([Job.from_module("flows", flows)], releases=store, env=replay, start="2026-12-02", end=SAVED_DAY, payload_sink=sink)
+def go(store, replay):
+    return run([Job.from_module("flows", flows)], releases=store, env=replay, start="2026-12-02", end=SAVED_DAY)
 
 
 def table(store):
@@ -114,15 +114,9 @@ def test_no_saved_day_yet_is_empty_not_zero():
     assert body == {"as_of": None, "since": None, "missing_days": [], "days": []}
 
 
-def test_the_payload_section_is_sent_once(tmp_path, replay):
-    class Sink:
-        sent: list = []
-
-        def publish(self, key, env):
-            self.sent.append((key, env))
-
-    store, sink = DirReleases(tmp_path / "rel"), Sink()
-    [rep] = go(store, replay, sink=sink)
-    assert rep.payloads_sent == 1
+def test_the_flows_section_is_kept_for_the_market_screen(tmp_path, replay):
+    store = DirReleases(tmp_path / "rel")
+    [rep] = go(store, replay)
+    assert rep.sections_built == 1
     sec = json.loads(store.get("model", "payload_market.json"))["sections"]["flows"]["body"]
     assert sec["as_of"] == SAVED_DAY and sec["since"] == SAVED_DAY and len(sec["days"]) == 1

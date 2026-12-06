@@ -5,7 +5,7 @@ import os
 import sys
 import tempfile
 
-from stockpilot.io.clock import ist_now, ist_text
+from stockpilot.io.clock import ist_now
 from stockpilot.io.door import Door
 
 from . import Job, content_check, registry, run
@@ -79,9 +79,9 @@ def main(argv: list[str] | None = None) -> int:
         door = Door.from_env()
         from stockpilot.runtime.client import JobClient
 
-        from .publish import DoorSink
+        from .screens import DoorSink
 
-        sink = DoorSink(JobClient(door), f"platform-{ist_now():%Y%m%d%H%M%S}", lambda: ist_text(ist_now()))
+        sink = DoorSink(JobClient(door), f"platform-{ist_now():%Y%m%d%H%M%S}")
     ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None, rerun=a.rerun)
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols)

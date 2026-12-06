@@ -20,14 +20,6 @@ from stockpilot.platform.releases import DirReleases
 DAY = "2026-12-03"
 
 
-class Sink:
-    def __init__(self):
-        self.sent: list[tuple[str, dict]] = []
-
-    def publish(self, key, envelope):
-        self.sent.append((key, envelope))
-
-
 def table(store):
     return {r["id"]: r for r in pq.read_table(io.BytesIO(store.get("model", "events.parquet"))).to_pylist()}
 
@@ -149,12 +141,16 @@ def test_a_rerun_over_the_same_sources_appends_no_row_and_rewrites_none(tmp_path
     assert store.get("model", "events.parquet") == first
 
 
-def test_the_events_payload_is_sent_once_and_only_when_it_changed(tmp_path):
-    store, sink = DirReleases(tmp_path / "rel"), Sink()
-    go = lambda: run([Job.from_module("events", events)], releases=store, env=REAL_ENV, start="2026-12-01", end=DAY, payload_sink=sink)
+def test_the_events_screen_is_built_once_and_only_changes_when_its_content_does(tmp_path):
+    from helpers import screen
+
+    store = DirReleases(tmp_path / "rel")
+    go = lambda: run([Job.from_module("events", events)], releases=store, env=REAL_ENV, start="2026-12-01", end=DAY)
     go()
-    [(key, env)] = sink.sent
-    assert key == "events" and env["as_of"] == DAY and len(env["hash"]) == 64
+    env = screen(store, "events")
+    assert env["key"] == "events" and env["as_of"] == DAY and len(env["hash"]) == 64
+    go()
+    assert screen(store, "events")["hash"] == env["hash"]
     sec = env["body"]["sections"]["events"]
     assert sec["as_of"] == DAY and len(sec["events"]) == 92 and sec["missing_sources"] == ["bse"]
     assert [e["disclosed_at"] for e in sec["events"]] == sorted((e["disclosed_at"] for e in sec["events"]), reverse=True)

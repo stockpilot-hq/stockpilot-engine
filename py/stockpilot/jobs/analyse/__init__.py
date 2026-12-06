@@ -69,7 +69,7 @@ def run(ctx: JobContext, *, inputs: dict | None = None, runner=None) -> str:
                       text_bn=None)
     row = decide(brief, ctx.client, runner=runner)
     ctx.client._ok("/api/analyse/call", {"symbol": symbol, "day": day, **row})
-    from stockpilot.platform.publish import analyse_overlay_name, publish_overlay  # the platform imports the Jobs: a top-level import would cycle
+    from stockpilot.platform.screens import analyse_overlay_name, publish_overlay  # the platform imports the Jobs: a top-level import would cycle
 
     # The answer is also the stock's overlay (ADR 0023): the pane lays it over its read as soon as the run ends. One store write.
     publish_overlay(SimpleNamespace(put=ctx.client.put_screen), analyse_overlay_name(symbol),

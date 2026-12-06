@@ -1,432 +1,377 @@
 {
- "about": "What record_fixtures.py records (spec #372). URLs are the Jobs' own strings. Dates end at `end`, the last trading day before the recording. Templates: {d} a date, {MON} its month as JAN, {s} a symbol, {start} = end - from_days, {end}; url_by_date picks the first rule whose `from` is on or before the day. set recent: about 400 trading days for `symbols`; set long: every older day for `long_symbols` (days not in the recent set). phase 1 runs first on every runner (the NSE list gives the ISINs the BSE trim needs); groups with shard true are split across runners, the rest run on runner 0; phase 3 follows answers of phase 2. Lanes are paced (seconds between calls). Over budget_mb, drop_order groups lose their oldest recordings first.",
- "end": "2026-12-03",
- "budget_mb": 60,
- "drop_order": [
-  "b1_long",
-  "x1_xbrl_long",
-  "if_xbrl",
-  "b1"
- ],
- "lanes": {
-  "nse": 1.1,
-  "nse_api": 1.1,
-  "bse": 0.5,
-  "other": 0.2
- },
- "symbols": [
-  "RELIANCE",
-  "HDFCBANK",
-  "TCS",
-  "INFY",
-  "ICICIBANK",
-  "SBIN",
-  "BHARTIARTL",
-  "ITC",
-  "LT",
-  "HINDUNILVR",
-  "AXISBANK",
-  "KOTAKBANK",
-  "MARUTI",
-  "SUNPHARMA",
-  "BAJFINANCE",
-  "ASIANPAINT",
-  "NTPC",
-  "ULTRACEMCO",
-  "TITAN",
-  "JSWSTEEL",
-  "HAL",
-  "TRENT",
-  "POLYCAB",
-  "PERSISTENT",
-  "DIXON",
-  "COFORGE",
-  "VOLTAS",
-  "TATAPOWER",
-  "INDHOTEL",
-  "APOLLOHOSP"
- ],
- "groups": [
-  {
-   "name": "n8",
-   "job": "master",
-   "phase": 1,
-   "lane": "nse",
-   "kind": "csv",
-   "urls": [
-    "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
-   ],
-   "set": "recent"
+  "about": "What record_fixtures.py records (spec #372). URLs are the Jobs' own strings. Dates end at `end`, the last trading day before the recording. Templates: {d} a date, {MON} its month as JAN, {s} a symbol, {start} = end - from_days, {end}; url_by_date picks the first rule whose `from` is on or before the day. set recent: about 400 trading days for `symbols`; set long: every older day for `long_symbols` (days not in the recent set). phase 1 runs first on every runner (the NSE list gives the ISINs the BSE trim needs); groups with shard true are split across runners, the rest run on runner 0; phase 3 follows answers of phase 2. Lanes are paced (seconds between calls). Over budget_mb, drop_order groups lose their oldest recordings first.",
+  "end": "2026-12-03",
+  "budget_mb": 60,
+  "drop_order": ["b1_long", "x1_xbrl_long", "if_xbrl", "b1"],
+  "lanes": {
+    "nse": 1.1,
+    "nse_api": 1.1,
+    "bse": 0.5,
+    "other": 0.2
   },
-  {
-   "name": "n8sme",
-   "job": "master",
-   "phase": 1,
-   "lane": "nse",
-   "kind": "csv",
-   "urls": [
-    "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv"
-   ],
-   "set": "recent"
-  },
-  {
-   "name": "n9",
-   "job": "master",
-   "phase": 1,
-   "lane": "nse",
-   "kind": "csv",
-   "urls": [
-    "https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"
-   ],
-   "set": "recent"
-  },
-  {
-   "name": "f1",
-   "job": "master",
-   "phase": 1,
-   "lane": "other",
-   "urls": [
-    "https://portal.amfiindia.com/spages/NAVAll.txt"
-   ],
-   "set": "recent"
-  },
-  {
-   "name": "n1",
-   "job": "prices_nse",
-   "lane": "nse",
-   "kind": "csv",
-   "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{d:%d%m%Y}.csv",
-   "dates": {
-    "weekdays": 415
-   },
-   "trim": {
-    "csv": [
-     "SYMBOL"
-    ]
-   },
-   "set": "recent",
-   "shard": true
-  },
-  {
-   "name": "n2",
-   "job": "prices_nse",
-   "lane": "nse",
-   "kind": "zip",
-   "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{d:%Y%m%d}_F_0000.csv.zip",
-   "dates": {
-    "weekdays": 415
-   },
-   "trim": {
-    "zip_csv": [
-     "TckrSymb"
-    ]
-   },
-   "set": "recent",
-   "shard": true
-  },
-  {
-   "name": "n4",
-   "job": "indices",
-   "lane": "nse",
-   "kind": "csv",
-   "url": "https://nsearchives.nseindia.in/content/indices/ind_close_all_{d:%d%m%Y}.csv",
-   "dates": {
-    "weekdays": 415
-   },
-   "set": "recent",
-   "shard": true
-  },
-  {
-   "name": "b1",
-   "job": "master",
-   "lane": "bse",
-   "kind": "csv",
-   "url": "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{d:%Y%m%d}_F_0000.CSV",
-   "dates": {
-    "weekdays": 415
-   },
-   "trim": {
-    "csv": [
-     "TckrSymb",
-     "ISIN",
-     "FinInstrmId"
-    ]
-   },
-   "set": "recent",
-   "shard": true
-  },
-  {
-   "name": "b2",
-   "job": "announcements",
-   "lane": "bse",
-   "urls": [
-    "https://www.bseindia.com/data/xml/announcements.xml"
-   ],
-   "set": "recent"
-  },
-  {
-   "name": "news_bse",
-   "job": "news",
-   "lane": "bse",
-   "kind": "json",
-   "url": "https://api.bseindia.com/BseIndiaAPI/api/AnnSubCategoryGetData/w?pageno=1&strCat=-1&subcategory=-1&strPrevDate={d:%Y%m%d}&strToDate={d:%Y%m%d}&strSearch=P&strscrip=&strType=C",
-   "dates": {
-    "list": [
-     "2026-12-03",
-     "2026-12-04"
-    ]
-   },
-   "set": "recent"
-  },
-  {
-   "name": "x9",
-   "job": "announcements",
-   "lane": "nse_api",
-   "kind": "json",
-   "url": "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date={d:%d-%m-%Y}&to_date={d:%d-%m-%Y}",
-   "dates": {
-    "days": 30,
-    "through": "2026-12-04"
-   },
-   "trim": {
-    "json_field": "symbol",
-    "keep_full_newest": 5
-   },
-   "set": "recent"
-  },
-  {
-   "name": "x8_live",
-   "job": "feeds",
-   "lane": "nse_api",
-   "kind": "json",
-   "urls": [
-    "https://www.nseindia.in/api/fiidiiTradeReact"
-   ],
-   "set": "recent"
-  },
-  {
-   "name": "news_nse",
-   "job": "news",
-   "lane": "nse_api",
-   "kind": "json",
-   "urls": [
-    "https://www.nseindia.in/api/corporate-announcements?index=equities"
-   ],
-   "set": "recent"
-  },
-  {
-   "name": "x4",
-   "job": null,
-   "lane": "nse_api",
-   "kind": "json",
-   "url": "https://www.nseindia.in/api/corporates-corporateActions?index=equities&symbol={s}&from_date={start:%d-%m-%Y}&to_date={end:%d-%m-%Y}",
-   "per_symbol": true,
-   "from_days": 730,
-   "set": "recent"
-  },
-  {
-   "name": "x1",
-   "job": null,
-   "lane": "nse_api",
-   "kind": "json",
-   "url": "https://www.nseindia.in/api/corporates-financial-results?index=equities&symbol={s}&period=Quarterly",
-   "per_symbol": true,
-   "set": "recent"
-  },
-  {
-   "name": "if",
-   "job": null,
-   "lane": "nse_api",
-   "kind": "json",
-   "url": "https://www.nseindia.in/api/integrated-filing-results?index=equities&symbol={s}&from_date={start:%d-%m-%Y}&to_date={end:%d-%m-%Y}&period_ended=all",
-   "per_symbol": true,
-   "from_days": 730,
-   "paged": true,
-   "set": "recent"
-  },
-  {
-   "name": "if_xbrl",
-   "job": null,
-   "phase": 3,
-   "lane": "nse",
-   "follow": {
-    "from": "if",
-    "type_contains": "Financ",
-    "field": "xbrl",
-    "quarters": 8
-   },
-   "set": "recent"
-  },
-  {
-   "name": "x8",
-   "job": "flows",
-   "lane": "other",
-   "url": "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/raw-flows/flows-{d:%Y-%m-%d}.json.zst",
-   "dates": {
-    "weekdays": 30
-   },
-   "set": "recent"
-  },
-  {
-   "name": "news_rss",
-   "job": "news",
-   "lane": "other",
-   "urls": [
-    "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
-    "https://www.livemint.com/rss/markets",
-    "https://www.business-standard.com/rss/markets-106.rss",
-    "https://www.thehindubusinessline.com/markets/feeder/default.rss",
-    "https://www.moneycontrol.com/rss/marketreports.xml",
-    "https://www.ndtvprofit.com/rss/markets"
-   ],
-   "set": "recent"
-  },
-  {
-   "name": "news_google",
-   "job": "news",
-   "lane": "other",
-   "urls": [
-    "https://news.google.com/rss/search?q=Sensex%20Nifty+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=RBI%20monetary%20policy+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=FII%20DII%20flows%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=IPO%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=India%20quarterly%20results+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=SEBI%20order+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=crude%20oil%20rupee+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=India%20budget%20GST+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=bank%20stocks%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=IT%20stocks%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=auto%20sales%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
-    "https://news.google.com/rss/search?q=pharma%20stocks%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en"
-   ],
-   "set": "recent"
-  },
-  {
-   "name": "n2_long",
-   "set": "long",
-   "job": "history",
-   "lane": "nse",
-   "kind": "zip",
-   "shard": true,
-   "dates": {
-    "weekdays_between": [
-     "2006-01-02",
-     "2025-05-01"
-    ]
-   },
-   "url_by_date": [
+  "symbols": [
+    "RELIANCE",
+    "HDFCBANK",
+    "TCS",
+    "INFY",
+    "ICICIBANK",
+    "SBIN",
+    "BHARTIARTL",
+    "ITC",
+    "LT",
+    "HINDUNILVR",
+    "AXISBANK",
+    "KOTAKBANK",
+    "MARUTI",
+    "SUNPHARMA",
+    "BAJFINANCE",
+    "ASIANPAINT",
+    "NTPC",
+    "ULTRACEMCO",
+    "TITAN",
+    "JSWSTEEL",
+    "HAL",
+    "TRENT",
+    "POLYCAB",
+    "PERSISTENT",
+    "DIXON",
+    "COFORGE",
+    "VOLTAS",
+    "TATAPOWER",
+    "INDHOTEL",
+    "APOLLOHOSP"
+  ],
+  "groups": [
     {
-     "from": "2024-07-08",
-     "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{d:%Y%m%d}_F_0000.csv.zip"
+      "name": "n8",
+      "job": "master",
+      "phase": 1,
+      "lane": "nse",
+      "kind": "csv",
+      "urls": ["https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"],
+      "set": "recent"
     },
     {
-     "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/{d:%Y}/{MON}/cm{d:%d}{MON}{d:%Y}bhav.csv.zip"
-    }
-   ],
-   "trim": {
-    "zip_csv": [
-     "TckrSymb",
-     "SYMBOL"
-    ]
-   }
-  },
-  {
-   "name": "n1_long",
-   "set": "long",
-   "job": "prices_nse",
-   "lane": "nse",
-   "kind": "csv",
-   "shard": true,
-   "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{d:%d%m%Y}.csv",
-   "dates": {
-    "weekdays_between": [
-     "2016-01-01",
-     "2025-05-01"
-    ]
-   },
-   "trim": {
-    "csv": [
-     "SYMBOL"
-    ]
-   }
-  },
-  {
-   "name": "b1_long",
-   "set": "long",
-   "job": "history",
-   "lane": "bse",
-   "kind": "file",
-   "shard": true,
-   "dates": {
-    "weekdays_between": [
-     "2006-01-02",
-     "2025-05-01"
-    ]
-   },
-   "url_by_date": [
-    {
-     "from": "2024-07-08",
-     "url": "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{d:%Y%m%d}_F_0000.CSV"
+      "name": "n8sme",
+      "job": "master",
+      "phase": 1,
+      "lane": "nse",
+      "kind": "csv",
+      "urls": ["https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv"],
+      "set": "recent"
     },
     {
-     "url": "https://www.bseindia.com/download/BhavCopy/Equity/EQ{d:%d%m%y}_CSV.ZIP"
+      "name": "n9",
+      "job": "master",
+      "phase": 1,
+      "lane": "nse",
+      "kind": "csv",
+      "urls": ["https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"],
+      "set": "recent"
+    },
+    {
+      "name": "f1",
+      "job": "master",
+      "phase": 1,
+      "lane": "other",
+      "urls": ["https://portal.amfiindia.com/spages/NAVAll.txt"],
+      "set": "recent"
+    },
+    {
+      "name": "n1",
+      "job": "prices_nse",
+      "lane": "nse",
+      "kind": "csv",
+      "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{d:%d%m%Y}.csv",
+      "dates": {
+        "weekdays": 415
+      },
+      "trim": {
+        "csv": ["SYMBOL"]
+      },
+      "set": "recent",
+      "shard": true
+    },
+    {
+      "name": "n2",
+      "job": "prices_nse",
+      "lane": "nse",
+      "kind": "zip",
+      "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{d:%Y%m%d}_F_0000.csv.zip",
+      "dates": {
+        "weekdays": 415
+      },
+      "trim": {
+        "zip_csv": ["TckrSymb"]
+      },
+      "set": "recent",
+      "shard": true
+    },
+    {
+      "name": "n4",
+      "job": "indices",
+      "lane": "nse",
+      "kind": "csv",
+      "url": "https://nsearchives.nseindia.in/content/indices/ind_close_all_{d:%d%m%Y}.csv",
+      "dates": {
+        "weekdays": 415
+      },
+      "set": "recent",
+      "shard": true
+    },
+    {
+      "name": "b1",
+      "job": "master",
+      "lane": "bse",
+      "kind": "csv",
+      "url": "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{d:%Y%m%d}_F_0000.CSV",
+      "dates": {
+        "weekdays": 415
+      },
+      "trim": {
+        "csv": ["TckrSymb", "ISIN", "FinInstrmId"]
+      },
+      "set": "recent",
+      "shard": true
+    },
+    {
+      "name": "b2",
+      "job": "announcements",
+      "lane": "bse",
+      "urls": ["https://www.bseindia.com/data/xml/announcements.xml"],
+      "set": "recent"
+    },
+    {
+      "name": "news_bse",
+      "job": "news",
+      "lane": "bse",
+      "kind": "json",
+      "url": "https://api.bseindia.com/BseIndiaAPI/api/AnnSubCategoryGetData/w?pageno=1&strCat=-1&subcategory=-1&strPrevDate={d:%Y%m%d}&strToDate={d:%Y%m%d}&strSearch=P&strscrip=&strType=C",
+      "dates": {
+        "list": ["2026-12-03", "2026-12-04"]
+      },
+      "set": "recent"
+    },
+    {
+      "name": "x9",
+      "job": "announcements",
+      "lane": "nse_api",
+      "kind": "json",
+      "url": "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date={d:%d-%m-%Y}&to_date={d:%d-%m-%Y}",
+      "dates": {
+        "days": 30,
+        "through": "2026-12-04"
+      },
+      "trim": {
+        "json_field": "symbol",
+        "keep_full_newest": 5
+      },
+      "set": "recent"
+    },
+    {
+      "name": "x8_live",
+      "job": "feeds",
+      "lane": "nse_api",
+      "kind": "json",
+      "urls": ["https://www.nseindia.in/api/fiidiiTradeReact"],
+      "set": "recent"
+    },
+    {
+      "name": "news_nse",
+      "job": "news",
+      "lane": "nse_api",
+      "kind": "json",
+      "urls": ["https://www.nseindia.in/api/corporate-announcements?index=equities"],
+      "set": "recent"
+    },
+    {
+      "name": "x4",
+      "job": null,
+      "lane": "nse_api",
+      "kind": "json",
+      "url": "https://www.nseindia.in/api/corporates-corporateActions?index=equities&symbol={s}&from_date={start:%d-%m-%Y}&to_date={end:%d-%m-%Y}",
+      "per_symbol": true,
+      "from_days": 730,
+      "set": "recent"
+    },
+    {
+      "name": "x1",
+      "job": null,
+      "lane": "nse_api",
+      "kind": "json",
+      "url": "https://www.nseindia.in/api/corporates-financial-results?index=equities&symbol={s}&period=Quarterly",
+      "per_symbol": true,
+      "set": "recent"
+    },
+    {
+      "name": "if",
+      "job": null,
+      "lane": "nse_api",
+      "kind": "json",
+      "url": "https://www.nseindia.in/api/integrated-filing-results?index=equities&symbol={s}&from_date={start:%d-%m-%Y}&to_date={end:%d-%m-%Y}&period_ended=all",
+      "per_symbol": true,
+      "from_days": 730,
+      "paged": true,
+      "set": "recent"
+    },
+    {
+      "name": "if_xbrl",
+      "job": null,
+      "phase": 3,
+      "lane": "nse",
+      "follow": {
+        "from": "if",
+        "type_contains": "Financ",
+        "field": "xbrl",
+        "quarters": 8
+      },
+      "set": "recent"
+    },
+    {
+      "name": "x8",
+      "job": "flows",
+      "lane": "other",
+      "url": "https://github.com/stockpilot-hq/stockpilot-engine/releases/download/raw-flows/flows-{d:%Y-%m-%d}.json.zst",
+      "dates": {
+        "weekdays": 30
+      },
+      "set": "recent"
+    },
+    {
+      "name": "news_rss",
+      "job": "news",
+      "lane": "other",
+      "urls": [
+        "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
+        "https://www.livemint.com/rss/markets",
+        "https://www.business-standard.com/rss/markets-106.rss",
+        "https://www.thehindubusinessline.com/markets/feeder/default.rss",
+        "https://www.moneycontrol.com/rss/marketreports.xml",
+        "https://www.ndtvprofit.com/rss/markets"
+      ],
+      "set": "recent"
+    },
+    {
+      "name": "news_google",
+      "job": "news",
+      "lane": "other",
+      "urls": [
+        "https://news.google.com/rss/search?q=Sensex%20Nifty+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=RBI%20monetary%20policy+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=FII%20DII%20flows%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=IPO%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=India%20quarterly%20results+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=SEBI%20order+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=crude%20oil%20rupee+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=India%20budget%20GST+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=bank%20stocks%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=IT%20stocks%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=auto%20sales%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
+        "https://news.google.com/rss/search?q=pharma%20stocks%20India+when:1d&hl=en-IN&gl=IN&ceid=IN:en"
+      ],
+      "set": "recent"
+    },
+    {
+      "name": "n2_long",
+      "set": "long",
+      "job": "history",
+      "lane": "nse",
+      "kind": "zip",
+      "shard": true,
+      "dates": {
+        "weekdays_between": ["2006-01-02", "2025-05-01"]
+      },
+      "url_by_date": [
+        {
+          "from": "2024-07-08",
+          "url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{d:%Y%m%d}_F_0000.csv.zip"
+        },
+        {
+          "url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/{d:%Y}/{MON}/cm{d:%d}{MON}{d:%Y}bhav.csv.zip"
+        }
+      ],
+      "trim": {
+        "zip_csv": ["TckrSymb", "SYMBOL"]
+      }
+    },
+    {
+      "name": "n1_long",
+      "set": "long",
+      "job": "prices_nse",
+      "lane": "nse",
+      "kind": "csv",
+      "shard": true,
+      "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{d:%d%m%Y}.csv",
+      "dates": {
+        "weekdays_between": ["2016-01-01", "2025-05-01"]
+      },
+      "trim": {
+        "csv": ["SYMBOL"]
+      }
+    },
+    {
+      "name": "b1_long",
+      "set": "long",
+      "job": "history",
+      "lane": "bse",
+      "kind": "file",
+      "shard": true,
+      "dates": {
+        "weekdays_between": ["2006-01-02", "2025-05-01"]
+      },
+      "url_by_date": [
+        {
+          "from": "2024-07-08",
+          "url": "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{d:%Y%m%d}_F_0000.CSV"
+        },
+        {
+          "url": "https://www.bseindia.com/download/BhavCopy/Equity/EQ{d:%d%m%y}_CSV.ZIP"
+        }
+      ],
+      "trim": {
+        "csv": ["TckrSymb", "ISIN", "FinInstrmId", "SC_CODE"]
+      }
+    },
+    {
+      "name": "x4_long",
+      "set": "long",
+      "job": null,
+      "lane": "nse_api",
+      "kind": "json",
+      "per_symbol": true,
+      "from_days": 7300,
+      "url": "https://www.nseindia.in/api/corporates-corporateActions?index=equities&symbol={s}&from_date={start:%d-%m-%Y}&to_date={end:%d-%m-%Y}"
+    },
+    {
+      "name": "x1_annual_long",
+      "set": "long",
+      "job": null,
+      "lane": "nse_api",
+      "kind": "json",
+      "per_symbol": true,
+      "url": "https://www.nseindia.in/api/corporates-financial-results?index=equities&symbol={s}&period=Annual"
+    },
+    {
+      "name": "x1_xbrl_long",
+      "set": "long",
+      "job": null,
+      "phase": 3,
+      "lane": "nse",
+      "follow": {
+        "from": "x1",
+        "field": "xbrl",
+        "period": "toDate",
+        "created": "broadCastDate",
+        "quarters": null
+      }
     }
-   ],
-   "trim": {
-    "csv": [
-     "TckrSymb",
-     "ISIN",
-     "FinInstrmId",
-     "SC_CODE"
-    ]
-   }
-  },
-  {
-   "name": "x4_long",
-   "set": "long",
-   "job": null,
-   "lane": "nse_api",
-   "kind": "json",
-   "per_symbol": true,
-   "from_days": 7300,
-   "url": "https://www.nseindia.in/api/corporates-corporateActions?index=equities&symbol={s}&from_date={start:%d-%m-%Y}&to_date={end:%d-%m-%Y}"
-  },
-  {
-   "name": "x1_annual_long",
-   "set": "long",
-   "job": null,
-   "lane": "nse_api",
-   "kind": "json",
-   "per_symbol": true,
-   "url": "https://www.nseindia.in/api/corporates-financial-results?index=equities&symbol={s}&period=Annual"
-  },
-  {
-   "name": "x1_xbrl_long",
-   "set": "long",
-   "job": null,
-   "phase": 3,
-   "lane": "nse",
-   "follow": {
-    "from": "x1",
-    "field": "xbrl",
-    "period": "toDate",
-    "created": "broadCastDate",
-    "quarters": null
-   }
+  ],
+  "long_symbols": ["RELIANCE", "HDFCBANK", "TCS", "INFY", "ITC"],
+  "bse_codes": {
+    "RELIANCE": "500325",
+    "HDFCBANK": "500180",
+    "TCS": "532540",
+    "INFY": "500209",
+    "ITC": "500875"
   }
- ],
- "long_symbols": [
-  "RELIANCE",
-  "HDFCBANK",
-  "TCS",
-  "INFY",
-  "ITC"
- ],
- "bse_codes": {
-  "RELIANCE": "500325",
-  "HDFCBANK": "500180",
-  "TCS": "532540",
-  "INFY": "500209",
-  "ITC": "500875"
- }
 }

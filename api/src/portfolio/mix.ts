@@ -1,5 +1,4 @@
-// What we own against the target mix, from rows already read (no query here). Funds are priced by matching the held
-// name or scheme code to the funds Part; RSUs by the latest US close times the stored rate; the statement of holdings
+// What we own against the target mix, from rows already read (no query here). Funds are not priced yet (v4.2); RSUs by the latest US close times the stored rate; the statement of holdings
 // outside India counts as foreign unless the same shares already came in as RSUs. A holding with no price is counted
 // as unpriced and left out of the shares, never valued at zero.
 import type { OverviewResponse } from "@stockpilot/contract";
@@ -10,7 +9,6 @@ export type MixInput = {
   /** The newest snapshot rows (every source), as read. */
   held: Row[];
   outside: Row[];
-  funds: Row[];
   /** Latest USD/INR, null with none stored. */
   usdInr: number | null;
   /** Latest US close by RSU symbol. */
@@ -48,17 +46,12 @@ export function mixOf(i: MixInput): NonNullable<OverviewResponse["mix"]> {
         price: close !== undefined && i.usdInr ? close * i.usdInr : null,
       });
     } else {
-      const key = String(h.symbol).toLowerCase();
-      const f = i.funds.find(
-        (x) =>
-          x.id === h.symbol || String(x.code) === h.symbol || String(x.name).toLowerCase() === key,
-      );
       positions.push({
         symbol: h.symbol,
         kind: "fund",
-        category: f?.category ?? null,
+        category: null,
         quantity: h.quantity,
-        price: f?.nav ?? null,
+        price: null, // a fund's price comes with the Funds screen (v4.2)
       });
     }
   }
