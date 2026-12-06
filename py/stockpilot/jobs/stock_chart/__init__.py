@@ -24,14 +24,15 @@ OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 DAILY_DAYS = 500  # trading days kept as daily candles; older days are weekly
 MA_DAYS = {"ma50": 50, "ma200": 200}  # the 50- and 200-day averages, in trading days
 BENCHMARK = "Nifty 50"
-# The sector index that stands for a stock's industry (the master list's `industry`); an industry with no index of its own (a miscellany, a mix) has none.
+# The NSE sector index each Industry of the master list (the Nifty Total Market list's) belongs to; the others have no index of their own.
+# One table for the chart's sector line and the rank's sector families.
 SECTOR_INDEX = {
-    "Banks": "Nifty Bank", "Finance": "Nifty Financial Services", "Insurance": "Nifty Financial Services", "Computers - Software": "Nifty IT",
-    "IT Enabled Services": "Nifty IT", "Pharmaceuticals": "Nifty Pharma", "Healthcare Services": "Nifty Pharma", "Automobiles - 4 Wheelers": "Nifty Auto",
-    "Automobiles - 2 and 3 Wheelers": "Nifty Auto", "Auto Ancillaries": "Nifty Auto", "Steel And Steel Products": "Nifty Metal", "Non Ferrous Metals": "Nifty Metal",
-    "Mining And Minerals": "Nifty Metal", "Realty": "Nifty Realty", "Consumer Durables": "Nifty Consumer Durables", "Engineering": "Nifty Capital Goods",
-    "Power": "Nifty Energy", "Refineries": "Nifty Oil & Gas", "Oil Exploration": "Nifty Oil & Gas", "Gas Distribution": "Nifty Oil & Gas",
-    "FMCG": "Nifty FMCG", "Food Processing": "Nifty FMCG", "Tobacco Products": "Nifty FMCG", "Media & Entertainment": "Nifty Media",
+    "Automobile and Auto Components": "Nifty Auto", "Capital Goods": "Nifty Capital Goods", "Chemicals": "Nifty Chemicals",
+    "Construction": "Nifty Construction", "Construction Materials": "Nifty Cement", "Consumer Durables": "Nifty Consumer Durables",
+    "Consumer Services": "Nifty Consumer Services", "Fast Moving Consumer Goods": "Nifty FMCG", "Financial Services": "Nifty Financial Services",
+    "Healthcare": "Nifty Healthcare Index", "Information Technology": "Nifty IT", "Media Entertainment & Publication": "Nifty Media",
+    "Metals & Mining": "Nifty Metal", "Oil Gas & Consumable Fuels": "Nifty Oil & Gas", "Power": "Nifty Power", "Realty": "Nifty Realty",
+    "Services": "Nifty Services Sector", "Telecommunication": "Nifty Telecommunications",
 }
 LAST_OF_WEEK = ("ma50", "ma200", "tr", "nf", "sx")  # the columns a weekly candle takes from the week's last day
 STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload
@@ -197,10 +198,12 @@ def actions_of(rows: list[dict], by_isin: dict[str, list[dict]]) -> list[dict]:
 def index_closes(model) -> dict[str, dict[str, float]]:
     """{index name: {day: close}} for the Nifty 50 and the sector indices; {} before the indices' first run."""
     t = model.table("index_levels", ["date", "index", "close"])
+    if not t.num_rows:
+        return {}
+    t = t.filter(pc.is_in(t["index"], value_set=pa.array([BENCHMARK, *set(SECTOR_INDEX.values())], type=pa.string())))  # not the other ~150 indices
     out: dict[str, dict[str, float]] = {}
     for d, name, close in zip(t["date"].to_pylist(), t["index"].to_pylist(), t["close"].to_pylist()):
-        if name == BENCHMARK or name in SECTOR_INDEX.values():
-            out.setdefault(name, {})[str(d)] = close
+        out.setdefault(name, {})[str(d)] = close
     return out
 
 

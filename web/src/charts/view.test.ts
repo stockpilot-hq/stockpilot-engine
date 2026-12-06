@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import bn from "../words/stock.bn.json";
 import en from "../words/stock.en.json";
 import { LAYERS, layersAvailable } from "./StockChart";
-import { bandsOf, callFromViews, type Ohlc, rebased, rollingRange, viewRange } from "./series";
+import {
+  addDays,
+  bandsOf,
+  callFromViews,
+  type Ohlc,
+  rebased,
+  rollingRange,
+  viewRange,
+} from "./series";
 
 describe("forecast from published calls", () => {
   const row = (h: number, lo: number | null, hi: number | null) => ({
@@ -85,6 +93,16 @@ describe("layers", () => {
       expect((bn as Record<string, string>)[`layer.${k}`]?.length).toBeGreaterThan(3);
     }
   });
+  const days = (from: string, n: number): Ohlc[] =>
+    Array.from({ length: n }, (_, i) => ({
+      time: addDays(from, i),
+      open: 1,
+      high: 2,
+      low: 1,
+      close: 2,
+      volume: 1,
+    }));
+  const year = days("2025-01-01", 400);
   it("offers every layer when the stock has all the data", () => {
     const col = [1, 2];
     const all = layersAvailable(
@@ -92,22 +110,25 @@ describe("layers", () => {
       call,
       { up: 5, down: 3 },
       1,
-      2,
+      year,
     );
     expect(all).toEqual(LAYERS);
   });
   it("offers only what it can draw: no index, no sector, no call, no trades, no levels", () => {
-    expect(layersAvailable({}, null, null, 0, 300)).toEqual(["vol", "range52"]);
-    expect(layersAvailable({ ma50: [null, null] }, null, { up: null, down: null }, 0, 2)).toEqual([
-      "vol",
-      "range52",
-    ]);
-    expect(layersAvailable({ nf: [null, 2] }, null, { up: null, down: 3 }, 2, 2)).toEqual([
+    expect(layersAvailable({}, null, null, 0, year)).toEqual(["vol", "range52"]);
+    expect(
+      layersAvailable({ ma50: [null, null] }, null, { up: null, down: null }, 0, year),
+    ).toEqual(["vol", "range52"]);
+    expect(layersAvailable({ nf: [null, 2] }, null, { up: null, down: 3 }, 2, year)).toEqual([
       "vol",
       "range52",
       "nifty",
       "levels",
       "trades",
     ]);
+  });
+  it("offers no 52-week range for a stock listed under a year ago", () => {
+    expect(layersAvailable({}, null, null, 0, days("2026-06-01", 100))).toEqual(["vol"]);
+    expect(layersAvailable({}, null, null, 0, [])).toEqual([]);
   });
 });

@@ -192,6 +192,13 @@ export function viewRange(last: number, from: number, aheadBars: number = HORIZO
   return { from: last - hist, to: last + ahead };
 }
 
+/** Whether the bars span a full year: only then is there a 52-week high and low to draw. */
+export function holdsAYear(bars: Ohlc[]): boolean {
+  const first = bars[0];
+  const last = bars[bars.length - 1];
+  return !!first && !!last && last.time >= addDays(first.time, 365);
+}
+
 /** The 52-week high and low at each bar from the first day a full year is held (an earlier bar would be a shorter window). */
 export function rollingRange(bars: Ohlc[]): { hi: Point[]; lo: Point[] } {
   const hi: Point[] = [];

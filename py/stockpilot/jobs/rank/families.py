@@ -19,21 +19,12 @@ import pyarrow.compute as pc
 
 from stockpilot.jobs.movers import LIQUIDITY_FLOOR
 from stockpilot.jobs.stock_call import method
+from stockpilot.jobs.stock_chart import SECTOR_INDEX
 
 from .framework import Family, Method, family_score, vote
 
 BETA_DAYS, RS_SHORT, RS_LONG, FLOW_DAYS, MIN_FLOW_DAYS = 125, 63, 126, 20, 10
 BENCHMARK = "Nifty 50"
-
-# the NSE sector index each Industry of the master list (the Nifty Total Market list's) belongs to; the others have no index of their own
-SECTOR_INDEX = {
-    "Automobile and Auto Components": "Nifty Auto", "Capital Goods": "Nifty Capital Goods", "Chemicals": "Nifty Chemicals",
-    "Construction": "Nifty Construction", "Construction Materials": "Nifty Cement", "Consumer Durables": "Nifty Consumer Durables",
-    "Consumer Services": "Nifty Consumer Services", "Fast Moving Consumer Goods": "Nifty FMCG", "Financial Services": "Nifty Financial Services",
-    "Healthcare": "Nifty Healthcare Index", "Information Technology": "Nifty IT", "Media Entertainment & Publication": "Nifty Media",
-    "Metals & Mining": "Nifty Metal", "Oil Gas & Consumable Fuels": "Nifty Oil & Gas", "Power": "Nifty Power", "Realty": "Nifty Realty",
-    "Services": "Nifty Services Sector", "Telecommunication": "Nifty Telecommunications",
-}
 
 FAMILIES = (
     Family("momentum", (Method("rise_12_1", lambda i: i["mom12"]), Method("rise_6_1", lambda i: i["mom6"])), grade="A"),

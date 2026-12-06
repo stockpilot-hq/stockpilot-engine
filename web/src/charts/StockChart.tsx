@@ -23,6 +23,7 @@ import {
   bandsOf,
   type Call,
   HORIZON_DAYS,
+  holdsAYear,
   monthLabel,
   type Ohlc,
   RANGES,
@@ -79,13 +80,13 @@ export function layersAvailable(
   call: Call | null,
   levels: ChartLevels | null,
   trades: number,
-  bars: number,
+  bars: Ohlc[],
 ): Layer[] {
   const has = (a?: (number | null)[]) => !!a?.some((v) => v !== null);
   const on: Record<Layer, boolean> = {
-    vol: bars > 0,
+    vol: bars.length > 0,
     avg: has(extras.ma50) || has(extras.ma200),
-    range52: bars > 0,
+    range52: holdsAYear(bars), // a stock listed under a year ago has no 52-week range to draw
     nifty: has(extras.nf),
     sector: has(extras.sx),
     band: call !== null,
@@ -134,7 +135,7 @@ export function StockChart(props: {
   const { bars, call, trades, extra } = props;
   const extras = props.extras ?? NO_EXTRAS;
   const levels = props.levels ?? null;
-  const offered = layersAvailable(extras, call, levels, trades.length, bars.length);
+  const offered = layersAvailable(extras, call, levels, trades.length, bars);
   const words = useWords();
   const wordsRef = useRef(words);
   wordsRef.current = words;

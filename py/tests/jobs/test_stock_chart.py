@@ -273,12 +273,23 @@ def test_old_weekly_candles_carry_the_index_close_of_the_week_s_last_day():
     assert c["nf"] == [24004.0, 24007.0, 24008.0, 24009.0]
 
 
-def test_a_stock_is_matched_to_its_sector_index_by_its_industry_and_an_unmatched_one_has_none():
-    assert stock_chart.sector_index_of("Banks") == "Nifty Bank"
-    assert stock_chart.sector_index_of("Computers - Software") == "Nifty IT"
-    assert stock_chart.sector_index_of("Miscellaneous") is None and stock_chart.sector_index_of(None) is None
-    from stockpilot.jobs.indices import SECTORS
-    assert set(stock_chart.SECTOR_INDEX.values()) <= set(SECTORS)
+def test_a_stock_is_matched_to_its_sector_index_by_the_master_list_s_industry_and_an_unmatched_one_has_none():
+    assert stock_chart.sector_index_of("Financial Services") == "Nifty Financial Services"
+    assert stock_chart.sector_index_of("Information Technology") == "Nifty IT"
+    assert stock_chart.sector_index_of("Diversified") is None and stock_chart.sector_index_of(None) is None
+
+
+def test_the_industries_of_the_recorded_master_list_find_their_sector_index(real_run):
+    store, _ = real_run
+    industries = {r["industry"] for r in read_table(store, "master") if r["industry"]}
+    assert industries & set(stock_chart.SECTOR_INDEX), "no recorded industry is one the chart knows"
+    assert {i for i in industries if i in stock_chart.SECTOR_INDEX} >= {"Financial Services", "Information Technology"} & industries
+
+
+def test_the_chart_reads_only_the_nifty_and_the_sector_indices_from_the_index_levels_table(real_run):
+    store, _ = real_run
+    got = stock_chart.index_closes(ModelReader(store))
+    assert "Nifty 50" in got and set(got) <= {"Nifty 50", *stock_chart.SECTOR_INDEX.values()}
 
 
 def test_twenty_years_with_the_index_columns_still_fit_a_part():
