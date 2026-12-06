@@ -17,7 +17,7 @@
     "watchlist": ["auth", "trades", "pointer", "screen", "owner_data"],
     "ideas": ["auth", "trades", "pointer", "screen", "owner_data"],
     "stock": ["auth", "analyse", "trades", "pointer", "screen", "owner_data"],
-    "market": ["auth", "pointer", "screen"],
+    "market": ["auth", "pointer", "screen", "owner_data"],
     "portfolio": ["auth", "portfolio", "trades", "pointer", "screen", "owner_data"]
   },
   "routes": {
