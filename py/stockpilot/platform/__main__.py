@@ -5,9 +5,10 @@ import os
 import sys
 import tempfile
 
+from stockpilot.io.clock import ist_now, ist_text
 from stockpilot.io.door import Door
 
-from . import Job, registry, run
+from . import Job, content_check, registry, run
 from .fanout import parse_leg
 from .model_store import SharedFolder
 from .releases import DirReleases, GithubReleases
@@ -76,7 +77,6 @@ def main(argv: list[str] | None = None) -> int:
     door = sink = None
     if os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY") and not a.leg:
         door = Door.from_env()
-        from stockpilot.io.clock import ist_now, ist_text
         from stockpilot.runtime.client import JobClient
 
         from .publish import DoorSink
@@ -86,7 +86,10 @@ def main(argv: list[str] | None = None) -> int:
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols)
     print(render(reports))
-    return 0 if ran_ok and all(r.ok for r in reports) else 1
+    content = content_check.problems(store, a.end or ist_now().date().isoformat(), set(names)) if sink is not None and on_platform else []  # a run that publishes is checked on what it left
+    for problem in content:
+        print(f"content check: {problem}", file=sys.stderr, flush=True)
+    return 0 if ran_ok and all(r.ok for r in reports) and not content else 1
 
 
 if __name__ == "__main__":

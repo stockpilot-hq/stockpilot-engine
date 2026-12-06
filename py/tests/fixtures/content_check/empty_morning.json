@@ -1,0 +1,9 @@
+{
+  "note": "The first live morning run (Dec 2026) as the model store held it: Events had no day, Ideas ranked none, the stock pane had no view. The live-site check passed it anyway.",
+  "payloads": {
+    "events": {"built_at": "2026-12-05T07:55:00+05:30", "built_hash": "x", "sections": {
+      "events": {"as_of": null, "body": {"as_of": null, "since": null, "missing_sources": ["nse", "bse"], "events": []}}}},
+    "ideas": {"built_at": "2026-12-05T07:55:00+05:30", "built_hash": "y", "sections": {
+      "ranking": {"as_of": "2026-12-05", "body": {"as_of": "2026-12-05", "ranked": 0, "sectors": [], "ideas": []}}}}
+  }
+}

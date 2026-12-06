@@ -1,6 +1,6 @@
 # A green push to main goes live (ADR 0021, #400): apply the pending migrations, deploy the Worker to Cloudflare account 2, rerun the
-# `morning` group when the Python Jobs or the registry changed (the daily-budget ledger, enforced by ci, already keeps that group
-# within half of each free limit), then run the live-site check. A merge that touches neither skips the rerun and says so.
+# morning Jobs the merge touches, by registry path (tools/touched_jobs.py; the daily-budget ledger, enforced by ci, already keeps the
+# whole group within half of each free limit), then run the live-site check. A merge that touches no morning Job skips the rerun and says so.
 # It starts when `ci` finishes green on a push to main, never from a pull request, so pull-request checks stay off Cloudflare.
 # Each job holds one environment: deploy and check hold account2; the rerun is morning.yml, which holds models. No automatic rollback.
 # The Worker also applies pending migrations on its first request (api/migrate/run.ts), the same steps on the same bookkeeping table.
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 30
     environment: account2
     outputs:
-      morning: ${{ steps.what.outputs.morning }}
+      jobs: ${{ steps.what.outputs.jobs }}
       previous_run: ${{ steps.before.outputs.run }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -43,14 +43,11 @@ jobs:
       - name: What changed
         id: what
         run: |
-          if [ "${{ github.event_name }}" = workflow_dispatch ]; then echo "morning=no" >> "$GITHUB_OUTPUT"; echo "Dispatched deploy: no Job rerun." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
-          changed=$(git diff --name-only HEAD^ HEAD || true)
-          if echo "$changed" | grep -qE '^(py/|config/jobs\.json$)'; then
-            echo "morning=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "morning=no" >> "$GITHUB_OUTPUT"
-            echo "Skipped the morning rerun: no Python Job or registry file changed in this merge." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then echo "jobs=" >> "$GITHUB_OUTPUT"; echo "Dispatched deploy: no Job rerun." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          git show HEAD^:config/jobs.json > "$RUNNER_TEMP/jobs-before.json" 2>/dev/null || echo '{}' > "$RUNNER_TEMP/jobs-before.json"
+          jobs=$(git diff --name-only HEAD^ HEAD | python3 tools/touched_jobs.py --before "$RUNNER_TEMP/jobs-before.json")
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+          if [ -n "$jobs" ]; then echo "Rerunning only the Jobs this merge touches: $jobs" >> "$GITHUB_STEP_SUMMARY"; else echo "Skipped the Job rerun: this merge touches no morning Job." >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Note the run the site holds now
         id: before
         run: echo "run=$(node tools/live-check/live-check.mjs --print-run)" >> "$GITHUB_OUTPUT"
@@ -68,10 +65,12 @@ jobs:
         run: pnpm exec wrangler deploy --config wrangler.account2.toml
   rerun:
     needs: deploy
-    if: needs.deploy.outputs.morning == 'yes'
+    if: needs.deploy.outputs.jobs != ''
     permissions:
       contents: write
     uses: ./.github/workflows/morning.yml
+    with:
+      jobs: ${{ needs.deploy.outputs.jobs }}
     secrets: inherit
   check:
     needs: [deploy, rerun]
