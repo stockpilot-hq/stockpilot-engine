@@ -19,6 +19,7 @@ from stockpilot.io.clock import ist_now
 from stockpilot.io.schemas import validate_section
 
 from .job import Output
+from .marks import MARKS_STATE, marks_screen, next_state
 from .known_from import IDENTITY, KNOWN_FROM, append_revisions, latest
 
 MODEL_TAG = "model"
@@ -412,7 +413,14 @@ def publish_screens(store, sink, run: str) -> bool:
     if not screens or (sent and json.loads(sent)["hash"] == digest):
         return False
     prices = prices_overlay(store)
+    marks = None
+    if "today" in screens:  # marks are about stocks: no Today screen, no marks
+        raw = store.get(MODEL_TAG, MARKS_STATE)
+        marks = next_state(json.loads(raw) if raw else None, screens, run)
+        screens = {**screens, "marks": marks_screen(marks, screens)}
     publish_run(sink, run, screens, {"prices": prices} if prices else None)
+    if marks:
+        store.put(MODEL_TAG, MARKS_STATE, json.dumps(marks, sort_keys=True).encode())
     store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": digest, "run": run}).encode())
     return True
 

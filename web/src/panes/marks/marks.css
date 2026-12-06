@@ -1,0 +1,70 @@
+.change-mark {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  transform: rotate(45deg);
+  background: var(--mark);
+  flex: none;
+}
+.mk-wrap {
+  display: grid;
+  gap: var(--sp-4);
+}
+.mk-all {
+  justify-self: start;
+  min-height: 44px;
+}
+.mk-group {
+  display: grid;
+  gap: var(--sp-2);
+}
+.mk-list {
+  display: grid;
+  gap: var(--sp-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.mk-stock {
+  padding: var(--sp-3) var(--sp-4);
+}
+.mk-stock > a {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+.mk-stock ul {
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+.mk-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-left: 4px solid var(--mark);
+  border-radius: var(--r-card);
+  padding: var(--sp-3) var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+.mk-strip p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  flex: 1;
+}
+.mk-strip p span {
+  color: var(--text-2);
+}
+.mk-strip a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}

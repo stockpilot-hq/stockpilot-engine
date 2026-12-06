@@ -232,17 +232,17 @@ describe("Watchlist pane", () => {
 
 describe("date added", () => {
   const watched = owner({ watch: [star("AAA")] });
-  it("is hidden until the owner switches the section on", async () => {
+  it("is shown by default", async () => {
     mount([stock("AAA", { verdict: "Buy", chance: 0.62 })], watched);
-    expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
-    expect(screen.queryByTestId("wl-added")).toBeNull();
-  });
-  it("shows the date once switched on", async () => {
-    mount([stock("AAA", { verdict: "Buy", chance: 0.62 })], watched, {
-      "banner.watchlist.added": false,
-    });
     const line = await screen.findByTestId("wl-added");
     expect(line.textContent).toBe("Added 1 Nov");
+  });
+  it("is hidden when the owner switches the section off", async () => {
+    mount([stock("AAA", { verdict: "Buy", chance: 0.62 })], watched, {
+      "banner.watchlist.added": true,
+    });
+    expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.queryByTestId("wl-added")).toBeNull());
   });
 });
 

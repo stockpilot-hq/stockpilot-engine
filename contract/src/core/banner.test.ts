@@ -4,8 +4,7 @@ import { bannerKey, isBannered, LIVE_SCREENS } from "./flags";
 describe("banner flags", () => {
   it("starts every screen bannered except the four tabs, the stock pane and the owner's own", () => {
     for (const s of LIVE_SCREENS) expect(isBannered({}, s)).toBe(false);
-    for (const s of ["portfolio", "funds", "record", "feedback", "itr", "marks"])
-      expect(isBannered({}, s)).toBe(true);
+    for (const s of ["portfolio", "funds", "record", "itr"]) expect(isBannered({}, s)).toBe(true);
     expect(isBannered({}, "admin")).toBe(false);
   });
   it("lets an explicit row win either way", () => {
@@ -29,9 +28,13 @@ describe("banner flags", () => {
     expect(
       isBannered({ ...open, [bannerKey("portfolio", "tax")]: false }, "portfolio", "tax"),
     ).toBe(false);
-    for (const parked of ["changed", "holding", "facts", "similar"])
+    for (const parked of ["holding", "facts", "similar"])
       expect(isBannered({}, "stock", parked)).toBe(true);
-    for (const live of ["head", "chart", "call", "results", "news"])
+    for (const live of ["head", "chart", "call", "results", "news", "changed"])
       expect(isBannered({}, "stock", live)).toBe(false);
+  });
+  it("Feedback and Marks are live pages, and the Watchlist's added band is no longer parked", () => {
+    for (const s of ["feedback", "marks"]) expect(isBannered({}, s)).toBe(false);
+    expect(isBannered({}, "watchlist", "added")).toBe(false);
   });
 });

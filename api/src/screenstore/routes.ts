@@ -3,6 +3,7 @@
 // (watchlist, holdings) never enters a shared screen: `/api/owner-data` is its own small call and the client filters.
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
+import { personOf } from "../auth/lib";
 import { readOwner } from "./owner";
 import { overlayPointerKey, RUN_POINTER_KEY, screenKey, screenStoreOf } from "./store";
 
@@ -84,7 +85,7 @@ export function screenStoreApp(ctx: Ctx) {
 
   // What the client needs to turn a shared screen into this owner's view (`OwnerData`); it joins by ISIN.
   app.get("/api/owner-data", ctx.guard.person, async (c) =>
-    c.json(await readOwner(ctx), 200, { "cache-control": "private, no-cache" }),
+    c.json(await readOwner(ctx, personOf(c)), 200, { "cache-control": "private, no-cache" }),
   );
 
   return app;

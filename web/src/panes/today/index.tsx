@@ -21,6 +21,7 @@ import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
 import type { StockView, Verdict } from "../_kit/types";
+import { ChangedStrip } from "../marks/Strip";
 import { EventsSection } from "./Events";
 import "./today.css";
 import { meta } from "./meta";
@@ -94,6 +95,7 @@ function Body({ d }: { d: TodayResponse }) {
     : t("today.noHoldings");
   return (
     <>
+      <ChangedStrip />
       <Bannered screen="today" section="calls">
         {d.as_of ? <CallsBanner day={d.as_of} /> : null}
         <ListPage

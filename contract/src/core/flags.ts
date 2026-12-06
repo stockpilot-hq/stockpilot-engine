@@ -22,8 +22,16 @@ export function paneVisible(pane: { flag?: string }, flags: Record<string, boole
 export const BANNER_PREFIX = "banner.";
 export const bannerKey = (screen: string, section?: string) =>
   section ? `${BANNER_PREFIX}${screen}.${section}` : `${BANNER_PREFIX}${screen}`;
-/** The four tabs (Today, Watchlist, Ideas, Market & News) and the stock pane are live; every other screen starts bannered. */
-export const LIVE_SCREENS = ["today", "watchlist", "ideas", "market", "stock"] as const;
+/** The four tabs (Today, Watchlist, Ideas, Market & News), the stock pane, Feedback and Marks are live; every other screen starts bannered. */
+export const LIVE_SCREENS = [
+  "today",
+  "watchlist",
+  "ideas",
+  "market",
+  "stock",
+  "feedback",
+  "marks",
+] as const;
 /** Screens the owner needs to reach whatever the banners say, or that are plumbing: never bannered by default. */
 export const ALWAYS_OPEN_SCREENS = ["admin", "signin", "sync", "ping", "more"] as const;
 const OPEN: readonly string[] = [...LIVE_SCREENS, ...ALWAYS_OPEN_SCREENS];
@@ -31,8 +39,7 @@ const OPEN: readonly string[] = [...LIVE_SCREENS, ...ALWAYS_OPEN_SCREENS];
 /** Sections that start bannered inside a live screen (an explicit row still wins): the stock pane shows its header, chart, call and news and parks the rest until their tickets land. */
 export const DEFAULT_BANNERED_SECTIONS: Readonly<Record<string, readonly string[]>> = {
   portfolio: ["analysis", "tax", "plan"],
-  stock: ["changed", "holding", "facts", "similar"],
-  watchlist: ["added"],
+  stock: ["holding", "facts", "similar"],
 };
 
 /** The parts of a screen the owner can switch off on their own (Admin, Screens): the `section` of `banner.<screen>.<section>`. */
