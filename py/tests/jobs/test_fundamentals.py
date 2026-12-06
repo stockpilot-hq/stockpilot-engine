@@ -186,12 +186,14 @@ def test_a_stale_field_makes_the_numbers_stale_and_dated_by_the_oldest_figure(st
     assert facts["ALPHA"]["stale"] is True
 
 
-def test_a_stock_with_neither_market_cap_nor_range_has_no_numbers_section(store):
-    go(store, YahooFixture())
-    numbers, facts = sections(store)
-    assert "DELTA" not in numbers or numbers["DELTA"]["market_cap_cr"] is not None or numbers["DELTA"]["week52"]
+def test_a_stock_with_neither_market_cap_nor_range_has_no_numbers_section():
     from stockpilot.jobs.fundamentals import numbers_of
-    assert numbers_of({}, symbol="X") is None
+    row = lambda n: {"number": 1.0, "as_of": MONDAY, "stale": 0}  # noqa: E731
+    assert numbers_of({}, "X") is None
+    assert numbers_of({"pe": row("pe")}, "X") is None
+    assert numbers_of({"week52_low": row("l")}, "X") is None, "half a range is no range"
+    only_cap = numbers_of({"market_cap": {**row("c"), "number": 2e10}}, "X")
+    assert only_cap["market_cap_cr"] == 2000.0 and only_cap["week52"] is None
 
 
 def test_the_facts_section_names_the_sector_and_industry_and_says_what_the_company_does_in_one_sentence(store):
@@ -205,3 +207,5 @@ def test_the_about_line_is_the_first_sentence_cut_short():
     assert first_sentence("Makes widgets. Also sells gadgets.") == "Makes widgets."
     long = "word " * 100
     assert len(first_sentence(long)) <= 241 and first_sentence(long).endswith("…")
+    assert first_sentence("Acme Industries Ltd. makes widgets. It also sells gadgets.") == "Acme Industries Ltd. makes widgets."
+    assert first_sentence("Acme Inc. is a maker. More.") == "Acme Inc. is a maker."

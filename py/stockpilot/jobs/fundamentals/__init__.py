@@ -108,9 +108,12 @@ CRORE = 1e7  # rupees
 ABOUT_MAX = 240  # characters of the one sentence about the company
 
 
+_ABBREVIATIONS = ("ltd", "inc", "co", "corp", "pvt", "plc", "no", "st", "mr", "dr")  # a full stop after these does not end a sentence
+
+
 def first_sentence(text: str, limit: int = ABOUT_MAX) -> str:
-    """The first sentence of a company profile, cut at a word with an ellipsis when it runs past `limit`."""
-    end = text.find(". ")
+    """The first sentence of a company profile, cut at a word with an ellipsis when it runs past `limit`. "Ltd." and "Inc." do not end it."""
+    end = next((m.start() for m in re.finditer(r"\. ", text) if not text[:m.start()].lower().endswith(tuple(f" {a}" for a in _ABBREVIATIONS))), -1)
     sentence = text if end < 0 else text[:end + 1]
     if len(sentence) <= limit:
         return sentence.strip()

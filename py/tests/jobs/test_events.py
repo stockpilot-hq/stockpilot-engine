@@ -415,3 +415,30 @@ def test_news_and_unplaced_filings_make_no_filings_section():
     story = {**filing("2026-11-20"), "filing_kind": "", "source": "Mint", "sources": "Mint"}
     assert events.filings_of([story], {ID["FIXALPHA"]: "ALPHA"}) == {}
     assert events.filings_of([filing("2026-11-20")], {}) == {}
+
+
+def test_the_run_puts_each_stocks_own_filings_in_its_shard_and_they_fit_the_contract(real_run):
+    import json
+
+    from stockpilot.io.schemas import validate_section
+    from stockpilot.platform.screens import STOCK_SHARDS, _shard_file, stock_shard
+    store, _ = real_run
+    placed = {}
+    for n in range(STOCK_SHARDS):
+        raw = store.get("model", _shard_file(n))
+        for symbol, entry in (json.loads(raw) if raw else {}).items():
+            if "filings" in entry:
+                placed[symbol] = entry["filings"]
+                assert stock_shard(symbol) == n
+    assert placed, "the recorded window has filings for listed stocks"
+    for symbol, body in placed.items():
+        validate_section("stock", "filings", body)
+        assert body["symbol"] == symbol and len(body["filings"]) <= events.FILINGS_SHOWN
+        times = [f["disclosed_at"] for f in body["filings"]]
+        assert times == sorted(times, reverse=True) and body["as_of"] == times[0][:10]
+
+
+def test_a_stocks_filings_come_from_either_exchange_and_the_one_filing_is_not_listed_twice():
+    rows = [filing("2026-11-20", "nse", 1), filing("2026-11-21", "bse", 2), filing("2026-11-22", "nse", 3, sources="nse|bse")]
+    ids = [f["id"] for f in events.filings_of(rows, {ID["FIXALPHA"]: "ALPHA"})["ALPHA"]["filings"]]
+    assert ids == ["nse-2026-11-22-3", "bse-2026-11-21-2", "nse-2026-11-20-1"]
