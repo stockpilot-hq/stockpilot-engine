@@ -3,7 +3,7 @@
 // both languages make the same text. A new key format is added here and nowhere else (keys.test.ts scans for strays).
 import screensConfig from "../../../config/screens.json" with { type: "json" };
 
-/** `{name}` is filled by the caller. `stockShard` is the shard of a stock (two digits at least): the name of its screen. */
+/** `{name}` is filled by the caller. `stockShard` is the shard of a stock, 0 to 127: the name of its screen is `stock-NN`, or `stock-NNN` from shard 100. */
 export const KEY_FORMATS = {
   screen: "screen:{run}:{name}",
   runPointer: "pointer:run",
@@ -35,7 +35,7 @@ export const isPointerKey = (key: string) => POINTER_KEYS.some((p) => p.test(key
 export const analyseOverlayName = (symbol: string) =>
   `analyse.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
 
-/** How many bundles the stocks are hash-sharded into (spec #394). One number in `config/screens.json`, read here and by the Jobs. */
+/** How many bundles the stocks are hash-sharded into (spec #394; 128 since #435). One number in `config/screens.json`, read here and by the Jobs. */
 export const STOCK_SHARDS: number = screensConfig.stock_shards;
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -53,7 +53,7 @@ const crc32 = (text: string) => {
 /** The shard a stock's screen lives in: crc32 of its upper-case symbol, modulo the shard count (as Python's `zlib.crc32`). */
 export const stockShard = (symbol: string) => crc32(symbol.toUpperCase()) % STOCK_SHARDS;
 export type StockScreenName = `stock-${string}`;
-/** The screen holding a stock: `stock-07`. */
+/** The screen holding a stock: `stock-07`, or `stock-118` (a shard from 100 on has three digits). */
 export const stockScreenName = (symbol: string) =>
   fill(KEY_FORMATS.stockShard, {
     shard: String(stockShard(symbol)).padStart(2, "0"),

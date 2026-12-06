@@ -58,14 +58,14 @@ def isin_on(aliases: Aliases, symbol: str, day) -> str | None:
     return next(iter(top)) if len(top) == 1 else None
 
 
-def with_isin(rows: list[dict], aliases: Aliases) -> tuple[list[dict], list[str]]:
-    """The rows that have an ISIN, taken from the row itself or from `aliases` by its symbol and day; and the sorted symbols of
-    the rows that could not get one (dropped, never keyed by symbol)."""
-    kept, unresolved = [], set()
+def with_isin(rows: list[dict], aliases: Aliases) -> tuple[list[dict], list[dict]]:
+    """The rows that have an ISIN, taken from the row itself or from `aliases` by its symbol and day; and the rows that could not
+    get one, exactly as given (dropped, never keyed by symbol). A symbol can place on some days and not on others: each row is judged alone."""
+    kept, dropped = [], []
     for r in rows:
         isin = r.get("isin") or isin_on(aliases, r["symbol"], r["date"])
         if isin:
             kept.append({**r, "isin": isin})
         else:
-            unresolved.add(r["symbol"])
-    return kept, sorted(unresolved)
+            dropped.append(r)
+    return kept, dropped

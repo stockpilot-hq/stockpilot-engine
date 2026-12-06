@@ -109,6 +109,6 @@ def test_the_history_check_runs_only_when_prices_ran(tmp_path):
     assert problems(store, "2026-12-03", {"rank"}) == []
 
 
-def test_a_run_on_recordings_is_not_held_to_full_history(tmp_path):
-    store = history_store(tmp_path, ["2001-03-05"], ["2020-01-01"])
-    assert problems(store, "2026-12-03", {"prices_nse"}, history=False) == []
+def test_a_store_with_no_price_file_before_2006_has_no_history_to_check(tmp_path):
+    store = history_store(tmp_path, ["2010-03-05"], ["2020-01-01"])
+    assert problems(store, "2026-12-03", {"prices_nse"}) == []

@@ -63,14 +63,18 @@ def _csv_in_zip(raw):
 
 
 def _old_rows(raw):
-    """The old bhavcopy: SYMBOL,SERIES,OPEN,...,TIMESTAMP, and from about 2010 TOTALTRADES and ISIN (earlier files have neither)."""
+    """The old bhavcopy: SYMBOL,SERIES,OPEN,...,TIMESTAMP, and from about 2010 TOTALTRADES and ISIN (earlier files have neither). The
+    earliest files lack columns or leave numbers blank: every number but the four prices is then None, and a row with no price is skipped."""
     for r in _csv_in_zip(raw):
         if not (r.get("SYMBOL") or "").strip():
             continue
-        yield {"isin": (r.get("ISIN") or "").strip() or None, "symbol": r["SYMBOL"].strip(), "series": r["SERIES"].strip(),
-               "date": _day(r["TIMESTAMP"]),
-               "open": float(r["OPEN"]), "high": float(r["HIGH"]), "low": float(r["LOW"]), "close": float(r["CLOSE"]),
-               "prev_close": _num(r["PREVCLOSE"], float), "volume": int(float(r["TOTTRDQTY"])), "turnover": float(r["TOTTRDVAL"]),
+        ohlc = [_num(r.get(c), float) for c in ("OPEN", "HIGH", "LOW", "CLOSE")]
+        if None in ohlc:
+            continue
+        volume = _num(r.get("TOTTRDQTY"), lambda t: int(float(t)))
+        yield {"isin": (r.get("ISIN") or "").strip() or None, "symbol": r["SYMBOL"].strip(), "series": (r.get("SERIES") or "").strip(),
+               "date": _day(r["TIMESTAMP"]), "open": ohlc[0], "high": ohlc[1], "low": ohlc[2], "close": ohlc[3],
+               "prev_close": _num(r.get("PREVCLOSE"), float), "volume": volume, "turnover": _num(r.get("TOTTRDVAL"), float),
                "trades": _num(r.get("TOTALTRADES"), int)}
 
 
@@ -105,10 +109,12 @@ def _delivery(raw):
 READS = ("master",)  # a row with no ISIN (before about 2010) gets it from the master list's symbols, old ones included
 
 
-class PriceRows(list):
-    """The mapped rows, with the rows no ISIN could be found for (`unmapped`) riding along to `also`."""
+class PlacedRows(list):
+    """The rows that have an ISIN, with the rows no ISIN could be found for (`unmapped`, exactly those `with_isin` dropped) riding along to `also`."""
 
-    unmapped: list[dict] = []
+    def __init__(self, kept: list[dict], unmapped: list[dict]):
+        super().__init__(kept)
+        self.unmapped = unmapped
 
 
 def transform(raw, tables):
@@ -120,15 +126,12 @@ def transform(raw, tables):
         for r in _n2_rows(f):
             r["delivery_qty"], r["delivery_pct"] = delivery.get((r["symbol"], r["series"], r["date"]), (None, None))
             rows.append(r)
-    kept, unresolved = with_isin(rows, alias_table(tables["master"], [r for r in rows if r["isin"]]))
-    out = PriceRows(kept)  # a symbol nobody can place is never keyed by symbol: its rows go to the side file (ADR 0012, delisted names are kept)
-    gone = set(unresolved)
-    out.unmapped = [{**r, "isin": ""} for r in rows if r["symbol"] in gone and not r["isin"]]
-    return out
+    kept, dropped = with_isin(rows, alias_table(tables["master"], [r for r in rows if r["isin"]]))
+    return PlacedRows(kept, [{**r, "isin": ""} for r in dropped])  # a row nobody can place is never keyed by symbol: it goes to the side file (ADR 0012, delisted names are kept)
 
 
 def also(rows, raw, tables):
-    unmapped = getattr(rows, "unmapped", [])
+    unmapped = rows.unmapped
     lost = [r for r in unmapped if r["series"] in STOCK_SERIES]  # the share is of stock rows: old bond and fund series carry no ISIN and are not stocks
     total = len(lost) + sum(1 for r in rows if r["series"] in STOCK_SERIES)
     share = len(lost) / total if total else 0
@@ -144,7 +147,7 @@ def _prices_ordered(rows, raw):
 
 
 def _volume_not_negative(rows, raw):
-    bad = [r for r in rows if r["volume"] < 0]
+    bad = [r for r in rows if r["volume"] is not None and r["volume"] < 0]
     return f"{len(bad)} rows have negative volume" if bad else None
 
 

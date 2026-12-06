@@ -11,7 +11,7 @@ describe("stock shards", () => {
     expect(stockShard("A")).toBe(11);
   });
 
-  it("names the screen with a shard (at least two digits) and ignores case", () => {
+  it("names the screen `stock-NN` (`stock-NNN` from shard 100) and ignores case", () => {
     expect(stockScreenName("tcs")).toBe("stock-118");
     expect(stockScreenName("A")).toBe("stock-11");
     expect(stockScreenName("ABB")).toMatch(/^stock-\d{2,3}$/);

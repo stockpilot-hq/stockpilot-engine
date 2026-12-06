@@ -35,14 +35,15 @@ def test_a_symbol_the_stock_once_traded_under_resolves_to_its_isin():
 
 
 def test_rows_before_isins_existed_get_the_isin_and_keep_their_own_symbol():
-    rows, unresolved = with_isin(HISTORY, alias_table(master_of(HISTORY)))
+    rows, dropped = with_isin(HISTORY, alias_table(master_of(HISTORY)))
     assert [(r["date"], r["symbol"], r["isin"]) for r in rows[:3]] == [("2005-01-03", OLD, ISIN), ("2012-01-02", OLD, ISIN), ("2016-01-04", NEW, ISIN)]
-    assert unresolved == []
+    assert dropped == []
 
 
 def test_a_symbol_nobody_knows_is_dropped_and_named():
-    rows, unresolved = with_isin([price("1999-01-04", "GHOST", None), price("2016-01-04", NEW, ISIN)], alias_table([], [price("2016-01-04", NEW, ISIN)]))
-    assert [r["symbol"] for r in rows] == [NEW] and unresolved == ["GHOST"]
+    ghost = price("1999-01-04", "GHOST", None)
+    rows, dropped = with_isin([ghost, price("2016-01-04", NEW, ISIN)], alias_table([], [price("2016-01-04", NEW, ISIN)]))
+    assert [r["symbol"] for r in rows] == [NEW] and dropped == [ghost]
 
 
 def test_a_symbol_that_changed_isin_resolves_by_the_day():
