@@ -14,4 +14,4 @@ Supersedes ADR 0019.
 - Owner data (watchlist, holdings) never enters a shared screen. It comes from its own small call, and the client filters the screen.
 - One v4 ticket measures cold and warm opens on production (about 20 requests from a GitHub runner, then D1 analytics once) and records the numbers here.
 
-**Consequences.** A warm open reads no D1 rows; a cold open reads at most 1. KV costs about 10–50 writes a day against a free limit of 1,000. Moving cloud means writing one new adapter.
+**Consequences.** A warm open reads no D1 rows; a cold open reads at most 1. A published run writes every screen again under its own run key (the Worker does not skip an unchanged one), so KV costs one write per screen plus the overlay and the run pointer: about 40 at 32 stock shards, about 136 at 128 (#435), once a day on the morning run, none when no screen changed; the free limit is 1,000 a day. Moving cloud means writing one new adapter.

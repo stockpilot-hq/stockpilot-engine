@@ -215,7 +215,7 @@ _Avoid_: gold, view
 _Avoid_: stock file, chart file
 
 **Stock shard**:
-The screen `stock-NN` that holds every section of the stocks whose symbol hashes to NN (crc32 modulo 32), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
+The screen `stock-NN` (`stock-NNN` from shard 100) that holds every section of the stocks whose symbol hashes to that number (crc32 modulo 128), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
 _Avoid_: stock bundle, chunk
 
 **Screen store**:
@@ -244,6 +244,10 @@ _Avoid_: financials, earnings report
 **Price-to-earnings**:
 The close divided by the last four quarters' earnings per share added up; it needs four quarters in a row on one basis and a profit, and says "no figure" otherwise. The owners read it as how many years of this profit the price pays for.
 _Avoid_: P/E ratio, multiple, valuation
+
+**Unmapped prices**:
+The table `prices_unmapped`: price rows the prices Job could not give an ISIN (a delisted name nobody can place), kept in a side file with an empty ISIN instead of dropped (ADR 0012: delisted names are kept). A run fails when they are over 2% of its stock rows.
+_Avoid_: orphan prices, dropped rows
 
 **Master list**:
 The table, built by one Job, that maps every alias of a stock or fund to its ISIN (ADR 0014).

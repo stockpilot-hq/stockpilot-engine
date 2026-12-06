@@ -7,9 +7,9 @@
     { "key": "overlay", "args": ["prices"], "expect": "pointer:overlay:prices" },
     { "key": "analyseOverlay", "args": ["tcs"], "expect": "pointer:overlay:analyse.TCS" },
     { "key": "analyseOverlay", "args": ["M&M"], "expect": "pointer:overlay:analyse.M-and-M" },
-    { "key": "stockScreen", "args": ["TCS"], "expect": "stock-22" },
-    { "key": "stockScreen", "args": ["tcs"], "expect": "stock-22" },
-    { "key": "stockScreen", "args": ["RELIANCE"], "expect": "stock-08" },
+    { "key": "stockScreen", "args": ["TCS"], "expect": "stock-118" },
+    { "key": "stockScreen", "args": ["tcs"], "expect": "stock-118" },
+    { "key": "stockScreen", "args": ["RELIANCE"], "expect": "stock-104" },
     { "key": "stockScreen", "args": ["M&M"], "expect": "stock-08" },
     { "key": "stockScreen", "args": ["A"], "expect": "stock-11" }
   ]

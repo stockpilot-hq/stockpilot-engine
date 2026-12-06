@@ -1,9 +1,11 @@
 """The content check through its one seam: problems(store, today) over a model store."""
 import json
+from datetime import date
 from pathlib import Path
 
 from stockpilot.platform.content_check import problems
 from stockpilot.platform.publish import MODEL_TAG
+from stockpilot.platform.screens import current_screens
 from stockpilot.platform.releases import DirReleases
 
 MORNING = {"events", "rank"}
@@ -44,3 +46,70 @@ def test_the_check_never_needs_a_network(monkeypatch, real_run):
 def test_a_rerun_without_the_events_job_is_not_failed_for_events(real_run):
     store, _ = real_run
     assert problems(store, "2026-12-04", {"rank"}) == []
+
+
+def shard_store(tmp_path, blob_bytes):
+    from types import SimpleNamespace
+
+    from stockpilot.platform.job import Job, Output, Section
+    from stockpilot.platform.screens import publish
+
+    body = {"as_of": "2026-12-03", "symbol": "TCS", "name": "x" * blob_bytes, "isin": "INE000A01010", "exchange": "NSE", "close": 1.0, "prev_close": 1.0, "delivery_pct": None}
+    section = Section("stock", "head", lambda model: {"TCS": body}, stock=True)
+    store = DirReleases(tmp_path)
+    publish(store, Job.from_module("j", SimpleNamespace(SOURCES=(), transform=lambda raw: [], OUTPUT=Output("t", ("k",), {"k": "string"}), SECTIONS=(section,))), [], lambda: "t")
+    return store
+
+
+def test_a_built_shard_over_three_megabytes_fails_naming_it(tmp_path):
+    from stockpilot.platform.content_check import big_shards
+
+    assert big_shards(current_screens(shard_store(tmp_path, 3_100_000))) == ["The stock-118 shard is 3.1 MB, over the 3 MB limit."]
+
+
+def test_a_shard_under_the_limit_passes(tmp_path):
+    from stockpilot.platform.content_check import big_shards
+
+    assert big_shards(current_screens(shard_store(tmp_path, 2_900_000))) == []
+
+
+def test_every_shard_of_the_real_run_is_under_the_limit(full_run):
+    from stockpilot.platform.content_check import big_shards
+
+    assert big_shards(current_screens(full_run[0])) == []
+
+
+def history_store(tmp_path, listed, first_price):
+    """A model store with one listed stock per (listing day, first price day) pair and a price on its first day and on 2026-12-03."""
+    from stockpilot.jobs import master, prices_nse
+    from stockpilot.platform.publish import publish_table
+
+    store = DirReleases(tmp_path)
+    stocks = [{**{c: None for c in master.OUTPUT.columns}, "isin": f"INE{n:03d}A01010", "kind": "stock", "name": f"S{n}", "nse_symbol": f"S{n}",
+               "listed_on": date.fromisoformat(day), "name_variants": [], "symbol_spans": []} for n, day in enumerate(listed)]
+    publish_table(store, master.OUTPUT, stocks, known_from="2026-12-03")
+    prices = [{"isin": s["isin"], "symbol": s["nse_symbol"], "series": "EQ", "date": day, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0,
+               "prev_close": 1.0, "volume": 1, "turnover": 1.0, "trades": 1, "delivery_qty": None, "delivery_pct": None}
+              for s, first in zip(stocks, first_price) for day in {first, "2026-12-03"}]
+    publish_table(store, prices_nse.OUTPUT, prices)
+    return store
+
+
+def test_a_stock_with_less_history_than_its_listing_age_fails_naming_it(tmp_path):
+    store = history_store(tmp_path, ["2001-03-05", "2001-03-05"], ["2001-03-06", "2020-01-01"])
+    assert problems(store, "2026-12-03", {"prices_nse"}) == ["1 listed stock has less price history than its listing age allows, first S1 (listed 2001-03-05, prices from 2020-01-01)."]
+
+
+def test_full_history_passes_and_a_listing_before_the_exchange_files_begin_is_held_to_the_first_file(tmp_path):
+    store = history_store(tmp_path, ["1980-01-01", "2026-06-01", "2001-03-05"], ["1994-11-03", "2026-06-02", "2001-03-05"])
+    assert problems(store, "2026-12-03", {"prices_nse"}) == []
+
+
+def test_the_history_check_runs_only_when_prices_ran(tmp_path):
+    store = history_store(tmp_path, ["2001-03-05"], ["2020-01-01"])
+    assert problems(store, "2026-12-03", {"rank"}) == []
+
+
+def test_a_store_with_no_price_file_before_2006_has_no_history_to_check(tmp_path):
+    store = history_store(tmp_path, ["2010-03-05"], ["2020-01-01"])
+    assert problems(store, "2026-12-03", {"prices_nse"}) == []

@@ -100,7 +100,7 @@ export const StockShardScreen = PayloadEnvelope.omit({
   built_at: true,
   body: true,
 }).extend({
-  key: z.string().regex(/^stock-\d\d$/),
+  key: z.string().regex(/^stock-\d{2,3}$/),
   body: z.object({ version: z.literal(1), stocks: z.record(z.string(), StockEntry) }),
 });
 export type StockShardScreen = z.infer<typeof StockShardScreen>;

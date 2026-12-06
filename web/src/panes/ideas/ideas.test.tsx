@@ -2,7 +2,7 @@
 // when no ranking exists yet.
 import { type IdeasPayload, stockScreenName } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { screenAnswers } from "../../panekit/screenstub";
@@ -149,8 +149,10 @@ it("shows every ranked stock in the table, sorted by clicking a heading, and ope
   expect(rows().map((r) => r.slice(0, 1))).toEqual(["3", "1", "2"]);
   fireEvent.click(within(screen.getByRole("table")).getByText("Gamma Ltd"));
   expect(screen.queryByRole("table")).toBeNull(); // back to the list with the pane on that stock
-  expect(fetchMock.mock.calls.some(([u]) => u === `/api/screen/r1/${stockScreenName("CCC")}`)).toBe(
-    true,
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(([u]) => u === `/api/screen/r1/${stockScreenName("CCC")}`),
+    ).toBe(true),
   );
 });
 
