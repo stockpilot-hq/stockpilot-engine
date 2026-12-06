@@ -12,6 +12,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from stockpilot.jobs.prices_nse import PRICED_SERIES
+from stockpilot.jobs.stock_chart.adjust import adjust, adjustment, split_ratio  # noqa: F401  (stock_call and the content check read these here)
 from stockpilot.platform.job import Output, Section
 
 AFTER = ("prices_nse", "master")
@@ -20,7 +21,6 @@ OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 
 DAILY_DAYS = 500  # trading days kept as daily candles; older days are weekly
 MA_DAYS = {"ma2": 42, "ma10": 210}  # the 2- and 10-month averages, in trading days
-SPLIT_TOLERANCE = 0.15  # how far from exactly 1/k an uncorrected split day may close (the stock also moves that day)
 STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload
 COLUMNS = ["date", "isin", "symbol", "series", "exchange", "open", "high", "low", "close", "prev_close", "volume", "turnover", "delivery_pct"]
 INSTRUMENT_KINDS = ("stock", "etf")  # what a chart, call or rank covers: a fund (a scheme with a NAV) is its own screen
@@ -58,44 +58,20 @@ def one_per_day(rows: list[dict]) -> list[dict]:
     return [next(g) for _, g in groupby(ordered, key=lambda r: str(r["date"]))]
 
 
-def split_ratio(prev: dict, day: dict) -> int | None:
-    """The k of a k-for-1 split or bonus the exchange's file shows on `day` without correcting its previous close: the close
-    fell to about 1/k of the day before, the previous close is that day's own raw close, and the volume rose with the share
-    count (a real crash of the same size does not). None otherwise."""
-    if not prev["close"] or not day["close"] or abs(day["prev_close"] / prev["close"] - 1) > 0.005:
-        return None
-    k = round(prev["close"] / day["close"])
-    shows = k >= 2 and abs(day["close"] * k / prev["close"] - 1) <= SPLIT_TOLERANCE
-    return k if shows and (day["volume"] or 0) >= k / 2 * (prev["volume"] or 0) else None
-
-
-def adjustment(days: list[dict]) -> list[float]:
-    """Per day, the factor that takes the raw price to the split- and bonus-adjusted one anchored on the latest real close.
-    `days` is `one_per_day`'s answer (oldest first). The exchange corrects its previous close on most ex-dates, so close /
-    prev_close is the true daily step; where it does not (`split_ratio`) the step is taken from the split itself."""
-
-    def step(p: dict, d: dict) -> float:
-        k = split_ratio(p, d) if d["prev_close"] else None
-        if k:
-            return d["close"] * k / p["close"]
-        return d["close"] / d["prev_close"] if d["prev_close"] and d["prev_close"] > 0 else d["close"] / p["close"]
-
-    cum = np.cumprod([1.0] + [step(p, d) for p, d in zip(days, days[1:])])
-    return [float(cum[i] / cum[-1] * days[-1]["close"] / d["close"]) for i, d in enumerate(days)]
-
-
-def chart_of(rows: list[dict], daily_days: int = DAILY_DAYS) -> dict:
-    """The chart columns of one stock's `prices_raw` rows. The exchange's own prev_close is corrected on an ex-date, so
-    close / prev_close is the true daily step; the adjusted price is anchored on the latest real close."""
+def chart_of(rows: list[dict], daily_days: int = DAILY_DAYS, actions=()) -> dict:
+    """The chart columns of one stock's `prices_raw` rows, adjusted on read (`adjust`): split- and bonus-adjusted, anchored on the latest real
+    close. `tr` (the with-dividend close) is there only for a stock that paid a dividend among these days. `actions` are its `corporate_actions` rows."""
     days = one_per_day(rows)
-    factor = adjustment(days)
+    adjusted = adjust(days, actions)
 
     def adj(key: str) -> list[float | None]:
-        return [None if d[key] is None else _r(d[key] * f) for d, f in zip(days, factor)]
+        return [None if d[key] is None else _r(d[key] * f) for d, f in zip(days, adjusted.factor)]
 
-    c = [_r(d["close"] * f) for d, f in zip(days, factor)]
+    c = [_r(d["close"] * f) for d, f in zip(days, adjusted.factor)]
     full = {"d": [str(d["date"]) for d in days], "o": adj("open"), "h": adj("high"), "l": adj("low"), "c": c,
             "v": [d["volume"] for d in days], "ma2": _mean(c, MA_DAYS["ma2"]), "ma10": _mean(c, MA_DAYS["ma10"])}
+    if adjusted.total:
+        full["tr"] = [_r(d["close"] * f) for d, f in zip(days, adjusted.total)]
     return _weekly_before_the_last(full, daily_days)
 
 
@@ -113,6 +89,8 @@ def _weekly_before_the_last(full: dict, daily_days: int) -> dict:
         out["v"].append(sum(full["v"][j] or 0 for j in i))
         out["ma2"].append(full["ma2"][last])
         out["ma10"].append(full["ma10"][last])
+        if "tr" in full:
+            out["tr"].append(full["tr"][last])
     for k in full:
         out[k].extend(full[k][cut:])
     return out
@@ -165,10 +143,27 @@ def stocks_by_symbol(model):
     return ((symbol, rows) for _, symbol, rows in stocks_by_isin(model))
 
 
+ACTION_COLUMNS = ["isin", "ex_date", "kind", "amount", "share_factor"]
+
+
+def actions_by_isin(model) -> dict[str, list[dict]]:
+    """The `corporate_actions` rows of every stock, by ISIN (the newest revision of each; {} before the Job's first run)."""
+    out: dict[str, list[dict]] = {}
+    for r in model.rows("corporate_actions", ACTION_COLUMNS):
+        out.setdefault(r["isin"], []).append(r)
+    return out
+
+
+def actions_of(rows: list[dict], by_isin: dict[str, list[dict]]) -> list[dict]:
+    """The actions of a stock's whole history: a stock whose ISIN changed (a face-value split) holds actions under both."""
+    return [a for isin in sorted({r["isin"] for r in rows}) for a in by_isin.get(isin, [])]
+
+
 def _chart(model) -> dict[str, dict]:
     out = {}
+    by_isin = actions_by_isin(model)
     for symbol, rows in stocks_by_symbol(model):
-        chart = chart_of(rows)
+        chart = chart_of(rows, actions=actions_of(rows, by_isin))
         out[symbol] = {"as_of": chart["d"][-1], "symbol": symbol, **chart}
     return out
 

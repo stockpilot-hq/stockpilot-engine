@@ -146,6 +146,8 @@ export const ChartResponse = z.object({
   v: z.array(z.number().nullable()),
   ma2: z.array(z.number().nullable()),
   ma10: z.array(z.number().nullable()),
+  /** The with-dividend close (dividends added back on their ex-dates, ending on the real close); there only for a stock that paid a dividend. */
+  tr: z.array(z.number()).optional(),
 });
 export type ChartResponse = z.infer<typeof ChartResponse>;
 

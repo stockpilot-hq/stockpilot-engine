@@ -182,3 +182,60 @@ def test_an_etf_an_sme_stock_and_a_bse_only_stock_are_charted_with_their_exchang
 def test_the_main_series_wins_a_day_over_the_sme_and_bse_groups_when_a_stock_has_both():
     c = stock_chart.chart_of([row("2026-11-02", 10.0, 10.0, series="B"), row("2026-11-02", 11.0, 10.0, series="EQ")])
     assert c["c"] == [11.0]
+
+
+def action(ex, kind, share_factor=None, amount=None):
+    return {"ex_date": ex, "kind": kind, "share_factor": share_factor, "amount": amount}
+
+
+def test_a_listed_one_for_ten_split_shows_no_jump_even_where_the_exchange_and_the_volume_show_none():
+    # 1:10 on 11-04, prev_close uncorrected and volume flat: the heuristic cannot see it, the corporate-actions table does
+    days = [row("2026-11-02", 1000.0, 999.0), row("2026-11-03", 1010.0, 1000.0), row("2026-11-04", 101.0, 1010.0), row("2026-11-05", 102.0, 101.0)]
+    assert stock_chart.chart_of(days)["c"] == [1000.0, 1010.0, 101.0, 102.0]  # without the action it is taken for a crash
+    c = stock_chart.chart_of(days, actions=[action("2026-11-04", "split", 10.0)])
+    assert c["c"] == [100.0, 101.0, 101.0, 102.0]
+
+
+def test_a_split_the_exchange_already_corrected_is_not_adjusted_twice():
+    days = [row("2026-11-02", 200.0, 199.0), row("2026-11-03", 202.0, 200.0), row("2026-11-04", 101.0, 101.0), row("2026-11-05", 102.0, 101.0)]
+    assert stock_chart.chart_of(days, actions=[action("2026-11-04", "split", 2.0)])["c"] == [100.0, 101.0, 101.0, 102.0]
+
+
+def test_an_ex_date_on_a_day_with_no_price_applies_from_the_next_priced_day():
+    days = [row("2026-11-02", 1000.0, 999.0), row("2026-11-04", 100.0, 1000.0), row("2026-11-05", 101.0, 100.0)]
+    assert stock_chart.chart_of(days, actions=[action("2026-11-03", "bonus", 10.0)])["c"] == [100.0, 100.0, 101.0]
+
+
+def test_a_stock_with_a_dividend_gets_a_with_dividend_series_ending_on_the_real_close():
+    days = [row("2026-11-02", 100.0, 100.0), row("2026-11-03", 100.0, 100.0), row("2026-11-04", 95.0, 100.0), row("2026-11-05", 95.0, 95.0)]
+    c = stock_chart.chart_of(days, actions=[action("2026-11-04", "dividend", amount=5.0)])
+    assert c["c"] == [100.0, 100.0, 95.0, 95.0]  # adjusted for splits only: the dividend is a real drop
+    assert c["tr"] == [95.0, 95.0, 95.0, 95.0]  # holding through the Rs 5 dividend earned nothing net
+
+
+def test_a_stock_without_dividends_has_no_with_dividend_series():
+    days = [row("2026-11-02", 100.0, 100.0), row("2026-11-03", 101.0, 100.0)]
+    assert "tr" not in stock_chart.chart_of(days)
+    assert "tr" not in stock_chart.chart_of(days, actions=[action("2026-11-03", "bonus", 2.0)])
+
+
+def test_the_with_dividend_series_follows_the_weekly_fold_of_old_days():
+    days = [f"2026-11-{d:02d}" for d in range(2, 7)]
+    c = stock_chart.chart_of([row(d, 100.0, 100.0) for d in days], actions=[action("2026-11-04", "dividend", amount=1.0)], daily_days=2)
+    assert len(c["tr"]) == len(c["d"]) == 3
+
+
+def test_the_corporate_actions_table_is_read_by_isin_and_empty_before_its_first_run(tmp_path):
+    from datetime import date
+
+    from stockpilot.jobs import corporate_actions
+    from stockpilot.platform.publish import publish_table
+    from stockpilot.platform.releases import DirReleases
+
+    store = DirReleases(tmp_path)
+    assert stock_chart.actions_by_isin(ModelReader(store)) == {}
+    r = {"symbol": "ABC", "isin": "INE000A01010", "ex_date": date(2026, 11, 4), "record_date": None, "kind": "split", "subject": "Split Rs 10 to Rs 1",
+         "amount": None, "share_factor": 10.0, "face_value": 10.0, "source": "nse"}
+    publish_table(store, corporate_actions.OUTPUT, [r], known_from="2026-11-01")
+    [a] = stock_chart.actions_by_isin(ModelReader(store))["INE000A01010"]
+    assert (a["kind"], a["share_factor"], str(a["ex_date"])) == ("split", 10.0, "2026-11-04")
