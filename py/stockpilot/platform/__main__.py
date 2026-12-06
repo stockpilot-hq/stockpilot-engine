@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols)
     print(render(reports))
-    content = content_check.problems(store, ist_now().date().isoformat()) if sink is not None and on_platform else []  # a run that publishes is checked on what it left
+    content = content_check.problems(store, ist_now().date().isoformat(), set(names)) if sink is not None and on_platform else []  # a run that publishes is checked on what it left
     for problem in content:
         print(f"content check: {problem}", file=sys.stderr, flush=True)
     return 0 if ran_ok and all(r.ok for r in reports) and not content else 1

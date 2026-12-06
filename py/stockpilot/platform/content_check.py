@@ -28,6 +28,7 @@ def no_tagged_events(store, today: str) -> list[str]:
     return [f"No event today ({today}) is tagged to a stock."]
 
 
-def problems(store, today: str) -> list[str]:
-    """Every problem in what the run left in the model store, as plain sentences; [] when the run is good."""
-    return [*empty_screens(store), *no_tagged_events(store, today)]
+def problems(store, today: str, ran: set[str]) -> list[str]:
+    """Every problem in what the run left in the model store, as plain sentences; [] when the run is good. `ran` names the Jobs this
+    run ran: a check of one Job's output applies only when that Job ran, so a rerun of other Jobs is not failed for it."""
+    return [*empty_screens(store), *(no_tagged_events(store, today) if "events" in ran else [])]

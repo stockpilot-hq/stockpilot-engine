@@ -152,7 +152,8 @@ describe("the morning run", () => {
   it("runs the registry's morning group, which the email checks in order, and each Job has a line in the daily budget", () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
     const workflow = readFileSync(resolve(root, ".github/workflows/morning.yml"), "utf8");
-    expect(/--jobs\s+"?([a-z_,]+)"?/.exec(workflow)?.[1]).toBe("morning");
+    expect(workflow).toContain("JOBS: ${{ inputs.jobs || 'morning' }}"); // the timer runs the group; a deploy rerun names only the Jobs it touched
+    expect(workflow).toContain('--jobs "${JOBS}"');
     expect(MORNING_JOBS).toContain("rank");
     const budget = JSON.parse(readFileSync(resolve(root, "config/daily-budget.json"), "utf8")) as {
       jobs: Record<string, unknown>;
