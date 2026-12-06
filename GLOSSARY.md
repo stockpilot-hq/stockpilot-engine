@@ -182,6 +182,14 @@ The chain that turns a failure into a retry, an issue, an automated fix and an A
 Stored with the date each fact became knowable, so any past day can be rebuilt as it was known (ADR 0012).
 _Avoid_: as-of data, snapshot
 
+**Source port**:
+`Source` and `Policy` in `platform/job.py`: what a Job reads from outside and how politely. A source may need a `Session` (a cookie and a crumb: it signs in once and again after a 401) and a Policy may name a status that means "slow down" (`halt`, a 429): the first one stops the sweep and keeps what arrived. Adapters: the live transport and recorded fixtures (the test adapter).
+_Avoid_: connector, scraper
+
+**Fundamentals**:
+A stock's valuation, margins, debt, 52-week range, sector, industry and profile from Yahoo, one row per stock and field with its source and the day read (the `fundamentals` table, weekly group). A field the source stops giving stays, marked stale.
+_Avoid_: financials, key stats
+
 **Raw layer**:
 Source files kept exactly as fetched, in bundles (ADR 0022).
 _Avoid_: bronze, landing

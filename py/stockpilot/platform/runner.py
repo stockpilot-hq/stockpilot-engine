@@ -69,7 +69,7 @@ class _Fetch:
         with self._lock:
             key = (source, runner)
             if key not in self._clients:
-                self._clients[key] = Client(self.transport, self.job.sources[source].policy, runner, self.sleep)
+                self._clients[key] = Client(self.transport, self.job.sources[source].policy, runner, self.sleep, self.job.sources[source].signin)
             return self._clients[key]
 
     def _stored(self, source: str, item: Item) -> Raw | None:
