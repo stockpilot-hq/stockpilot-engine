@@ -246,7 +246,7 @@ The close divided by the last four quarters' earnings per share added up; it nee
 _Avoid_: P/E ratio, multiple, valuation
 
 **Corporate action**:
-A dividend, bonus, split, buy-back, rights issue or demerger NSE lists for a stock. The `corporate_actions` Job keeps one row per action (stock, ex-date and the exchange's subject), append-only with `known_from`: a changed record date appends a row, nothing is rewritten (ADR 0024). `amount` is a dividend's cash per share; `share_factor` is how many shares one becomes (bonus 1:1 gives 2, a split of Rs 10 to Rs 2 gives 5). Prices stay unadjusted; this table adjusts them on read (#454).
+A dividend, bonus, split, buy-back, rights issue or demerger NSE lists for a stock. The `corporate_actions` Job keeps one row per action (stock, ex-date and the exchange's subject), append-only with `known_from`: a changed record date appends a row, nothing is rewritten (ADR 0024). `amount` is a dividend's cash per share; `share_factor` is how many shares one becomes (bonus 1:1 gives 2, a split of face value 10 to 2 gives 5). Prices stay unadjusted; this table adjusts them on read (#454).
 _Avoid_: split table, dividend history, corporate events
 
 **Unmapped prices**:
