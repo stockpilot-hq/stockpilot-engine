@@ -257,7 +257,11 @@ const SCREEN: Record<
     label: "_kit.uChance",
     opts: [
       { id: "60", label: "_kit.uChP60", test: (s) => (s.strength ?? -1) >= 60 },
-      { id: "50", label: "_kit.uChP50", test: (s) => (s.strength ?? -1) >= 50 && (s.strength ?? -1) < 60 },
+      {
+        id: "50",
+        label: "_kit.uChP50",
+        test: (s) => (s.strength ?? -1) >= 50 && (s.strength ?? -1) < 60,
+      },
       { id: "lo", label: "_kit.uChLow", test: (s) => s.strength !== null && s.strength < 50 },
     ],
   },

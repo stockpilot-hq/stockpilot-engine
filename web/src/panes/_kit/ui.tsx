@@ -282,9 +282,7 @@ export function StockTable({
                     <b>{s.name}</b> <span className="k-note">{s.symbol}</span>
                   </button>
                 </td>
-                <td>
-                  {s.verdict ? <VChip v={s.verdict} /> : null}
-                </td>
+                <td>{s.verdict ? <VChip v={s.verdict} /> : null}</td>
                 <td className="r num">
                   {s.strength === null ? (
                     <span className="k-note">{t("stock.meter.none")}</span>
