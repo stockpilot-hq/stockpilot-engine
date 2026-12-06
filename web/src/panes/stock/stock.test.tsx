@@ -4,7 +4,10 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
-import { barsOfChart, pickCall, StockDetail, verdictKey } from "./StockDetail";
+import { verdictOf } from "../_kit/stockbits";
+import { barsOfChart } from "./ChartSection";
+import { pickCall } from "./calls";
+import { StockDetail } from "./StockDetail";
 
 vi.mock("../../charts/StockChart", () => ({
   StockChart: ({ bars }: { bars: { time: string; close: number }[] }) => (
@@ -547,9 +550,6 @@ describe("the call section", () => {
 
 describe("helpers", () => {
   it("maps verdicts and picks the newest, shortest call", () => {
-    expect(verdictKey("Hold")).toBe("keep");
-    expect(verdictKey("Trim")).toBe("weak");
-    expect(verdictKey("No view yet")).toBeNull();
     const a = call({ made_on: "2026-11-26", horizon_days: 63 });
     const b = call({ horizon_days: 126 });
     const c = call({ horizon_days: 63 });
@@ -578,7 +578,7 @@ describe("helpers", () => {
   });
 });
 
-import { holdingOf } from "./StockDetail";
+import { holdingOf } from "./HoldingSection";
 
 describe("holdingOf", () => {
   const row = (
