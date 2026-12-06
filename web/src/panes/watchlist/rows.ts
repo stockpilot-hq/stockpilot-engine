@@ -5,7 +5,7 @@ import type { StockView, Verdict } from "../_kit/types";
 type Watched = OwnerData["watch"][number];
 
 /** The call's verdict in the list page's five groups. Trim sits with Weak (both read "Trim" on screen). */
-export function verdictOf(verdict: string | null | undefined): Verdict {
+export function verdictOf(verdict: string | null | undefined): Verdict | null {
   switch (verdict) {
     case "Sell":
       return "sell";
@@ -16,12 +16,14 @@ export function verdictOf(verdict: string | null | undefined): Verdict {
       return "buy";
     case "Hold":
       return "keep";
-    default:
+    case "Watch":
       return "watch";
+    default:
+      return null;
   }
 }
 
-/** One stock on the list. A stock with no call, or "No view yet", is shown as Watch with an empty meter. */
+/** One stock on the list. A stock with no call, or "No view yet", has no verdict and no strength: no chip, no meter. */
 export function rowOf(s: StockListRow): StockView {
   return {
     id: s.symbol,
@@ -30,7 +32,7 @@ export function rowOf(s: StockListRow): StockView {
     sector: s.sector ?? "",
     exchange: "NSE",
     verdict: verdictOf(s.verdict),
-    strength: s.chance == null ? 0 : Math.round(s.chance * 100),
+    strength: s.chance == null ? null : Math.round(s.chance * 100),
     price: s.price,
     prev: s.prev_close,
     priceOn: s.price_on,
@@ -41,15 +43,15 @@ export function rowOf(s: StockListRow): StockView {
   };
 }
 
-/** A watched stock the screen holds no price for: shown by the name we saved, with no price and an empty meter. */
+/** A watched stock the screen holds no price for: shown by the name we saved, with no price, no verdict and no meter. */
 const bare = (w: Watched): StockView => ({
   id: w.id,
   name: w.name ?? w.id,
   symbol: w.id,
   sector: "",
   exchange: "NSE",
-  verdict: "watch",
-  strength: 0,
+  verdict: null,
+  strength: null,
   price: null,
   prev: null,
   priceOn: null,

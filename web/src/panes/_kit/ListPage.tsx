@@ -80,7 +80,7 @@ export function ListPage({
   const ordered = [...vis].sort(
     (a, b) =>
       groupOrder.indexOf(groupOf(a).id) - groupOrder.indexOf(groupOf(b).id) ||
-      (keepOrder ? 0 : b.strength - a.strength),
+      (keepOrder ? 0 : (b.strength ?? -1) - (a.strength ?? -1)),
   );
   // A stock opened from the screen's own table need not be one of the rows.
   const [opened, setOpened] = useState<StockView | null>(null);
@@ -256,9 +256,9 @@ const SCREEN: Record<
   chance: {
     label: "_kit.uChance",
     opts: [
-      { id: "60", label: "_kit.uChP60", test: (s) => s.strength >= 60 },
-      { id: "50", label: "_kit.uChP50", test: (s) => s.strength >= 50 && s.strength < 60 },
-      { id: "lo", label: "_kit.uChLow", test: (s) => s.strength < 50 },
+      { id: "60", label: "_kit.uChP60", test: (s) => (s.strength ?? -1) >= 60 },
+      { id: "50", label: "_kit.uChP50", test: (s) => (s.strength ?? -1) >= 50 && (s.strength ?? -1) < 60 },
+      { id: "lo", label: "_kit.uChLow", test: (s) => s.strength !== null && s.strength < 50 },
     ],
   },
 };

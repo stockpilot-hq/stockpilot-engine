@@ -160,17 +160,17 @@ export function StockRow({
     <div className="k-lrowwrap">
       <button
         type="button"
-        className={`lrow r-${st.verdict}${shown ? " is-changed" : ""}`}
+        className={`lrow r-${st.verdict ?? "none"}${shown ? " is-changed" : ""}`}
         aria-current={active ? "true" : undefined}
         onClick={onClick}
       >
         {st.noCall ? (
-          <span className={`chip v-${st.verdict}`} data-testid="rank-chip">
+          <span className="chip v-watch" data-testid="rank-chip">
             #{st.rank ?? "–"}
           </span>
-        ) : (
+        ) : st.verdict ? (
           <VChip v={st.verdict} />
-        )}
+        ) : null}
         <span className="lm">
           <b className="trunc">
             {shown ? (
@@ -199,7 +199,13 @@ export function StockRow({
         <span className="lspc">{st.spark.length > 1 ? <Spark closes={st.spark} /> : null}</span>
         <span className="lr num">
           {st.price === null ? <span className="k-note">{t("v3.noPrice")}</span> : money(st.price)}
-          {st.noCall ? <DayMove price={st.price} prev={st.prev} /> : <Meter v={st.strength} />}
+          {st.noCall ? (
+            <DayMove price={st.price} prev={st.prev} />
+          ) : st.strength === null ? (
+            <span className="k-note">{t("stock.meter.none")}</span>
+          ) : (
+            <Meter v={st.strength} />
+          )}
         </span>
       </button>
       {star}
@@ -223,7 +229,7 @@ export function StockTable({
     k === "name"
       ? s.name
       : k === "chance"
-        ? s.strength
+        ? (s.strength ?? -1)
         : k === "price"
           ? (s.price ?? -1)
           : k === "day"
@@ -277,13 +283,13 @@ export function StockTable({
                   </button>
                 </td>
                 <td>
-                  <VChip v={s.verdict} />
+                  {s.verdict ? <VChip v={s.verdict} /> : null}
                 </td>
                 <td className="r num">
-                  {s.strength > 0 ? (
-                    `${s.strength}%`
+                  {s.strength === null ? (
+                    <span className="k-note">{t("stock.meter.none")}</span>
                   ) : (
-                    <span className="k-note">{t("v3.noView")}</span>
+                    `${s.strength}%`
                   )}
                 </td>
                 <td className="r num">

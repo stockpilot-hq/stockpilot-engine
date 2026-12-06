@@ -83,11 +83,13 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
   const { rows: all, added } = watchedRows(list, owner);
   // A star taken off, or a stock hidden, leaves the list at once, before the owner call is read again.
   const rows = all.filter((s) => w.star.has(s.id));
-  const best = [...rows].sort((a, b) => b.strength - a.strength)[0];
+  const best = [...rows]
+    .filter((s) => s.strength !== null)
+    .sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0))[0];
   const near = rows.filter((s) => s.verdict === "buy").length;
   const sub = t("watchlist.line")
     .replace("{n}", String(near))
-    .replace("{b}", best ? `${best.name} ${pct(best.strength, 0).replace("+", "")}` : "–");
+    .replace("{b}", best ? `${best.name} ${pct(best.strength ?? 0, 0).replace("+", "")}` : "–");
   return (
     <>
       <ListPage
@@ -96,15 +98,15 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
         keepOrder
         eyebrow={t("watchlist.watchlist")}
         title={`${rows.length} ${t("v3.watching")}`}
-        sub={best && best.strength > 0 ? sub : ""}
+        sub={best && (best.strength ?? 0) > 0 ? sub : ""}
         rows={rows}
         chips={[{ id: "all", label: t("_kit.all"), test: () => true }]}
         groupOf={(s) => ({
-          id: s.verdict,
-          label: t(`stock.group.${s.verdict}`),
-          cls: `r-${s.verdict}`,
+          id: s.verdict ?? "none",
+          label: t(`stock.group.${s.verdict ?? "none"}`),
+          cls: `r-${s.verdict ?? "none"}`,
         })}
-        groupOrder={["sell", "weak", "buy", "keep", "watch"] satisfies Verdict[]}
+        groupOrder={["sell", "weak", "buy", "keep", "watch", "none"] satisfies (Verdict | "none")[]}
         empty={t("v3.watchEmpty")}
         tableCols={["sector", "delivery"]}
         rowExtra={(s) => {

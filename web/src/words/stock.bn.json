@@ -23,6 +23,8 @@
   "meter.strong": "শক্ত",
   "meter.fair": "মোটামুটি",
   "meter.weak": "দুর্বল",
+  "meter.none": "এখনও মতামত নেই",
+  "group.none": "এখনও মতামত নেই",
   "chartH": "দামের চার্ট",
   "chartP": "listing-এর পর থেকে প্রতিদিন, সামনে আমাদের আন্দাজ সহ।",
   "layers": "স্তর",
