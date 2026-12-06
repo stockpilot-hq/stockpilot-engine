@@ -4,9 +4,8 @@
 // Run after `seedPreview`; running it again replaces its own rows. `now` is the clock (the seed is the same each day).
 
 import { istDay, istText } from "../app";
-import { crc32 } from "../publish/read";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
-import { keyedParts, smallParts, stockParts } from "./parts";
+import { crc32, keyedParts, smallParts, stockParts } from "./parts";
 import { type ShardStock, shardWrites } from "./shards";
 
 type D1 = {

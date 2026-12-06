@@ -5,37 +5,37 @@ import { jobKey, withRetry } from "./runtime";
 import { jobsApp } from "./testkit";
 
 it("the key is kind, subject and day", () => {
-  expect(jobKey("calendar", "all", "2026-11-27")).toBe("calendar|all|2026-11-27");
+  expect(jobKey("indices", "all", "2026-11-27")).toBe("indices|all|2026-11-27");
 });
 
 it("a second identical Job is refused, while it runs and after it is done", async () => {
   const t = await jobsApp();
-  expect((await t.begin({ kind: "calendar", run_id: "r1" })).status).toBe(200);
-  const again = await t.begin({ kind: "calendar", run_id: "r2" });
+  expect((await t.begin({ kind: "indices", run_id: "r1" })).status).toBe(200);
+  const again = await t.begin({ kind: "indices", run_id: "r2" });
   expect(again.status).toBe(409);
   expect(((await again.json()) as { error: string }).error).toContain("duplicate");
   expect((await t.end("r1", "done")).status).toBe(200);
-  expect((await t.begin({ kind: "calendar", run_id: "r3" })).status).toBe(409);
+  expect((await t.begin({ kind: "indices", run_id: "r3" })).status).toBe(409);
   expect(await t.count("job_runs")).toBe(1);
 });
 
 it("one lock is held per kind, and other kinds run beside it", async () => {
   const t = await jobsApp();
-  expect((await t.begin({ kind: "news_collect", subject: "a", run_id: "n1" })).status).toBe(200);
-  const second = await t.begin({ kind: "news_collect", subject: "b", run_id: "n2" });
+  expect((await t.begin({ kind: "events", subject: "a", run_id: "n1" })).status).toBe(200);
+  const second = await t.begin({ kind: "events", subject: "b", run_id: "n2" });
   expect(second.status).toBe(423);
   expect(((await second.json()) as { error: string }).error).toContain("locked");
-  expect((await t.begin({ kind: "ping", run_id: "p1" })).status).toBe(200);
+  expect((await t.begin({ kind: "rank", run_id: "p1" })).status).toBe(200);
   await t.end("n1", "done"); // finishing the first frees the lock
-  expect((await t.begin({ kind: "news_collect", subject: "b", run_id: "n2" })).status).toBe(200);
+  expect((await t.begin({ kind: "events", subject: "b", run_id: "n2" })).status).toBe(200);
 });
 
 it("a lock nobody renewed for two hours is taken over", async () => {
   let now = new Date("2026-11-27T05:00:00Z");
   const t = await jobsApp({ now: () => now });
-  await t.begin({ kind: "news_collect", subject: "a", run_id: "n1" });
+  await t.begin({ kind: "events", subject: "a", run_id: "n1" });
   now = new Date("2026-11-27T07:30:00Z");
-  expect((await t.begin({ kind: "news_collect", subject: "b", run_id: "n2" })).status).toBe(200);
+  expect((await t.begin({ kind: "events", subject: "b", run_id: "n2" })).status).toBe(200);
 });
 
 it("a failed step inside a Job retries with backoff and then gives up", async () => {

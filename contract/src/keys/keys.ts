@@ -9,7 +9,6 @@ export const KEY_FORMATS = {
   runPointer: "pointer:run",
   overlay: "pointer:overlay:{name}",
   stockShard: "stock-{shard}",
-  stockPart: "part:{dataset}/{part}",
 } as const;
 
 const fill = (template: string, vars: Record<string, string>) =>
@@ -23,8 +22,6 @@ const pattern = (template: string) =>
 export const screenKey = (run: string, name: string) => fill(KEY_FORMATS.screen, { run, name });
 export const RUN_POINTER_KEY: string = KEY_FORMATS.runPointer;
 export const overlayPointerKey = (name: string) => fill(KEY_FORMATS.overlay, { name });
-export const stockPartKey = (dataset: string, part: string) =>
-  fill(KEY_FORMATS.stockPart, { dataset, part });
 
 const SCREEN_KEY = pattern(KEY_FORMATS.screen);
 const POINTER_KEYS = [pattern(KEY_FORMATS.runPointer), pattern(KEY_FORMATS.overlay)];

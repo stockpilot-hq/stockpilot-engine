@@ -33,8 +33,8 @@ class FakeDoor:
         p = self.pieces.get(upload_id, [])
         return {"total": len(p), "data": p[seq] if seq < len(p) else None}
 
-    def write_rows(self, dataset, run_id, rows):
-        assert dataset == "documents"
+    def write_rows(self, table, run_id, rows):
+        assert table == "document_trades"
         new = [r for r in rows if self.trades.get(r["trade_key"]) != r]
         self.trades.update({r["trade_key"]: r for r in rows})
         return {"accepted": len(rows), "held_back": 0, "written": len(new)}

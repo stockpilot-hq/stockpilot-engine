@@ -1,44 +1,10 @@
 import { z } from "zod";
+import registry from "../../../config/jobs.json";
 import { IstTime } from "./time";
 
-/** Job kinds that run as batch work. Kinds that moved into the Worker (watchlist, Not now, budget,
- * feedback) and the dropped weekly review are gone (decisions §3, §7). */
-export const JobKind = z.enum([
-  "sync",
-  "documents",
-  "feeds",
-  "analyse",
-  "refresh_call",
-  "news_tag",
-  "news_rank",
-  "load_stock",
-  "news_collect",
-  "history_backfill",
-  "nightly",
-  "ping",
-  "calendar",
-  "funds",
-  "fundholdings",
-  "universe",
-  "history",
-  "facts",
-  "usprices",
-  "prices_nse",
-  "indices",
-  "events",
-  "rank",
-  "dividends",
-  "news",
-  "bench",
-  "fundcall",
-  "postmortem",
-  "screen",
-  "forecast",
-  "lists",
-  "record",
-  "market",
-  "mechanical",
-]);
+/** Job kinds: the Jobs in the registry (config/jobs.json), nothing else. A new Job is added there and gets its kind here. */
+const KINDS = Object.keys(registry) as [keyof typeof registry, ...(keyof typeof registry)[]];
+export const JobKind = z.enum(KINDS);
 export type JobKind = z.infer<typeof JobKind>;
 
 export const JobStatus = z.enum(["queued", "running", "done", "failed"]);

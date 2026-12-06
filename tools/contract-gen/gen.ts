@@ -70,14 +70,16 @@ writeAtomic(
 );
 
 // 2. JSON Schemas (Python validates every row against them). Import after the index exists.
-const { datasets, routes, PAYLOAD_SECTIONS, KEY_FORMATS } = await import(join(src, "index.ts"));
+const { INGEST_TABLES, routes, PAYLOAD_SECTIONS, KEY_FORMATS } = await import(
+  join(src, "index.ts")
+);
 const emit = (name: string, schema: z.ZodType) =>
   writeAtomic(
     join(outSchemas, `${name}.schema.json`),
     `${JSON.stringify(z.toJSONSchema(schema), null, 2)}\n`,
   );
-for (const [name, d] of Object.entries(datasets) as [string, { row: z.ZodType }][])
-  emit(`dataset.${name}`, d.row);
+for (const [table, row] of Object.entries(INGEST_TABLES) as [string, z.ZodType][])
+  emit(`ingest.${table}`, row);
 for (const [id, r] of Object.entries(routes) as [
   string,
   { request: z.ZodType; response: z.ZodType },
@@ -88,9 +90,6 @@ for (const [id, r] of Object.entries(routes) as [
 for (const [key, schema] of Object.entries(PAYLOAD_SECTIONS) as [string, z.ZodType][])
   emit(`section.${key}`, schema);
 const manifest = {
-  datasets: Object.fromEntries(
-    (Object.entries(datasets) as [string, { job: string }][]).map(([n, d]) => [n, { job: d.job }]),
-  ),
   routes: Object.fromEntries(
     (Object.entries(routes) as [string, { method: string; path: string; auth: string }][]).map(
       ([id, r]) => [id, { method: r.method, path: r.path, auth: r.auth }],
@@ -142,7 +141,7 @@ ${Object.entries(KEY_FORMATS as Record<string, string>)
   .join("\n")}
 `,
 );
-// Drop schemas of datasets and routes that no longer exist, only now that the new ones are in place.
+// Drop schemas of ingest tables and routes that no longer exist, only now that the new ones are in place.
 for (const name of readdirSync(outSchemas)) {
   const p = join(outSchemas, name);
   if (!written.has(p)) rmSync(p, { force: true });

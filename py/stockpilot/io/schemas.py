@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator
 
 
 class RowInvalid(ValueError):
-    """A row or body that breaks the contract. The message names the dataset and the first breaches."""
+    """A row or body that breaks the contract. The message names the schema and the first breaches."""
 
 
 def schema_dir() -> Path:
@@ -40,8 +40,8 @@ def check(name: str, value: object) -> None:
         raise RowInvalid(f"{name}: {first}")
 
 
-def validate_row(dataset: str, row: object) -> None:
-    check(f"dataset.{dataset}", row)
+def validate_row(table: str, row: object) -> None:
+    check(f"ingest.{table}", row)
 
 
 def section_name(key: str, section: str) -> str:

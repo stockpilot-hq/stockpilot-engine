@@ -1,5 +1,5 @@
 // The calendar's routes: the day's market status for Python and the Worker's own duties, and the
-// calendar's health. The rows are the `calendar` dataset's current run (posted by the calendar Job).
+// calendar's health. The rows are the `calendar` Part of the current run (no Job posts one now; #451 removes the read).
 import {
   CALENDAR_MIN_DAYS_AHEAD,
   type CalendarRow,
@@ -9,15 +9,18 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, istDay } from "../app";
-import { readDataset } from "../publish/read";
 import { type Calendar, daysCovered, isTradingDay } from "./calendar";
 
-/** The current calendar: the rows of the `calendar` dataset's current run, or an empty calendar before its first run.
- * A row no entry can be built from is left out. Takes what a request or a cron duty has; the read module needs only
- * the database and the clock. */
+/** The current calendar: the rows of the `calendar` Part of the run the pointer names, or an empty calendar before a first run.
+ * One row read. A row no entry can be built from is left out. Takes what a request or a cron duty has: the database. */
 export async function loadCalendar(ctx: Pick<Ctx, "d1" | "now">): Promise<Calendar> {
-  const rows = await readDataset<CalendarRow>(ctx as Ctx, "calendar");
-  return { rows: rows.map((r) => calendarEntry(r)).filter((e) => e !== null) };
+  const r = (await ctx.d1
+    .prepare(
+      "select body from parts where dataset = 'calendar' and part = 'all' and run_id = (select run_id from pointers where dataset = 'calendar')",
+    )
+    .first()) as { body: string } | null;
+  const rows = r ? ((JSON.parse(r.body) as { rows?: CalendarRow[] }).rows ?? []) : [];
+  return { rows: rows.map((e) => calendarEntry(e)).filter((e) => e !== null) };
 }
 
 export function calendarStatus(cal: Calendar, today: string): CalendarStatus {

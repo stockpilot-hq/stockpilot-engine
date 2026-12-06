@@ -2,7 +2,22 @@
 // `s0000`.. where the slice of a symbol is crc32(symbol) % n. The seed writes it the same way, so the read module is
 // tested against the layout it meets in production.
 import type { DatabaseSync } from "node:sqlite";
-import { crc32 } from "../publish/read";
+
+const TABLE = (() => {
+  const t: number[] = [];
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t.push(c >>> 0);
+  }
+  return t;
+})();
+
+export function crc32(text: string): number {
+  let c = 0xffffffff;
+  for (const b of new TextEncoder().encode(text)) c = (TABLE[(c ^ b) & 0xff] as number) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
 
 export const SLICE_ROWS = 500;
 

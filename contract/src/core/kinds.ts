@@ -1,35 +1,5 @@
 import { z } from "zod";
 
-/**
- * The five kinds of data (ADR 0011). A dataset names its kind before it is built; the kind decides where it lives, how
- * it changes shape and what happens to it when a Job reruns.
- * - `owner_data`: what a person entered or the owner's documents gave (watchlist, marks, holdings, trades, settings).
- *   Kept; plain one-step migrations only.
- * - `record`: what was said on a day (calls, their scores, model analyses, postmortems, nightly notes, news judgements,
- *   archived days, long-term marks, past orders). Kept; plain one-step migrations only.
- * - `price_history`: `stock_history`, kept as it is.
- * - `published_data`: what a Job computes, published as Parts (a few JSON rows, each under 200 KB). Rebuilt by rerunning
- *   the Job, never migrated. News is published data and keeps 90 days inside its Part.
- * - `controls`: flags and Job health; live in KV, so a database outage cannot hide them.
- */
-export const DataKind = z.enum([
-  "owner_data",
-  "record",
-  "price_history",
-  "published_data",
-  "controls",
-]);
-export type DataKind = z.infer<typeof DataKind>;
-
-/** Where each kind lives. */
-export const KIND_HOME: Readonly<Record<DataKind, string>> = {
-  owner_data: "D1 small rows, indexed; plain migrations",
-  record: "D1 small rows, indexed; plain migrations",
-  price_history: "D1 stock_history",
-  published_data: "D1 parts, keyed (dataset, run, part)",
-  controls: "KV",
-};
-
 /** The owner data tables: never dropped, renamed or emptied (api/migrate/data-rule.test.ts fails if a migration does). */
 export const OWNER_TABLES = [
   "watchlist",
@@ -68,50 +38,6 @@ export const RECORD_TABLES = [
   "fund_call_days",
 ] as const;
 
-/** The kind of every registered dataset (contract/src/datasets.ts). A new dataset is added here first. */
-export const datasetKinds = {
-  ping: "controls",
-  documents: "owner_data",
-  calendar: "published_data",
-  funds: "published_data",
-  facts: "published_data",
-  calls_runs: "published_data",
-  market: "published_data",
-  payload_market: "published_data",
-  payload_events: "published_data",
-  payload_ideas: "published_data",
-  payload_stock: "published_data",
-  history: "published_data",
-  universe: "published_data",
-  feedback: "owner_data",
-} as const satisfies Record<string, DataKind>;
-
-export const kindOf = (dataset: string): DataKind | undefined =>
-  Object.hasOwn(datasetKinds, dataset)
-    ? (datasetKinds as Record<string, DataKind>)[dataset]
-    : undefined;
-
-/** One part of a shared daily dataset: at most this many bytes of JSON (the Worker has 10 ms of CPU per request). */
-export const PART_MAX_BYTES = 200_000;
-/** Part names: short, lowercase; `all` for a dataset that is one part, `s0042` style for a slice of stocks. */
-export const PartName = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,63}$/);
-
-/** A batch of parts for one run of one published dataset, through the publish door (brief D4). */
-export const PartsRequest = z.object({
-  dataset: z.string().min(1),
-  run_id: z.string().min(1),
-  parts: z
-    .array(z.object({ part: PartName, body: z.unknown() }))
-    .min(1)
-    .max(100),
-});
-export type PartsRequest = z.infer<typeof PartsRequest>;
-export const PartsResponse = z.object({
-  status: z.literal("ok"),
-  written: z.number().int().min(0),
-  unchanged: z.number().int().min(0),
-});
-export type PartsResponse = z.infer<typeof PartsResponse>;
 /** KV keys of the controls store (brief D9). Flags are `flag:<key>`; health is `health:<part>`. */
 export const CONTROL_KEYS = {
   flagPrefix: "flag:",

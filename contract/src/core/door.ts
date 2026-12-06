@@ -1,9 +1,15 @@
 import { z } from "zod";
+import { RawTrade } from "../kite/kite";
 import { IsoDate } from "./time";
 
-/** Ingest door: write-only, one batch of rows for one dataset, tagged with the run's id. */
+/** What the ingest door writes, by kept table: the owner's documents' trades. A row is checked against its table's schema
+ * before it is stored (Python checks the same generated schema first, `ingest.<table>`). The door writes nothing else. */
+export const INGEST_TABLES = { document_trades: RawTrade } as const;
+export type IngestTable = keyof typeof INGEST_TABLES;
+
+/** Ingest door: write-only, one batch of rows for one kept table, tagged with the run's id. */
 export const IngestRequest = z.object({
-  dataset: z.string().min(1),
+  table: z.enum(Object.keys(INGEST_TABLES) as [IngestTable, ...IngestTable[]]),
   run_id: z.string().min(1),
   rows: z.array(z.record(z.string(), z.unknown())).max(5000),
 });

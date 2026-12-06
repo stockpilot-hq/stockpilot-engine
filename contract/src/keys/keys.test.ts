@@ -8,7 +8,6 @@ import {
   overlayPointerKey,
   RUN_POINTER_KEY,
   screenKey,
-  stockPartKey,
   stockScreenName,
 } from "./keys";
 import vector from "./vector.json";
@@ -26,10 +25,6 @@ describe("key formats", () => {
     expect(
       (make[key] as (a: string, b: string) => string)(args[0] as string, args[1] as string),
     ).toBe(want);
-  });
-
-  it("makes the key of a Part's copy (the Worker's own: no Job writes it)", () => {
-    expect(stockPartKey("lists", "all")).toBe("part:lists/all");
   });
 
   it("tells a store key from text the Worker must refuse", () => {

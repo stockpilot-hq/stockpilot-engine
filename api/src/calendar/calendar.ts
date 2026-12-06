@@ -1,5 +1,5 @@
 // The one market calendar and corporate-action module (decisions §2 Schedules, story 117/118).
-// Pure functions over a list of rows; the rows come from the `calendar` dataset's current run.
+// Pure functions over a list of rows; the rows come from the `calendar` Part of the current run.
 // Dates are plain `YYYY-MM-DD` text in IST; instants are UTC `Date`s shown in IST by `istText`.
 import type { CalendarEntry } from "@stockpilot/contract";
 
@@ -60,7 +60,7 @@ export function expectedAsOf(cal: Calendar, now: Date): string {
   return lastTradingDay(cal, latest);
 }
 
-/** Fresh = the last trading day's close is in. `asOf` is the dataset's as-of date. */
+/** Fresh = the last trading day's close is in. `asOf` is the data's as-of date. */
 export const isFresh = (cal: Calendar, asOf: string, now: Date) => asOf >= expectedAsOf(cal, now);
 
 // ---- corporate actions ---------------------------------------------------------------------------------
