@@ -44,7 +44,8 @@ export function marketRowCheck(r: Record<string, unknown>): string | null {
 }
 
 /** One call on Today: a stock with what to do about it and why it is on the list. Sell, Trim and Buy come from the code
- * (`money` holdcalls); a stock with no call is not on Today. */
+ * (`money` holdcalls); a stock with no call is not on Today. Keep and Closest to a buy are not actions (`TodayListed`): they fill
+ * the groups under the calls and never change the headline or the email. */
 export const TODAY_ACTIONS = ["sell", "trim", "buy"] as const;
 export const TodayAction = z.enum(TODAY_ACTIONS);
 export type TodayAction = z.infer<typeof TodayAction>;
@@ -69,10 +70,18 @@ export const TodayCall = z.object({
 });
 export type TodayCall = z.infer<typeof TodayCall>;
 
+/** A row of the groups under the calls: a held stock to keep, or one not held that is closest to a buy. */
+export const TodayListed = TodayCall.extend({ action: z.enum(["keep", "closest"]) });
+export type TodayListed = z.infer<typeof TodayListed>;
+
 export const TodayResponse = z.object({
   /** The headline: what to do, or "Nothing to do today." The morning email says the same. */
   line: z.object({ kind: z.enum(["act", "nothing"]), en: z.string(), bn: z.string() }),
   calls: z.array(TodayCall),
+  /** Held stocks with nothing to do about them (action "keep"), weakest chance first. */
+  keeps: z.array(TodayListed),
+  /** Stocks not held that come closest to a buy (action "closest"), best chance first, at most five. */
+  closest: z.array(TodayListed),
   /** The day the calls were made (the newest call's day); null with no call Part at all. */
   as_of: z.string().nullable(),
   /** The day of the most recent Kite sync the holdings come from; null when there is none. */

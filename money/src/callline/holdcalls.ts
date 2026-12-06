@@ -20,7 +20,7 @@ export type StockDay = {
 export type Why = { en: string; bn: string };
 export type HoldCall = {
   symbol: string;
-  action: "sell" | "trim" | "buy";
+  action: "sell" | "trim" | "buy" | "keep" | "closest";
   chance: number | null;
   why: Why[];
 };
@@ -28,11 +28,17 @@ export type HoldCall = {
 export type TodayCalls = {
   /** Sells (worst chance first), then Trims (largest share first), then Buys (best chance first). */
   calls: HoldCall[];
+  /** Held stocks with no call to act on, weakest chance first. Never part of the headline. */
+  keeps: HoldCall[];
+  /** Stocks not held that are not a Buy today, best chance first, at most `CLOSEST_MAX`. Never part of the headline. */
+  closest: HoldCall[];
   line: { kind: "act" | "nothing"; en: string; bn: string };
 };
 
 /** One stock may carry at most this share of what the account holds in priced stocks. */
 export const SINGLE_STOCK_CAP = 0.15;
+/** "Closest to a buy" lists at most this many stocks. */
+export const CLOSEST_MAX = 5;
 
 const inr = (n: number) => `₹${Number(n.toFixed(2)).toLocaleString("en-IN")}`;
 const inHundred = (c: number) => Math.round(c * 100);
@@ -56,6 +62,8 @@ export function todayCalls(input: {
   const sells: HoldCall[] = [];
   const trims: (HoldCall & { share: number })[] = [];
   const buys: HoldCall[] = [];
+  const keeps: HoldCall[] = [];
+  const closest: HoldCall[] = [];
   const canBuy = input.moneyLeft === null || input.moneyLeft > 0;
 
   for (const s of live) {
@@ -93,27 +101,78 @@ export function todayCalls(input: {
         });
         continue;
       }
+      if (canBuy && s.verdict === "Buy" && s.chance !== null) {
+        buys.push(buyCall(s.symbol, s.chance));
+        continue;
+      }
+      keeps.push(keepCall(s.symbol, s.chance));
+      continue;
     }
-    if (canBuy && s.verdict === "Buy" && s.chance !== null)
-      buys.push({
-        symbol: s.symbol,
-        action: "buy",
-        chance: s.chance,
-        why: [
-          {
-            en: `A ${inHundred(s.chance)} in 100 chance of beating the Nifty, above our buy line.`,
-            bn: `নিফটিকে হারানোর সম্ভাবনা ১০০-তে ${inHundred(s.chance)}, আমাদের কেনার রেখার উপরে।`,
-          },
-        ],
-      });
+    if (s.chance === null || !["Buy", "Watch", "Hold"].includes(s.verdict)) continue;
+    if (canBuy && s.verdict === "Buy") buys.push(buyCall(s.symbol, s.chance));
+    else closest.push(closestCall(s.symbol, s.chance, s.verdict === "Buy"));
   }
 
   sells.sort(byChance);
   trims.sort((a, b) => b.share - a.share || a.symbol.localeCompare(b.symbol));
   buys.sort((a, b) => (b.chance ?? 0) - (a.chance ?? 0) || a.symbol.localeCompare(b.symbol));
   const calls = [...sells, ...trims.map(({ share: _share, ...c }) => c), ...buys];
-  return { calls, line: headline(sells, trims, buys) };
+  keeps.sort(byChance);
+  closest.sort((a, b) => (b.chance ?? 0) - (a.chance ?? 0) || a.symbol.localeCompare(b.symbol));
+  return {
+    calls,
+    keeps,
+    closest: closest.slice(0, CLOSEST_MAX),
+    line: headline(sells, trims, buys),
+  };
 }
+
+const buyCall = (symbol: string, chance: number): HoldCall => ({
+  symbol,
+  action: "buy",
+  chance,
+  why: [
+    {
+      en: `A ${inHundred(chance)} in 100 chance of beating the Nifty, above our buy line.`,
+      bn: `নিফটিকে হারানোর সম্ভাবনা ১০০-তে ${inHundred(chance)}, আমাদের কেনার রেখার উপরে।`,
+    },
+  ],
+});
+
+const keepCall = (symbol: string, chance: number | null): HoldCall => ({
+  symbol,
+  action: "keep",
+  chance,
+  why: [
+    chance === null
+      ? {
+          en: "No view yet, and nothing says to sell.",
+          bn: "এখনও কোনো মত নেই, আর বেচার কোনো কারণও নেই।",
+        }
+      : {
+          en: `A ${inHundred(chance)} in 100 chance of beating the Nifty; nothing says to sell.`,
+          bn: `নিফটিকে হারানোর সম্ভাবনা ১০০-তে ${inHundred(chance)}; বেচার কোনো কারণ নেই।`,
+        },
+  ],
+});
+
+/** A stock not held that is not a Buy today: either short of the buy line, or rated Buy with no money left. */
+const closestCall = (symbol: string, chance: number, ratedBuy: boolean): HoldCall => ({
+  symbol,
+  action: "closest",
+  chance,
+  why: [
+    ratedBuy
+      ? {
+          en: `Our model likes it (${inHundred(chance)} in 100), but there is no money left this month.`,
+          bn: `আমাদের মডেলের পছন্দ (১০০-তে ${inHundred(chance)}), কিন্তু এই মাসে টাকা বাকি নেই।`,
+        }
+      : {
+          en: `A ${inHundred(chance)} in 100 chance of beating the Nifty, short of our buy line.`,
+          bn: `নিফটিকে হারানোর সম্ভাবনা ১০০-তে ${inHundred(chance)}, আমাদের কেনার রেখার নিচে।`,
+        },
+  ],
+});
 
 /** One sentence per group that has a call: its first stock, and how many more. */
 function headline(sells: HoldCall[], trims: HoldCall[], buys: HoldCall[]): TodayCalls["line"] {

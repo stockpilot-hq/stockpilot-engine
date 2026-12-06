@@ -130,6 +130,33 @@ describe("Today's calls from the screen and the owner's data", () => {
     ]);
   });
 
+  it("carries Keep and Closest to a buy beside the calls, with the stock's own price and name", () => {
+    const l = [
+      ...list,
+      stock("EEE", "INE000E00005", { verdict: "Watch", chance: 0.55 }),
+      stock("FFF", "INE000F00006", { verdict: "Hold", chance: 0.5 }),
+    ];
+    const who = mine({
+      money_left: 0,
+      held: [
+        { symbol: "AAA", isin: "INE000A00001", quantity: 10 },
+        { symbol: "FFF", isin: "INE000F00006", quantity: 1 },
+        { symbol: "BBB", isin: "INE000B00002", quantity: 1 },
+      ],
+      watch: [star("CCC", "INE000C00003"), star("EEE", "INE000E00005")],
+    });
+    const v = todayView({ body: { sections: { stocks: { stocks: l } } } } as never, who);
+    expect(v.calls.map((c) => c.action)).toEqual(["sell"]);
+    expect(v.keeps.map((c) => [c.symbol, c.action, c.held])).toEqual([
+      ["BBB", "keep", true], // weakest chance first (0.45, then 0.5)
+      ["FFF", "keep", true],
+    ]);
+    expect(v.closest.map((c) => [c.symbol, c.name, c.action, c.held])).toEqual([
+      ["CCC", "CCC Mills", "closest", false],
+      ["EEE", "EEE Mills", "closest", false],
+    ]);
+  });
+
   it("says Nothing to do today for an owner with nothing picked, and skips a stock with no call", () => {
     expect(todayCalls(list, owner()).line.kind).toBe("nothing");
     const noCall = [stock("EEE", "INE000E00005", { verdict: null, chance: null, stop_at: null })];

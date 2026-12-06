@@ -219,3 +219,63 @@ describe("the headline", () => {
     expect(trimmed.bn).toMatch(/TTT/);
   });
 });
+
+describe("Keep and Closest to a buy", () => {
+  const run = (stocks: StockDay[], moneyLeft: number | null = 1000) =>
+    todayCalls({ stocks, moneyLeft, cap: 1 });
+  const syms = (xs: { symbol: string }[]) => xs.map((x) => x.symbol);
+
+  it("a held stock with no Sell, Trim or Buy is a Keep, weakest chance first, with a reason in both languages", () => {
+    const { keeps, calls, line } = run([
+      day({ symbol: "AAA", chance: 0.6, held: held(1) }),
+      day({ symbol: "BBB", chance: 0.4, held: held(1) }),
+      day({ symbol: "CCC", verdict: "No view yet", chance: null, held: held(1) }),
+      day({ symbol: "DDD", chance: 0.5 }), // not held: not a Keep
+    ]);
+    expect(syms(keeps)).toEqual(["BBB", "AAA", "CCC"]);
+    expect(keeps.every((k) => k.action === "keep")).toBe(true);
+    expect(keeps[0]?.why[0]?.en).toMatch(/40 in 100/);
+    expect(keeps[2]?.why[0]?.en).toMatch(/No view yet/);
+    for (const k of keeps) for (const w of k.why) expect(w.bn).toMatch(/[ঀ-৿]/);
+    // A Keep is never an action: the headline still says there is nothing to do.
+    expect(calls).toEqual([]);
+    expect(line.kind).toBe("nothing");
+  });
+
+  it("a sold or hidden stock is not also a Keep", () => {
+    const { keeps } = todayCalls({
+      stocks: [
+        day({ symbol: "SEL", verdict: "Sell", chance: 0.2, held: held(1) }),
+        day({ symbol: "HID", held: held(1) }),
+        day({ symbol: "OK", held: held(1) }),
+      ],
+      moneyLeft: 1000,
+      notNow: new Set(["HID"]),
+      cap: 1,
+    });
+    expect(syms(keeps)).toEqual(["OK"]);
+  });
+
+  it("Closest to a buy: stocks not held and not already a Buy, best chance first, at most 5", () => {
+    const stocks = [0.58, 0.57, 0.56, 0.55, 0.54, 0.53, 0.52].map((c, i) =>
+      day({ symbol: `W${i}`, verdict: "Watch", chance: c }),
+    );
+    const { closest } = run([
+      ...stocks,
+      day({ symbol: "BUY", verdict: "Buy", chance: 0.7 }),
+      day({ symbol: "OWN", verdict: "Watch", chance: 0.59, held: held(1) }),
+      day({ symbol: "BAD", verdict: "Sell", chance: 0.9 }),
+      day({ symbol: "NOV", verdict: "No view yet", chance: null }),
+    ]);
+    expect(syms(closest)).toEqual(["W0", "W1", "W2", "W3", "W4"]);
+    expect(closest[0]).toMatchObject({ action: "closest", chance: 0.58 });
+    expect(closest[0]?.why[0]?.en).toMatch(/58 in 100/);
+    expect(closest[0]?.why[0]?.bn).toMatch(/[ঀ-৿]/);
+  });
+
+  it("with no money left a Buy-rated stock waits in Closest and says why", () => {
+    const { closest, calls } = run([day({ symbol: "AAA", verdict: "Buy", chance: 0.6 })], 0);
+    expect(calls).toEqual([]);
+    expect(closest[0]?.why[0]?.en).toMatch(/no money left/i);
+  });
+});
