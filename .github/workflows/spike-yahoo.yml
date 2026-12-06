@@ -1,0 +1,101 @@
+# Throwaway spike (#453): is Yahoo reachable from GitHub runners? Deleted after the run.
+name: spike-yahoo
+on:
+  push:
+    branches: [v41/453]
+    paths: [.github/workflows/spike-yahoo.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Probe
+        shell: python
+        run: |
+          import csv, io, json, time, urllib.request, urllib.error, urllib.parse, http.cookiejar, statistics
+          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+          cj = http.cookiejar.CookieJar()
+          op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+          op.addheaders = [("User-Agent", UA), ("Accept", "*/*"), ("Accept-Language", "en-US,en;q=0.9")]
+          T0 = time.time()
+          def get(url, timeout=20):
+              t = time.time()
+              try:
+                  r = op.open(url, timeout=timeout); body = r.read(); code = r.status
+              except urllib.error.HTTPError as e:
+                  body = e.read(); code = e.code
+              except Exception as e:
+                  return -1, repr(e)[:120], time.time() - t
+              return code, body, time.time() - t
+          def show(tag, code, dt, extra=""):
+              print(f"[{time.time()-T0:7.1f}s] {tag} status={code} {dt*1000:.0f}ms {extra}", flush=True)
+          # symbols
+          syms = []
+          code, body, dt = get("https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv")
+          show("nse-list", code, dt)
+          if code == 200:
+              syms = [r["Symbol"] + ".NS" for r in csv.DictReader(io.StringIO(body.decode()))]
+          if not syms:
+              code, body, dt = get("https://archives.nseindia.com/content/indices/ind_nifty500list.csv")
+              show("nse-list-2", code, dt)
+              if code == 200:
+                  syms = [r["Symbol"] + ".NS" for r in csv.DictReader(io.StringIO(body.decode()))]
+          print("symbols", len(syms))
+          # cookie + crumb
+          for hosturl in ["https://fc.yahoo.com", "https://finance.yahoo.com/quote/RELIANCE.NS"]:
+              code, body, dt = get(hosturl)
+              show("cookie " + hosturl, code, dt, "cookies=" + ",".join(c.name for c in cj))
+              if any(c.name == "A1" for c in cj): break
+          crumb = None
+          for h in ["query1", "query2"]:
+              code, body, dt = get(f"https://{h}.finance.yahoo.com/v1/test/getcrumb")
+              show(f"crumb {h}", code, dt, body.decode()[:20] if code == 200 else str(body)[:100])
+              if code == 200: crumb = body.decode(); break
+          q = lambda s: urllib.parse.quote(s)
+          cr = f"&crumb={q(crumb)}" if crumb else ""
+          def run(name, urls, pace):
+              codes = {}; lats = []; first429 = None; n = 0
+              for u in urls:
+                  code, body, dt = get(u)
+                  n += 1; codes[code] = codes.get(code, 0) + 1; lats.append(dt)
+                  if code == 429 and first429 is None:
+                      first429 = (n, round(time.time() - T0, 1))
+                  if code not in (200,) and n <= 3 or code == 429 and codes[429] <= 2:
+                      print("   sample", code, str(body)[:150], flush=True)
+                  time.sleep(pace)
+              lats.sort()
+              res = dict(test=name, pace=pace, requests=n, codes=codes, first429_at_request=first429,
+                         p50_ms=round(lats[len(lats)//2]*1000), p95_ms=round(lats[int(len(lats)*.95)-1]*1000) if len(lats)>1 else None)
+              print("RESULT", json.dumps(res), flush=True); return res
+          out = []
+          batches = [syms[i:i+20] for i in range(0, min(len(syms), 500), 20)]
+          quote_urls = [f"https://query1.finance.yahoo.com/v7/finance/quote?symbols={q(','.join(b))}{cr}" for b in batches]
+          # sample content check
+          code, body, dt = get(quote_urls[0])
+          if code == 200:
+              rs = json.loads(body)["quoteResponse"]["result"]
+              print("quote sample fields", len(rs), sorted(rs[0].keys())[:60] if rs else None, flush=True)
+          out.append(run("v7 quote 20/batch pace0", quote_urls, 0))
+          time.sleep(60)
+          out.append(run("v7 quote 20/batch pace1s", quote_urls, 1.0))
+          mods = "defaultKeyStatistics,financialData,summaryDetail,price,assetProfile"
+          qs = [f"https://query1.finance.yahoo.com/v10/finance/quoteSummary/{q(s)}?modules={mods}{cr}" for s in syms[:50]]
+          code, body, dt = get(qs[0])
+          if code == 200:
+              r = json.loads(body)["quoteSummary"]["result"][0]
+              print("quoteSummary sample modules", {k: len(v) for k, v in r.items()}, flush=True)
+          out.append(run("v10 quoteSummary x50 pace0", qs, 0))
+          time.sleep(60)
+          out.append(run("v10 quoteSummary x50 pace1s", qs, 1.0))
+          ch = [f"https://query1.finance.yahoo.com/v8/finance/chart/{q(s)}?interval=15m&range=1d" for s in syms[:20]]
+          code, body, dt = get(ch[0])
+          if code == 200:
+              r = json.loads(body)["chart"]["result"][0]
+              print("chart sample points", len(r.get("timestamp", [])), r["meta"].get("regularMarketTime"), flush=True)
+          out.append(run("v8 chart 15m x20 pace0", ch, 0))
+          # query2 host and no-crumb comparison
+          out.append(run("v7 quote no crumb x5", [f"https://query1.finance.yahoo.com/v7/finance/quote?symbols={q(','.join(b))}" for b in batches[:5]], 1.0))
+          print("ALL", json.dumps(out))
