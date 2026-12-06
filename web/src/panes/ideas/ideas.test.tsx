@@ -37,7 +37,22 @@ const ranking = {
     m6: [24, 5, -3],
     m12: [16, 40, -12],
     gap: [0, 8, 30],
+    shadow: [1, 3, 2],
   },
+  families: [
+    {
+      name: "momentum",
+      grade: "A",
+      status: "untested",
+      counted: true,
+      months: 4,
+      ic: null,
+      hit: null,
+      spread: null,
+      t: null,
+    },
+  ],
+  sector_strength: { dates: [], series: [] },
   top: [
     {
       symbol: "AAA",

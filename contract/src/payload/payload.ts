@@ -208,9 +208,40 @@ export const IdeaWhy = z.object({
 });
 export type IdeaWhy = z.infer<typeof IdeaWhy>;
 
-/** `ideas.ranking`: every stock the momentum ranking ranked, best first, as columns (a stock's rank is its place in them) with
+/** A rank Family's past-data result (ADR 0016): `counted` when it has an evidence grade and has not failed; `status` "untested" is too little
+ * history to say. `ic` is the mean rank correlation of its score with the next three months' return, `hit` the share of months it was positive,
+ * `spread` the best fifth of stocks minus the worst fifth in percent, `t` the IC over its standard error. */
+export const RankFamily = z.object({
+  name: z.string().min(1),
+  grade: z.string(),
+  status: z.enum(["passed", "failed", "untested"]),
+  counted: z.boolean(),
+  months: z.number().int().min(0),
+  ic: z.number().nullable(),
+  hit: z.number().nullable(),
+  spread: z.number().nullable(),
+  t: z.number().nullable(),
+});
+export type RankFamily = z.infer<typeof RankFamily>;
+
+/** The sector indices against the Nifty 50, a point a week: `rs` is the index over the Nifty 50, 100 at the first day (null before the index
+ * began), `m6` the six-month rise past the Nifty 50's in percentage points. Strongest first. */
+export const SectorStrength = z.object({
+  dates: z.array(IsoDate),
+  series: z.array(
+    z.object({
+      name: z.string().min(1),
+      m6: z.number().nullable(),
+      rs: z.array(z.number().nullable()),
+    }),
+  ),
+});
+export type SectorStrength = z.infer<typeof SectorStrength>;
+
+/** `ideas.ranking`: every stock the ranking ranked, best first, as columns (a stock's rank is its place in them) with
  * `sector` an index into `sectors` (-1: none known), and the sentence for each of the first stocks (`top`). Figures are percent;
- * `m6` and `m12` are the rise from six and twelve months ago to a month ago, `gap` the distance below the 1-year high. */
+ * `m6` and `m12` are the rise from six and twelve months ago to a month ago, `gap` the distance below the 1-year high; `shadow` is the
+ * stock's place in the shadow rank (every Family, counted or not; 0: none). `families` is each Family's past-data result. */
 export const IdeasRanking = z.object({
   as_of: IsoDate.nullable(),
   universe: z.number().int().min(0),
@@ -225,7 +256,10 @@ export const IdeasRanking = z.object({
     m6: z.array(z.number().nullable()),
     m12: z.array(z.number().nullable()),
     gap: z.array(z.number().nullable()),
+    shadow: z.array(z.number().int()),
   }),
+  families: z.array(RankFamily),
+  sector_strength: SectorStrength,
   top: z.array(z.object({ symbol: z.string().min(1), why: IdeaWhy })),
 });
 export type IdeasRanking = z.infer<typeof IdeasRanking>;

@@ -189,9 +189,9 @@ describe("Watchlist pane", () => {
       "aaa",
       "zzz",
     ]);
-    expect(screen.getByText(/Momentum rank 2/)).toBeTruthy();
-    expect(screen.getByText(/Momentum rank 9/)).toBeTruthy();
-    expect(screen.queryByText(/Momentum rank null/)).toBeNull();
+    expect(screen.getByText(/Rank 2/)).toBeTruthy();
+    expect(screen.getByText(/Rank 9/)).toBeTruthy();
+    expect(screen.queryByText(/Rank null/)).toBeNull();
   });
 
   it("removing a star deletes it through the API", async () => {
