@@ -185,6 +185,12 @@
       "rows_written": 0,
       "_why": "#436: the weekly group (one run a week, 2,600 quoteSummary calls at one a second, about 45 minutes). Its `fundamentals` model table (about 15 rows a stock) is a release asset: no D1 row, no screen, no KV write. The run record and health report are the Job runtime's, counted in 'run records'"
     },
+    "corporate_actions": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "_why": "#438: the whole-market corporate-actions window (one NSE call a normal day, 31 for the 1996 backfill, 1.1 s apart). Its append-only `corporate_actions` model table is a release asset: no D1 row, no screen, no KV write. The run record and health report are the Job runtime's, counted in 'run records'"
+    },
     "results": {
       "platform": true,
       "rows_read": 0,
