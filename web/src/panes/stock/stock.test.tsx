@@ -826,7 +826,7 @@ describe("numbers, facts and filings (#442)", () => {
       },
     ],
   };
-  const RANK = { as_of: "2026-11-27", symbol: "DEMO", rank: 3, of: 500, score: 0.9 };
+  const RANK = { as_of: "2026-11-27", symbol: "DEMO", rank: 3, of: 500, score: 0.9, flags: [] };
   const quiet = {
     "/api/flags": { flags: OPEN },
     "/api/portfolio/trades": { trades: [] },
