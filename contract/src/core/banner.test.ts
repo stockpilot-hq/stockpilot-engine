@@ -37,6 +37,7 @@ describe("banner flags", () => {
       "news",
       "changed",
       "numbers",
+      "risks",
       "facts",
       "filings",
     ])

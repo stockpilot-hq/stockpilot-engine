@@ -11,6 +11,7 @@ import { HoldingSection } from "./HoldingSection";
 import { NewsSection } from "./NewsSection";
 import { NumbersSection } from "./NumbersSection";
 import { ResultsSection } from "./ResultsSection";
+import { RisksSection } from "./RisksSection";
 
 export function StockDetail({ symbol }: { symbol: string }) {
   const sym = symbol.toUpperCase();
@@ -23,7 +24,7 @@ export function StockDetail({ symbol }: { symbol: string }) {
       <AnalyseSection symbol={sym} />
       <ChangedSection symbol={sym} />
       <HoldingSection symbol={sym} />
-      {/* Risks go here (the red-flags ticket). */}
+      <RisksSection symbol={sym} />
       <FactsSection symbol={sym} />
       <ResultsSection symbol={sym} />
       <FilingsSection symbol={sym} />
