@@ -19,6 +19,15 @@ class Policy:
     breaker: int = 5  # consecutive failures that open the circuit for this runner
     headers: Mapping[str, str] = field(default_factory=dict)
     reject: Callable[[object], str | None] | None = None  # a Response -> reason, for a 200 that is an error page
+    halt: tuple[int, ...] = ()  # statuses that mean "slow down" (a 429): the first one opens the circuit at once, so a sweep stops and keeps what arrived
+
+
+@dataclass(frozen=True)
+class Session:
+    """What a signed-in source wants on every request: headers (a cookie) and query parameters (a crumb)."""
+
+    headers: Mapping[str, str] = field(default_factory=dict)
+    params: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -53,6 +62,10 @@ class Source:
     last_day: str | None = None  # the latest day it has files for (an index NSE stopped): a run whose window starts after it asks nothing of it
     symbol_urls: Callable[[str, Window], Iterable[str | Item]] | None = None
     follow: Callable[[Mapping[str, list], Window], Iterable[Item]] | None = None
+    # A source that needs a session (a cookie and a crumb) before it answers: `signin(get)` makes one with `get(url, headers=None)` (paced, one
+    # request) and returns a Session. The client signs in once, rides the Session on every request and signs in again after a 401. The raw layer
+    # keeps the Item's url without the Session, so a stored file's name never holds a crumb.
+    signin: Callable[[Callable[..., object]], Session] | None = None
 
     def items(self, window: Window, symbols: Iterable[str] = (), fetched: Mapping[str, list] | None = None) -> list[Item]:
         if self.last_day and window.start > self.last_day:
