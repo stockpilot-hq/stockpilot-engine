@@ -147,7 +147,7 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "its head and chart sections go into the stock shard screens: KV writes, no database row. #454: it adjusts prices on read from the `corporate_actions` release asset (and the content check reads `prices_yahoo` when a run has it): release reads, no database row, no extra KV write (the chart section gains an optional `tr` column in the same shard)",
+      "_why": "its head and chart sections go into the stock shard screens: KV writes, no database row. #454: it adjusts prices on read from the `corporate_actions` release asset (and the content check reads `prices_yahoo` when a run has it): release reads, no database row, no extra KV write (the chart section gains an optional `tr` column in the same shard). #441: the chart columns `ma2`/`ma10` become `ma50`/`ma200` and gain optional `nf`/`sx` (the Nifty 50 and sector index close a day), same shard, about +25 KB for a 20-year stock (108 KB); it now also reads the `index_levels` model table (a release asset): no database row, no extra KV write",
       "kv_writes": 1
     },
     "news_tag": {

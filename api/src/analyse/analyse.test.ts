@@ -112,8 +112,8 @@ describe("analyse routes", () => {
         l: [null, null],
         c: [10, 11],
         v: [null, null],
-        ma2: [null, null],
-        ma10: [null, null],
+        ma50: [null, null],
+        ma200: [null, null],
       },
       call: CALL,
       news: {

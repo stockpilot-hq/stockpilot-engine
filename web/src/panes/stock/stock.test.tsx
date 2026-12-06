@@ -171,8 +171,8 @@ const CHART = {
   l: [97, 98],
   c: [98, 100],
   v: [4, 5],
-  ma2: [null, null],
-  ma10: [null, null],
+  ma50: [null, null],
+  ma200: [null, null],
 };
 /** A call as the shard carries it (the history's line). */
 const line = (o: Record<string, unknown>) => ({
@@ -527,8 +527,8 @@ describe("helpers", () => {
       l: [null],
       c: [5],
       v: [null],
-      ma2: [null],
-      ma10: [null],
+      ma50: [null],
+      ma200: [null],
     });
     expect(b[0]).toMatchObject({
       open: 5,
