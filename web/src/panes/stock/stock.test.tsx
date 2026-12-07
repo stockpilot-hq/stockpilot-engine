@@ -675,6 +675,19 @@ describe("overlays", () => {
     expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(1);
   });
 
+  it("a live quote is labelled about 15 minutes delayed, with its time; the morning overlay is not", async () => {
+    serve({
+      ...withScreen,
+      "/api/pointer/overlay/prices": {
+        as_of: "2026-11-27",
+        at: "2026-11-27T11:45:00+05:30",
+        prices: { DEMO: { close: 104.5, prev_close: 98 } },
+      },
+    });
+    show();
+    expect(await screen.findByText(/Price about 15 minutes delayed, 11:45 am\./)).toBeTruthy();
+  });
+
   it("a newer day in the overlay adds the chart's next point", async () => {
     serve({
       ...withScreen,

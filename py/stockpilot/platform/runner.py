@@ -150,7 +150,7 @@ def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | No
     other answers land in releases made on demand, which is safe because an existing release is done."""
     wm, _ = _load_state(releases)
     tags: set[str] = set()
-    symbols = _symbols(releases, symbols) if any(s.symbol_urls for j in jobs for s in j.sources.values()) else []
+    symbols = _symbols(releases, symbols) if any(s.per_stock for j in jobs for s in j.sources.values()) else []
     end = _end(end)
     for job in jobs:
         for name, source in job.sources.items():
@@ -197,7 +197,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         raw: dict[str, list[Raw]] = {}
         planned = got = 0
         advance: dict[str, str] = {}
-        symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.symbol_urls for s in job.sources.values()) else []
+        symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.per_stock for s in job.sources.values()) else []
         for name, source in job.sources.items():
             window = _window(source, name, ctx["start"], end, wm)
             items = source.items(window, symbols, raw)

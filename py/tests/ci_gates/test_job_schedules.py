@@ -101,13 +101,48 @@ def test_the_news_refresh_needs_dispatch_and_nothing_else_and_never_calls_run_ym
     assert any("run.yml" in p for p in wt.check({"news.yml": called, "run.yml": wf("run")}))
 
 
-def test_the_timers_are_the_morning_run_and_the_news_refresh():
+QUOTES = {"on": {"schedule": [{"cron": "5,20,35,50 4-9 * * 1-5"}], "workflow_dispatch": None}, "permissions": {"contents": "write"},
+          "concurrency": {"group": "quotes-refresh", "cancel-in-progress": True}}
+
+
+def quotes(step="uv run python -m stockpilot.platform --jobs quotes --refresh", **over):
+    job = {"runs-on": "x", "if": "github.ref == 'refs/heads/main'", "steps": [{"run": step, "env": {"K": "${{ secrets.INGEST_HMAC_KEY }}", "U": "${{ vars.APP_URL }}"}}]}
+    return {"quotes.yml": yaml.safe_dump({"name": "quotes", **{**QUOTES, **over}, "jobs": {"a": job}})}
+
+
+def test_the_live_prices_run_every_15_minutes_in_market_hours_and_write_through_the_door():
+    assert wt.check(quotes()) == []
+
+
+def test_the_live_prices_fail_on_another_time_wider_permissions_cloudflare_or_a_production_read():
+    assert any("5,20,35,50 4-9 * * 1-5" in p for p in wt.check(quotes(on={"schedule": [{"cron": "*/5 * * * *"}], "workflow_dispatch": None})))
+    assert any("5,20,35,50 4-9 * * 1-5" in p for p in wt.check(quotes(on={"schedule": [{"cron": "5,20,35,50 4-9 * * 1-5"}, {"cron": "0 * * * *"}], "workflow_dispatch": None})))
+    assert wt.check(quotes(permissions={"contents": "write", "actions": "write"}))
+    assert any("Cloudflare" in p for p in wt.check(quotes(step="echo ${{ secrets.CF_API_TOKEN }}")))
+    assert any("reads production" in p for p in wt.check(quotes(step="curl $U/api/status")))
+
+
+def test_the_live_prices_have_their_own_concurrency_group_that_cancels_a_run_still_going():
+    assert any("concurrency" in p for p in wt.check(quotes(concurrency={"group": "news-refresh", "cancel-in-progress": True})))
+    assert any("concurrency" in p for p in wt.check(quotes(concurrency={"group": "quotes-refresh", "cancel-in-progress": False})))
+    assert any("concurrency" in p for p in wt.check(quotes(concurrency=None)))
+
+
+def test_the_live_prices_need_dispatch_and_nothing_else_never_call_another_workflow_and_need_no_model_token():
+    assert wt.check(quotes(on={"schedule": [{"cron": "5,20,35,50 4-9 * * 1-5"}]}))
+    called = yaml.safe_dump({"name": "quotes", **QUOTES, "jobs": {"a": {"uses": "./.github/workflows/run.yml"}}})
+    assert any("run.yml" in p for p in wt.check({"quotes.yml": called, "run.yml": wf("run")}))
+    job = {"runs-on": "x", "if": "github.ref == 'refs/heads/main'", "environment": "models", "steps": [{"run": "true"}]}
+    assert any("models" in p for p in wt.check({"quotes.yml": yaml.safe_dump({"name": "quotes", **QUOTES, "jobs": {"a": job}})}))
+
+
+def test_the_timers_are_the_morning_run_the_news_refresh_and_the_live_prices():
     crons = {}
     for p in WORKFLOWS.glob("*.y*ml"):
         found = wt._crons(yaml.safe_load(p.read_text()))
         if found:
             crons[p.name] = found
-    assert crons == {"morning.yml": ["10 2 * * *"], "news.yml": ["*/15 4-9 * * 1-5"]}
+    assert crons == {"morning.yml": ["10 2 * * *"], "news.yml": ["*/15 4-9 * * 1-5"], "quotes.yml": ["5,20,35,50 4-9 * * 1-5"]}
 
 
 def test_no_job_workflow_has_a_schedule():

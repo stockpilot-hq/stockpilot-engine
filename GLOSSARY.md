@@ -313,6 +313,10 @@ _Avoid_: news log
 The 15-minute run of the `events` and `news_tag` Jobs in market hours (`news.yml`, 09:30 to 15:15 IST, weekdays). It fetches the feeds again, tags only stories not yet tagged (at most 40 a run), and writes the `news-latest` Overlay (Market's news section as it stands, with `ranked_at`, the time Market & News shows as "Updated") through the signed door when a story arrived. It writes no screen and no run pointer, and keeps no raw file.
 _Avoid_: news tick, news poll
 
+**Live prices**:
+The 15-minute run of the `quotes` Job in market hours (`quotes.yml`, 09:35 to 15:20 IST, weekdays). It asks Yahoo for a delayed quote of every listed NSE stock (20 a call, one call a second) and writes the `prices` Overlay, with `at` (the time of the newest quote), through the signed door when a quote changed. Screens label the price "about 15 minutes delayed" with that time. If the source fails the run fails and writes nothing, so a screen keeps the last close and its date. BSE-only stocks are not quoted.
+_Avoid_: tick, price poll, real-time prices
+
 **Neighbour**:
 A stock linked to another by the same industry, by prices that move together, or by being held by the same funds or index. Each link has a strength. An Event on one stock flags its Neighbours as possibly affected.
 _Avoid_: peer, comp

@@ -25,6 +25,10 @@ describe("overlays", () => {
     const prices = { as_of: "2026-12-03", prices: { AAA: { close: 10.5, prev_close: null } } };
     expect(PricesOverlay.parse(prices)).toEqual(prices);
     expect(() => PricesOverlay.parse({ as_of: "x", prices: {} })).toThrow();
+    // a live quote (#449) says when it was read; the morning overlay has no time
+    const live = { ...prices, at: "2026-12-03T11:45:00+05:30" };
+    expect(PricesOverlay.parse(live)).toEqual(live);
+    expect(() => PricesOverlay.parse({ ...prices, at: "yesterday" })).toThrow();
     const call = {
       symbol: "AAA",
       day: "2026-12-04",

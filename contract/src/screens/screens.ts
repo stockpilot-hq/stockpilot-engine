@@ -123,10 +123,12 @@ export type StockShardScreen = z.infer<typeof StockShardScreen>;
  *  formats are in `keys/keys.ts`. */
 export const overlayPath = (name: string) => `/api/pointer/overlay/${encodeURIComponent(name)}`;
 
-/** The latest price of every stock, laid over the screens by the client. */
+/** The latest price of every stock, laid over the screens by the client. The morning run writes the last close; from #449 the 15-minute
+ *  quotes job rewrites it with delayed quotes and `at`, the IST time they were read, so the screen can say how old a price is. */
 export const PRICES_OVERLAY = "prices";
 export const PricesOverlay = z.object({
   as_of: IsoDate,
+  at: IstTime.optional(),
   prices: z.record(z.string(), z.object({ close: z.number(), prev_close: z.number().nullable() })),
 });
 export type PricesOverlay = z.infer<typeof PricesOverlay>;
@@ -150,6 +152,7 @@ export type NewsLatest = z.infer<typeof NewsLatest>;
 
 /** The shapes the Jobs' overlays are checked against in Python (`pnpm gen` writes each as `overlay.<name>.schema.json`). */
 export const OVERLAY_SHAPES = {
+  prices: PricesOverlay,
   news_days: NewsDays,
   news_day: NewsDay,
   news_latest: NewsLatest,

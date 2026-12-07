@@ -261,15 +261,10 @@ def publish_screens(store, sink, run: str, overlay_builders=()) -> bool:
     sent = store.get(MODEL_TAG, SCREENS_SENT)
     if not screens:
         return False
-    overlays, remember = _changed_overlays(store, overlay_builders)
     unchanged = bool(sent) and json.loads(sent)["hash"] == digest
-    if unchanged and not overlays:
-        return False
     if unchanged:
-        for name in sorted(overlays):
-            publish_overlay(sink, name, overlays[name])
-        store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(remember, sort_keys=True).encode())
-        return True
+        return bool(publish_overlays(store, sink, overlay_builders))
+    overlays, remember = _changed_overlays(store, overlay_builders)
     prices = prices_overlay(store)
     marks = None
     if "today" in screens:  # marks are about stocks: no Today screen, no marks
@@ -280,7 +275,9 @@ def publish_screens(store, sink, run: str, overlay_builders=()) -> bool:
     publish_run(sink, run, screens, laid or None)
     if marks:
         store.put(MODEL_TAG, MARKS_STATE, json.dumps(marks, sort_keys=True).encode())
-    if overlays:
+    if prices and "prices" not in overlays:  # this run's own prices (the last close) replaced any live quotes: those must go out again
+        remember = {k: v for k, v in remember.items() if k != "prices"}
+    if overlays or prices:
         store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(remember, sort_keys=True).encode())
     store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": digest, "run": run}).encode())
     return True

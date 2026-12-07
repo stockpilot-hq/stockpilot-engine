@@ -131,6 +131,17 @@ it("shows the prices overlay's price in the rows when it is of the screen's day 
   expect(within(list()).getByText(/102/)).toBeTruthy(); // no overlay entry: the screen's own
 });
 
+it("says the rows' prices are about 15 minutes delayed, with the time, when the overlay is a live quote", async () => {
+  mount([stock(1, { price: 101, prev: 100 })], {
+    "/api/pointer/overlay/prices": {
+      as_of: "2026-12-04",
+      at: "2026-12-04T11:45:00+05:30",
+      prices: { S1: { close: 150, prev_close: 120 } },
+    },
+  });
+  expect(await screen.findByText("Prices about 15 minutes delayed, 11:45 am.")).toBeTruthy();
+});
+
 it("keeps the screen's price when the overlay is of an older day", async () => {
   mount([stock(1, { price: 101 })], {
     "/api/pointer/overlay/prices": {

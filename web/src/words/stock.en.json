@@ -54,6 +54,7 @@
   "d.range": "Our range for {m} months: {low} to {high}.",
   "d.none": "Pick a stock from Today, Holdings or Watchlist, or search for one above.",
   "d.priceOn": "Price from {day}.",
+  "d.priceLive": "Price about 15 minutes delayed, {time}.",
   "hold.none": "We do not hold this stock.",
   "hold.sentence": "We hold {q} shares, bought at {avg} each on average.",
   "hold.qty": "Shares held",

@@ -220,3 +220,21 @@ def test_a_platform_run_can_publish_only_its_overlays(tmp_path):
     [rep] = run([replace(job("movers", MOVERS), overlays=_days("news-latest"))], releases=DirReleases(tmp_path), env={}, payload_sink=sink, refresh=True)
     assert rep.ok, rep.error
     assert sink.keys() == ["pointer:overlay:news-latest"]  # no screen, no run pointer
+
+
+def test_the_morning_prices_overlay_makes_the_next_live_quotes_go_out_even_if_they_did_not_change(tmp_path):
+    """The morning run overwrites the `prices` overlay with the last close. A live quote identical to the one sent before it must be sent again."""
+    from stockpilot.platform import screens
+
+    rel, store = DirReleases(tmp_path), Store()
+    publish(rel, job("movers", MOVERS), [], lambda: "t1")
+
+    def live(model):
+        return {"prices": {"as_of": "2026-12-03", "prices": {"AAA": {"close": 11.0, "prev_close": 10.0}}}}
+
+    screens.publish_overlays(rel, store, [live])
+    head = {"as_of": "2026-12-03", "symbol": "AAA", "name": "A", "isin": "X", "exchange": "NSE", "close": 10.5, "prev_close": 10.0, "delivery_pct": None}
+    screens._keep_in_shards(rel, "head", {"AAA": head})
+    assert publish_screens(rel, store, "r1") is True and store.keys()[-2:] == ["pointer:overlay:prices", "pointer:run"]  # the morning run's own prices
+    store.puts.clear()
+    assert screens.publish_overlays(rel, store, [live]) == 1 and store.keys() == ["pointer:overlay:prices"]

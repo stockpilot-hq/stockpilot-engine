@@ -1,5 +1,5 @@
 // Header and price with the watch star.
-import { dayMove, money, pct, shortDay } from "../../format";
+import { clock, dayMove, money, pct, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { priceNow, usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
@@ -99,7 +99,9 @@ function Head({ symbol }: { symbol: string }) {
                     </span>
                   )}
                   {day === null ? "" : " · "}
-                  {t("stock.d.priceOn").replace("{day}", shortDay(now.as_of))}
+                  {"at" in now && now.at
+                    ? t("stock.d.priceLive").replace("{time}", clock(now.at).replace(" ", "\u00a0"))
+                    : t("stock.d.priceOn").replace("{day}", shortDay(now.as_of))}
                 </p>
               </div>
             </header>
