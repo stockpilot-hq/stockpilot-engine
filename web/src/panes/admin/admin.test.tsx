@@ -132,3 +132,48 @@ it("Try again dispatches the Job and the card shows it as requested", async () =
     ),
   );
 });
+
+it("the Limits card shows KV and D1 use, the time to reset and today's model calls", async () => {
+  const meter = (used: number, limit: number) => ({ used, limit });
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/admin") return Response.json(overview);
+    if (url === "/api/admin/limits")
+      return Response.json({
+        available: true,
+        kv_reads: meter(800, 100_000),
+        kv_writes: meter(120, 1_000),
+        d1_rows_read: meter(1_500, 5_000_000),
+        d1_rows_written: meter(30, 100_000),
+        resets_in_minutes: 135,
+        model_calls: 65,
+      });
+    return Response.json({ ok: true });
+  });
+  await mount(fetchMock);
+  const card = await screen.findByTestId("admin-limits");
+  await waitFor(() => expect(card.textContent).toContain("120 of 1,000"));
+  expect(card.textContent).toContain("KV reads800 of 1,00,000");
+  expect(card.textContent).toContain("D1 rows read1,500 of 50,00,000");
+  expect(card.textContent).toContain("2 h 15 min");
+  expect(card.textContent).toContain("Model calls today65");
+});
+
+it("the Limits card says so when analytics cannot be read", async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/admin") return Response.json(overview);
+    if (url === "/api/admin/limits")
+      return Response.json({
+        available: false,
+        kv_reads: null,
+        kv_writes: null,
+        d1_rows_read: null,
+        d1_rows_written: null,
+        resets_in_minutes: 30,
+        model_calls: 0,
+      });
+    return Response.json({ ok: true });
+  });
+  await mount(fetchMock);
+  const card = await screen.findByTestId("admin-limits");
+  await waitFor(() => expect(card.textContent).toContain("Cloudflare usage is not available"));
+});

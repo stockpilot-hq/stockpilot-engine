@@ -6,6 +6,10 @@ compatibility_date = "2026-11-01"
 preview_urls = true
 keep_vars = true  # a deploy must not wipe SITE_URL and CF_ACCOUNT_ID set in the dashboard
 
+# Cron triggers (free plan: at most 5). They only dispatch GitHub runs; the schedule is `api/src/cron.ts`, and a test keeps this list equal to it.
+[triggers]
+crons = ["10 2 * * *", "30 0 * * 6", "0 1 * * *", "*/15 4-9 * * 1-5", "5,20,35,50 4-9 * * 1-5"]
+
 # Smart Placement: run the Worker near the database, which a screen reads several times.
 [placement]
 mode = "smart"

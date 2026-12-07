@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
+
+from stockpilot.io.clock import ist_text
 
 from stockpilot.runtime.client import JobClient
 
@@ -45,6 +47,21 @@ def render(reports: list[JobReport]) -> str:
             lines.append("     earliest day: " + ", ".join(f"{s} {d}" for s, d in r.earliest.items()))
         lines.extend(gap_lines(r.gaps))
     return "\n".join(lines)
+
+
+def timing_line(scheduled: str, started: datetime) -> str:
+    """When the run was due and when it began, in IST. `scheduled` is the ISO time the Worker's cron passed (empty: GitHub's own schedule or a hand dispatch)."""
+    if not scheduled:
+        return f"scheduled: not given (GitHub's schedule or by hand), started {ist_text(started)}"
+    due = datetime.fromisoformat(scheduled.replace("Z", "+00:00"))
+    late = (started - due).total_seconds() / 60
+    return f"scheduled {ist_text(due)}, started {ist_text(started)} ({late:.1f} minutes late)"
+
+
+def usage_line(kv_writes: int, model_calls: int, seconds: float, dry: bool = False) -> str:
+    """What the run spent, measured: the screen-store (KV) writes, the model calls, the minutes."""
+    kv = f"KV writes {kv_writes} (a real run would write this many)" if dry else f"KV writes {kv_writes}"
+    return f"usage: {kv}, model calls {model_calls}, minutes {seconds / 60:.1f}"
 
 
 GAP_RANGES_SHOWN = 30

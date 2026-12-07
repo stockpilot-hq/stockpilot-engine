@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istText } from "../app";
 import { TICKET_REPO } from "../feedback/feedback";
+import { limitsReader } from "../monitor/limits";
 import { tracker } from "../secrets/routes";
 import { adminJobs, requestJob } from "./jobs";
 
@@ -22,8 +23,13 @@ export function adminRoutes(
   ctx: Ctx,
   botOf: () => GithubBot | undefined = () =>
     githubFromEnv(ctx.env as Record<string, string | undefined>),
+  analytics?: typeof fetch,
 ) {
   const app = new Hono();
+  const limits = limitsReader(analytics);
+
+  // The Limits card: read when Admin opens, held 10 minutes in memory (api/src/monitor/limits.ts).
+  app.get("/api/admin/limits", ctx.guard.person, async (c) => c.json(await limits.read(ctx)));
 
   app.get("/api/admin", ctx.guard.person, async (c) => {
     const now = ctx.now();

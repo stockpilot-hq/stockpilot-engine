@@ -167,9 +167,9 @@
     },
     "model_read": {
       "platform": true,
-      "rows_read": 30,
-      "rows_written": 30,
-      "_why": "#447 (ADR 0028): the model reads at most 30 stocks a day (`DAILY_CAP`, Haiku), each through the Worker's answer gate: one cache lookup and one cache row, so 30 read and 30 written. Its `model_views` history is a release asset (a file a day), no other D1 row. #459: each stock's newest read goes into the stock shard screens as the `view` section (under 1.5 KB a stock, at most about 30 new reads a day, same shards, one KV write like every Job with a stock section), and `stock_list` rows gain the read's word, day and two-views mark (about 60 bytes on the stocks read, no extra read or write)",
+      "rows_read": 150,
+      "rows_written": 150,
+      "_why": "#447 (ADR 0028): the model reads every holding, watched stock and top 20 Idea each morning, plus triggered stocks, at most `RUN_CAP` (150) stocks a run (Haiku), each through the Worker's answer gate: one cache lookup and one cache row, so 150 read and 150 written at most (#517). Its `model_views` history is a release asset (a file a day), no other D1 row. #459: each stock's newest read goes into the stock shard screens as the `view` section (under 1.5 KB a stock, at most `RUN_CAP` new reads a run, same shards, one KV write like every Job with a stock section), and `stock_list` rows gain the read's word, day and two-views mark (about 60 bytes on the stocks read, no extra read or write)",
       "kv_writes": 1
     },
     "stock_list": {
@@ -261,7 +261,7 @@
       "rows_read": 0,
       "rows_written": 0,
       "kv_writes": 200,
-      "_why": "#408, #409 (ADR 0020), #426: a platform run writes every screen it holds and then the run pointer through the signed `POST /api/screens/put`, one KV write each, only when a screen changed: 192 stock shards (`config/screens.json`) plus about 8 other screens and the pointer, so about 200 for the morning run (one run a day is planned; a rerun that changes a screen writes them all again, inside the free 1,000). Raising the shard count raises this line one for one. Overlay updates are in `overlays`"
+      "_why": "#408, #409 (ADR 0020), #426, #502, #515: a platform run writes through the signed `POST /api/screens/put`, one KV write each, only the screens whose content changed since the run before (the run pointer lists the run that holds each screen), then the run pointer: the first run of a day rewrites nearly every stock shard (192 shards, `config/screens.json`, their heads move daily) plus about 8 other screens and the pointer, so about 200; a rerun of identical data writes none (only a changed overlay), and a rerun that changes one screen writes that screen, the prices overlay and the pointer, about 3. Raising the shard count raises the first-run line one for one. Overlay updates are in `overlays`. Before writing, the publish reads today's KV writes from Cloudflare analytics and holds itself (the run stays green, its summary says `held: quota, resets in X h`) when today's writes plus the planned ones would pass 90% of the free 1,000"
     }
   },
   "overlays": {

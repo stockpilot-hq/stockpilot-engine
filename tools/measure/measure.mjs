@@ -4,14 +4,35 @@
 // Usage: APP_URL=... SP_BOT_KEY=... CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node tools/measure/measure.mjs [--shard stock-NN] [--settle-seconds 120]
 import { readFileSync } from "node:fs";
 import { dailyTotals } from "../budget-ledger/ledger.ts";
-import { signIn, TABS } from "../live-check/live-check.mjs";
+
+export const TABS = ["today", "watchlist", "ideas", "market"];
+
+/** Pure: the run whose address holds screen `name` now. A publish writes only the screens that changed, so the pointer lists where each is (#502). */
+export const screenRunOf = (pointer, name) => pointer?.screens?.[name] ?? pointer?.run;
+
+/** Sign in with the bot key; returns the session cookie and a JSON `get(path)` that sends it. */
+export async function signIn(base, botKey) {
+  const login = await fetch(`${base}/login/bot`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${botKey}` },
+  });
+  if (!login.ok) throw new Error(`bot sign-in answered ${login.status}`);
+  const cookie = (login.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+  const get = async (path) => {
+    const r = await fetch(`${base}${path}`, { headers: { cookie } });
+    return { status: r.status, body: r.ok ? await r.json().catch(() => null) : null };
+  };
+  return { cookie, get };
+}
 
 const MAX_REQUESTS = 100;
 const MAX_D1_ROWS = 100;
 const IMMUTABLE = "immutable";
 
-/** Pure: the opens, in order. Each is read cold, then warm at the same address; the pointer's warm read is conditional on its ETag. */
-export function openPlan(run, shard) {
+/** Pure: the opens, in order. Each is read cold, then warm at the same address; the pointer's warm read is conditional on its ETag.
+ * `pointer` is the run pointer, or a run name when every screen is at it; a screen is opened at the run the pointer lists for it (#502). */
+export function openPlan(pointer, shard) {
+  const at = (name) => screenRunOf(typeof pointer === "string" ? { run: pointer } : pointer, name);
   // The shard comes from a dispatch input and rides with the bot cookie: only a stock shard name may reach the URL.
   if (!/^stock-\d{2,3}$/.test(shard)) throw new Error("shard must look like stock-00");
   const twice = (name, path) => [
@@ -20,8 +41,8 @@ export function openPlan(run, shard) {
   ];
   return [
     ...twice("pointer", "/api/pointer/run"),
-    ...TABS.flatMap((t) => twice(t, `/api/screen/${run}/${t}`)),
-    ...twice(shard, `/api/screen/${run}/${shard}`),
+    ...TABS.flatMap((t) => twice(t, `/api/screen/${at(t)}/${t}`)),
+    ...twice(shard, `/api/screen/${at(shard)}/${shard}`),
     ...twice("prices", "/api/pointer/overlay/prices"),
   ];
 }
@@ -144,7 +165,7 @@ async function main() {
   const shard = arg("--shard", "stock-00");
   const samples = [];
   let etag = null;
-  for (const step of openPlan(pointer.run, shard)) {
+  for (const step of openPlan(pointer, shard)) {
     const o = await open(base, cookie, step, etag);
     if (step.label === "pointer cold") etag = o.etag;
     samples.push(o.sample);

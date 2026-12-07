@@ -52,6 +52,7 @@ function AdminPane() {
           asks={a.asks.data}
           tickets={a.tickets.data}
           state={a.state.data}
+          limits={a.limits.data}
           again={a.again}
         />
       ) : null}

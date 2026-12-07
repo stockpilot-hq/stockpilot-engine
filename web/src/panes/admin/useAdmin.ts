@@ -1,5 +1,6 @@
 // Admin's data: one hook for every read and the one write helper the cards share.
 import {
+  AdminLimits,
   type AdminOverview,
   type AdminState,
   AdminTickets,
@@ -50,6 +51,12 @@ export function useAdmin() {
       queryKey: ["admin-tickets"],
       queryFn: async () => AdminTickets.parse(await call("/api/admin/tickets")),
       refetchInterval: 60_000,
+      retry: false,
+    }),
+    // The Worker caches the analytics read for 10 minutes; opening Admin asks once and the card does not poll.
+    limits: useQuery({
+      queryKey: ["admin-limits"],
+      queryFn: async () => AdminLimits.parse(await call("/api/admin/limits")),
       retry: false,
     }),
     monitor: useQuery({

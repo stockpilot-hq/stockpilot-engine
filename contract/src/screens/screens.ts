@@ -162,8 +162,16 @@ export const OVERLAY_SHAPES = {
 export const AnalyseOverlay = AnalyseStored;
 export type AnalyseOverlay = AnalyseStored;
 
-export const RunPointer = z.object({ run: z.string().min(1) });
+/** The run pointer: the newest publish, and per screen the run whose address holds its content now. A publish writes only the screens that
+ *  changed (#502), so an unchanged one stays where an older run put it; a pointer without the list (before #502) holds every screen at `run`. */
+export const RunPointer = z.object({
+  run: z.string().min(1),
+  screens: z.record(z.string(), z.string().min(1)).optional(),
+});
 export type RunPointer = z.infer<typeof RunPointer>;
+/** The run to ask for screen `name`: the one the pointer lists for it, else the pointer's own run. */
+export const screenRun = (pointer: RunPointer, name: string): string =>
+  pointer.screens?.[name] ?? pointer.run;
 export const RUN_POINTER_PATH = "/api/pointer/run";
 
 /** What the browser needs to turn a shared screen into this owner's view: the watchlist, the stocks held now (summed over accounts), the

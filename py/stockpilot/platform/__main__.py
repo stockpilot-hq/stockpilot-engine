@@ -5,16 +5,20 @@ import importlib
 import os
 import sys
 import tempfile
+import time
 
 from stockpilot.io.clock import ist_now
 from stockpilot.io.door import Door
+from stockpilot.model import client as model_client
 
 from . import Job, content_check, registry, run
 from .fanout import parse_leg
-from .model_store import SharedFolder
+from .model_store import DryStore, SharedFolder
+from .quota import CloudflareKvUsage, QuotaGuard
 from .releases import DirReleases, GithubReleases
-from .report import render
+from .report import render, timing_line, usage_line
 from .runner import plan_tags
+from .screens import CountingSink, current_screens
 
 
 def load(names: list[str]) -> list[Job]:
@@ -59,7 +63,16 @@ def _told(report) -> None:
     print(f"{'ok  ' if report.ok else 'FAIL'} {report.name} in {report.seconds:.1f}s", file=sys.stderr, flush=True)
 
 
-def main(argv: list[str] | None = None) -> int:
+def _env_quota() -> QuotaGuard | None:
+    """The guard over Cloudflare's analytics when the read-only analytics token and account are in the environment, else None (no check)."""
+    token, account = os.environ.get("CF_ANALYTICS_TOKEN"), os.environ.get("CF_ACCOUNT_ID")
+    return QuotaGuard(CloudflareKvUsage(token, account)) if token and account else None
+
+
+def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None = None) -> int:
+    """`remote` is the real model store (default: the repo's GitHub releases); `quota` the KV quota guard (default: from CF_ANALYTICS_TOKEN and
+    CF_ACCOUNT_ID, none without them); tests pass fakes."""
+    started, calls_before, started_at = time.monotonic(), model_client.calls_made(), ist_now()
     ap = argparse.ArgumentParser(prog="stockpilot.platform")
     ap.add_argument("--jobs", default="prices_nse", help="comma list of Jobs and groups in config/jobs.json (the morning run is `--jobs morning`)")
     ap.add_argument("--subject", default="all", help="a runtime Job's subject (Analyse: the symbol; Documents: the upload id)")
@@ -71,12 +84,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--merge", action="store_true", help="the run after the legs: fetch what is missing, transform, publish")
     ap.add_argument("--symbols", default="", help="comma list of NSE symbols for per-stock sources (default: every listed stock on the master list)")
     ap.add_argument("--ensure-releases", action="store_true", help="create every raw release the run writes, then stop (the plan job, before the legs)")
+    ap.add_argument("--scheduled", default="", help="the time the run was due (ISO, from the Worker's cron); the summary prints it beside the start time")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--job-minutes", type=float, default=0, help="a platform Job still running after this long is failed as timed out and the rest go on (0: no limit, for backfills)")
     ap.add_argument("--run-minutes", type=float, default=0, help="the whole run's time box: past it the stacks are dumped and the run exits non-zero (0: no limit)")
     ap.add_argument("--refresh", action="store_true",
                     help="the 15-minute news refresh between runs: fetch again what is kept for today, keep no raw file, send only the overlays that changed through the door")
     ap.add_argument("--local", default=None, help="a folder to use instead of GitHub releases (full local run)")
+    ap.add_argument("--dry", action="store_true",
+                    help="work on a local copy of the real store, run the Jobs and the content checks, publish nothing to releases, KV or D1; the summary says what a real run would have written")
     a = ap.parse_args(argv)
     try:
         names = registry.expand([j for j in a.jobs.split(",") if j])
@@ -88,8 +104,14 @@ def main(argv: list[str] | None = None) -> int:
     if a.plan:
         print(f"environment={registry.environment_for(names)}\nfetches={'true' if on_platform else 'false'}")
         return 0
-    store = DirReleases(a.local) if a.local else SharedFolder(GithubReleases(os.environ["GITHUB_REPOSITORY"]), os.environ.get("STOCKPILOT_MODEL_DIR") or tempfile.mkdtemp(prefix="model-"))
+    folder = os.environ.get("STOCKPILOT_MODEL_DIR") or tempfile.mkdtemp(prefix="model-")
+    if a.local:
+        store = DirReleases(a.local)
+    else:
+        real = remote or GithubReleases(os.environ["GITHUB_REPOSITORY"])
+        store = DryStore(real, folder) if a.dry else SharedFolder(real, folder)
     symbols = [s for s in a.symbols.split(",") if s]
+    quota = quota or _env_quota()
     if a.ensure_releases:
         tags = plan_tags(load(on_platform), store, a.start or None, a.end or None, symbols)
         store.ensure_all(tags)
@@ -98,7 +120,14 @@ def main(argv: list[str] | None = None) -> int:
     if a.leg and not on_platform:
         return 0
     door = sink = None
-    if os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY") and not a.leg:
+    if a.dry:  # no door at all: no KV write, no D1 report, no runtime Job (they write through it)
+        if a.leg:
+            return 0
+        sink = CountingSink(f"dry-{ist_now():%Y%m%d%H%M%S}")
+        if on_runtime:
+            print(f"dry run: runtime Jobs skipped (they write through the door): {', '.join(on_runtime)}", file=sys.stderr, flush=True)
+            on_runtime = []
+    elif os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY") and not a.leg:
         door = Door.from_env()
         from stockpilot.runtime.client import JobClient
 
@@ -108,8 +137,19 @@ def main(argv: list[str] | None = None) -> int:
     ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None)
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
-                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh)
+                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh, quota=quota)
+    if not a.leg:
+        print(timing_line(a.scheduled, started_at))
     print(render(reports))
+    if quota and quota.summary():  # a held publish stays green; the summary says it and when the quota resets
+        print(quota.summary())
+    if sink is not None and any(r.name == "stock_call" and r.ok for r in reports):  # the answer has content: the day's calls by verdict
+        counts = content_check.verdict_counts(current_screens(store))
+        print("verdicts: " + ", ".join(f"{k} {n}" for k, n in sorted(counts.items())))
+    if not a.leg:  # the usage is measured, dry or not: KV writes the run made, model calls it made, minutes it took
+        print(usage_line(getattr(sink, "writes", 0), model_client.calls_made() - calls_before, time.monotonic() - started, dry=a.dry))
+        if a.dry:
+            print("dry run: nothing was published (no release, no KV, no D1 write)")
     checked = sink is not None and on_platform and not a.refresh  # a run that publishes screens is checked on what it left; a refresh leaves none
     content = content_check.problems(store, a.end or ist_now().date().isoformat(), set(names)) if checked else []
     for problem in content:

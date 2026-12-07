@@ -3,21 +3,29 @@
 import { type Ctx, istText } from "../app";
 import { readHealth, writeHealth } from "../controls/controls";
 
-export type Usage = { rowsRead: number; rowsWritten: number; requests: number };
+export type Usage = {
+  rowsRead: number;
+  rowsWritten: number;
+  requests: number;
+  kvReads: number;
+  kvWrites: number;
+};
 type Where = Pick<Ctx, "d1" | "env" | "now">;
 
 const QUERY = `query($acc:String!,$from:Time!,$to:Time!){viewer{accounts(filter:{accountTag:$acc}){
  d1:d1AnalyticsAdaptiveGroups(limit:1,filter:{datetime_geq:$from,datetime_lt:$to}){sum{rowsRead rowsWritten}}
- w:workersInvocationsAdaptive(limit:1,filter:{datetime_geq:$from,datetime_lt:$to}){sum{requests}}}}}`;
+ w:workersInvocationsAdaptive(limit:1,filter:{datetime_geq:$from,datetime_lt:$to}){sum{requests}}
+ kv:kvOperationsAdaptiveGroups(limit:10,filter:{datetime_geq:$from,datetime_lt:$to}){dimensions{actionType} sum{requests}}}}}`;
 
 export async function readCloudflareUsage(
   env: { CF_ACCOUNT_ID?: string; CF_ANALYTICS_TOKEN?: string },
   now: Date,
   f: typeof fetch = fetch,
+  since?: Date,
 ): Promise<Usage> {
   if (!env.CF_ACCOUNT_ID || !env.CF_ANALYTICS_TOKEN) throw new Error("analytics token not set");
   const to = new Date(now);
-  const from = new Date(now.getTime() - 24 * 3600_000);
+  const from = since ?? new Date(now.getTime() - 24 * 3600_000);
   const res = await f("https://api.cloudflare.com/client/v4/graphql", {
     method: "POST",
     headers: {
@@ -36,13 +44,20 @@ export async function readCloudflareUsage(
         accounts?: {
           d1?: { sum: { rowsRead: number; rowsWritten: number } }[];
           w?: { sum: { requests: number } }[];
+          kv?: { dimensions: { actionType: string }; sum: { requests: number } }[];
         }[];
       };
     };
   };
   const a = j.data?.viewer?.accounts?.[0];
   if (!a) throw new Error("analytics returned no account");
+  const kv = (action: string) =>
+    (a.kv ?? [])
+      .filter((g) => g.dimensions.actionType === action)
+      .reduce((n, g) => n + g.sum.requests, 0);
   return {
+    kvReads: kv("read"),
+    kvWrites: kv("write"),
     rowsRead: a.d1?.[0]?.sum.rowsRead ?? 0,
     rowsWritten: a.d1?.[0]?.sum.rowsWritten ?? 0,
     requests: a.w?.[0]?.sum.requests ?? 0,

@@ -50,7 +50,7 @@ def nse_urls(window: Window):
 
 
 # The BSE feed holds only recent days: one fetch a run, kept raw under the run's day.
-SOURCES = [Source("x9", nse_urls, NSE_POLICY), Source("b2", [BSE_FEED], BSE_POLICY)]
+SOURCES = [Source("x9", nse_urls, NSE_POLICY, fills_today=True), Source("b2", [BSE_FEED], BSE_POLICY)]
 
 BSE_TITLE = re.compile(r"^(?P<company>.+?)\s+-\s+(?P<code>\d{5,6})\s+-\s+(?P<subject>.+)$", re.DOTALL)
 

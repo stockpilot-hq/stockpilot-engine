@@ -53,6 +53,24 @@ it("leaves out a stock no shard holds, and a shard that is not stored", async ()
   expect([...got.keys()]).toEqual(["TCS"]);
 });
 
+it("reads a shard the last publish did not rewrite at the run the pointer lists for it (#502)", async () => {
+  const kv = memoryKv();
+  const store = kvScreenStore(kv);
+  const name = stockScreenName("TCS");
+  await store.put(RUN_POINTER_KEY, JSON.stringify({ run: "r2", screens: { [name]: "r1" } }));
+  await store.put(
+    screenKey("r1", name),
+    JSON.stringify({
+      key: name,
+      as_of: "2026-12-04",
+      hash: "0".repeat(8),
+      body: { version: 1, stocks: { TCS: { head: head("TCS"), calls: [] } } },
+    }),
+  );
+  const got = await readStockEntries({ env: { SCREENS: kv } as never, d1: null as never }, ["TCS"]);
+  expect(got.get("TCS")?.head?.name).toBe("TCS Ltd");
+});
+
 it("reads nothing before any run is published", async () => {
   const kv = memoryKv();
   const ctx = { env: { SCREENS: kv } as never, d1: null as never };

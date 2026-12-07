@@ -159,7 +159,7 @@ def model():
     prices = [price("I0", "ALPHA", c[0], c[1]) for c in closes] + [price("I0", "ALPHA", last, 300.0)]
     return Tables(fundamentals=fund, master=[{"isin": f"I{i}", "kind": "stock"} for i in range(7)], prices_raw=prices,
                   results=[{"isin": "I0", "period_end": q["period_end"], "basis": q["basis"], "eps": q["eps"], "filed_on": q["period_end"] + timedelta(days=40)} for q in quarters],
-                  corporate_actions=[{"isin": "I0", "ex_date": date(2001, 1, 1), "kind": "split", "amount": None, "share_factor": 2.0}])
+                  corporate_actions=[{"isin": "I0", "symbol": "ALPHA", "ex_date": date(2001, 1, 1), "kind": "split", "amount": None, "share_factor": 2.0}])
 
 
 def test_the_fundamentals_section_gives_a_valuation_to_a_stock_with_a_pe_and_leaves_the_rest_out():

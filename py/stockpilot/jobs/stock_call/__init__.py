@@ -22,6 +22,7 @@ AFTER = ("prices_nse", "indices")
 SOURCES: list = []
 OUTPUT = Output(table="stock_call", key=(), columns={"date": "date"})
 BENCHMARK = "Nifty 50"
+SETTINGS = method.V2  # tests fit a thinner method on the recorded year
 
 
 def transform(raw):
@@ -60,15 +61,25 @@ def _nifty(model, dates: list[str]) -> np.ndarray:
     return out
 
 
+def _with_a_year(panel: method.Panel) -> int:
+    """Stocks with enough closes in the last 252 days to be scored (`method.MIN_HISTORY`)."""
+    last = panel.close[-method.FIRST_DAY:]
+    return int((np.isfinite(last).sum(axis=0) >= method.MIN_HISTORY).sum())
+
+
 def _call(model) -> dict[str, dict]:
     panel = panel_of(model)
     if not panel.symbols:
         return {}
     as_of = panel.dates[-1]
-    f = method.forecast(panel)
+    f = method.forecast(panel, SETTINGS)
     if f is None:  # too little history to fit and test: no stock has a view
+        ready = _with_a_year(panel)
+        if ready >= SETTINGS.min_stocks:  # a universe the forecast needs, yet it returned nothing: a missing input, not a young market
+            have = int(np.isfinite(panel.bench).sum())
+            raise RuntimeError(f"{ready} stocks have a year of closes but the forecast returned nothing: the {BENCHMARK} has {have} of {len(panel.dates)} days in `index_levels`")
         return {s: calls.no_view(s, as_of) for s in panel.symbols}
-    problem = method.refusal(f)
+    problem = method.refusal(f, SETTINGS)
     if problem:
         raise RuntimeError(problem)
     out = {}

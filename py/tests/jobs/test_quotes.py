@@ -171,7 +171,7 @@ def test_a_stock_yahoo_does_not_know_never_fails_the_run(store):
     assert rep.ok and "S07" not in sink.puts[0][1]["prices"] and len(sink.puts[0][1]["prices"]) == 9
 
 
-def test_a_source_that_throttles_midway_fails_the_run_and_leaves_the_last_prices_up(store):
+def test_a_source_that_throttles_midway_keeps_the_quotes_it_got_and_says_how_many_were_skipped(store):
     names = symbols(60)
     put_master(store, names)
     sink = SinkRecorder()
@@ -179,10 +179,31 @@ def test_a_source_that_throttles_midway_fails_the_run_and_leaves_the_last_prices
     sink.puts.clear()
     yahoo = Yahoo(everyone(names, t=epoch(12, 0)), fail_after=1)  # one batch of three answers, then a 429
     rep = go(store, yahoo, sink)
-    assert not rep.ok and "missing" in rep.error
+    assert rep.ok, rep.error
     assert len(yahoo.batches) == 2  # it stopped at the first 429: no third call
+    assert rep.notes["skipped"] == "40 of 60 quotes skipped (throttled)"
+    fresh = {r["symbol"] for r in read_table(store, "quotes") if r["at"] == "2026-12-07T12:00:00+05:30"}
+    assert fresh == set(names[:20])  # the list shrank to the first batch; the rest keep their earlier quote
+    assert set(sink.puts[0][1]["prices"]) == set(names)
+
+
+def test_a_run_throttled_on_its_first_call_fails_and_keeps_the_last_good_quotes(store):
+    names = symbols(30)
+    put_master(store, names)
+    sink = SinkRecorder()
+    assert go(store, Yahoo(everyone(names)), sink).ok
+    sink.puts.clear()
+    rep = go(store, Yahoo(everyone(names, t=epoch(12, 0)), fail_after=0), sink)
+    assert not rep.ok and "no quote" in rep.error
     assert sink.puts == []
-    assert {r["at"] for r in read_table(store, "quotes")} == {"2026-12-07T11:30:00+05:30"}  # the table is as it was
+    assert {r["at"] for r in read_table(store, "quotes")} == {"2026-12-07T11:30:00+05:30"}
+
+
+def test_a_fully_answered_run_reports_nothing_skipped(store):
+    names = symbols(25)
+    put_master(store, names)
+    rep = go(store, Yahoo(everyone(names)))
+    assert rep.ok and rep.notes["skipped"] == "0 of 25 quotes skipped"
 
 
 def test_a_source_that_is_down_fails_the_run_and_writes_nothing(store):

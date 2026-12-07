@@ -44,7 +44,7 @@ def test_a_nested_job_asking_for_more_permission_than_its_caller_gives_fails():
 
 
 LOCK = {"group": "model-writes", "cancel-in-progress": False}
-MORNING = {"on": {"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None, "workflow_call": None}, "permissions": {"contents": "write"}, "concurrency": LOCK}
+MORNING = {"on": {"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None}, "permissions": {"contents": "write"}, "concurrency": LOCK}
 
 
 def morning(step="uv run python -m stockpilot.platform --jobs rank", **over):
@@ -165,15 +165,6 @@ def test_a_workflow_that_only_fetches_or_plans_needs_no_lock():
         assert problems(_run_yml(step), "model-writes") == []
 
 
-def test_a_caller_of_a_writer_does_not_hold_the_lock_itself():
-    """The called workflow holds it; a caller in the same group would wait for itself and deadlock."""
-    caller = lambda c: {"deploy.yml": yaml.safe_dump({"on": {"workflow_dispatch": None, "workflow_run": {"workflows": ["ci"], "branches": ["main"]}}, "concurrency": c,
-                                                      "jobs": {"deploy": {"if": "workflow_run.conclusion == 'success'", "runs-on": "x", "steps": [{"run": "true"}]},
-                                                               "rerun": {"uses": "./.github/workflows/morning.yml"}}}), **morning()}
-    assert problems(caller(LOCK), "deadlock")
-    assert problems(caller({"group": "deploy", "cancel-in-progress": False}), "deadlock") == []
-
-
 def test_the_timers_are_the_morning_run_the_news_refresh_and_the_live_prices():
     crons = {}
     for p in WORKFLOWS.glob("*.y*ml"):
@@ -209,6 +200,13 @@ def test_deploy_may_start_when_ci_finishes_on_main():
 
 def test_deploy_must_not_start_from_any_other_branch_or_workflow():
     assert problems({"deploy.yml": _deploy({"workflows": ["ci"], "branches": ["**"]})}, "pull request never deploys")
+
+
+def test_deploy_must_not_call_a_job_workflow():
+    """A merge deploys the Worker and migrations only; it never reruns Jobs or publishes (#512)."""
+    doc = yaml.safe_load(_deploy())
+    doc["jobs"]["rerun"] = {"uses": "./.github/workflows/morning.yml"}
+    assert problems({"deploy.yml": yaml.safe_dump(doc)}, "calls")
 
 
 def test_deploy_must_wait_for_a_green_ci():

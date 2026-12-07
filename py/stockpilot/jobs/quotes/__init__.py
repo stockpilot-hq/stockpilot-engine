@@ -5,18 +5,19 @@
 Every NSE stock on the master list is asked for, so the owner's holdings and watchlist (private: this repo never sees them) are covered
 without a list from the Worker, and nothing reads production. Paced as the spike decided (docs/research/yahoo-from-github-runners.md): one
 call a second, one crumb a run, stop at the first 429. The quotes are never kept in the raw layer (`private`): a delayed quote is worthless
-a quarter hour later. A run that gets under half the stocks fails and changes nothing, so the screens keep the last close and its date.
+a quarter hour later. A throttled run keeps the quotes it got and its summary says how many were skipped (#499, #516): the rest keep their
+earlier quote until it is no longer fresh, then the screen shows the last close and its date. A run that gets no quote at all fails and
+changes nothing, so the last good quotes stay.
 The overlay is written only when the quotes changed (the platform hashes it), so a quiet quarter hour costs no store write."""
 import json
 from datetime import date, datetime
 from urllib.parse import quote
 
 from stockpilot.io.clock import IST, ist_text
-from stockpilot.platform.job import Item, Output, Source, Window
+from stockpilot.platform.job import Extra, Item, Output, Source, Window
 from stockpilot.sources.yahoo import HOST, POLICY, signin
 
 BATCH = 20  # symbols a call, as the spike decided
-MAX_MISSING = 0.5  # share of the listed stocks that may be missing before the run fails
 PRICES_OVERLAY = "prices"  # the client's PRICES_OVERLAY (contract/src/screens)
 
 
@@ -44,8 +45,12 @@ def _number(v) -> float | None:
     return round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
 
 
+def _listed(master) -> dict[str, str]:
+    return {r["nse_symbol"]: r["isin"] for r in master if r["kind"] == "stock" and r["nse_symbol"] and r["delisted_on"] is None}
+
+
 def transform(raw, tables):
-    listed = {r["nse_symbol"]: r["isin"] for r in tables["master"] if r["kind"] == "stock" and r["nse_symbol"] and r["delisted_on"] is None}
+    listed = _listed(tables["master"])
     if not listed:
         raise RuntimeError("quotes: the master list holds no listed stock to ask for")
     rows: dict[str, dict] = {}  # by ISIN
@@ -58,10 +63,17 @@ def transform(raw, tables):
             at = datetime.fromtimestamp(moment, IST)
             rows[listed[symbol]] = {"symbol": symbol, "isin": listed[symbol], "close": close, "prev_close": _number(q.get("regularMarketPreviousClose")),
                             "day": at.date(), "at": ist_text(at)}
-    missing = len(listed) - len(rows)
-    if missing / len(listed) > MAX_MISSING:
-        raise RuntimeError(f"quotes: {missing} of {len(listed)} listed stocks missing from the quotes, over the limit of {MAX_MISSING:.0%}; the table is unchanged")
+    if not rows:
+        raise RuntimeError(f"quotes: no quote came back for any of the {len(listed)} listed stocks; the table is unchanged")
     return list(rows.values())
+
+
+def also(rows, raw, tables) -> Extra:
+    """The run summary's `skipped` line: the listed stocks this run got no quote for, and whether Yahoo throttled the sweep (fewer calls answered than asked)."""
+    listed = _listed(tables["master"])
+    asked = -(-len(listed) // BATCH)
+    throttled = len(raw.get("y7", [])) < asked
+    return Extra(notes={"skipped": f"{len(listed) - len(rows)} of {len(listed)} quotes skipped" + (" (throttled)" if throttled else "")})
 
 
 def overlays(model) -> dict[str, dict]:

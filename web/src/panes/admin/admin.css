@@ -384,3 +384,26 @@
   font-weight: 700;
   outline: 1px solid currentColor;
 }
+
+/* limits card */
+.ad-limits {
+  padding: var(--sp-4);
+}
+.ad-limits dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+}
+.ad-limits dt {
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.ad-limits dd {
+  margin: 0;
+  font-weight: 700;
+  font-size: var(--fs-cell);
+}
+.ad-limits .near dd {
+  color: var(--loss);
+}
