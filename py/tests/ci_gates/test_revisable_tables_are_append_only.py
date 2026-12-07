@@ -34,5 +34,5 @@ def test_the_recorded_master_list_excludes_a_later_revision(real_run, tmp_path):
 
     assert {r["isin"]: r for r in read_table(store, "master", as_of=REAL_END)}[isin]["name"] == old["name"]
     assert {r["isin"]: r for r in read_table(store, "master")}[isin]["name"] == "A later name"
-    with pytest.raises(RewriteError):
-        publish_table(store, master.OUTPUT, [revised | {"name": "Rewritten"}], known_from="2099-01-01")
+    with pytest.raises(RewriteError):  # a day before the newest row would rewrite history
+        publish_table(store, master.OUTPUT, [revised | {"name": "Rewritten"}], known_from="2098-01-01")
