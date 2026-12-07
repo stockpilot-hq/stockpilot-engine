@@ -1,6 +1,6 @@
 import { FeedbackPost, FeedbackReview } from "@stockpilot/contract";
 import { desc, eq } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { feedback } from "../../drizzle/feedback";
 import { type Ctx, istText } from "../app";
@@ -14,6 +14,7 @@ const shape = (r: Row) => ({
   understanding: r.understanding,
   status: r.status,
   job: r.ticket,
+  archived: r.archived,
   created_at: r.createdAt,
 });
 
@@ -48,7 +49,14 @@ export function feedbackRoutes(ctx: Ctx, botOf: () => GithubBot | undefined) {
     };
     await ctx.db.insert(feedback).values(row);
     return c.json(
-      shape({ ...row, understanding: null, ticket: null, staleTicket: null, reviewedAt: null }),
+      shape({
+        ...row,
+        understanding: null,
+        ticket: null,
+        staleTicket: null,
+        archived: false,
+        reviewedAt: null,
+      }),
     );
   });
   // Only the owner decides. The ticket is opened here by code; if the bot is down the ask stays
@@ -75,6 +83,27 @@ export function feedbackRoutes(ctx: Ctx, botOf: () => GithubBot | undefined) {
     }
     const [fresh] = await ctx.db.select().from(feedback).where(eq(feedback.id, id)).limit(1);
     return c.json(shape(fresh as Row));
+  });
+  // Archive, Restore and Delete are the owner's. Archiving only moves an ask to the other tab.
+  const setArchived = (archived: boolean) => async (c: Context) => {
+    const id = c.req.param("id") as string;
+    const [row] = await ctx.db.select().from(feedback).where(eq(feedback.id, id)).limit(1);
+    if (!row) return c.json({ error: "not found" }, 404);
+    await ctx.db
+      .update(feedback)
+      .set({ archived, updatedAt: istText(ctx.now()) })
+      .where(eq(feedback.id, id));
+    return c.json(shape({ ...row, archived }));
+  };
+  app.post("/api/feedback/:id/archive", ownerOnly(ctx), setArchived(true));
+  app.post("/api/feedback/:id/restore", ownerOnly(ctx), setArchived(false));
+  app.delete("/api/feedback/:id", ownerOnly(ctx), async (c) => {
+    const id = c.req.param("id") as string;
+    const gone = await ctx.db
+      .delete(feedback)
+      .where(eq(feedback.id, id))
+      .returning({ id: feedback.id });
+    return gone.length ? c.json({ ok: true }) : c.json({ error: "not found" }, 404);
   });
   return app;
 }

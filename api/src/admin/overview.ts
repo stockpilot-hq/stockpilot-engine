@@ -58,7 +58,7 @@ export function adminRoutes(
       needs.push({ id: `job-${j.job}`, kind: "job", text: `${j.job} failed. Try again below.` });
     for (const f of await all(
       ctx,
-      "select id, text from feedback where status = 'received' order by created_at",
+      "select id, text from feedback where status = 'received' and archived = 0 order by created_at",
     ))
       needs.push({
         id: `feedback-${f.id}`,

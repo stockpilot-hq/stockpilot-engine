@@ -20,6 +20,8 @@ export const FeedbackAsk = z.object({
   status: AskStatus,
   /** The ticket that builds it: its number, shown as the Job. */
   job: z.number().int().positive().nullable(),
+  /** Tidied away by the owner: on the Archived tab, still kept. */
+  archived: z.boolean(),
   created_at: IstTime,
 });
 export type FeedbackAsk = z.infer<typeof FeedbackAsk>;
@@ -49,6 +51,7 @@ export const FeedbackRow = z.object({
   status: AskStatus,
   ticket: z.number().int().positive().nullable(),
   stale_ticket: z.number().int().positive().nullable(),
+  archived: z.boolean().default(false),
   created_at: IstTime,
   reviewed_at: IstTime.nullable(),
   updated_at: IstTime,
