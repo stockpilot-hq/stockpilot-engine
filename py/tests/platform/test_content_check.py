@@ -86,7 +86,7 @@ def shard_store(tmp_path, blob_bytes):
 def test_a_built_shard_over_three_megabytes_fails_naming_it(tmp_path):
     from stockpilot.platform.content_check import big_shards
 
-    assert big_shards(current_screens(shard_store(tmp_path, 3_100_000))) == ["The stock-118 shard is 3.1 MB, over the 3 MB limit."]
+    assert big_shards(current_screens(shard_store(tmp_path, 3_100_000))) == ["The stock-246 shard is 3.1 MB, over the 3 MB limit."]
 
 
 def test_a_shard_under_the_limit_passes(tmp_path):

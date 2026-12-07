@@ -65,7 +65,7 @@ def test_a_stock_section_that_keeps_its_schema_is_kept_and_counted(tmp_path):
     job = Job.from_module("j", module(Section("stock", "rank", lambda model: {"TCS": GOOD_RANK}, stock=True)))
     store = DirReleases(tmp_path)
     assert publish(store, job, [], lambda: "now") == 1
-    assert current_screens(store)["stock-118"]["body"]["stocks"]["TCS"]["rank"] == GOOD_RANK
+    assert current_screens(store)["stock-246"]["body"]["stocks"]["TCS"]["rank"] == GOOD_RANK
 
 
 def test_a_screen_with_no_day_is_kept_with_no_day(tmp_path):

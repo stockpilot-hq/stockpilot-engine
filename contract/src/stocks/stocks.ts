@@ -135,7 +135,7 @@ export const HistoryResponse = z.object({ symbol: z.string(), rows: z.array(Clos
 
 /** The chart of one stock (the `chart` section of its payload, built by the stock_chart Job): split- and bonus-adjusted
  * prices (no cliff on the ex-date; the latest candle is the real price), volume as traded, and the 2- and 10-month averages
- * (42 and 210 trading days) of the adjusted close. Columns, oldest first: daily for the last 500 trading days, weekly before. */
+ * (42 and 210 trading days) of the adjusted close. Columns, oldest first: daily for the last 500 trading days, weekly for the 500 before, monthly before that. */
 export const ChartResponse = z.object({
   symbol: z.string(),
   d: z.array(IsoDate),

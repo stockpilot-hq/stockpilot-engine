@@ -2,7 +2,7 @@
 `prices_raw` and the master list; no source and no table of its own. The chart is the stock's whole price history with
 splits and bonuses taken out, even one the exchange's file leaves uncorrected (the latest candle is the real price), the 50- and 200-day averages and the
 close of the Nifty 50 and of the stock's sector index on each day (the browser draws strength against them); the last
-`DAILY_DAYS` trading days are daily candles, older ones weekly, so a stock with twenty years fits one Part (under 200 KB).
+`DAILY_DAYS` trading days are daily candles, the `WEEKLY_DAYS` before them weekly and everything older monthly, so a chart is bounded at any age (about 1,000 points, 70 KB at 30 years) and a stock shard of about 25 stocks stays well under the 3 MB limit (ADR 0020).
 A Job on the platform (ADR 0018)."""
 import math
 from bisect import bisect_right
@@ -22,7 +22,8 @@ AFTER = ("prices_nse", "master", "indices")
 SOURCES: list = []
 OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 
-DAILY_DAYS = 500  # trading days kept as daily candles; older days are weekly
+DAILY_DAYS = 500  # trading days kept as daily candles
+WEEKLY_DAYS = 500  # the trading days before those kept as weekly candles; older days are monthly
 MA_DAYS = {"ma50": 50, "ma200": 200}  # the 50- and 200-day averages, in trading days
 BENCHMARK = "Nifty 50"
 # The NSE sector index each Industry of the master list (the Nifty Total Market list's) belongs to; the others have no index of their own.
@@ -55,6 +56,11 @@ def _r(x: float) -> float:
     return math.floor(x * k + 0.5) / k
 
 
+def _level(x: float) -> int | float:
+    """An index close for the strength lines, which only compare it with itself: a whole number from 1,000 up (a 0.004% step), else one decimal."""
+    return math.floor(x + 0.5) if abs(x) >= 1000 else math.floor(x * 10 + 0.5) / 10
+
+
 def _mean(close: list[float], window: int) -> list[float | None]:
     out: list[float | None] = []
     total = 0.0
@@ -83,11 +89,11 @@ def _filled(closes: dict[str, float], days: list[str]) -> list[float | None]:
     out: list[float | None] = []
     for d in days:
         i = bisect_right(dates, d)
-        out.append(_r(closes[dates[i - 1]]) if i else None)
+        out.append(_level(closes[dates[i - 1]]) if i else None)
     return out
 
 
-def chart_of(rows: list[dict], daily_days: int = DAILY_DAYS, actions=(), nifty: dict[str, float] | None = None, sector: dict[str, float] | None = None) -> dict:
+def chart_of(rows: list[dict], daily_days: int = DAILY_DAYS, weekly_days: int = WEEKLY_DAYS, actions=(), nifty: dict[str, float] | None = None, sector: dict[str, float] | None = None) -> dict:
     """The chart columns of one stock's `prices_raw` rows, adjusted on read (`adjust`): split- and bonus-adjusted, anchored on the latest real
     close. `tr` (the with-dividend close) is there only for a stock that paid a dividend among these days. `actions` are its `corporate_actions` rows."""
     days = one_per_day(rows)
@@ -105,26 +111,32 @@ def chart_of(rows: list[dict], daily_days: int = DAILY_DAYS, actions=(), nifty: 
         full["nf"] = _filled(nifty, full["d"])
     if sector:
         full["sx"] = _filled(sector, full["d"])
-    return _weekly_before_the_last(full, daily_days)
+    return _folded(full, daily_days, weekly_days)
 
 
-def _weekly_before_the_last(full: dict, daily_days: int) -> dict:
-    cut = max(0, len(full["d"]) - daily_days)
+def _candle(full: dict, idx: list[int]) -> dict:
+    """One candle folded from the days `idx` (oldest first): the first open, the range, the last close, the summed volume."""
+    first, last = idx[0], idx[-1]
+    out = {"d": full["d"][last], "o": full["o"][first], "c": full["c"][last], "v": sum(full["v"][j] or 0 for j in idx),
+           "h": max((x for x in (full["h"][j] for j in idx) if x is not None), default=None),
+           "l": min((x for x in (full["l"][j] for j in idx) if x is not None), default=None)}
+    out.update({k: full[k][last] for k in LAST_OF_WEEK if k in full})
+    return out
+
+
+def _folded(full: dict, daily_days: int, weekly_days: int) -> dict:
+    """Daily candles for the last `daily_days`, weekly for the `weekly_days` before, monthly for everything older: a stock's chart is
+    bounded (about 1,000 points at any age), so a shard of 50 stocks stays small as the history grows."""
+    n = len(full["d"])
+    daily_from = max(0, n - daily_days)
+    weekly_from = max(0, daily_from - weekly_days)
     out = {k: [] for k in full}
-    for _, idx in groupby(range(cut), key=lambda i: iso_week(full["d"][i])):
-        i = list(idx)
-        first, last = i[0], i[-1]
-        out["d"].append(full["d"][last])
-        out["o"].append(full["o"][first])
-        out["h"].append(max((x for x in (full["h"][j] for j in i) if x is not None), default=None))
-        out["l"].append(min((x for x in (full["l"][j] for j in i) if x is not None), default=None))
-        out["c"].append(full["c"][last])
-        out["v"].append(sum(full["v"][j] or 0 for j in i))
-        for k in LAST_OF_WEEK:
-            if k in full:
-                out[k].append(full[k][last])
+    for lo, hi, bucket in ((0, weekly_from, lambda d: d[:7]), (weekly_from, daily_from, iso_week)):
+        for _, idx in groupby(range(lo, hi), key=lambda i: bucket(full["d"][i])):
+            for k, v in _candle(full, list(idx)).items():
+                out[k].append(v)
     for k in full:
-        out[k].extend(full[k][cut:])
+        out[k].extend(full[k][daily_from:])
     return out
 
 
