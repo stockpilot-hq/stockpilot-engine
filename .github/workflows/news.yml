@@ -3,7 +3,7 @@
 # Not the morning run's stages and not run.yml: one process, no legs. `--refresh` fetches again what is kept for today, keeps no raw file
 # (a release holds at most 1,000 assets) and sends no screen and no run pointer, so a refresh costs at most 3 KV writes and none when the news is the same.
 # Haiku tags only the stories not yet tagged, at most 40 a run (4 calls: `NEWS_TAG_LIMIT`), so at most 96 calls a day from here.
-# Its own concurrency group cancels a refresh still going when the next one starts. It never reads production (no curl, no status or check call).
+# It waits in the shared `model-writes` lock (ADR 0021) and never cancels a run: a refresh still pending when the next starts is replaced by it. It never reads production (no curl, no status or check call).
 # GitHub Actions minutes are free for a public repository: about 4 minutes a run, about 100 a day.
 name: news
 on:
@@ -13,8 +13,8 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: news-refresh
-  cancel-in-progress: true
+  group: model-writes   # waits for a morning or run.yml in front of it; a newer pending refresh replaces an older one
+  cancel-in-progress: false
 jobs:
   refresh:
     runs-on: ubuntu-latest
