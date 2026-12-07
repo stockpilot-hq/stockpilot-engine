@@ -366,6 +366,20 @@ def test_a_long_dead_stretch_is_complete_so_it_is_not_asked_again_for_ever(store
     assert _watermarks(store)["px"] >= "2026-11-14"  # days more than a few before the run's end that never came are holidays or gone
 
 
+def test_a_source_whose_newest_file_is_still_filling_is_asked_for_that_day_again_next_run(store):
+    """NSE's announcements file for today holds only what was filed so far: the watermark stops the day before, or the rest of the day is never fetched."""
+    from dataclasses import replace
+
+    seen = {}
+    job = _dated_job("px", seen)
+    job = replace(job, sources={"px": replace(job.sources["px"], fills_today=True)})
+    src = FakeSource({f"https://px.test/2026-11-{d}": [ok(b"x")] for d in (18, 19, 20)})
+    go([job], store, src, start="2026-11-18")
+    assert _watermarks(store)["px"] == "2026-11-19"
+    go([job], store, src, start=None, end="2026-11-21")
+    assert seen["px"][-1] == ("2026-11-20", "2026-11-21") and _watermarks(store)["px"] == "2026-11-20"
+
+
 def test_a_failed_dependency_that_has_published_before_does_not_block_its_dependents_they_run_on_its_last_data_and_say_so(store):
     seen = {}
     go([_dated_job("prices", seen)], store, FakeSource({"https://prices.test/2026-11-20": [ok(b"x")]}))

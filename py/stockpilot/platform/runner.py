@@ -228,6 +228,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in outcomes if o.gap]
             raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
             through = _complete_through(outcomes, end)
+            if through and source.fills_today and through >= end:
+                through = (date.fromisoformat(end) - timedelta(days=1)).isoformat()
             if through:
                 advance[name] = through
         ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched
