@@ -9,5 +9,10 @@
   "watchlist": "Watchlist",
   "today": "Today",
   "delivery": "Delivery {n}%",
-  "rank": "Rank {n}"
+  "rank": "Rank {n}",
+  "sort": "Sort",
+  "sortAz": "A–Z",
+  "sortMove": "Today's move",
+  "sortForecast": "Forecast",
+  "sortAdded": "Recently added"
 }

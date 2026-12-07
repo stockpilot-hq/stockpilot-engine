@@ -16,6 +16,13 @@ import { isPhone, useUrlStock } from "./urlstock";
 import { useStarsLoaded, useWatch, watch } from "./watch";
 
 export type Group = { id: string; label: string; sentence?: string; cls: string };
+/** A sort menu beside the chips: the page keeps the choice and orders the rows it passes in (with `keepOrder`). */
+export type SortMenu = {
+  label: string;
+  value: string;
+  onChange: (id: string) => void;
+  options: { id: string; label: string }[];
+};
 export type ChipDef = { id: string; label: string; test: (s: StockView) => boolean };
 
 /** The keys that step the selected row: arrows, and j / k as in a mail client. */
@@ -41,6 +48,7 @@ export function ListPage({
   keepOrder,
   plain,
   fold,
+  sort,
 }: {
   eyebrow: string;
   title: string;
@@ -67,6 +75,7 @@ export function ListPage({
   plain?: boolean;
   /** Groups the owner can fold: a folded group shows its header and count only. The state is kept in this browser. */
   fold?: Fold;
+  sort?: SortMenu;
 }) {
   const t = useWords();
   useStarsLoaded();
@@ -202,6 +211,22 @@ export function ListPage({
               </button>
             ))}
           </div>
+          {sort ? (
+            <label className="k-sort">
+              <span className="k-eyebrow">{sort.label}</span>
+              <select
+                aria-label={sort.label}
+                value={sort.value}
+                onChange={(e) => sort.onChange(e.target.value)}
+              >
+                {sort.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <Seg
             label={t("v3.listView")}
             value={view}

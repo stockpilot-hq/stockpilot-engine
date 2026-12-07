@@ -1,5 +1,6 @@
 // Turns the shared stock list and the owner's watchlist into the rows the list page draws. Pure, so it is tested without a screen.
 import { listChange, type OwnerData, type StockListRow, stockIndex } from "@stockpilot/contract";
+import { dayMove } from "../../format";
 import { verdictOf } from "../_kit/stockbits";
 import type { StockView } from "../_kit/types";
 
@@ -46,8 +47,7 @@ const bare = (w: Watched): StockView => ({
   rank: null,
 });
 
-/** The watched stocks, best momentum rank first; a stock with no rank after them, newest added first (the sort is stable). `added` is
- *  the day each was added to the watchlist, by row id. */
+/** The watched stocks, in the order they were saved (the page sorts them: `sortRows`). `added` is the day each was added, by row id. */
 export function watchedRows(list: readonly StockListRow[], owner: OwnerData) {
   const added = new Map<string, string>();
   const stocks = stockIndex(list);
@@ -58,9 +58,35 @@ export function watchedRows(list: readonly StockListRow[], owner: OwnerData) {
       const row = s ? rowOf(s) : bare(w);
       added.set(row.id, w.added_at.slice(0, 10));
       return row;
-    })
-    .sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER));
+    });
   return { rows, added };
+}
+
+export const SORTS = ["az", "move", "forecast", "added"] as const;
+export type Sort = (typeof SORTS)[number];
+
+/** The stocks in the order a sort asks, a stock the sort has no value for after the rest; A-Z breaks every tie. `added` is the
+ *  day each was added, by row id (`watchedRows`). */
+export function sortRows(
+  rows: readonly StockView[],
+  sort: Sort,
+  added: ReadonlyMap<string, string>,
+) {
+  const key = (s: StockView): number | string | null =>
+    sort === "move"
+      ? dayMove(s.price, s.prev)
+      : sort === "forecast"
+        ? s.strength
+        : sort === "added"
+          ? (added.get(s.id) ?? null)
+          : null;
+  const byName = (a: StockView, b: StockView) => a.name.localeCompare(b.name);
+  return [...rows].sort((a, b) => {
+    const x = key(a);
+    const y = key(b);
+    if (x === null || y === null) return x === y ? byName(a, b) : x === null ? 1 : -1;
+    return x === y ? byName(a, b) : x > y ? -1 : 1;
+  });
 }
 
 export const fundRows = (owner: OwnerData) =>

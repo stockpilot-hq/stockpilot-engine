@@ -87,23 +87,15 @@ describe("rows", () => {
       ["BBB", { up_at: undefined, down_at: undefined }],
     ]);
   });
-  it("carries the momentum rank into the row and orders by it, the unranked after, newest added first", () => {
+  it("carries the momentum rank into the row, in the order the owner added the stocks", () => {
     const { rows } = watchedRows(
-      [stock("BBB", { rank: 2 }), stock("AAA", { rank: 9 }), stock("ZZZ"), stock("YYY")],
-      owner({
-        watch: [
-          star("ZZZ", { added_at: "2026-11-02T10:00:00+05:30" }),
-          star("AAA"),
-          star("BBB"),
-          star("YYY", { added_at: "2026-11-03T10:00:00+05:30" }),
-        ],
-      }) as never,
+      [stock("BBB", { rank: 2 }), stock("AAA", { rank: 9 }), stock("ZZZ")],
+      owner({ watch: [star("ZZZ"), star("AAA"), star("BBB")] }) as never,
     );
     expect(rows.map((r) => [r.id, r.rank])).toEqual([
-      ["BBB", 2],
-      ["AAA", 9],
       ["ZZZ", null],
-      ["YYY", null],
+      ["AAA", 9],
+      ["BBB", 2],
     ]);
   });
   it("leaves funds out of the stock rows, shows a missing chance as empty and a stock the screen does not hold as bare", () => {
@@ -150,6 +142,14 @@ function mount(stocks: unknown[], mine: unknown = owner(), flags: Over = {}) {
   return { fetchMock, view };
 }
 
+const order = () =>
+  screen
+    .getAllByRole("button")
+    .filter((b) => b.classList.contains("lrow"))
+    .map((b) => b.textContent?.match(/aaa|bbb|ccc|ddd|eee|zzz/)?.[0]);
+const pickSort = (id: string) =>
+  fireEvent.change(screen.getByLabelText("Sort"), { target: { value: id } });
+
 describe("Watchlist pane", () => {
   it("says so when nothing is watched", async () => {
     mount([stock("AAA")]);
@@ -188,18 +188,13 @@ describe("Watchlist pane", () => {
     expect(urls.filter((u) => /^\/api\/(today|watchlist)/.test(u))).toEqual([]);
   });
 
-  it("lists a stock with no call in rank order and says its rank", async () => {
+  it("lists a stock with no call alphabetically and says its rank", async () => {
     mount(
       [stock("BBB", { rank: 2 }), stock("AAA", { rank: 9 }), stock("ZZZ")],
       owner({ watch: [star("ZZZ"), star("AAA"), star("BBB")] }),
     );
     await screen.findAllByText("bbb");
-    const rows = screen.getAllByRole("button").filter((b) => b.classList.contains("lrow"));
-    expect(rows.map((b) => b.textContent?.match(/bbb|aaa|zzz/)?.[0])).toEqual([
-      "bbb",
-      "aaa",
-      "zzz",
-    ]);
+    expect(order()).toEqual(["aaa", "bbb", "zzz"]);
     expect(screen.getByText(/Rank 2/)).toBeTruthy();
     expect(screen.getByText(/Rank 9/)).toBeTruthy();
     expect(screen.queryByText(/Rank null/)).toBeNull();
@@ -376,5 +371,74 @@ describe("the headline sentence", () => {
     mount([stock("AAA")], owner({ watch: [star("AAA")] }));
     expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toContain("close to a buy");
+  });
+});
+
+describe("grouping and sort menu", () => {
+  const stocks = [
+    stock("BBB", { verdict: "Buy", chance: 0.55, price: 110, prev_close: 100 }),
+    stock("AAA", { verdict: "Buy", chance: 0.7, price: 95, prev_close: 100 }),
+    stock("DDD", { verdict: "Sell", chance: 0.3, price: 101, prev_close: 100 }),
+    stock("CCC", { verdict: "Weak", chance: 0.4, price: 100, prev_close: 100 }),
+    stock("EEE", { verdict: "Buy", prev_close: null }),
+  ];
+  const mine = () =>
+    owner({
+      watch: [
+        star("AAA", { added_at: "2026-11-05T10:00:00+05:30" }),
+        star("BBB", { added_at: "2026-11-09T10:00:00+05:30" }),
+        star("CCC", { added_at: "2026-11-01T10:00:00+05:30" }),
+        star("DDD", { added_at: "2026-11-02T10:00:00+05:30" }),
+        star("EEE", { added_at: "2026-11-08T10:00:00+05:30" }),
+      ],
+    });
+  afterEach(() => sessionStorage.clear());
+
+  it("shows Sell and Weak first, then the rest, alphabetical inside each group by default", async () => {
+    mount(stocks, mine());
+    await screen.findAllByText("aaa");
+    expect(order()).toEqual(["ddd", "ccc", "aaa", "bbb", "eee"]);
+    const opts = [...screen.getByLabelText("Sort").querySelectorAll("option")];
+    expect(opts.map((o) => o.textContent)).toEqual([
+      "A–Z",
+      "Today's move",
+      "Forecast",
+      "Recently added",
+    ]);
+  });
+  it("A–Z puts the stocks back in name order after another sort", async () => {
+    mount(stocks, mine());
+    await screen.findAllByText("aaa");
+    pickSort("added");
+    pickSort("az");
+    expect(order()).toEqual(["ddd", "ccc", "aaa", "bbb", "eee"]);
+  });
+  it("sorts by today's move, the biggest rise first, a stock with no move last, inside each group", async () => {
+    mount(stocks, mine());
+    await screen.findAllByText("aaa");
+    pickSort("move");
+    expect(order()).toEqual(["ddd", "ccc", "bbb", "aaa", "eee"]);
+  });
+  it("sorts by forecast, the highest chance first, a stock with none last, inside each group", async () => {
+    mount(stocks, mine());
+    await screen.findAllByText("aaa");
+    pickSort("forecast");
+    expect(order()).toEqual(["ddd", "ccc", "aaa", "bbb", "eee"]);
+  });
+  it("sorts by recently added, the newest first, inside each group", async () => {
+    mount(stocks, mine());
+    await screen.findAllByText("aaa");
+    pickSort("added");
+    expect(order()).toEqual(["ddd", "ccc", "bbb", "eee", "aaa"]);
+  });
+  it("keeps the chosen sort when the page is opened again in the same session", async () => {
+    mount(stocks, mine());
+    await screen.findAllByText("aaa");
+    pickSort("added");
+    cleanup();
+    mount(stocks, mine());
+    await screen.findAllByText("aaa");
+    expect((screen.getByLabelText("Sort") as HTMLSelectElement).value).toBe("added");
+    expect(order()).toEqual(["ddd", "ccc", "bbb", "eee", "aaa"]);
   });
 });

@@ -64,6 +64,21 @@
 .k-chipbtn .num {
   margin-left: var(--sp-1);
 }
+.k-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.k-sort select {
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-control);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body);
+}
 .k-seg {
   display: inline-flex;
   background: var(--c2);

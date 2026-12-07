@@ -8,6 +8,7 @@ import {
   stockIndex,
   type WatchlistScreen,
 } from "@stockpilot/contract";
+import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
 import { dayMove, pct, shortDay } from "../../format";
 import { Pane, useFlags } from "../../panekit";
@@ -18,7 +19,7 @@ import { useOwnerData } from "../_kit/ownerData";
 import { Toast } from "../_kit/Toast";
 import type { Verdict } from "../_kit/types";
 import { useWatch, watch } from "../_kit/watch";
-import { fundRows, watchedRows } from "./rows";
+import { fundRows, SORTS, type Sort, sortRows, watchedRows } from "./rows";
 import "./watchlist.css";
 import { meta } from "./meta";
 
@@ -79,6 +80,34 @@ function Funds({ owner }: { owner: OwnerData }) {
   );
 }
 
+const SORT_WORD = {
+  az: "watchlist.sortAz",
+  move: "watchlist.sortMove",
+  forecast: "watchlist.sortForecast",
+  added: "watchlist.sortAdded",
+} as const;
+const SORT_KEY = "sp.watchsort";
+/** The chosen sort, kept while this browser tab is open (session storage), so leaving the page and coming back finds it as left. */
+function useSort() {
+  const [sort, set] = useState<Sort>(() => {
+    try {
+      const v = sessionStorage.getItem(SORT_KEY);
+      return SORTS.find((s) => s === v) ?? "az";
+    } catch {
+      return "az";
+    }
+  });
+  const choose = (s: Sort) => {
+    set(s);
+    try {
+      sessionStorage.setItem(SORT_KEY, s);
+    } catch {
+      /* private window: the sort simply starts as A-Z next visit */
+    }
+  };
+  return [sort, choose] as const;
+}
+
 function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
   const t = useWords();
   const w = useWatch();
@@ -87,7 +116,12 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
   const showAdded = !isBannered(flags, "watchlist", "added");
   const { rows: all, added } = watchedRows(list, owner);
   // A star taken off, or a stock hidden, leaves the list at once, before the owner call is read again.
-  const rows = all.filter((s) => w.star.has(s.id));
+  const [sort, setSort] = useSort();
+  const rows = sortRows(
+    all.filter((s) => w.star.has(s.id)),
+    sort,
+    added,
+  );
   const best = [...rows]
     .filter((s) => s.strength !== null)
     .sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0))[0];
@@ -99,8 +133,14 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
     <>
       <ListPage
         live
-        // The answer is in momentum-rank order; inside each call group the list keeps it.
+        // The rows are in the owner's sort; inside each call group the list keeps it.
         keepOrder
+        sort={{
+          label: t("watchlist.sort"),
+          value: sort,
+          onChange: (id) => setSort(id as Sort),
+          options: SORTS.map((id) => ({ id, label: t(SORT_WORD[id]) })),
+        }}
         eyebrow={t("watchlist.watchlist")}
         title={`${rows.length} ${t("v3.watching")}`}
         sub={best && (best.strength ?? 0) > 0 ? sub : ""}
