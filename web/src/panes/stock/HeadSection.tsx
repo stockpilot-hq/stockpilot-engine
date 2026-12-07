@@ -100,7 +100,7 @@ function Head({ symbol }: { symbol: string }) {
                   )}
                   {day === null ? "" : " · "}
                   {"at" in now && now.at
-                    ? t("stock.d.priceLive").replace("{time}", clock(now.at))
+                    ? t("stock.d.priceLive").replace("{time}", clock(now.at).replace(" ", "\u00a0"))
                     : t("stock.d.priceOn").replace("{day}", shortDay(now.as_of))}
                 </p>
               </div>

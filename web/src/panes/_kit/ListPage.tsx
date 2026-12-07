@@ -132,7 +132,7 @@ export function ListPage({
           {updated ? <p className="k-note">{updated}</p> : null}
           {prices?.at ? (
             <p className="k-note" data-testid="prices-live">
-              {t("_kit.pricesLive").replace("{time}", clock(prices.at))}
+              {t("_kit.pricesLive").replace("{time}", clock(prices.at).replace(" ", "\u00a0"))}
             </p>
           ) : null}
         </div>
