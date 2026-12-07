@@ -1,5 +1,6 @@
 // Analyse: the Job's read of public inputs for one stock (its entry in the stock's shard screen), the Job's write of one
-// call per stock and day, and the person's read of that call. Nothing here knows what anyone holds.
+// call per stock and day (the pane reads the answer from the stock's overlay, not from here: #448), and the button that starts a run.
+// Nothing here knows what anyone holds.
 import { AnalyseCall, analyseCallCheck } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
@@ -8,27 +9,6 @@ import { startRun } from "../dispatch";
 import { readStockEntries } from "../screenstore/reader";
 
 const SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}$/;
-
-type Stored = {
-  symbol: string;
-  day: string;
-  call: string;
-  chance_pct: number;
-  source: string;
-  summary_en: string | null;
-  summary_bn: string | null;
-  reasons: string;
-  risks: string;
-  model: string | null;
-  note: string | null;
-  stored_at: string;
-};
-
-const shape = (r: Stored) => ({
-  ...r,
-  reasons: JSON.parse(r.reasons) as unknown,
-  risks: JSON.parse(r.risks) as unknown,
-});
 
 export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
   const app = new Hono();
@@ -86,18 +66,6 @@ export function analyseRoutes(ctx: Ctx, opts: { github?: GithubBot } = {}) {
       )
       .run();
     return c.json({ ok: true });
-  });
-
-  // The newest call for a stock; the browser adds the tax and "if you act" lines on the device.
-  app.get("/api/analyse/:symbol", ctx.guard.person, async (c) => {
-    const symbol = c.req.param("symbol").toUpperCase();
-    const r = (await ctx.d1
-      .prepare(
-        "select symbol, day, call, chance_pct, source, summary_en, summary_bn, reasons, risks, model, note, stored_at from analyse_calls where symbol = ? order by day desc limit 1",
-      )
-      .bind(symbol)
-      .first()) as Stored | null;
-    return c.json({ symbol, call: r ? shape(r) : null });
   });
 
   // The Analyse button: the Job is dispatched at once. The page waits for the call it stores; nothing here tracks the run.

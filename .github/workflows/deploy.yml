@@ -76,7 +76,7 @@ jobs:
     needs: [deploy, rerun]
     if: ${{ !cancelled() && needs.deploy.result == 'success' && (needs.rerun.result == 'success' || needs.rerun.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: account2
     env:
       APP_URL: ${{ vars.APP_URL }}

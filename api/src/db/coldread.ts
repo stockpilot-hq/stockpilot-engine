@@ -16,7 +16,7 @@ export const SCREENS: Record<string, string[]> = {
   holdings: ["/api/flags", "/api/portfolio/overview", "/api/sync", "/api/owner-data"],
   watchlist: ["/api/flags", "/api/pointer/run", "/api/owner-data"],
   market: ["/api/flags", "/api/pointer/run"],
-  stock: ["/api/pointer/run", "/api/owner-data", "/api/portfolio/trades", "/api/analyse/ARTX"],
+  stock: ["/api/pointer/run", "/api/owner-data", "/api/portfolio/trades"],
 };
 
 let db: MeasuredD1;

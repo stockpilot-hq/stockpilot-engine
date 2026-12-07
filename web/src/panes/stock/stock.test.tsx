@@ -272,7 +272,6 @@ describe("stock pane", () => {
         money_left: null,
       },
       "/api/flags": { flags: OPEN },
-      "/api/analyse/DEMO": { symbol: "DEMO", call: null },
     });
     show();
     const news = (await screen.findByTestId("stock-news-asof")).closest("[data-pane=stock-news]");
@@ -310,10 +309,6 @@ describe("stock pane", () => {
         money_left: null,
       },
       "/api/flags": { flags: OPEN },
-      "/api/analyse/DEMO": {
-        symbol: "DEMO",
-        call: null,
-      },
     });
     show();
     await screen.findByText("Demo Ltd");
@@ -382,10 +377,6 @@ describe("stock pane", () => {
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
       "/api/flags": { flags: OPEN },
-      "/api/analyse/DEMO": {
-        symbol: "DEMO",
-        call: null,
-      },
     });
     show();
     await screen.findByText("Demo Ltd");
@@ -399,10 +390,6 @@ describe("stock pane", () => {
       "/api/portfolio/holdings": { holdings: [] },
       "/api/portfolio/trades": { trades: [] },
       "/api/flags": { flags: OPEN },
-      "/api/analyse/NEW": {
-        symbol: "NEW",
-        call: null,
-      },
     });
     const words = discoverWords(
       import.meta.glob("../../words/*.json", { eager: true }) as never,
@@ -671,7 +658,6 @@ describe("overlays", () => {
     "/api/portfolio/trades": { trades: [] },
     "/api/watchlist": { items: [], not_now: [] },
     "/api/flags": { flags: OPEN },
-    "/api/analyse/DEMO": { symbol: "DEMO", call: null },
   };
 
   it("the prices overlay changes the shown price and the chart's last point, with no reload of the screen", async () => {
@@ -709,6 +695,7 @@ describe("overlays", () => {
 });
 
 describe("the Analyse section", () => {
+  // The model view the run wrote, as the stock's overlay carries it (ADR 0023): the pane reads nothing else for it.
   const stored = {
     symbol: "DEMO",
     day: "2026-12-03",
@@ -729,6 +716,7 @@ describe("the Analyse section", () => {
     note: null,
     stored_at: "2026-12-04T08:10:00+05:30",
   };
+  const OVERLAY = "/api/pointer/overlay/analyse.DEMO";
   const base = {
     "/api/flags": { flags: {} },
     "/api/portfolio/trades": { trades: [] },
@@ -741,11 +729,6 @@ describe("the Analyse section", () => {
       money_left: null,
     },
   };
-  const answer = (over: Record<string, unknown>) => ({
-    symbol: "DEMO",
-    call: null,
-    ...over,
-  });
   const posts = () =>
     vi
       .mocked(fetch)
@@ -754,12 +737,16 @@ describe("the Analyse section", () => {
   const analyseSection = async () =>
     (await screen.findByTestId("stock-analyse-body")).closest("[data-pane=stock-analyse]");
 
-  it("with no answer yet it offers the button, and pressing it asks the Worker to start the run", async () => {
-    serve({
-      ...base,
-      "/api/analyse/DEMO": answer({}),
-      "/api/analyse/DEMO/run": { state: "queued" },
-    });
+  it("opening the pane never reads the stored answer from the database", async () => {
+    serve({ ...base, [OVERLAY]: stored });
+    show();
+    await analyseSection();
+    const reads = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
+    expect(reads.filter((u) => /\/api\/analyse\//.test(u))).toEqual([]);
+  });
+
+  it("with no overlay yet it offers the button, and pressing it asks the Worker to start the run", async () => {
+    serve({ ...base, "/api/analyse/DEMO/run": { state: "queued" } });
     show();
     const button = await screen.findByRole("button", {
       name: "Analyse this stock",
@@ -770,11 +757,11 @@ describe("the Analyse section", () => {
     expect(screen.getByRole("progressbar")).toBeTruthy();
   });
 
-  it("shows the stored answer: the call, its chance, the summary, reasons and risks, and the day", async () => {
-    serve({ ...base, "/api/analyse/DEMO": answer({ call: stored }) });
+  it("shows the model view from the overlay: the call, its chance, the summary, reasons and risks, and the day", async () => {
+    serve({ ...base, [OVERLAY]: stored });
     show();
+    await waitFor(async () => expect((await analyseSection())?.textContent).toContain("31%"));
     const sec = await analyseSection();
-    expect(sec?.textContent).toContain("31%");
     expect(sec?.textContent).toContain("Weak trend and a plant shut for repairs.");
     expect(sec?.textContent).toContain("It fell below its average.");
     expect(sec?.textContent).toContain("A sharp rebound.");
@@ -782,106 +769,63 @@ describe("the Analyse section", () => {
     expect(screen.getByRole("button", { name: "Analyse again" })).toBeTruthy();
   });
 
-  it("the stock's Analyse overlay shows in the pane, and replaces an older stored answer", async () => {
+  it("a code-only answer says the model gave none", async () => {
     serve({
       ...base,
-      "/api/analyse/DEMO": answer({ call: stored }),
-      "/api/pointer/overlay/analyse.DEMO": {
+      [OVERLAY]: {
         ...stored,
-        day: "2026-12-05",
-        chance_pct: 44,
-        summary_en: "Fresh read after the run.",
+        source: "code",
+        summary_en: null,
+        summary_bn: null,
+        reasons: [],
+        risks: [],
+        model: null,
+        note: "no model token",
       },
     });
     show();
     await waitFor(async () =>
-      expect((await analyseSection())?.textContent).toContain("Fresh read after the run."),
+      expect((await analyseSection())?.textContent).toContain("The model gave no answer"),
     );
-    expect((await analyseSection())?.textContent).toContain("44%");
-    expect((await analyseSection())?.textContent).not.toContain("Weak trend");
   });
 
-  it("an older Analyse overlay never replaces the stored answer", async () => {
-    serve({
-      ...base,
-      "/api/analyse/DEMO": answer({ call: stored }),
-      "/api/pointer/overlay/analyse.DEMO": {
-        ...stored,
-        day: "2026-12-01",
-        summary_en: "Old read.",
-      },
-    });
-    show();
-    const sec = await analyseSection();
-    expect(sec?.textContent).toContain("Weak trend and a plant shut for repairs.");
-    expect(sec?.textContent).not.toContain("Old read.");
-  });
-
-  it("a code-only answer says the model gave none", async () => {
-    serve({
-      ...base,
-      "/api/analyse/DEMO": answer({
-        call: {
-          ...stored,
-          source: "code",
-          summary_en: null,
-          summary_bn: null,
-          reasons: [],
-          risks: [],
-          model: null,
-          note: "no model token",
-        },
-      }),
-    });
-    show();
-    expect((await analyseSection())?.textContent).toContain("The model gave no answer");
-  });
-
-  it("the bar stays and the button is off until an answer stored after the press arrives", async () => {
-    serve({
-      ...base,
-      "/api/analyse/DEMO": answer({ call: { ...stored, stored_at: "2026-11-26T10:00:00+05:30" } }),
-      "/api/analyse/DEMO/run": { state: "queued" },
-    });
+  it("the bar stays and the button is off until an overlay stored after the press arrives", async () => {
+    // The tests' clock stands at 27 Nov 2026: the overlay served first is a day older.
+    const older = { ...stored, stored_at: "2026-11-26T10:00:00+05:30" };
+    serve({ ...base, [OVERLAY]: older, "/api/analyse/DEMO/run": { state: "queued" } });
     const real = globalThis.fetch;
     let pressed = false;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         if (init?.method === "POST") pressed = true;
-        if (pressed && String(url).endsWith("/api/analyse/DEMO"))
-          return Response.json(
-            answer({
-              call: {
-                ...stored,
-                summary_en: "Read after the press.",
-                stored_at: "2999-01-01T00:00:00+05:30",
-              },
-            }),
-          );
+        if (pressed && String(url).endsWith(OVERLAY))
+          return Response.json({
+            ...stored,
+            summary_en: "Read after the press.",
+            stored_at: "2999-01-01T00:00:00+05:30",
+          });
         return real(url, init);
       }),
     );
     show();
     (await screen.findByRole("button", { name: "Analyse again" })).click();
-    await waitFor(async () =>
-      expect((await analyseSection())?.textContent).toContain("Read after the press."),
+    await screen.findByRole("progressbar");
+    // The bar looks again for the overlay every few seconds while it waits.
+    await waitFor(
+      async () => expect((await analyseSection())?.textContent).toContain("Read after the press."),
+      { timeout: 9000 },
     );
     // The new answer ends the wait: no bar, and the button is back.
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByRole("button", { name: "Analyse again" }).hasAttribute("disabled")).toBe(
       false,
     );
-  });
+  }, 15_000);
 
-  it("an answer stored before the press does not end the wait", async () => {
-    // The tests' clock stands at 27 Nov 2026: this answer is a day older.
+  it("an overlay stored before the press does not end the wait", async () => {
     const older = { ...stored, stored_at: "2026-11-26T10:00:00+05:30" };
-    serve({
-      ...base,
-      "/api/analyse/DEMO": answer({ call: older }),
-      "/api/analyse/DEMO/run": { state: "queued" },
-    });
+    serve({ ...base, [OVERLAY]: older, "/api/analyse/DEMO/run": { state: "queued" } });
     show();
     (await screen.findByRole("button", { name: "Analyse again" })).click();
     await screen.findByRole("progressbar");
@@ -1029,7 +973,6 @@ describe("numbers, facts and filings (#442)", () => {
         facts: FACTS,
       }),
       ...quiet,
-      "/api/analyse/DEMO": { symbol: "DEMO", call: null },
     });
     show();
     const chart = await screen.findByTestId("chart");

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AnalyseResponse } from "../analyse/analyse";
+import { AnalyseStored } from "../analyse/analyse";
 import { IsoDate, IstTime } from "../core/time";
 import type { StockScreenName } from "../keys/keys";
 import { MarksSeen } from "../marks/marks";
@@ -34,8 +34,6 @@ export const screenRoutes = {
   holdings: { path: "/api/portfolio/holdings", response: HoldingsResponse },
   overview: { path: "/api/portfolio/overview", response: OverviewResponse },
   stockTrades: { path: "/api/portfolio/trades", response: TradesResponse },
-  /** The stock pane's Analyse section: the newest stored answer and today's run (the Analyse Job, started by its button). */
-  stockAnalyse: { path: "/api/analyse/:symbol", response: AnalyseResponse },
 } as const;
 export type ScreenRouteId = keyof typeof screenRoutes;
 export type ScreenRoute = { path: string; response: z.ZodType };
@@ -150,9 +148,9 @@ export const OVERLAY_SHAPES = { news_days: NewsDays, news_day: NewsDay } as cons
   z.ZodType
 >;
 
-/** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run just stored, the same shape the pane reads from `/api/analyse/:symbol`. */
-export const AnalyseOverlay = AnalyseResponse.shape.call.unwrap();
-export type AnalyseOverlay = z.infer<typeof AnalyseOverlay>;
+/** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run stored. The stock pane reads it from here and nowhere else (#448). */
+export const AnalyseOverlay = AnalyseStored;
+export type AnalyseOverlay = AnalyseStored;
 
 export const RunPointer = z.object({ run: z.string().min(1) });
 export type RunPointer = z.infer<typeof RunPointer>;
