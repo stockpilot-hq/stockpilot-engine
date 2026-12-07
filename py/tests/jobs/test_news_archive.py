@@ -101,3 +101,13 @@ def test_a_days_bundle_is_the_same_whenever_it_is_built():
 
 def test_no_news_makes_no_bundles():
     assert make([]) == {}
+
+
+def test_rows_stored_before_source_kind_and_region_existed_still_make_bundles():
+    """The stored `events` table predates these two columns: its rows lack the keys (or hold null). A story row is an Indian wire story."""
+    old = {k: v for k, v in _row("old", published_at="2026-11-20T09:00:00+05:30").items() if k not in ("source_kind", "region")}
+    null = {**_row("null", published_at="2026-11-20T10:00:00+05:30"), "source_kind": None, "region": None}
+    got = make([old, null, _row("new")])
+    stories = {s["id"]: s for s in got["news.2026-11-20"]["stories"]}
+    assert {(s["kind"], s["region"]) for s in stories.values()} == {("wire", "india")}
+    assert set(stories) == {"old", "null"}

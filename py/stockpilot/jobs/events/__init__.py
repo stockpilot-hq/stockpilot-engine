@@ -41,11 +41,11 @@ def transform(raw, tables):
     newest = max(datetime.fromisoformat(r["published_at"]) for r in fresh)
     fresh = [r for r in fresh if newest - datetime.fromisoformat(r["published_at"]) <= timedelta(days=STALE_FEED_DAYS)]  # a stale feed (months old) adds nothing
     since = min(datetime.fromisoformat(r["published_at"]) for r in fresh) - timedelta(hours=merge.SAME_EVENT_HOURS)
-    known = [_kinds(r) for r in tables.get("events", []) if datetime.fromisoformat(r["published_at"]) >= since]
+    known = [with_kinds(r) for r in tables.get("events", []) if datetime.fromisoformat(r["published_at"]) >= since]
     return merge.merge(known, fresh)
 
 
-def _kinds(row: dict) -> dict:
+def with_kinds(row: dict) -> dict:
     """A row written before the table had `source_kind` and `region` was a filing or an Indian wire story: it takes those."""
     return {**row, "source_kind": row.get("source_kind") or ("filing" if row["filing_kind"] else "wire"), "region": row.get("region") or "india"}
 

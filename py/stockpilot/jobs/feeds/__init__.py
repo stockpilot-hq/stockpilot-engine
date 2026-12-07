@@ -5,6 +5,7 @@ The raw response goes, zstd-compressed, to the release asset `flows/<YYYY-MM-DD>
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 
@@ -45,6 +46,20 @@ def save(fetch_json, store) -> str:
     return f"saved {name}"
 
 
+class _DropAuthOffHost(urllib.request.HTTPRedirectHandler):
+    """urllib re-sends every header on a redirect. The asset API redirects to pre-signed storage on another host: the token must not follow."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+            new.remove_header("Authorization")
+        return new
+
+
+def _open(request, timeout=60):
+    return urllib.request.build_opener(_DropAuthOffHost).open(request, timeout=timeout)
+
+
 class ReleaseStore:
     """Release assets on the `raw-flows` GitHub release, through the REST API with the workflow's GITHUB_TOKEN."""
 
@@ -52,9 +67,9 @@ class ReleaseStore:
         self._token, self._repo, self._tag = token, repo, tag
         self._release = None
 
-    def _call(self, url, method="GET", data=None, content_type="application/json"):
-        headers = {"Authorization": f"Bearer {self._token}", "Accept": "application/vnd.github+json", "Content-Type": content_type}
-        with urllib.request.urlopen(urllib.request.Request(url, data=data, method=method, headers=headers), timeout=60) as r:
+    def _call(self, url, method="GET", data=None, content_type="application/json", accept="application/vnd.github+json"):
+        headers = {"Authorization": f"Bearer {self._token}", "Accept": accept, "Content-Type": content_type}
+        with _open(urllib.request.Request(url, data=data, method=method, headers=headers)) as r:
             return r.read()
 
     def _find(self):
@@ -75,7 +90,7 @@ class ReleaseStore:
 
     def get(self, name):
         _, asset = self._asset(name)
-        return self._call(asset["url"], content_type="application/octet-stream") if asset else None
+        return self._call(asset["url"], accept="application/octet-stream") if asset else None  # the JSON Accept returns the asset's description, not the file
 
     def put(self, name, data):
         flat, asset = self._asset(name)
