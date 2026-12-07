@@ -6,6 +6,7 @@ import {
   isPointerKey,
   isScreenKey,
   NEWS_DAYS_OVERLAY,
+  NEWS_LATEST_OVERLAY,
   newsDayOverlayName,
   overlayPointerKey,
   RUN_POINTER_KEY,
@@ -21,6 +22,7 @@ const make: Record<string, (a: string, b: string) => string> = {
   analyseOverlay: (symbol) => overlayPointerKey(analyseOverlayName(symbol)),
   newsDayOverlay: (day) => overlayPointerKey(newsDayOverlayName(day)),
   newsDaysOverlay: () => overlayPointerKey(NEWS_DAYS_OVERLAY),
+  newsLatestOverlay: () => overlayPointerKey(NEWS_LATEST_OVERLAY),
   stockScreen: (symbol) => stockScreenName(symbol),
 };
 

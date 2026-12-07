@@ -1,5 +1,7 @@
 """Workflow-triggers gate: every workflow except ci.yml starts only by workflow_dispatch (v3.2, #297: Jobs start by hand only until launch, so
-no workflow carries a `schedule`, except morning.yml, v3.3 #384: the 07:40 IST run of Today's Jobs, one schedule plus workflow_dispatch, `contents: write` only, main only). No other push, pull_request or other event may start one.
+no workflow carries a `schedule`, except morning.yml, v3.3 #384: the 07:40 IST run of Today's Jobs, one schedule plus workflow_dispatch, `contents: write` only, main only,
+and news.yml, v4.1 #446: the 15-minute news refresh in market hours, one schedule plus workflow_dispatch, `contents: write` only, its own concurrency group that
+cancels a run still going, writing overlays through the signed door and never calling run.yml). No other push, pull_request or other event may start one.
 
 A workflow that ever runs on a `schedule` (or a reusable workflow it calls) never reads production: no `curl`/`wget`, no call to
 the smoke, status or check tools, and no `/api/status` or `/api/checks` route (the Cloudflare read budget).
@@ -20,6 +22,9 @@ EXEMPT = {"ci.yml"}
 MORNING = {"morning.yml"}  # v3.3 #384: the one timer, 07:40 IST: runs the Jobs Today needs and sends their payloads through the ingest door; owner-approved
 MORNING_CRON = "10 2 * * *"  # 07:40 IST
 REUSABLE = {"_job.yml"}  # a reusable workflow starts nothing by itself (none exists now)
+NEWS = {"news.yml"}  # v4.1 #446: the 15-minute news refresh in market hours; owner-approved 6 Dec
+NEWS_CRON = "*/15 4-9 * * 1-5"  # 09:30 to 15:15 IST, Monday to Friday: 24 runs a day
+NEWS_GROUP = "news-refresh"
 MAIN_GUARD = "refs/heads/main"
 CLOUDFLARE = re.compile(r"secrets\.(CF_|D1_|INGEST_HMAC_KEY|SP_)|vars\.APP_URL|workers\.dev|CLOUDFLARE|wrangler")
 PRODUCTION_READ = re.compile(
@@ -61,7 +66,7 @@ def _permission_problems(name, doc, docs):
 
 
 def _schedule_problems(name, doc):
-    if name in MANUAL or name in EXEMPT or name in REUSABLE or name in MORNING:
+    if name in MANUAL or name in EXEMPT or name in REUSABLE or name in MORNING or name in NEWS:
         return [f"{name}: a manual workflow has a schedule; Jobs start by hand only (#297), delete its `schedule`"] if _crons(doc) and name in MANUAL else []
     return [f"{name}: not classified; add it to MANUAL in tools/gates/workflow_triggers.py"]
 
@@ -78,15 +83,28 @@ def _triggers(doc):
 MORNING_FORBIDDEN = re.compile(r"secrets\.(CF_|D1_|SP_)|workers\.dev|CLOUDFLARE|wrangler")
 
 
-def _morning_problems(name, doc, text):
+def _timer_problems(name, doc, text, cron, when):
     out = []
-    if _crons(doc) != [MORNING_CRON]:
-        out.append(f"{name}: the one schedule must be exactly `{MORNING_CRON}` (07:40 IST)")
+    if _crons(doc) != [cron]:
+        out.append(f"{name}: the one schedule must be exactly `{cron}` ({when})")
     if doc.get("permissions") != {"contents": "write"}:
         out.append(f"{name}: top-level `permissions:` must be exactly `contents: write`")
     hit = MORNING_FORBIDDEN.search(text)
     if hit:
-        out.append(f"{name}: names a Cloudflare secret or address ({hit.group(0)!r}); the morning run writes only through the signed ingest door")
+        out.append(f"{name}: names a Cloudflare secret or address ({hit.group(0)!r}); a timed run writes only through the signed ingest door")
+    return out
+
+
+def _morning_problems(name, doc, text):
+    return _timer_problems(name, doc, text, MORNING_CRON, "07:40 IST")
+
+
+def _news_problems(name, doc, text):
+    out = _timer_problems(name, doc, text, NEWS_CRON, "every 15 minutes, 09:30 to 15:15 IST, Monday to Friday")
+    if doc.get("concurrency") != {"group": NEWS_GROUP, "cancel-in-progress": True}:
+        out.append(f"{name}: `concurrency:` must be exactly group `{NEWS_GROUP}` with `cancel-in-progress: true` (its own group; a run still going is cancelled by the next)")
+    if _calls(doc):
+        out.append(f"{name}: calls {sorted(_calls(doc))}; the news refresh does not use another workflow's stages (run.yml)")
     return out
 
 
@@ -143,6 +161,10 @@ def check(files):
             ok = got == {"schedule", "workflow_dispatch", "workflow_call"}
             allowed = "schedule, workflow_dispatch and workflow_call (deploy.yml reruns the group)"
             problems.extend(_morning_problems(name, doc, text))
+        elif name in NEWS:
+            ok = got == {"schedule", "workflow_dispatch"}
+            allowed = "schedule and workflow_dispatch"
+            problems.extend(_news_problems(name, doc, text))
         elif name in DEPLOY:
             ok = got == {"workflow_run", "workflow_dispatch"}
             allowed = "workflow_run (ci on main) and workflow_dispatch"

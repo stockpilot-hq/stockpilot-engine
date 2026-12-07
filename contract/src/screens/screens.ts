@@ -142,11 +142,18 @@ export type NewsDays = z.infer<typeof NewsDays>;
 export const NewsDay = MarketNews.extend({ stories: z.array(NewsStory).max(500) });
 export type NewsDay = z.infer<typeof NewsDay>;
 
+/** The latest news (#446, named `NEWS_LATEST_OVERLAY`): the market section's shape, rewritten every 15 minutes in market hours when a story
+ *  arrives. `ranked_at` is when the list was made: Market & News shows it as "updated hh:mm" and takes this bundle over the screen's
+ *  own news section when it is the newer. */
+export const NewsLatest = MarketNews;
+export type NewsLatest = z.infer<typeof NewsLatest>;
+
 /** The shapes the Jobs' overlays are checked against in Python (`pnpm gen` writes each as `overlay.<name>.schema.json`). */
-export const OVERLAY_SHAPES = { news_days: NewsDays, news_day: NewsDay } as const satisfies Record<
-  string,
-  z.ZodType
->;
+export const OVERLAY_SHAPES = {
+  news_days: NewsDays,
+  news_day: NewsDay,
+  news_latest: NewsLatest,
+} as const satisfies Record<string, z.ZodType>;
 
 /** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run stored. The stock pane reads it from here and nowhere else (#448). */
 export const AnalyseOverlay = AnalyseStored;

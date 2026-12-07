@@ -12,6 +12,7 @@ direction. Market's news section holds India's and the world's stories; Today's 
 A tag the checks refuse (a symbol not on the master list, a direction or size outside the lists, no English or no Bengali line)
 is dropped; the rest of the story's tags stand."""
 import json
+import os
 import re
 from datetime import date, datetime, time, timedelta
 
@@ -21,7 +22,7 @@ from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
 from stockpilot.platform.job import Extra, Output, Section
-from stockpilot.platform.screens import NEWS_DAYS_OVERLAY, news_day_overlay_name
+from stockpilot.platform.screens import NEWS_DAYS_OVERLAY, NEWS_LATEST_OVERLAY, news_day_overlay_name
 from stockpilot.prompts import load
 
 from . import rank
@@ -34,6 +35,7 @@ KIND = "news_tag"  # the model kind (py/stockpilot/model/kinds.py)
 BATCH = 10  # stories a model call judges
 TAG_DAYS = 14  # a story is tagged while it is fresh: only the last 14 days (a 15-minute refresh tags each one as it arrives)
 MAX_TAGGED_PER_RUN = 300  # newest first: 30 calls a run
+LIMIT_ENV = "NEWS_TAG_LIMIT"  # the 15-minute refresh (#446) lowers it: 24 runs a day x 4 calls
 MARKET_DAYS = 3  # the Market & News tiles: the newest story's day and the two before it
 MARKET_TILES = 100  # the owner's cap (29 Nov 2026)
 STOCK_DAYS = 180  # a stock keeps its stories this long; older ones are in the news archive, by day (#458)
@@ -108,14 +110,19 @@ def _tags_of(touches, board: dict[str, dict]) -> list[dict]:
     return list(out.values())[:MAX_TOUCHES]
 
 
-def tag_rows(tables, ask) -> list[dict]:
-    """The `news_tags` rows after tagging the stories not yet tagged: those still in the feed, kept ones first."""
+def limit_of(env) -> int:
+    """Stories a run may ask the model about: the whole-run default, or `NEWS_TAG_LIMIT` (the 15-minute refresh sets 40, so 4 calls a run)."""
+    return int(env.get(LIMIT_ENV) or MAX_TAGGED_PER_RUN)
+
+
+def tag_rows(tables, ask, limit: int = MAX_TAGGED_PER_RUN) -> list[dict]:
+    """The `news_tags` rows after tagging the stories not yet tagged, at most `limit` of them newest first (the rest wait for the next run): those still in the feed, kept ones first."""
     feed = {r["id"]: r for r in _news(tables["events"])}
     board = _main_board(tables["master"])
     by_isin = {s["isin"]: s for s in board.values()}
     rows = [r for r in tables["news_tags"] if r["id"] in feed]
     done = {r["id"] for r in rows}
-    todo = [r for r in _newest_first(_recent(list(feed.values()), TAG_DAYS)) if r["id"] not in done and for_haiku(r)][:MAX_TAGGED_PER_RUN]
+    todo = [r for r in _newest_first(_recent(list(feed.values()), TAG_DAYS)) if r["id"] not in done and for_haiku(r)][:limit]
     industries = {r["industry"] for r in tables["master"] if r.get("industry")}
     prompt = load("news_tag")
     at = ist_text(ist_now())
@@ -142,7 +149,7 @@ def transform(raw, tables):
         ask = asker()
     except NoModelToken:
         ask = _no_model
-    return tag_rows({**tables, "news_tags": [{**r, "sector": r.get("sector") or ""} for r in tables["news_tags"]]}, ask)  # a row from before `sector` has none
+    return tag_rows({**tables, "news_tags": [{**r, "sector": r.get("sector") or ""} for r in tables["news_tags"]]}, ask, limit_of(os.environ))  # a row from before `sector` has none
 
 
 def _no_model(_brief):
@@ -259,6 +266,13 @@ def archive_overlays(model) -> dict[str, dict]:
     return {NEWS_DAYS_OVERLAY: {"days": days}, **out} if days else {}
 
 
-OVERLAYS = archive_overlays
+def overlays(model) -> dict[str, dict]:
+    """What the Job serves beside the screens: the latest news (#446: the market section as it stands, first so a capped catch-up never
+    leaves it out, rewritten by the 15-minute refresh when a story arrives) and the archive (#458)."""
+    archive = archive_overlays(model)
+    return {NEWS_LATEST_OVERLAY: _market(None, model), **archive} if archive else {}
+
+
+OVERLAYS = overlays
 
 SECTIONS = (Section("market", "news", _market), Section("today", "news", _today), Section("stock", "news", _stock_news, stock=True))

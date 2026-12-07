@@ -1,10 +1,14 @@
 // Market & News: the news section of the market screen in three parts, your stocks, Indian market and world, each ranked best first by
 // `newsSections` (closeness to the owner's stocks, source weight, agreement and fade). One tile for each story, with its picture, the
 // story's link, its source and the stocks it names. A story that touches only a sector has a grey mark and no direction. Absent when
-// no story is held.
+// no story is held. Every 15 minutes in market hours the refresh writes the latest-news overlay; the pane shows it when it is newer than the
+// screen's own section, and its chip says when the list was last updated.
 import {
   type Closeness,
+  type MarketNews,
   type MarketPayload,
+  NEWS_LATEST_OVERLAY,
+  NewsLatest,
   type NewsStory,
   newsSections,
   type RankedStory,
@@ -13,6 +17,7 @@ import {
 } from "@stockpilot/contract";
 import { plainText, shortDay, stamp } from "../../format";
 import { Pane } from "../../panekit";
+import { useOverlay } from "../../panekit/overlay";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { OwnerGate } from "../_kit/OwnerGate";
@@ -104,9 +109,18 @@ export function Part({ id, stories }: { id: (typeof PARTS)[number]; stories: Ran
   );
 }
 
-function Body({ d }: { d: MarketPayload }) {
+/** The news to show: the latest-news overlay when it was made at or after the screen's section, else the screen's. */
+export function newerNews(
+  screen: MarketNews | undefined,
+  overlay: MarketNews | null | undefined,
+): MarketNews | undefined {
+  if (!overlay) return screen;
+  if (!screen) return overlay;
+  return Date.parse(overlay.ranked_at) >= Date.parse(screen.ranked_at) ? overlay : screen;
+}
+
+function Body({ s }: { s: MarketNews | undefined }) {
   const t = useWords();
-  const s = d.body.sections.news;
   if (!s?.as_of) return null;
   return (
     <>
@@ -125,17 +139,19 @@ function Body({ d }: { d: MarketPayload }) {
 
 export function NewsSection() {
   const t = useWords();
+  const latest = useOverlay(NEWS_LATEST_OVERLAY, NewsLatest);
+  const shown = (d: MarketPayload) => newerNews(d.body.sections.news, latest);
   return (
     <Pane<MarketPayload>
       id="news"
       title={t("mk.news.title")}
       screen="market"
-      updatedAt={(d) => d.body.sections.news?.stories[0]?.published_at ?? null}
+      updatedAt={(d) => shown(d)?.ranked_at ?? null}
       windowHours={48}
-      isEmpty={(d) => !d.body.sections.news?.stories.length}
+      isEmpty={(d) => !shown(d)?.stories.length}
       hideWhenEmpty
     >
-      {(d) => <Body d={d} />}
+      {(d) => <Body s={shown(d)} />}
     </Pane>
   );
 }

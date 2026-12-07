@@ -28,8 +28,11 @@ def _bundle(files: dict[str, bytes]) -> bytes:
 
 
 class RawStore:
-    def __init__(self, store, flush_bytes: int = FLUSH_BYTES):
-        self.store, self.flush_bytes = store, flush_bytes
+    def __init__(self, store, flush_bytes: int = FLUSH_BYTES, keep: bool = True):
+        """`keep=False` is a store that uploads nothing: what a run puts it serves back to that run from memory, and a flush only moves it there
+        (the 15-minute news refresh, #446, which would otherwise add a bundle to a release 24 times a day)."""
+        self.store, self.flush_bytes, self.keep = store, flush_bytes, keep
+        self._held: dict[str, dict[str, bytes]] = {}
         self._lock = threading.RLock()
         self._pending: dict[str, dict[str, bytes]] = {}
         self._pending_bytes = 0
@@ -55,12 +58,14 @@ class RawStore:
 
     def has(self, tag: str, name: str) -> bool:
         with self._lock:
-            return name in self._pending.get(tag, {}) or name in self._index(tag)
+            return name in self._pending.get(tag, {}) or name in self._held.get(tag, {}) or name in self._index(tag)
 
     def get(self, tag: str, name: str) -> bytes | None:
         with self._lock:
             if name in self._pending.get(tag, {}):
                 return self._pending[tag][name]
+            if name in self._held.get(tag, {}):
+                return self._held[tag][name]
             bundle = self._index(tag).get(name)
             if bundle is None:
                 return None
@@ -80,6 +85,10 @@ class RawStore:
         with self._lock:
             for tag in sorted(self._pending):
                 files = self._pending[tag]
+                if not self.keep:
+                    self._held.setdefault(tag, {}).update(files)
+                    del self._pending[tag]
+                    continue
                 data = _bundle(files)
                 stem = "bundle-" + hashlib.sha256(data).hexdigest()[:16]
                 have = self.store.assets(tag)

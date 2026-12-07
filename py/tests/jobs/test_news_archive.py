@@ -64,7 +64,7 @@ def test_the_recorded_run_publishes_the_archive_with_the_screens_and_writes_noth
 
     store, _ = ran
     job = Job.from_module("news_tag", news_tag)
-    assert job.overlays is news_tag.archive_overlays  # a module's OVERLAYS is what the platform serves beside the screens
+    assert job.overlays is news_tag.overlays  # a module's OVERLAYS is what the platform serves beside the screens
 
     class Sink:
         def __init__(self):
@@ -97,6 +97,35 @@ def test_a_days_bundle_is_the_same_whenever_it_is_built():
     events, tags = [_row("a", published_at="2026-11-20T09:00:00+05:30")], [tagged("a", _tag("ISIN-A"))]
     first = json.dumps(make(events, tags)["news.2026-11-20"], sort_keys=True)
     assert json.dumps(make(events, tags)["news.2026-11-20"], sort_keys=True) == first
+
+
+def test_the_latest_news_is_one_bundle_of_the_market_sections_shape_and_says_when_it_was_made():
+    from stockpilot.io.schemas import check
+
+    got = news_tag.overlays(Model([_row("a", published_at="2026-12-04T10:00:00+05:30"), _row("old", published_at="2026-11-20T09:00:00+05:30")], [tagged("a", _tag("ISIN-A"))], MASTER))
+    latest = got["news-latest"]
+    check("overlay.news_latest", latest)
+    assert [s["id"] for s in latest["stories"]] == ["a"]  # the newest story's day and the two before it, as Market shows them
+    assert latest["as_of"] == "2026-12-04" and latest["ranked_at"]  # `ranked_at` is the hh:mm the page shows as 'updated'
+    assert next(iter(got)) == "news-latest"  # first, so a catch-up that is capped never leaves it out
+
+
+def test_the_latest_news_of_the_same_stories_is_not_written_again_a_quarter_hour_later(tmp_path):
+    from stockpilot.platform.releases import DirReleases
+    from stockpilot.platform.screens import publish_overlays
+
+    events, tags = [_row("a", published_at="2026-12-04T10:00:00+05:30")], [tagged("a", _tag("ISIN-A"))]
+
+    class Sink:
+        def put(self, key, body):
+            pass
+
+    first = news_tag.overlays(Model(events, tags, MASTER))
+    rel = DirReleases(tmp_path)
+    assert publish_overlays(rel, Sink(), [lambda model: first]) == 3  # the latest, the day, the day list
+    aged = {**first, "news-latest": {**first["news-latest"], "ranked_at": "2026-12-04T10:15:00+05:30",
+                                     "stories": [{**s, "fade": s["fade"] / 2} for s in first["news-latest"]["stories"]]}}
+    assert publish_overlays(rel, Sink(), [lambda model: aged]) == 0
 
 
 def test_no_news_makes_no_bundles():

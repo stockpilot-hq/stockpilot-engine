@@ -74,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--job-minutes", type=float, default=0, help="a platform Job still running after this long is failed as timed out and the rest go on (0: no limit, for backfills)")
     ap.add_argument("--run-minutes", type=float, default=0, help="the whole run's time box: past it the stacks are dumped and the run exits non-zero (0: no limit)")
+    ap.add_argument("--refresh", action="store_true",
+                    help="the 15-minute news refresh between runs: fetch again what is kept for today, keep no raw file, send only the overlays that changed through the door")
     ap.add_argument("--local", default=None, help="a folder to use instead of GitHub releases (full local run)")
     a = ap.parse_args(argv)
     try:
@@ -106,9 +108,10 @@ def main(argv: list[str] | None = None) -> int:
     ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None)
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
-                  job_seconds=a.job_minutes * 60 or None, progress=_told)
+                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh)
     print(render(reports))
-    content = content_check.problems(store, a.end or ist_now().date().isoformat(), set(names)) if sink is not None and on_platform else []  # a run that publishes is checked on what it left
+    checked = sink is not None and on_platform and not a.refresh  # a run that publishes screens is checked on what it left; a refresh leaves none
+    content = content_check.problems(store, a.end or ist_now().date().isoformat(), set(names)) if checked else []
     for problem in content:
         print(f"content check: {problem}", file=sys.stderr, flush=True)
     return 0 if ran_ok and all(r.ok for r in reports) and not content else 1

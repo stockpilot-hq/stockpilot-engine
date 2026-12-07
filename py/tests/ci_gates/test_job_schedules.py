@@ -67,13 +67,47 @@ def test_morning_needs_dispatch_and_nothing_else():
     assert wt.check(morning(on={"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None, "push": {"branches": ["main"]}}))
 
 
-def test_the_morning_run_is_the_one_timer():
+NEWS = {"on": {"schedule": [{"cron": "*/15 4-9 * * 1-5"}], "workflow_dispatch": None}, "permissions": {"contents": "write"},
+        "concurrency": {"group": "news-refresh", "cancel-in-progress": True}}
+
+
+def news(step="uv run python -m stockpilot.platform --jobs events,news_tag --refresh", **over):
+    job = {"runs-on": "x", "if": "github.ref == 'refs/heads/main'", "environment": "models", "steps": [{"run": step, "env": {"K": "${{ secrets.INGEST_HMAC_KEY }}", "U": "${{ vars.APP_URL }}"}}]}
+    return {"news.yml": yaml.safe_dump({"name": "news", **{**NEWS, **over}, "jobs": {"a": job}})}
+
+
+def test_the_news_refresh_may_run_every_15_minutes_in_market_hours_and_writes_through_the_door():
+    assert wt.check(news()) == []
+
+
+def test_the_news_refresh_fails_on_another_time_wider_permissions_cloudflare_or_a_production_read():
+    assert any("*/15 4-9 * * 1-5" in p for p in wt.check(news(on={"schedule": [{"cron": "*/5 * * * *"}], "workflow_dispatch": None})))
+    assert any("*/15 4-9 * * 1-5" in p for p in wt.check(news(on={"schedule": [{"cron": "*/15 4-9 * * 1-5"}, {"cron": "0 * * * *"}], "workflow_dispatch": None})))
+    assert wt.check(news(permissions={"contents": "write", "actions": "write"}))
+    assert any("Cloudflare" in p for p in wt.check(news(step="echo ${{ secrets.CF_API_TOKEN }}")))
+    assert any("reads production" in p for p in wt.check(news(step="curl $U/api/status")))
+
+
+def test_the_news_refresh_has_its_own_concurrency_group_that_cancels_a_run_still_going():
+    assert any("concurrency" in p for p in wt.check(news(concurrency={"group": "job-morning", "cancel-in-progress": True})))
+    assert any("concurrency" in p for p in wt.check(news(concurrency={"group": "news-refresh", "cancel-in-progress": False})))
+    assert any("concurrency" in p for p in wt.check(news(concurrency=None)))
+
+
+def test_the_news_refresh_needs_dispatch_and_nothing_else_and_never_calls_run_yml():
+    assert wt.check(news(on={"schedule": [{"cron": "*/15 4-9 * * 1-5"}]}))
+    assert wt.check(news(on={"schedule": [{"cron": "*/15 4-9 * * 1-5"}], "workflow_dispatch": None, "workflow_call": None}))
+    called = yaml.safe_dump({"name": "news", **NEWS, "jobs": {"a": {"uses": "./.github/workflows/run.yml"}}})
+    assert any("run.yml" in p for p in wt.check({"news.yml": called, "run.yml": wf("run")}))
+
+
+def test_the_timers_are_the_morning_run_and_the_news_refresh():
     crons = {}
     for p in WORKFLOWS.glob("*.y*ml"):
         found = wt._crons(yaml.safe_load(p.read_text()))
         if found:
             crons[p.name] = found
-    assert crons == {"morning.yml": ["10 2 * * *"]}
+    assert crons == {"morning.yml": ["10 2 * * *"], "news.yml": ["*/15 4-9 * * 1-5"]}
 
 
 def test_no_job_workflow_has_a_schedule():

@@ -211,6 +211,11 @@
       "rows_read": 3000,
       "rows_written": 0
     },
+    "news refresh": {
+      "_why": "#446: news.yml runs `events` and `news_tag` every 15 minutes from 09:30 to 15:15 IST on weekdays (24 runs a day, GitHub Actions, about 4 minutes each, free for a public repository). Every row they write is in the Jobs lines above (a release asset, no D1 row) and its bundles are KV writes counted in `overlays` (the latest news, today's archive day and the day list: at most 3 a run, none when the news is the same). Haiku tags only stories not yet tagged, at most 40 a run (`NEWS_TAG_LIMIT`, 4 calls), so at most 96 calls a day on top of the morning run's 30; each call is one cache lookup and one cache row at the Worker's answer gate (D1), so 96 read and 96 written",
+      "rows_read": 96,
+      "rows_written": 96
+    },
     "search": {
       "rows_read": 0,
       "rows_written": 8
@@ -268,6 +273,14 @@
       "kv_reads": 0,
       "kv_writes": 1,
       "_why": "#458: the news archive writes `news.<day>` only for a day whose stories changed. After a first catch-up (at most 300 a run) that is today's day each run: the morning run plus, from #446, the 15-minute refreshes in market hours (about 25), and a rerun or two"
+    },
+    "news_latest": {
+      "per_day": 30,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_reads": 0,
+      "kv_writes": 1,
+      "_why": "#446: the latest-news overlay `news-latest` (Market & News), written by the morning run and by a 15-minute refresh only when a story arrived: at most 24 refreshes a day plus the morning run and a rerun or two. Read by every Market open through the `pointer` route (one KV read, counted there)"
     },
     "news_days": {
       "per_day": 30,
