@@ -9,6 +9,7 @@ from stockpilot.platform import run
 from stockpilot.platform.client import Response
 from stockpilot.platform.job import Policy
 from stockpilot.platform.releases import DirReleases
+from stockpilot.platform.report import render
 
 DAY = "2026-11-20"
 GOOD = {"https://feed.test/a": [ok(b"x,1")], "https://feed.test/b": [ok(b"y,2")]}
@@ -288,3 +289,95 @@ def test_a_followed_file_that_is_missing_is_a_gap_not_a_failed_run(store):
     src = FakeSource({k: v for k, v in HOP.items() if not k.endswith("/b")})
     [rep] = go([two_hop_job()], store, src)
     assert rep.ok and rep.rows_written == 1 and [g.what for g in rep.gaps] == ["https://feed.test/b"]
+
+
+# --- the nightly run asks each source only for its own new days, and a day not published yet is asked for again (#426 stories 15, 16) ---
+
+
+def _dated_job(name, seen, first_day=None, after=(), boom=False):
+    """One file per day of the window; `seen[name]` records the window each run asked this source for."""
+    from stockpilot.platform.job import Item, Job, Output, Source
+
+    def urls(window):
+        seen.setdefault(name, []).append((window.start, window.end))
+        return [Item(f"https://{name}.test/{d}", d) for d in window.days()]
+
+    def transform(raw):
+        if boom:
+            raise ValueError("transform blew up")
+        return [{"key": f.day, "value": 1} for f in raw[name]]
+
+    return Job(name, {name: Source(name, urls, Policy(retries=1, backoff=0.0, breaker=50), first_day=first_day)}, transform,
+               Output(table=f"{name}_t", key=("key",), columns={"key": "string", "value": "int64"}), after)
+
+
+def _state(store, **watermarks):
+    store.put("model", "_state.json", json.dumps({"watermarks": watermarks, "http": {}}).encode())
+
+
+def _watermarks(store):
+    return json.loads(store.get("model", "_state.json"))["watermarks"]
+
+
+def test_a_source_with_no_watermark_yet_does_not_pull_the_sources_that_have_one_back_to_its_first_day(store):
+    """BSE had never finished, so its first day (2006) set the start of the whole prices Job and NSE re-walked twenty years every night."""
+    from stockpilot.platform.job import Item, Job, Output, Source
+
+    seen = {}
+
+    def urls(name):
+        def f(window):
+            seen[name] = window.start
+            return [Item(f"https://{name}.test/{d}", d) for d in window.days()]
+        return f
+
+    pol = Policy(retries=1, backoff=0.0, breaker=50)
+    job = Job("two", {"nse": Source("nse", urls("nse"), pol, first_day="1994-11-03"), "bse": Source("bse", urls("bse"), pol, first_day="2026-11-01")},
+              lambda raw: [], Output(table="two_t", key=(), columns={"a": "string"}))
+    _state(store, nse="2026-11-18")
+    go([job], store, FakeSource({}), start=None)
+    assert seen == {"nse": "2026-11-19", "bse": "2026-11-01"}
+
+
+def test_a_file_not_published_yet_is_a_gap_the_next_run_asks_again(store):
+    seen = {}
+    job = _dated_job("px", seen)
+    src = FakeSource({f"https://px.test/2026-11-{d}": [ok(b"x")] for d in (18, 19)})  # the 20th is not out yet
+    first = go([job], store, src, start="2026-11-18")[0]
+    assert first.ok and [g.day for g in first.gaps] == ["2026-11-20"]
+    assert _watermarks(store)["px"] == "2026-11-19"
+    src2 = FakeSource({f"https://px.test/2026-11-{d}": [ok(b"x")] for d in (18, 19, 20)})
+    second = go([job], store, src2, start=None)[0]
+    assert second.ok and not second.gaps and seen["px"][-1] == ("2026-11-20", DAY)
+    assert _watermarks(store)["px"] == "2026-11-20"
+
+
+def test_a_holiday_followed_by_a_found_day_does_not_hold_the_watermark(store):
+    job = _dated_job("px", {})
+    src = FakeSource({f"https://px.test/2026-11-{d}": [ok(b"x")] for d in (18, 20)})  # the 19th is a holiday
+    go([job], store, src, start="2026-11-18")
+    assert _watermarks(store)["px"] == "2026-11-20"
+
+
+def test_a_long_dead_stretch_is_complete_so_it_is_not_asked_again_for_ever(store):
+    job = _dated_job("px", {})
+    go([job], store, FakeSource({"https://px.test/2026-11-01": [ok(b"x")]}), start="2026-11-01")
+    assert _watermarks(store)["px"] >= "2026-11-14"  # days more than a few before the run's end that never came are holidays or gone
+
+
+def test_a_failed_dependency_that_has_published_before_does_not_block_its_dependents_they_run_on_its_last_data_and_say_so(store):
+    seen = {}
+    go([_dated_job("prices", seen)], store, FakeSource({"https://prices.test/2026-11-20": [ok(b"x")]}))
+    jobs = [_dated_job("prices", seen, boom=True), _dated_job("child", seen, after=("prices",))]
+    reps = {r.name: r for r in go(jobs, store, FakeSource({"https://child.test/2026-11-20": [ok(b"y")]}))}
+    assert not reps["prices"].ok and "transform blew up" in reps["prices"].error
+    assert reps["child"].ok and reps["child"].rows_written == 1
+    assert reps["child"].stale == ["prices"]
+    assert "ran on the last published data of failed Job prices" in render([reps["child"]])
+
+
+def test_a_failed_dependency_with_no_history_still_blocks_its_dependents_the_gap_is_loud(store):
+    jobs = [_dated_job("prices", {}, boom=True), _dated_job("child", {}, after=("prices",))]
+    reps = {r.name: r for r in go(jobs, store, FakeSource({"https://child.test/2026-11-20": [ok(b"y")]}))}
+    assert not reps["child"].ok and "blocked by failed Job prices" in reps["child"].error
+    assert "child_t.parquet" not in store.assets("model")

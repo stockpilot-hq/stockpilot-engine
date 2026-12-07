@@ -17,6 +17,17 @@ RETRIES = 6  # a call refused with 403 or 429 is retried this many times, waitin
 MAX_WAIT = 900.0  # seconds; the longest single wait (GitHub's hourly limit is waited out by the next run, not by one call)
 
 
+class GithubError(urllib.error.HTTPError):
+    """An HTTPError that says which call failed: a Job report carries only `str(error)`, and a bare `HTTP Error 404: Not Found` named no URL."""
+
+    def __init__(self, method: str, e: urllib.error.HTTPError):
+        super().__init__(e.url or e.filename, e.code, e.msg, e.headers, e.fp)
+        self.method = method
+
+    def __str__(self) -> str:
+        return f"GitHub {self.method} {self.url}: HTTP {self.code} {self.msg}"
+
+
 @dataclass(frozen=True)
 class Asset:
     name: str
@@ -104,7 +115,7 @@ class GithubReleases:
                 return self._send(method, url, body, ctype, accept)
             except urllib.error.HTTPError as e:
                 if e.code not in (403, 429) or attempt == RETRIES:
-                    raise
+                    raise GithubError(method, e) from e
                 self._sleep(self._wait(e, attempt))
 
     def _find(self, tag: str) -> dict | None:

@@ -65,3 +65,22 @@ def test_a_release_with_more_assets_than_one_answer_holds_is_listed_page_by_page
     fresh = releases(fake)
     assert len(fresh.assets("raw-n2-2006")) == ASSETS_PER_PAGE + 20
     assert sum("/assets?" in u for _, u in fake.calls) == 2
+
+
+def _vanishing_download(fake):
+    """GitHub lists an asset whose download then answers 404 (deleted or replaced by another run between the listing and the read)."""
+    def call(method, url, *a, **k):
+        if "/download/" in url:
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO(b""))
+        return fake(method, url, *a, **k)
+    return call
+
+
+def test_a_failed_call_names_the_call_so_the_report_says_which_url_gave_the_404():
+    fake = FakeGithub()
+    GithubReleases("o/r", "token", call=fake).put("raw-n2-2024", "a.bin", b"1")
+    store = GithubReleases("o/r", "token", call=_vanishing_download(fake))
+    with pytest.raises(urllib.error.HTTPError) as err:
+        store.get("raw-n2-2024", "a.bin")
+    assert err.value.code == 404
+    assert "GET" in str(err.value) and "/releases/download/raw-n2-2024/a.bin" in str(err.value) and "404" in str(err.value)

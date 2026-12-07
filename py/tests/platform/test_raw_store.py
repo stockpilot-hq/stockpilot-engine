@@ -149,3 +149,20 @@ def test_a_bundle_is_a_plain_zip_a_person_can_open(tmp_path):
     raw.flush()
     [bundle] = [n for n in store.assets("raw-n2-2020") if n.endswith(".zip")]
     assert zipfile.ZipFile(io.BytesIO(store.get("raw-n2-2020", bundle))).read("a.csv") == b"1,2,3"
+
+
+def test_a_bundle_that_has_vanished_from_the_release_is_a_file_not_kept_so_the_run_fetches_it_again():
+    """The raw layer is a cache: a bundle whose download answers 404 must never fail a Job that can fetch the files from the source."""
+    fake = FakeGithub()
+    writer = RawStore(github(fake))
+    writer.put("raw-n2-2020", "2020-01-01-a-f.csv", b"body")
+    writer.flush()
+
+    def call(method, url, *a, **k):
+        if "/download/" in url and url.endswith(".zip"):
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO(b""))
+        return fake(method, url, *a, **k)
+
+    reader = RawStore(GithubReleases("o/r", "token", call=call, sleep=lambda s: None))
+    assert reader.get("raw-n2-2020", "2020-01-01-a-f.csv") is None
+    assert not reader.has("raw-n2-2020", "2020-01-01-a-f.csv")

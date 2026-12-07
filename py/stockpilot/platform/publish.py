@@ -70,6 +70,11 @@ def _split_parts(store, table: str) -> list[tuple[str, str]]:
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
+def table_published(store, table: str) -> bool:
+    """A run has published this model table at least once (whole, or as year or date files): there is history to read."""
+    return bool(_split_parts(store, table)) or f"{table}.parquet" in store.assets(MODEL_TAG)
+
+
 def _files(store, table: str, since: str | None = None) -> list[bytes]:
     """The parquet files of a model table, only the years (or dates) from `since` on when it is kept as year or date files."""
     parts = _split_parts(store, table)

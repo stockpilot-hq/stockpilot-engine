@@ -29,6 +29,7 @@ class JobReport:
     info: object = None  # what the transform says about its rows (a Job's own; never posted)
     notes: dict = field(default_factory=dict)  # a Job's own coverage figures, printed in the report
     earliest: dict = field(default_factory=dict)  # source -> the earliest day a file was fetched for
+    stale: list = field(default_factory=list)  # failed Jobs this one depends on: it ran on what they last published
 
 
 def render(reports: list[JobReport]) -> str:
@@ -37,6 +38,8 @@ def render(reports: list[JobReport]) -> str:
         lines.append(f"{'ok  ' if r.ok else 'FAIL'} {r.name}: wrote {r.rows_written} rows, {r.sections_built} sections built, read {r.rows_read}, {r.seconds:.1f}s, coverage {r.coverage:.0%}, {len(r.gaps)} gaps")
         if r.error:
             lines.append(f"     error: {r.error}")
+        if r.stale:
+            lines.append(f"     STALE: ran on the last published data of failed Job {', '.join(r.stale)}")
         lines.extend(f"     {k}: {v}" for k, v in r.notes.items())
         if r.earliest:
             lines.append("     earliest day: " + ", ".join(f"{s} {d}" for s, d in r.earliest.items()))
