@@ -77,3 +77,14 @@ def test_a_stock_whose_isin_changed_under_one_symbol_is_one_chart(tmp_path):
     list_stocks(store, ISIN, OTHER_ISIN)
     [(isin, symbol, got)] = list(stock_chart.stocks_by_isin(ModelReader(store)))
     assert (isin, symbol, len(got)) == (OTHER_ISIN, NEW, 3)
+
+
+def test_a_stock_whose_new_isin_also_holds_older_bse_rows_is_still_one_chart(tmp_path):
+    # BSE's legacy file carries no ISIN, so its old rows are placed on the stock's current one: the new ISIN's first row is years before NSE's old-ISIN rows end
+    store = DirReleases(tmp_path)
+    bse = {**price("2019-09-02", "500001", OTHER_ISIN, 11.0), "series": "A", "exchange": "BSE"}
+    rows = [bse, price("2019-09-02", NEW, ISIN), price("2023-03-01", NEW, ISIN), price("2023-03-02", NEW, OTHER_ISIN), price("2023-03-03", NEW, OTHER_ISIN)]
+    publish_table(store, prices_nse.OUTPUT, rows)
+    list_stocks(store, ISIN, OTHER_ISIN)
+    [(isin, symbol, got)] = list(stock_chart.stocks_by_isin(ModelReader(store)))
+    assert (isin, symbol) == (OTHER_ISIN, NEW) and sorted({r["isin"] for r in got}) == [ISIN, OTHER_ISIN]

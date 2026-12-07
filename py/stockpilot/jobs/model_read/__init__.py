@@ -15,7 +15,7 @@ import pyarrow.compute as pc
 
 from stockpilot.jobs.analyse.brief import FACT_KEYS, build
 from stockpilot.jobs.news_tag import SEP
-from stockpilot.jobs.stock_chart import ACTION_COLUMNS, COLUMNS as PRICE_COLUMNS, actions_of, adjustment, one_per_day
+from stockpilot.jobs.stock_chart import ACTION_COLUMNS, ActionIndex, COLUMNS as PRICE_COLUMNS, actions_of, adjustment, one_per_day
 from stockpilot.jobs.prices_nse import PRICED_SERIES
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
@@ -75,7 +75,7 @@ def _day_prices(prices, day: str) -> dict[str, tuple[float, float]]:
     return out
 
 
-def _brief(pick: triggers.Pick, day: str, forecast: dict, tables, stories: list[dict], actions: dict[str, list[dict]]) -> dict:
+def _brief(pick: triggers.Pick, day: str, forecast: dict, tables, stories: list[dict], actions: ActionIndex) -> dict:
     rows = tables["prices_raw"].filter(pc.equal(tables["prices_raw"]["isin"], pick.isin)).to_pylist()
     days = one_per_day(rows)
     factor = adjustment(days, actions_of(rows, actions)) if days else []
@@ -109,9 +109,7 @@ def transform(raw, tables):
     except NoModelToken:
         return []
     today = {r["isin"]: r for r in forecasts if str(r["date"]) == day}
-    actions: dict[str, list[dict]] = {}
-    for a in tables["corporate_actions"].to_pylist():
-        actions.setdefault(a["isin"], []).append(a)
+    actions = ActionIndex.of(tables["corporate_actions"].to_pylist())
     out = []
     for pick in picks:
         brief = _brief(pick, day, today[pick.isin], tables, [s for s in stories if s["isin"] == pick.isin], actions)

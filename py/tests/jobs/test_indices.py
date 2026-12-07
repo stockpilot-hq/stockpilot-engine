@@ -132,3 +132,34 @@ def test_the_today_screen_carries_the_same_indices_as_the_market_screen(real_run
     levels = read_table(store, "index_levels")
     built = {(s.key, s.section): s.build(levels, ModelReader(store)) for s in indices.SECTIONS}
     assert built[("today", "indices")] == built[("market", "indices")] and built[("market", "indices")]["indices"]
+
+
+# -- the history load (spec #510): a store holding only the latest days is filled back from the raw index bundles
+
+def _indices_only(monkeypatch, days):
+    """The Job with a history of `days` days (the recordings hold about 400 trading days, not the production three years)."""
+    from dataclasses import replace
+
+    monkeypatch.setattr(indices, "SOURCES", [replace(s, history_days=days) for s in indices.SOURCES])
+    return [Job.from_module("indices", indices)]
+
+
+def test_a_store_holding_only_the_latest_days_is_filled_back_through_the_history_window(tmp_path, monkeypatch):
+    from stockpilot.platform.publish import table_years
+
+    store = DirReleases(tmp_path)
+    assert all(r.ok for r in go(store, start="2026-11-27"))  # the failure on production: a daily run left a few days
+    assert table_years(store, "index_levels") == [2026]
+    reports = run(_indices_only(monkeypatch, 360), releases=store, env=REAL_ENV, end=DAY)  # a morning run: no `from`
+    assert all(r.ok for r in reports), [r.error for r in reports]
+    days = sorted({r["date"].isoformat() for r in table(store, "index_levels")})
+    assert days[0] <= "2025-12-08" and days[-1] == DAY and len(days) > 240
+    assert table_years(store, "index_levels") == [2025, 2026]  # stored by year, like prices_raw
+
+
+def test_a_store_that_already_holds_the_history_asks_only_for_the_new_days(tmp_path, monkeypatch):
+    store = DirReleases(tmp_path)
+    jobs_ = _indices_only(monkeypatch, 360)
+    run(jobs_, releases=store, env=REAL_ENV, end="2026-12-01")
+    [rep] = run(jobs_, releases=store, env=REAL_ENV, end=DAY)
+    assert rep.ok and rep.rows_read == 338 and rep.earliest == {"n4": "2026-12-02"}  # 2 Dec and 3 Dec only

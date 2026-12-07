@@ -61,6 +61,8 @@ class Source:
     policy: Policy = Policy()
     private: bool = False  # owner data: fetched, used and dropped; never kept in the raw layer (a public release)
     first_day: str | None = None  # the earliest day the source has files for: a run with no `from` and no watermark starts at the earliest of its Job's sources
+    fills_today: bool = False  # the file for the run's last day holds only what came so far (NSE's announcements): the watermark stops the day before, so the next run asks for that day again
+    history_days: int | None = None  # a table kept by year with no year file as old as this many days before the run's end is filled back to that day, whatever the watermark says (the files are in the raw store)
     last_day: str | None = None  # the latest day it has files for (an index NSE stopped): a run whose window starts after it asks nothing of it
     symbol_urls: Callable[[str, Window], Iterable[str | Item]] | None = None
     batch_urls: Callable[[list[str], Window], Iterable[str | Item]] | None = None

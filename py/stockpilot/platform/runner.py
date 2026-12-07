@@ -31,6 +31,7 @@ from .publish import (
     publish_table,
     read_table,
     table_published,
+    table_years,
 )
 from .raw_store import RawStore
 from .releases import raw_name, raw_tag
@@ -60,8 +61,8 @@ class _Outcome:
 class _Fetch:
     """One Job's fetching: the raw layer is the run cache; clients are made per (source, runner)."""
 
-    def __init__(self, job: Job, raw: RawStore, transport: Transport, http: HttpCache, sleep, refetch: bool):
-        self.job, self.raw, self.transport, self.http, self.sleep, self.refetch = job, raw, transport, http, sleep, refetch
+    def __init__(self, job: Job, raw: RawStore, transport: Transport, http: HttpCache, sleep, refetch: bool, end: str):
+        self.job, self.raw, self.transport, self.http, self.sleep, self.refetch, self.end = job, raw, transport, http, sleep, refetch, end
         self._clients: dict[tuple[str, str], Client] = {}
         self._lock = threading.RLock()
 
@@ -85,7 +86,8 @@ class _Fetch:
             except Refused as e:
                 return _Outcome(item, gap=f"refused on {runner}: {e}", refused=True)
             return _Outcome(item, Raw(source, item.url, item.day, res.body))
-        if not self.refetch:
+        filling = self.job.sources[source].fills_today and item.day >= self.end  # today's file grows all day: the stored copy is stale
+        if not self.refetch and not filling:
             kept = self._stored(source, item)
             if kept:
                 return _Outcome(item, kept)
@@ -130,11 +132,22 @@ def _end(end: str | None) -> str:
     return end or ist_now().date().isoformat()
 
 
-def _window(source: Source, name: str, start: str | None, end: str, wm: Watermarks) -> Window:
+def _history_from(job: Job, source: Source, store, end: str) -> str | None:
+    """The day a source's history reaches back to when its Job's year-file table does not yet hold that far: no year file as old as the day's year.
+    None when the source asks for no history or the table already holds it."""
+    if not source.history_days:
+        return None
+    floor = date.fromisoformat(end) - timedelta(days=source.history_days)
+    years = table_years(store, job.output.table)
+    return None if years and years[0] <= floor.year else floor.isoformat()
+
+
+def _window(source: Source, name: str, start: str | None, end: str, wm: Watermarks, history_from: str | None = None) -> Window:
     """One source's days: `start` if given, else the day after its own watermark, else its first day. Each source is asked only for its own
     new days: a source that never finished (no watermark) must not pull the others back to its first day (BSE's 2006 start made NSE
     re-walk twenty years in every morning run, 7 Dec)."""
-    return Window(min(start or wm.next_day(name) or source.first_day or end, end), end)
+    begin = start or min(filter(None, (wm.next_day(name), history_from)), default=None) or source.first_day or end
+    return Window(min(begin, end), end)
 
 
 def _symbols(releases, given: list[str] | None) -> list[str]:
@@ -155,7 +168,7 @@ def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | No
     for job in jobs:
         for name, source in job.sources.items():
             if not source.private and not source.follow:
-                tags.update(raw_tag(name, i.day) for i in source.items(_window(source, name, start, end, wm), symbols))
+                tags.update(raw_tag(name, i.day) for i in source.items(_window(source, name, start, end, wm, _history_from(job, source, releases, end)), symbols))
     return sorted(tags)
 
 
@@ -192,14 +205,14 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                 raise RuntimeError(f"blocked by failed Job {', '.join(never)}")  # no history to fall back on: the gap shows as a failed Job, not as a blank screen
             rep.stale = list(deps_failed)  # they read the table as the last good run left it, and the report says so
         end = _end(ctx["end"])
-        f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
+        f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"], end)
         legs, workers = ctx["legs"], ctx["workers"]
         raw: dict[str, list[Raw]] = {}
         planned = got = 0
         advance: dict[str, str] = {}
         symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.per_stock for s in job.sources.values()) else []
         for name, source in job.sources.items():
-            window = _window(source, name, ctx["start"], end, wm)
+            window = _window(source, name, ctx["start"], end, wm, _history_from(job, source, ctx["store"], end))
             items = source.items(window, symbols, raw)
             outcomes: list[_Outcome] = []
             retry: list[tuple[int, Item]] = []
@@ -228,6 +241,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in outcomes if o.gap]
             raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
             through = _complete_through(outcomes, end)
+            if through and source.fills_today and through >= end:
+                through = (date.fromisoformat(end) - timedelta(days=1)).isoformat()
             if through:
                 advance[name] = through
         ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched
