@@ -297,6 +297,10 @@ _Avoid_: spike, alert
 How high a story ranks: source weight (filing 3, wire 2, blog 1) x closeness (holding 4, watchlist 3, sector 2, else 1) x fade x the number of sources that told it. The Job publishes weight, agreement and fade; the browser adds closeness, because Jobs never see owner data. Fade halves in 12 hours; a large story close to a holding or watched stock fades in a straight line over 7 days. A story that touches only a sector carries a grey mark and no direction.
 _Avoid_: importance, relevance
 
+**News archive**:
+Every kept news story, browsable by day and by stock. By day: one Overlay per day that holds news (`news.<day>`, every story of the day, faded as at the day's end so a finished day never changes) and one listing the days (`news-days`); a day is written again only when its stories change. By stock: the stock pane's `news` section keeps up to 40 stories of 180 days, the newest ten shown and the rest behind "Older stories". Shown as Market's Past news.
+_Avoid_: news log
+
 **Neighbour**:
 A stock linked to another by the same industry, by prices that move together, or by being held by the same funds or index. Each link has a strength. An Event on one stock flags its Neighbours as possibly affected.
 _Avoid_: peer, comp

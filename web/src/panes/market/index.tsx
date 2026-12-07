@@ -4,6 +4,7 @@
 import type { Pane as PaneDef } from "../../areas";
 import { useWords } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";
+import { ArchiveSection } from "./Archive";
 import { FlowsSection } from "./Flows";
 import { IndicesSection } from "./Indices";
 import { MoversSection } from "./Movers";
@@ -25,6 +26,7 @@ function MarketScreen() {
       <div className="mk-grid">
         <div className="mk-main">
           <NewsSection />
+          <ArchiveSection />
         </div>
         <aside className="mk-side">
           <IndicesSection />

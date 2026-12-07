@@ -143,7 +143,10 @@ export const NewsDay = MarketNews.extend({ stories: z.array(NewsStory).max(500) 
 export type NewsDay = z.infer<typeof NewsDay>;
 
 /** The shapes the Jobs' overlays are checked against in Python (`pnpm gen` writes each as `overlay.<name>.schema.json`). */
-export const OVERLAY_SHAPES = { news_days: NewsDays, news_day: NewsDay } as const satisfies Record<string, z.ZodType>;
+export const OVERLAY_SHAPES = { news_days: NewsDays, news_day: NewsDay } as const satisfies Record<
+  string,
+  z.ZodType
+>;
 
 /** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run just stored, the same shape the pane reads from `/api/analyse/:symbol`. */
 export const AnalyseOverlay = AnalyseResponse.shape.call.unwrap();

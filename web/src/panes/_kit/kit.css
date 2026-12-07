@@ -572,7 +572,7 @@
 }
 .k-news {
   display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-3);
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--line-2);
@@ -580,6 +580,10 @@
 }
 .k-newslist {
   padding: 0;
+}
+.k-newsmore {
+  margin-top: var(--sp-3);
+  min-height: 44px;
 }
 .k-peer {
   display: grid;
@@ -606,9 +610,6 @@
 @media (max-width: 900px) {
   .k-more {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .k-news {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (prefers-reduced-motion: reduce) {

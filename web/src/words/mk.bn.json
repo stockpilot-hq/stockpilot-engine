@@ -50,5 +50,11 @@
   "news.close.holding": "এটি আমাদের কাছে আছে",
   "news.close.watchlist": "আমাদের নজরতালিকায়",
   "news.close.sector": "যে সেক্টরে আমাদের শেয়ার আছে",
-  "news.sectorMark": "সেক্টরের খবর: {sector}"
+  "news.sectorMark": "সেক্টরের খবর: {sector}",
+  "news.archive.title": "আগের খবর",
+  "news.archive.sub": "কোন দিনের খবর পড়তে চান, দিনটি বেছে নিন।",
+  "news.archive.one": "{n}টি খবর",
+  "news.archive.many": "{n}টি খবর",
+  "news.archive.pick": "আগের কোনো দিন",
+  "news.archive.empty": "ওই দিনের কোনো খবর রাখা নেই।"
 }

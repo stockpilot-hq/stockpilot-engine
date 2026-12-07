@@ -1,6 +1,6 @@
 import { stockScreenName } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
@@ -246,6 +246,42 @@ function show() {
 }
 
 describe("stock pane", () => {
+  it("shows the newest ten stories of a stock and keeps the older ones behind one button", async () => {
+    serve({
+      ...stock({
+        head: HEAD,
+        chart: CHART,
+        calls: [],
+        news: newsPart(
+          Array.from({ length: 14 }, (_, n) =>
+            story(`n${n}`, {
+              title: `Older ${n}`,
+              published_at: `2026-11-${String(27 - n).padStart(2, "0")}T09:00:00+05:30`,
+            }),
+          ),
+        ).body,
+      }),
+      "/api/portfolio/holdings": { holdings: [] },
+      "/api/portfolio/trades": { trades: [] },
+      "/api/owner-data": {
+        watch: [],
+        held: [],
+        held_as_of: null,
+        not_now: [],
+        back_from_snooze: [],
+        money_left: null,
+      },
+      "/api/flags": { flags: OPEN },
+      "/api/analyse/DEMO": { symbol: "DEMO", call: null },
+    });
+    show();
+    const news = (await screen.findByTestId("stock-news-asof")).closest("[data-pane=stock-news]");
+    expect(news?.querySelectorAll("li.k-news")).toHaveLength(10);
+    fireEvent.click(await screen.findByRole("button", { name: "Older stories (4)" }));
+    expect(news?.querySelectorAll("li.k-news")).toHaveLength(14);
+    expect(screen.queryByRole("button", { name: "Older stories (4)" })).toBeNull();
+  });
+
   it("draws every section from one stored screen", async () => {
     serve({
       ...stock({

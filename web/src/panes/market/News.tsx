@@ -86,9 +86,10 @@ export function Story({ s, closeness }: { s: NewsStory; closeness?: Closeness | 
 }
 
 const NO_STOCKS: StockListRow[] = [];
-const PARTS = ["yours", "india", "world"] as const;
+/** The three sections of a day's news, in the order they are drawn. */
+export const PARTS = ["yours", "india", "world"] as const;
 
-function Part({ id, stories }: { id: (typeof PARTS)[number]; stories: RankedStory[] }) {
+export function Part({ id, stories }: { id: (typeof PARTS)[number]; stories: RankedStory[] }) {
   const t = useWords();
   if (!stories.length) return null;
   return (

@@ -50,5 +50,11 @@
   "news.close.holding": "We hold it",
   "news.close.watchlist": "On our watchlist",
   "news.close.sector": "A sector we hold",
-  "news.sectorMark": "Sector news: {sector}"
+  "news.sectorMark": "Sector news: {sector}",
+  "news.archive.title": "Past news",
+  "news.archive.sub": "Pick a day to read what was in the news.",
+  "news.archive.one": "{n} story",
+  "news.archive.many": "{n} stories",
+  "news.archive.pick": "An earlier day",
+  "news.archive.empty": "No news is kept for that day."
 }
