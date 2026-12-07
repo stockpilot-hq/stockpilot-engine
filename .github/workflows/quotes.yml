@@ -1,8 +1,8 @@
 # The live prices (v4.1 #449): every 15 minutes in market hours (09:35 to 15:20 IST, Monday to Friday: 24 runs a day, five minutes after the news
 # refresh starts) it runs the `quotes` Job: Yahoo's delayed quotes for every listed NSE stock (20 a call, one call a second, stop at the first 429;
 # docs/research/yahoo-from-github-runners.md) and writes the `prices` overlay through the signed ingest door, only when a quote changed.
-# Built like news.yml: one process, no legs, no raw file (`--refresh`), no screen and no run pointer, its own concurrency group that cancels a
-# run still going when the next starts. It needs no model token (no `models` environment). It never reads production (no curl, no status or check call).
+# Built like news.yml: one process, no legs, no raw file (`--refresh`), no screen and no run pointer, the shared `model-writes` lock (ADR 0021): it
+# never cancels a run, and a refresh still pending when the next starts is replaced by it. It needs no model token (no `models` environment). It never reads production (no curl, no status or check call).
 # If Yahoo fails the run fails and writes nothing: the screens keep the last close and its date.
 # GitHub Actions minutes are free for a public repository: about 5 minutes a run, about 120 a day.
 name: quotes
@@ -13,8 +13,8 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: quotes-refresh
-  cancel-in-progress: true
+  group: model-writes   # waits for a morning or run.yml in front of it; a newer pending refresh replaces an older one
+  cancel-in-progress: false
 jobs:
   refresh:
     runs-on: ubuntu-latest
