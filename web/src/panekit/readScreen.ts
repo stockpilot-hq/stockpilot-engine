@@ -7,21 +7,23 @@ import {
   RunPointer,
   type ScreenOf,
   screenPath,
+  screenRun,
   screenShape,
 } from "@stockpilot/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { fetchPane, type PaneFetcher } from "./fetchPane";
 
-/** The screen `name` of run `run`, or of the run the pointer names now when no run is given. Throws `PaneHttpError` when
+const readPointer = async (fetcher?: PaneFetcher) =>
+  RunPointer.parse((await fetchPane<unknown>(RUN_POINTER_PATH, undefined, fetcher)).data);
+
+/** The screen `name` of run `run`, or of the run the pointer lists for it now when no run is given (a publish writes only the screens that changed, #502). Throws `PaneHttpError` when
  *  nothing is stored and a parse error when the screen breaks its contract shape. */
 export async function readScreen<N extends AnyScreenName>(
   name: N,
   run?: string,
   fetcher?: PaneFetcher,
 ): Promise<ScreenOf<N>> {
-  const at =
-    run ??
-    RunPointer.parse((await fetchPane<unknown>(RUN_POINTER_PATH, undefined, fetcher)).data).run;
+  const at = run ?? screenRun(await readPointer(fetcher), name);
   const got = await fetchPane<unknown>(screenPath(at, name), undefined, fetcher);
   return screenShape(name).parse(got.data) as ScreenOf<N>;
 }
@@ -32,9 +34,7 @@ export async function readScreenKept<N extends AnyScreenName>(
   name: N,
   fetcher?: PaneFetcher,
 ): Promise<ScreenOf<N>> {
-  const { run } = RunPointer.parse(
-    (await fetchPane<unknown>(RUN_POINTER_PATH, undefined, fetcher)).data,
-  );
+  const run = screenRun(await readPointer(fetcher), name);
   return client.fetchQuery({
     queryKey: ["screen", name, run],
     queryFn: () => readScreen(name, run, fetcher),

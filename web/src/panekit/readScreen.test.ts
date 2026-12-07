@@ -1,8 +1,9 @@
 // readScreen(name, run?): the one typed read of a stored screen (ADR 0020). It names the run through the pointer unless the
 // caller already has it, then reads the screen at the run's address and checks it against the contract.
+import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { PaneHttpError } from "./fetchPane";
-import { readScreen } from "./readScreen";
+import { readScreen, readScreenKept } from "./readScreen";
 
 const market = {
   key: "market",
@@ -32,6 +33,26 @@ describe("readScreen", () => {
     const got = await readScreen("market", undefined, fetcher);
     expect(got.as_of).toBe("2026-12-04");
     expect(asked).toEqual(["/api/pointer/run", "/api/screen/r7/market"]);
+  });
+
+  it("reads a screen the publish did not rewrite at the run the pointer lists for it (#502)", async () => {
+    const { asked, fetcher } = fakeStore({
+      "/api/pointer/run": { run: "r8", screens: { market: "r7" } },
+      "/api/screen/r7/market": market,
+    });
+    await readScreen("market", undefined, fetcher);
+    expect(asked).toEqual(["/api/pointer/run", "/api/screen/r7/market"]);
+  });
+
+  it("keeps a screen the publish did not rewrite in the cache across publishes", async () => {
+    const client = new QueryClient();
+    const { asked, fetcher } = fakeStore({
+      "/api/pointer/run": { run: "r8", screens: { market: "r7" } },
+      "/api/screen/r7/market": market,
+    });
+    await readScreenKept(client, "market", fetcher);
+    await readScreenKept(client, "market", fetcher);
+    expect(asked.filter((u) => u.startsWith("/api/screen/"))).toEqual(["/api/screen/r7/market"]);
   });
 
   it("is one request when the run is known", async () => {

@@ -10,6 +10,7 @@ import {
   type StockScreenName,
   StockShardScreen,
   screenKey,
+  screenRun,
   screenShape,
   stockScreenName,
 } from "@stockpilot/contract";
@@ -22,9 +23,9 @@ export async function readScreen<N extends ScreenName>(
   name: N,
 ): Promise<ScreenOf<N> | null> {
   const store = screenStoreOf(ctx);
-  const run = await currentRun(store);
-  if (run === null) return null;
-  const body = await store.get(screenKey(run, name));
+  const pointer = await currentPointer(store);
+  if (pointer === null) return null;
+  const body = await store.get(screenKey(screenRun(pointer, name), name));
   if (body === null) return null;
   const screen = screenShape(name).safeParse(parseJson(body));
   return screen.success ? (screen.data as ScreenOf<N>) : null;
@@ -38,8 +39,8 @@ export async function readStockEntries(
 ): Promise<Map<string, StockEntry>> {
   const out = new Map<string, StockEntry>();
   const store = screenStoreOf(ctx);
-  const run = await currentRun(store);
-  if (run === null) return out;
+  const pointer = await currentPointer(store);
+  if (pointer === null) return out;
   const shards = new Map<StockScreenName, string[]>();
   for (const s of new Set(symbols)) {
     const name = stockScreenName(s);
@@ -47,7 +48,7 @@ export async function readStockEntries(
   }
   await Promise.all(
     [...shards].map(async ([name, wanted]) => {
-      const body = await store.get(screenKey(run, name));
+      const body = await store.get(screenKey(screenRun(pointer, name), name));
       const screen = body === null ? null : StockShardScreen.safeParse(parseJson(body));
       for (const s of wanted) {
         const entry = screen?.success ? screen.data.body.stocks[s] : undefined;
@@ -58,12 +59,12 @@ export async function readStockEntries(
   return out;
 }
 
-/** The run the pointer names, or null while none is published (or the pointer is corrupt). */
-async function currentRun(store: ReturnType<typeof screenStoreOf>): Promise<string | null> {
-  const pointer = await store.get(RUN_POINTER_KEY);
-  if (pointer === null) return null;
-  const run = RunPointer.safeParse(parseJson(pointer));
-  return run.success ? run.data.run : null;
+/** The run pointer, or null while none is published (or the pointer is corrupt). A screen is at `screenRun(pointer, name)`, not always at the pointer's run (#502). */
+async function currentPointer(store: ReturnType<typeof screenStoreOf>): Promise<RunPointer | null> {
+  const text = await store.get(RUN_POINTER_KEY);
+  if (text === null) return null;
+  const pointer = RunPointer.safeParse(parseJson(text));
+  return pointer.success ? pointer.data : null;
 }
 
 /** A stored value that is not JSON reads as nothing, so the schema check rejects it instead of the read throwing. */

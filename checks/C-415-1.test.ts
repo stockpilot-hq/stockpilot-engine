@@ -31,6 +31,12 @@ describe("openPlan", () => {
       expect(plan.filter((p) => p.path.includes(what)).length, what).toBe(2);
     expect(plan.map((p) => p.path)).toContain("/api/screen/r7/stock-42");
   });
+  it("opens a screen the last publish did not rewrite at the run the pointer lists for it (#502)", () => {
+    const p = openPlan({ run: "r8", screens: { market: "r7", "stock-42": "r5" } }, "stock-42").map((s) => s.path);
+    expect(p).toContain("/api/screen/r7/market");
+    expect(p).toContain("/api/screen/r5/stock-42");
+    expect(p).toContain("/api/screen/r8/today");
+  });
   it("refuses a shard that is not a stock shard name, before any request, so the bot cookie never reaches another route", () => {
     for (const bad of ["../x", "../../api/me", "stock-1", "stock-00/../x", "today", ""]) expect(() => openPlan("r7", bad), bad).toThrow();
   });

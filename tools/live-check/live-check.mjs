@@ -24,6 +24,9 @@ function analyseProblems({ pressedAt, press, overlay }) {
   return [];
 }
 
+/** Pure: the run whose address holds screen `name` now. A publish writes only the screens that changed, so the pointer lists where each is (#502). */
+export const screenRunOf = (pointer, name) => pointer?.screens?.[name] ?? pointer?.run;
+
 /** Pure: the problems with what production answered. `screens` maps a tab to `{status, body}`; `analyse` is the press, when it was made. */
 export function liveProblems({ botKey, pointer, screens, previousRun, analyse }) {
   if (!botKey || botKey.length < 32)
@@ -101,7 +104,7 @@ async function main() {
     pointer = p.status === 200 ? p.body : null;
     if (pointer?.run)
       for (const tab of TABS)
-        screens[tab] = await get(`/api/screen/${encodeURIComponent(pointer.run)}/${tab}`);
+        screens[tab] = await get(`/api/screen/${encodeURIComponent(screenRunOf(pointer, tab))}/${tab}`);
     if (!args.includes("--print-run") && !args.includes("--no-analyse"))
       analyse = await pressAnalyse(base, get, cookie);
   }
