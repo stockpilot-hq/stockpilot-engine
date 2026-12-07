@@ -229,8 +229,8 @@ def test_the_allow_list_maps_a_subject_to_a_kind(subject, kind):
 
 
 def test_nse_x9_asks_again_for_the_day_still_filling_so_a_morning_fetch_does_not_close_the_day():
-    assert {s.name: s for s in exchange.SOURCES}["x9"].fills_today
-
+    x9 = {s.name: s for s in exchange.SOURCES}["x9"]
+    assert x9.fills_today and not {s.name: s for s in exchange.SOURCES}["b2"].fills_today
 
 
 def test_a_bad_row_fails_the_job():

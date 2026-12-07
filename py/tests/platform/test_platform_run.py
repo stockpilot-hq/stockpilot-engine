@@ -366,18 +366,31 @@ def test_a_long_dead_stretch_is_complete_so_it_is_not_asked_again_for_ever(store
     assert _watermarks(store)["px"] >= "2026-11-14"  # days more than a few before the run's end that never came are holidays or gone
 
 
-def test_a_source_whose_newest_file_is_still_filling_is_asked_for_that_day_again_next_run(store):
-    """NSE's announcements file for today holds only what was filed so far: the watermark stops the day before, or the rest of the day is never fetched."""
+def _filling_job(bodies):
+    """A dated source marked `fills_today`; `bodies[day]` records the body each run's transform saw."""
     from dataclasses import replace
 
+    job = _dated_job("px", {})
+    return replace(job, sources={"px": replace(job.sources["px"], fills_today=True)},
+                   transform=lambda raw: [bodies.__setitem__(f.day, f.body) or {"key": f.day, "value": 1} for f in raw["px"]])
+def test_a_source_whose_newest_file_is_still_filling_is_fetched_again_and_the_new_body_wins(store):
+    """NSE's announcements file for today holds only what was filed so far: the watermark stops the day before, the stored copy is not
+    reused, and the new body replaces it in the raw layer."""
     seen = {}
-    job = _dated_job("px", seen)
-    job = replace(job, sources={"px": replace(job.sources["px"], fills_today=True)})
-    src = FakeSource({f"https://px.test/2026-11-{d}": [ok(b"x")] for d in (18, 19, 20)})
-    go([job], store, src, start="2026-11-18")
+    job = _filling_job(seen)
+    go([job], store, FakeSource({f"https://px.test/2026-11-{d}": [ok(b"old")] for d in (18, 19, 20)}), start="2026-11-18")
     assert _watermarks(store)["px"] == "2026-11-19"
-    go([job], store, src, start=None, end="2026-11-21")
-    assert seen["px"][-1] == ("2026-11-20", "2026-11-21") and _watermarks(store)["px"] == "2026-11-20"
+    fresh = FakeSource({f"https://px.test/2026-11-{d}": [ok(b"new")] for d in (18, 19, 20)})
+    go([job], store, fresh, start=None, end=DAY)
+    assert [u for _, u in fresh.calls] == ["https://px.test/2026-11-20"] and seen["2026-11-20"] == b"new"
+    again = FakeSource({f"https://px.test/2026-11-{d}": [ok(b"new")] for d in (18, 19, 20)})
+    go([job], store, again, start=None, end=DAY)
+    assert seen["2026-11-20"] == b"new"  # a fresh reader of the release gets the new body, not the stale one
+    assets = set(store.assets("raw-px-2026"))
+    go([job], store, again, start=None, end=DAY)
+    assert set(store.assets("raw-px-2026")) == assets  # unchanged content adds nothing
+    go([job], store, FakeSource({f"https://px.test/2026-11-{d}": [ok(b"x")] for d in (18, 19, 20, 21)}), start=None, end="2026-11-21")
+    assert _watermarks(store)["px"] == "2026-11-20" and seen["2026-11-20"] == b"new"  # a finished day is no longer fetched again
 
 
 def test_a_failed_dependency_that_has_published_before_does_not_block_its_dependents_they_run_on_its_last_data_and_say_so(store):
