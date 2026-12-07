@@ -175,7 +175,7 @@ def test_a_bonus_and_split_in_one_subject_multiply():
 
 
 def test_a_split_with_no_face_values_stays_a_split_without_a_factor():
-    assert corporate_actions.read_subject("Div/Entitlement In Ciba Speciality Chemicals(I) Ltd/Sub-Division Of Equity Shares") == ("split", None, None)
+    assert corporate_actions.read_subject("Div/Entitlement In Alpha Ltd/Sub-Division Of Equity Shares") == ("split", None, None)
 
 
 def test_a_bad_subject_never_fails_the_whole_job(store):
@@ -184,3 +184,4 @@ def test_a_bad_subject_never_fails_the_whole_job(store):
     rep = go(store, NseFixture(rows=bad), "1996-01-01", DAY)
     assert rep.ok, rep.error
     assert {(r["kind"], r["amount"]) for r in history(store)} == {("dividend", 2.8), ("dividend", None)}
+    assert rep.notes["unread"] == 1  # the subject nobody could read is counted, not silently dropped

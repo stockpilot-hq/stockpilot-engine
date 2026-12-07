@@ -53,10 +53,6 @@ _BONUS = re.compile(r"bonus\s+(\d+)\s*:\s*(\d+)", re.IGNORECASE)
 _SPLIT = re.compile(r"\b(?:rs|re)(?![a-z])\.?\s*(\d+(?:\.\d+)?)\D*?\bto\s+(?:rs|re)(?![a-z])\.?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)  # "From Rs 10 To Re 1", "Fv Split Rs.10/- To Rs.2"
 
 
-def _number(text: str) -> float:
-    return float(text)
-
-
 def _bonus_factor(s: str) -> float | None:
     m = _BONUS.search(s)
     return (int(m[1]) + int(m[2])) / int(m[2]) if m and int(m[2]) else None
@@ -65,11 +61,11 @@ def _bonus_factor(s: str) -> float | None:
 def read_subject(subject: str) -> tuple[str, float | None, float | None]:
     """(kind, cash per share, share factor) from the exchange's subject text."""
     s = re.sub(r"\.{2,}", ".", subject or "")  # the exchange types "Re 0..30" and "Rs 62..50"
-    if re.search(r"split|sub-?division", s, re.IGNORECASE) and (m := _SPLIT.search(s)) and _number(m[2]):
+    if re.search(r"split|sub-?division", s, re.IGNORECASE) and (m := _SPLIT.search(s)) and float(m[2]):
         bonus = _bonus_factor(s) or 1.0  # "Bonus 1:1/Face Value Split From Rs 10 To Re 1": both happen on the one ex-date
-        return "split", None, round(_number(m[1]) / _number(m[2]) * bonus, 6)  # before the dividend branch: "Interim Div - Rs 6/- + Face Value Split From Rs 10 To Re 1" is a split
+        return "split", None, round(float(m[1]) / float(m[2]) * bonus, 6)  # before the dividend branch: "Interim Div - Rs 6/- + Face Value Split From Rs 10 To Re 1" is a split
     if re.search(r"dividend", s, re.IGNORECASE):
-        return "dividend", round(sum(_number(a) for a in _RS.findall(s)), 4) or None, None
+        return "dividend", round(sum(float(a) for a in _RS.findall(s)), 4) or None, None
     if _BONUS.search(s):
         return "bonus", None, _bonus_factor(s)
     if re.search(r"split|sub-?division", s, re.IGNORECASE):
@@ -105,6 +101,7 @@ class PlacedActions(list):
     def __init__(self, kept: list[dict], unplaced: int):
         super().__init__(kept)
         self.unplaced = unplaced
+        self.unread = sum(1 for r in kept if (r["kind"] == "dividend" and r["amount"] is None) or (r["kind"] in ("split", "bonus") and r["share_factor"] is None))
 
 
 def transform(raw, tables):
@@ -124,4 +121,4 @@ def transform(raw, tables):
 
 
 def also(rows, raw, tables):
-    return Extra(notes={"unplaced": rows.unplaced})
+    return Extra(notes={"unplaced": rows.unplaced, "unread": rows.unread})
