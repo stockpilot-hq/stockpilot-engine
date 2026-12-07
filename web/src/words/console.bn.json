@@ -55,5 +55,17 @@
   "job.stock_list": "শেয়ারের তালিকা",
   "job.results": "ফলাফল",
   "job.analyse": "স্টক বিশ্লেষণ",
-  "job.documents": "ব্রোকারের কাগজ"
+  "job.documents": "ব্রোকারের কাগজ",
+  "limits": "সীমা",
+  "limitsNote": "আজকের Cloudflare ব্যবহার; ০০:০০ UTC-তে নতুন করে শুরু",
+  "lim.kv_reads": "KV পড়া",
+  "lim.kv_writes": "KV লেখা",
+  "lim.d1_rows_read": "D1 সারি পড়া",
+  "lim.d1_rows_written": "D1 সারি লেখা",
+  "lim.reset": "নতুন হতে বাকি",
+  "lim.model": "আজ মডেলের কল",
+  "lim.of": "{b}-এর মধ্যে {a}",
+  "lim.hm": "{h} ঘণ্টা {m} মিনিট",
+  "lim.min": "{m} মিনিট",
+  "lim.none": "Cloudflare ব্যবহারের তথ্য এখন পাওয়া যাচ্ছে না"
 }

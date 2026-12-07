@@ -55,5 +55,17 @@
   "job.stock_list": "Stock lists",
   "job.results": "Results",
   "job.analyse": "Analyse a stock",
-  "job.documents": "Broker documents"
+  "job.documents": "Broker documents",
+  "limits": "Limits",
+  "limitsNote": "Today's Cloudflare use; resets at 00:00 UTC",
+  "lim.kv_reads": "KV reads",
+  "lim.kv_writes": "KV writes",
+  "lim.d1_rows_read": "D1 rows read",
+  "lim.d1_rows_written": "D1 rows written",
+  "lim.reset": "Resets in",
+  "lim.model": "Model calls today",
+  "lim.of": "{a} of {b}",
+  "lim.hm": "{h} h {m} min",
+  "lim.min": "{m} min",
+  "lim.none": "Cloudflare usage is not available right now"
 }
