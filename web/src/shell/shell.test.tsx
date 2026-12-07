@@ -81,7 +81,7 @@ describe("C-007-1 each rail item opens its screen", () => {
     const router = await open();
     const rail = screen.getAllByRole("navigation")[0] as HTMLElement;
     const links = Array.from(rail.querySelectorAll<HTMLAnchorElement>("a.nav"));
-    expect(links.length).toBeGreaterThanOrEqual(6);
+    expect(links.length).toBeGreaterThanOrEqual(5);
     for (const a of links) {
       await userEvent.click(a);
       await waitFor(() => expect(router.state.location.pathname).toBe(new URL(a.href).pathname));
@@ -111,15 +111,16 @@ describe("C-007-1 each rail item opens its screen", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/more"));
     const page = document.getElementById("page") as HTMLElement;
     const names = Array.from(page.querySelectorAll("ul.more a")).map((a) => a.textContent);
-    expect(names).toEqual(["Portfolio", "Admin"]);
+    expect(names).toEqual(["Admin"]);
   });
-  it("the lower group holds portfolio and admin", async () => {
+  it("the lower group holds admin, and Portfolio is shown nowhere", async () => {
     await open();
     const rail = screen.getAllByRole("navigation")[0] as HTMLElement;
     const names = Array.from(rail.querySelectorAll("a.nav")).map((a) =>
       a.getAttribute("aria-label"),
     );
-    expect(names.slice(-2)).toEqual(["Portfolio", "Admin"]);
+    expect(names.slice(-1)).toEqual(["Admin"]);
+    expect(names).not.toContain("Portfolio");
   });
 });
 

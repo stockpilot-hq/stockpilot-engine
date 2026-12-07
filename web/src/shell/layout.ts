@@ -6,8 +6,17 @@ export type LayoutRow = { rail: string[]; hidden?: string[] };
 /** The four tabs: Today, Watchlist, Ideas, Market & News. On a phone they are the bottom bar. */
 export const TABS = ["today", "watchlist", "ideas", "market"] as const;
 const isTab = (p: Pane) => (TABS as readonly string[]).includes(p.id);
-/** Screens that exist as routes but never sit in the rail. */
-const NEVER_IN_RAIL = new Set(["signin", "more", "ping", "sync", "changes", "stock", "itr"]);
+/** Screens that exist as routes but never sit in the rail. Portfolio is hidden: holdings still feed Today and keep owned stocks out of Ideas. */
+const NEVER_IN_RAIL = new Set([
+  "signin",
+  "more",
+  "ping",
+  "sync",
+  "changes",
+  "stock",
+  "itr",
+  "portfolio",
+]);
 
 export const splitRail = (items: Pane[]) => ({
   daily: items.filter(isTab),

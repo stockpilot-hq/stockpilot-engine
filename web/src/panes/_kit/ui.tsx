@@ -187,6 +187,7 @@ export function StockRow({
       <button
         type="button"
         className={`lrow r-${st.verdict ?? "none"}${shown ? " is-changed" : ""}`}
+        data-id={st.id}
         aria-current={active ? "true" : undefined}
         onClick={onClick}
       >

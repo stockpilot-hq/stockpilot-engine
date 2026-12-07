@@ -2,6 +2,7 @@
 // API; every state draws.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { screenAnswers } from "../../panekit/screenstub";
@@ -260,6 +261,65 @@ describe("Watchlist pane", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText("Try again")).toBeTruthy();
+  });
+});
+
+describe("a stock named in the address (search keeps the tab)", () => {
+  const at = (s: string) => window.history.replaceState({}, "", s ? `/watchlist?s=${s}` : "/");
+  afterEach(() => at(""));
+  const two = () =>
+    mount([stock("AAA"), stock("BBB"), stock("OUT")], owner({ watch: [star("AAA"), star("BBB")] }));
+
+  it("selects a listed stock and scrolls its row into view", async () => {
+    const scroll = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scroll;
+    at("BBB");
+    two();
+    await screen.findAllByText("bbb");
+    await waitFor(() => {
+      const row = document.querySelector('.lrow[aria-current="true"]');
+      expect(row?.textContent).toMatch(/bbb/);
+    });
+    expect(scroll).toHaveBeenCalled();
+    expect(screen.queryByTestId("not-in-list")).toBeNull();
+  });
+
+  it("shows an unlisted stock in the pane with 'Not in this list · Add to watchlist'", async () => {
+    at("OUT");
+    two();
+    const line = await screen.findByTestId("not-in-list");
+    expect(line.textContent).toBe("Not in this list · Add to watchlist");
+    expect(document.querySelector('.lrow[aria-current="true"]')).toBeNull();
+    expect(screen.getByTestId("stock-detail")).toBeTruthy();
+  });
+
+  it("the Add to watchlist in that line stars the stock through the API", async () => {
+    at("OUT");
+    const { fetchMock } = two();
+    await userEvent.click(await screen.findByRole("button", { name: "Add to watchlist" }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([u, i]) => u === "/api/watchlist" && i?.method === "POST"),
+      ).toBe(true),
+    );
+  });
+
+  it("opens the pane full screen on a phone only", async () => {
+    at("BBB");
+    window.matchMedia = ((q: string) => ({ matches: true, media: q }) as never) as never;
+    two();
+    await screen.findAllByText("bbb");
+    await waitFor(() =>
+      expect(document.querySelector(".sk-lp")?.getAttribute("data-full")).toBe("pane"),
+    );
+  });
+  it("keeps the list in front on a wider screen", async () => {
+    at("BBB");
+    window.matchMedia = ((q: string) => ({ matches: false, media: q }) as never) as never;
+    two();
+    await screen.findAllByText("bbb");
+    await waitFor(() => expect(document.querySelector('.lrow[aria-current="true"]')).toBeTruthy());
+    expect(document.querySelector(".sk-lp")?.getAttribute("data-full")).toBe("list");
   });
 });
 

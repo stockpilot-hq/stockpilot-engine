@@ -6,6 +6,7 @@
 // A check is { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms } and may add:
 //   path      the page to open (default /<screen>);  selector  what to read (default [data-pane="<section>"]);
 //   pick      the text of a list row to click first (the docked pane changes; on a phone it opens full screen);
+//   search    a symbol to type into the top-bar search and open from its results (the tab is kept, the stock opens in the pane);
 //   click     a regex (or a list of them, pressed in turn) for the text of a tab, button or checkbox label to press first
 //             (a screen's List / Table switch, the chart's range buttons and layer menu);
 //   attrs     [{ selector, name, expect: regex }]: an element's attribute must match (the chart's data-markers);
@@ -223,7 +224,7 @@ function seedTrades(dir, trades) {
 
 async function openSection(browser, base, c, [size, width, height], lang) {
   if (c.widths && !c.widths.includes(width)) return;
-  const tag = `${c.screen}.${c.section} ${size} ${lang}${c.pick ? ` (row ${c.pick})` : ""}${c.click ? ` (${[c.click].flat().join(", ")})` : ""}`;
+  const tag = `${c.screen}.${c.section} ${size} ${lang}${c.pick ? ` (row ${c.pick})` : ""}${c.search ? ` (search ${c.search})` : ""}${c.click ? ` (${[c.click].flat().join(", ")})` : ""}`;
   const ctx = await browser.newContext({ viewport: { width, height } });
   await ctx.addInitScript((l) => localStorage.setItem("sp.lang", l), lang);
   const page = await ctx.newPage();
@@ -245,6 +246,19 @@ async function openSection(browser, base, c, [size, width, height], lang) {
       await page.locator("button.lrow", { hasText: c.pick }).first().waitFor({ timeout: 15000 });
       t0 = Date.now();
       await page.locator("button.lrow", { hasText: c.pick }).first().click();
+    }
+    if (c.search) {
+      // Type into the top-bar search and open the result whose symbol is exactly `search`: the tab stays, the stock opens in its pane.
+      const box = page.getByRole("searchbox");
+      await box.waitFor({ timeout: 15000 });
+      await page.waitForSelector("[data-pane], [data-testid^=banner-]", { timeout: 15000 });
+      t0 = Date.now();
+      await box.fill(c.search);
+      await page
+        .locator(".search-row > button:not(.search-star)")
+        .filter({ has: page.locator("b", { hasText: new RegExp(`^${c.search}$`) }) })
+        .first()
+        .click({ timeout: 15000 });
     }
     for (const [i, name] of [c.click ?? []].flat().entries()) {
       const re = new RegExp(name);

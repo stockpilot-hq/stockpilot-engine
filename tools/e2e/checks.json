@@ -162,7 +162,67 @@
       "selector": "nav.rail:visible, nav.bar:visible",
       "expect": ["Today.*Watchlist.*Ideas.*Market & News"],
       "expect_bn": ["আজ.*ওয়াচলিস্ট.*আইডিয়া.*বাজার ও খবর"],
-      "forbid": ["Later", "sample", "under maintenance", "Worth following"],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "Worth following",
+        "Portfolio",
+        "পোর্টফোলিও"
+      ],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "search-listed",
+      "_why": "#522: search keeps the Watchlist tab and opens a listed stock in the pane: its row is selected, the pane shows it; on a phone the pane is the full-screen view, on a desktop the list stays",
+      "search": "INFY",
+      "selector": "[data-pane=\"stock-head\"]",
+      "expect": ["INFY · NSE"],
+      "forbid": ["Later", "sample", "under maintenance", "Not in this list"],
+      "attrs": [
+        { "selector": ".lrow[aria-current=\"true\"]", "name": "data-id", "expect": "^INFY$" }
+      ],
+      "visible": { "400px": [".sk-back"] },
+      "hidden": { "1440px": [".sk-back"] },
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "search-unlisted",
+      "_why": "#522: a stock held but not on the Watchlist is shown in the pane with 'Not in this list · Add to watchlist', and no row is selected",
+      "search": "LT",
+      "selector": "[data-testid=not-in-list]",
+      "expect": ["Not in this list · Add to watchlist"],
+      "expect_bn": ["এই তালিকায় নেই · Watchlist-এ যোগ করুন"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "hidden": { "1440px": [".lrow[aria-current=\"true\"]"] },
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "ideas",
+      "section": "search-unlisted",
+      "_why": "#522: search on the Ideas tab keeps the tab; a held stock is never an idea, so it shows as not in this list",
+      "path": "/ideas",
+      "search": "TCS",
+      "selector": "[data-testid=not-in-list]",
+      "expect": ["Not in this list · Add to watchlist"],
+      "expect_bn": ["এই তালিকায় নেই · Watchlist-এ যোগ করুন"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "stock",
+      "section": "desktop-redirect",
+      "_why": "#522: the full-screen stock view is for phones; a wider screen opening /stock lands in the Watchlist tab with the stock in its pane",
+      "path": "/stock?s=INFY",
+      "widths": [1440],
+      "selector": "[data-pane=\"stock-head\"]",
+      "expect": ["INFY · NSE"],
+      "attrs": [
+        { "selector": ".lrow[aria-current=\"true\"]", "name": "data-id", "expect": "^INFY$" }
+      ],
+      "forbid": ["Later", "sample", "under maintenance"],
       "max_open_ms": 1000
     },
     {

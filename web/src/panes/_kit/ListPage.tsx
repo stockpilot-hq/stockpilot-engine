@@ -1,16 +1,18 @@
 // One list page shape for Ideas, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { clock, shortDay } from "../../format";
 import { AsOfLine } from "../../panekit/asof";
 import { usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
 import { Detail } from "../stock";
+import { StockDetail } from "../stock/StockDetail";
 import { markChangeSeen } from "./changed";
 import { type Fold, useFold } from "./fold";
 import { priceNote, withPricesNow } from "./pricesnow";
 import { Toast } from "./Toast";
 import type { StockView } from "./types";
 import { Seg, StockRow, StockTable } from "./ui";
+import { isPhone, useUrlStock } from "./urlstock";
 import { useStarsLoaded, useWatch, watch } from "./watch";
 
 export type Group = { id: string; label: string; sentence?: string; cls: string };
@@ -95,6 +97,39 @@ export function ListPage({
   // The rows on screen: a folded group has none, so neither the pane nor the arrow keys land on it.
   const shown = ordered.filter((s) => folds.isOpen(groupOf(s).id));
   const cur = shown.find((s) => s.id === sel) ?? shown[0];
+  // A stock named in the address (search keeps the tab and sets it): selected and scrolled to if listed, else shown beside the list.
+  const urlSym = useUrlStock();
+  const [outside, setOutside] = useState("");
+  const applied = useRef("");
+  const listRef = useRef<HTMLElement>(null);
+  const hit = urlSym ? ordered.find((s) => s.symbol === urlSym) : undefined;
+  const hitId = hit?.id;
+  const hitGroup = hit ? groupOf(hit).id : "";
+  const listed = ordered.length > 0;
+  useEffect(() => {
+    if (!urlSym) {
+      applied.current = "";
+      setOutside("");
+    } else if (hitId) {
+      if (applied.current === urlSym && !outside) return;
+      applied.current = urlSym;
+      setOutside("");
+      setSel(hitId);
+      setFull(isPhone());
+      if (!folds.isOpen(hitGroup)) folds.toggle(hitGroup);
+    } else if (listed) {
+      applied.current = urlSym;
+      setOutside(urlSym);
+      setFull(isPhone());
+    }
+  });
+  const curId = outside ? "" : cur?.id;
+  useEffect(() => {
+    if (curId) {
+      const row = listRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(curId)}"]`);
+      row?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [curId]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -119,6 +154,7 @@ export function ListPage({
       watch.markSeen([id]);
     }
     setSel(id);
+    setOutside("");
     if (open) setFull(true);
   };
   let last = "";
@@ -193,7 +229,7 @@ export function ListPage({
         </>
       ) : (
         <div className="sk-lp" data-full={full ? "pane" : "list"}>
-          <nav className="sk-list" aria-label={title}>
+          <nav className="sk-list" aria-label={title} ref={listRef}>
             {ordered.map((s) => {
               const g = groupOf(s);
               const head = g.id !== last;
@@ -231,7 +267,7 @@ export function ListPage({
                   {open && (
                     <StockRow
                       st={w.back.has(s.id) ? { ...s, back: true } : s}
-                      active={cur?.id === s.id}
+                      active={!outside && cur?.id === s.id}
                       onClick={() => pick(s.id)}
                       reasons={
                         reasonsOf ? (
@@ -270,7 +306,27 @@ export function ListPage({
             <button type="button" className="sk-back" onClick={() => setFull(false)}>
               ← {t("stock.back")}
             </button>
-            {cur ? <Detail st={cur} /> : <p className="k-note">{t("v3.pickRow")}</p>}
+            {outside ? (
+              <>
+                <p className="k-note sk-outside" data-testid="not-in-list">
+                  {t("_kit.notInList")} ·{" "}
+                  <button
+                    type="button"
+                    className="k-link"
+                    onClick={() =>
+                      watch.toggleStar({ id: outside }, t("_kit.added"), t("_kit.removed"))
+                    }
+                  >
+                    {t("stock.addWl")}
+                  </button>
+                </p>
+                <StockDetail key={outside} symbol={outside} />
+              </>
+            ) : cur ? (
+              <Detail st={cur} />
+            ) : (
+              <p className="k-note">{t("v3.pickRow")}</p>
+            )}
           </aside>
         </div>
       )}

@@ -1,5 +1,6 @@
 {
   "watchStar": "Watch this stock",
+  "notInList": "Not in this list",
   "added": "Added to the watchlist.",
   "removed": "Removed from the watchlist.",
   "proto": "(Prototype: nothing was sent.)",
