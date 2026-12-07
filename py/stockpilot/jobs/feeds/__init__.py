@@ -52,8 +52,8 @@ class ReleaseStore:
         self._token, self._repo, self._tag = token, repo, tag
         self._release = None
 
-    def _call(self, url, method="GET", data=None, content_type="application/json"):
-        headers = {"Authorization": f"Bearer {self._token}", "Accept": "application/vnd.github+json", "Content-Type": content_type}
+    def _call(self, url, method="GET", data=None, content_type="application/json", accept="application/vnd.github+json"):
+        headers = {"Authorization": f"Bearer {self._token}", "Accept": accept, "Content-Type": content_type}
         with urllib.request.urlopen(urllib.request.Request(url, data=data, method=method, headers=headers), timeout=60) as r:
             return r.read()
 
@@ -75,7 +75,7 @@ class ReleaseStore:
 
     def get(self, name):
         _, asset = self._asset(name)
-        return self._call(asset["url"], content_type="application/octet-stream") if asset else None
+        return self._call(asset["url"], accept="application/octet-stream") if asset else None  # the JSON Accept returns the asset's description, not the file
 
     def put(self, name, data):
         flat, asset = self._asset(name)

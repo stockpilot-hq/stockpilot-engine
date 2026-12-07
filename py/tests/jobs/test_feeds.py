@@ -73,3 +73,36 @@ def test_a_replayed_run_reads_the_recorded_feed_and_reaches_no_network(monkeypat
     monkeypatch.setenv("STOCKPILOT_REPLAY", str(REAL))
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)  # the real store needs it; a replayed run must not ask for it
     assert feeds.run(None).startswith(("saved flows/", "no flows saved: the feed answered"))
+
+
+class FakeGitHub:
+    """The release API as GitHub answers it: an asset's URL gives the file only when asked for `application/octet-stream`, and its JSON description otherwise."""
+
+    def __init__(self, files):
+        self.files, self.calls = files, []
+
+    def __call__(self, request, timeout=None):
+        import io
+        accept = request.get_header("Accept")
+        self.calls.append((request.get_method(), request.full_url, accept))
+        url = request.full_url
+        if url.endswith("/releases/tags/raw-flows"):
+            body = json.dumps({"upload_url": "https://uploads.example/assets{?name,label}",
+                               "assets": [{"name": n, "url": f"https://api.example/assets/{n}"} for n in self.files]}).encode()
+        elif url.startswith("https://api.example/assets/") and request.get_method() == "GET":
+            name = url.rsplit("/", 1)[1]
+            body = self.files[name] if accept == "application/octet-stream" else json.dumps({"name": name, "size": len(self.files[name])}).encode()
+        else:
+            body = b"{}"
+        return io.BytesIO(body)
+
+
+def test_the_saved_asset_is_read_back_as_the_file_not_as_its_json_description(monkeypatch):
+    """Regression (7 Dec deploy rerun): the day's asset was fetched with the JSON Accept header, so the asset's description reached the
+    decompressor and the Job died with 'error determining content size from frame header'."""
+    raw = json.dumps(RECORDED, separators=(",", ":"), sort_keys=True).encode()
+    github = FakeGitHub({"flows-2026-11-27.json.zst": zstandard.ZstdCompressor(level=19).compress(raw)})
+    monkeypatch.setattr(feeds.urllib.request, "urlopen", github)
+    summary = feeds.save(answer(RECORDED), feeds.ReleaseStore("token"))
+    assert "unchanged" in summary
+    assert not [c for c in github.calls if c[0] != "GET"], "identical bytes upload nothing"

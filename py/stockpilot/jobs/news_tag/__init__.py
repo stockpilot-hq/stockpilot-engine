@@ -16,7 +16,7 @@ import re
 from datetime import date, datetime, time, timedelta
 
 from stockpilot.io.clock import IST, ist_now, ist_text
-from stockpilot.jobs.events import for_haiku
+from stockpilot.jobs.events import for_haiku, with_kinds
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
@@ -55,8 +55,8 @@ def asker():
 
 
 def _news(rows: list[dict]) -> list[dict]:
-    """The events that are news: an exchange filing is not a story (Today's Events section shows those)."""
-    return [r for r in rows if not r["filing_kind"]]
+    """The events that are news: an exchange filing is not a story (Today's Events section shows those). Rows stored before the table had `source_kind` and `region` take the values `events` gives them."""
+    return [with_kinds(r) for r in rows if not r["filing_kind"]]
 
 
 def _at(row: dict) -> datetime:
