@@ -15,3 +15,9 @@ Supersedes ADR 0019.
 - One v4 ticket measures cold and warm opens on production (about 20 requests from a GitHub runner, then D1 analytics once) and records the numbers here.
 
 **Consequences.** A warm open reads no D1 rows; a cold open reads at most 1. A published run writes every screen again under its own run key (the Worker does not skip an unchanged one), so KV costs one write per screen plus the overlay and the run pointer: about 40 at 32 stock shards, about 136 at 128 (#435), once a day on the morning run, none when no screen changed; the free limit is 1,000 a day. Moving cloud means writing one new adapter.
+
+## Measurement (#415)
+
+`measure.yml` (dispatch only, main only, account2 environment) makes 16 requests: the run pointer, the four tabs, one stock shard and the prices overlay, each cold then warm; the pointer's warm read is conditional on its ETag. It then looks once at D1 and KV analytics (the measurement window and the last 24 hours) and fails if the window used 100 D1 rows or more, a stored screen is not immutable, or the last 24 hours passed a total in `config/daily-budget.json`. It calls no owner route and prints no body. Needs `CLOUDFLARE_API_TOKEN` with Account Analytics: Read.
+
+**Numbers: to be filled from the dispatched run** (cold and warm ms and bytes per open, one stock shard's bytes, D1 rows and KV operations of the window and the day). The shard count stays 128 (`config/screens.json`) until the shard size says otherwise: change it there and the Jobs and the Worker follow.

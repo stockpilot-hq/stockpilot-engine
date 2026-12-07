@@ -142,6 +142,29 @@ def test_deploy_must_wait_for_a_green_ci():
     assert problems({"deploy.yml": _deploy(cond="true")}, "concluded `success`")
 
 
+MEASURE = {"on": {"workflow_dispatch": None}, "permissions": {"contents": "read"}}
+
+
+def measure(step="node tools/measure/measure.mjs", env=None, job=None, **over):
+    job = {"runs-on": "x", "if": "github.ref == 'refs/heads/main'", "environment": "account2",
+           "steps": [{"run": step, "env": env or {"K": "${{ secrets.SP_BOT_KEY }}", "T": "${{ secrets.CLOUDFLARE_API_TOKEN }}", "U": "${{ vars.APP_URL }}"}}], **(job or {})}
+    return {"measure.yml": yaml.safe_dump({"name": "measure", **{**MEASURE, **over}, "jobs": {"a": job}})}
+
+
+def test_the_production_measurement_may_read_production_by_hand_with_the_two_account2_secrets():
+    assert wt.check(measure()) == []
+
+
+def test_the_production_measurement_fails_on_a_timer_any_other_trigger_wider_permissions_another_secret_or_an_open_environment():
+    assert wt.check(measure(on={"workflow_dispatch": None, "schedule": [{"cron": "0 * * * *"}]}))
+    assert any("only workflow_dispatch" in p for p in wt.check(measure(on={"workflow_dispatch": None, "push": {"branches": ["main"]}})))
+    assert any("contents: read" in p for p in wt.check(measure(permissions={"contents": "write"})))
+    assert any("secret" in p for p in wt.check(measure(env={"K": "${{ secrets.INGEST_HMAC_KEY }}"})))
+    assert any("secret" in p for p in wt.check(measure(env={"K": "${{ secrets.ANTHROPIC_API_KEY }}"})))
+    assert any("account2" in p for p in wt.check(measure(job={"environment": "models"})))
+    assert any("main" in p for p in wt.check(measure(job={"if": "true"})))
+
+
 def test_the_real_workflows_pass_the_gate():
     assert wt.check_dir(WORKFLOWS) == []
 
