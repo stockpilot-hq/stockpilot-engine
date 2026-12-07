@@ -29,7 +29,7 @@ on:
         description: Matrix legs (runners) that fetch in parallel
         default: "4"
 concurrency:
-  group: run
+  group: model-writes   # one lock for every workflow that writes the model release (ADR 0021); never cancels a run
   cancel-in-progress: false
 permissions:
   contents: write

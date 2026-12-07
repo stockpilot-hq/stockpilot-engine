@@ -17,7 +17,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: job-morning
+  group: model-writes   # one lock for every workflow that writes the model release (ADR 0021); never cancels a run
   cancel-in-progress: false
 jobs:
   morning:
