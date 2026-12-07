@@ -31,6 +31,7 @@ from .publish import (
     publish_table,
     read_table,
     table_published,
+    table_years,
 )
 from .raw_store import RawStore
 from .releases import raw_name, raw_tag
@@ -131,11 +132,22 @@ def _end(end: str | None) -> str:
     return end or ist_now().date().isoformat()
 
 
-def _window(source: Source, name: str, start: str | None, end: str, wm: Watermarks) -> Window:
+def _history_from(job: Job, source: Source, store, end: str) -> str | None:
+    """The day a source's history reaches back to when its Job's year-file table does not yet hold that far: no year file as old as the day's year.
+    None when the source asks for no history or the table already holds it."""
+    if not source.history_days:
+        return None
+    floor = date.fromisoformat(end) - timedelta(days=source.history_days)
+    years = table_years(store, job.output.table)
+    return None if years and years[0] <= floor.year else floor.isoformat()
+
+
+def _window(source: Source, name: str, start: str | None, end: str, wm: Watermarks, history_from: str | None = None) -> Window:
     """One source's days: `start` if given, else the day after its own watermark, else its first day. Each source is asked only for its own
     new days: a source that never finished (no watermark) must not pull the others back to its first day (BSE's 2006 start made NSE
     re-walk twenty years in every morning run, 7 Dec)."""
-    return Window(min(start or wm.next_day(name) or source.first_day or end, end), end)
+    begin = start or min(filter(None, (wm.next_day(name), history_from)), default=None) or source.first_day or end
+    return Window(min(begin, end), end)
 
 
 def _symbols(releases, given: list[str] | None) -> list[str]:
@@ -156,7 +168,7 @@ def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | No
     for job in jobs:
         for name, source in job.sources.items():
             if not source.private and not source.follow:
-                tags.update(raw_tag(name, i.day) for i in source.items(_window(source, name, start, end, wm), symbols))
+                tags.update(raw_tag(name, i.day) for i in source.items(_window(source, name, start, end, wm, _history_from(job, source, releases, end)), symbols))
     return sorted(tags)
 
 
@@ -200,7 +212,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         advance: dict[str, str] = {}
         symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.per_stock for s in job.sources.values()) else []
         for name, source in job.sources.items():
-            window = _window(source, name, ctx["start"], end, wm)
+            window = _window(source, name, ctx["start"], end, wm, _history_from(job, source, ctx["store"], end))
             items = source.items(window, symbols, raw)
             outcomes: list[_Outcome] = []
             retry: list[tuple[int, Item]] = []
