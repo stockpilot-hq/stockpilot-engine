@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>stockpilot prototype: Market &amp; News and stock pane</title>
+<meta name="claude:search" content="A clickable prototype of a stock research screen. A docked list of news stories and stocks sits on the left and a detail pane on the right. Five variants switch at the top: three layouts for market news (by stock, older card feed, by theme) and two stock panes. Dark and light themes, Material You style. Also known as a news workbench or stock dashboard mockup.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700&display=swap">
+<style>
+/* Layout idea: top bar with variant switcher, docked list on the left, detail pane on the right, tonal Material You surfaces. */
+:root{
+  --bg:#F2F4F8;--surf:#FFFFFF;--c1:#F7F9FC;--c2:#EBEFF5;--c3:#DEE4EE;
+  --tx:#0B1220;--tx2:#3B4556;--line:#C7CFDC;--line2:#E3E8EF;
+  --pri:#0B57D0;--onpri:#FFFFFF;--pric:#D3E3FD;--onpric:#041E49;
+  --gain:#0A7A3D;--gainc:#D6F2E1;--loss:#C42525;--lossc:#FBDCDC;--warn:#8F5600;--warnc:#FFE9C2;
+  --hold:#00695C;--holdc:#C4F0E9;--watch:#B34700;--watchc:#FFDFC8;--idea:#4F6B00;--ideac:#E1F2B0;
+  --mix:#3B4556;--mixc:#E3E8EF;
+  --sel:rgba(11,87,208,.11);--shadow:0 1px 2px rgba(11,18,32,.08),0 4px 14px rgba(11,18,32,.08);
+  --r:20px;
+  --font:"Google Sans Flex","Google Sans",Roboto,"Segoe UI",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#090C11;--surf:#10141B;--c1:#13181F;--c2:#192029;--c3:#232B37;
+  --tx:#EEF2F8;--tx2:#A9B4C6;--line:#323C4C;--line2:#1F2733;
+  --pri:#8AB4FF;--onpri:#06224F;--pric:#1B3A6E;--onpric:#D6E4FF;
+  --gain:#3DD68C;--gainc:#0F3A27;--loss:#FF6B6B;--lossc:#4A1D1D;--warn:#FFB547;--warnc:#44300A;
+  --hold:#4DD8C4;--holdc:#0B3A35;--watch:#FFA15C;--watchc:#47260F;--idea:#C3E35A;--ideac:#323F0C;
+  --mix:#A9B4C6;--mixc:#232B37;--sel:rgba(138,180,255,.16);--shadow:0 1px 2px rgba(0,0,0,.5),0 6px 18px rgba(0,0,0,.45);color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#090C11;--surf:#10141B;--c1:#13181F;--c2:#192029;--c3:#232B37;
+  --tx:#EEF2F8;--tx2:#A9B4C6;--line:#323C4C;--line2:#1F2733;
+  --pri:#8AB4FF;--onpri:#06224F;--pric:#1B3A6E;--onpric:#D6E4FF;
+  --gain:#3DD68C;--gainc:#0F3A27;--loss:#FF6B6B;--lossc:#4A1D1D;--warn:#FFB547;--warnc:#44300A;
+  --hold:#4DD8C4;--holdc:#0B3A35;--watch:#FFA15C;--watchc:#47260F;--idea:#C3E35A;--ideac:#323F0C;
+  --mix:#A9B4C6;--mixc:#232B37;--sel:rgba(138,180,255,.16);--shadow:0 1px 2px rgba(0,0,0,.5),0 6px 18px rgba(0,0,0,.45);color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:400 14px/20px var(--font);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--pri)}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+h1,h2,h3,h4,p{margin:0;text-wrap:balance}
+.muted{color:var(--tx2)}
