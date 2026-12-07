@@ -252,6 +252,22 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
     return _finish(rep, t0)
 
 
+def _timed(job: Job, seconds: float | None, work: Callable[[], JobReport]) -> JobReport:
+    """`work()` within `seconds`. A thread cannot be stopped, so one past its time is left behind (a daemon: it cannot hold the exit)
+    and the Job is reported failed; its dependents are blocked as for any failed Job."""
+    if not seconds:
+        return work()
+    box: list = []
+    worker = threading.Thread(target=lambda: box.append(work()), daemon=True, name=f"job-{job.name}")
+    worker.start()
+    worker.join(seconds)
+    if box:
+        return box[0]
+    if worker.is_alive():
+        return JobReport(job.name, ok=False, error=f"timed out after {seconds:.0f}s; the Jobs after it went on", seconds=seconds)
+    raise RuntimeError(f"{job.name} stopped without a report")  # the work raised: _run_job catches everything, so this is a bug
+
+
 def _finish(rep: JobReport, t0: float) -> JobReport:
     rep.seconds = time.monotonic() - t0
     return rep
@@ -285,8 +301,11 @@ def run(
     door=None,
     payload_sink=None,
     symbols: list[str] | None = None,
+    job_seconds: float | None = None,
+    progress: Callable[[JobReport], None] | None = None,
 ) -> list[JobReport]:
-    """Run Jobs in dependency order. A failing Job never skips an unrelated one. With STOCKPILOT_REPLAY=<dir> every
+    """Run Jobs in dependency order. A failing Job never skips an unrelated one. A Job still running after `job_seconds` is failed as
+    timed out (so one stuck call cannot starve the Jobs after it); `progress` is told of each Job as it ends. With STOCKPILOT_REPLAY=<dir> every
     request answers from recordings and a missing one fails the Job."""
     env = os.environ if env is None else env
     if env.get("STOCKPILOT_REPLAY"):
@@ -297,7 +316,9 @@ def run(
     reports: dict[str, JobReport] = {}
     for job in _order(jobs):
         failed = [a for a in job.after if a in reports and not reports[a].ok]
-        reports[job.name] = _run_job(job, ctx, wm, http, failed)
+        reports[job.name] = _timed(job, job_seconds, lambda: _run_job(job, ctx, wm, http, failed))
+        if progress:
+            progress(reports[job.name])
     if not leg:
         _save_state(releases, wm, http)
         if payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs):
