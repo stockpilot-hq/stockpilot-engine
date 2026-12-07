@@ -56,6 +56,17 @@ def run_claude(brief: str, model: str, *, timeout: int = 300, run=subprocess.run
     return text
 
 
+def gated_asker(kind: str) -> Callable[[str], str]:
+    """`ask(brief) -> text` for a Job of this kind: the model through the Worker's gate (answer cache by brief and day). Where there is no
+    Worker to ask (a local run with no address) it raises NoModelToken, and the Job asks nothing."""
+    from stockpilot.io import Door
+
+    if not (os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY")):
+        raise NoModelToken("no Worker to ask through")
+    client = JobClient(Door.from_env())
+    return lambda brief: ask(kind, brief, client=client).text
+
+
 def ask(kind: str, brief: str, *, client: JobClient, model: str | None = None, runner: Runner | None = None) -> Answer:
     model = model or model_for(kind)
     digest = brief_hash(brief)

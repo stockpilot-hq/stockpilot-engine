@@ -51,15 +51,7 @@ COLUMNS = {"id": "string", "tagged_at": "string", "tags": "string", "sector": "s
 def asker():
     """`ask(brief) -> text`: Haiku through the Worker's gate (answer cache by brief and day). Where there is no Worker to ask
     (a local run with no address) the Job tags nothing."""
-    import os
-
-    from stockpilot.io import Door
-    from stockpilot.runtime.client import JobClient
-
-    if not (os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY")):
-        raise NoModelToken("no Worker to ask through")
-    client = JobClient(Door.from_env())
-    return lambda brief: model_client.ask(KIND, brief, client=client).text
+    return model_client.gated_asker(KIND)
 
 
 def _news(rows: list[dict]) -> list[dict]:
