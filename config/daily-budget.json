@@ -171,6 +171,13 @@
       "_why": "the `ideas` screen and each ranked stock's rank section (stock shard screens): KV writes, no database row. #440: the ideas section also carries each Family's past-data result and the sector strength series (about 14 sectors x 52 points), about 10 KB in the same screen; the past-data test reads the same release assets as the rank (no extra D1 row, no extra KV write). #455: the ideas screen shrinks to the top 40 candidates (no table of every ranked stock, so a smaller screen), and each stock's rank section gains its red flags (a few words, same shard, no extra write); the rank reads the `surveillance` release asset",
       "kv_writes": 1
     },
+    "model_read": {
+      "platform": true,
+      "rows_read": 30,
+      "rows_written": 30,
+      "_why": "#447 (ADR 0028): the model reads at most 30 stocks a day (`DAILY_CAP`, Haiku), each through the Worker's answer gate: one cache lookup and one cache row, so 30 read and 30 written. Its `model_views` history is a release asset (a file a day), no screen, no KV write, no other D1 row",
+      "kv_writes": 0
+    },
     "stock_list": {
       "platform": true,
       "rows_read": 0,

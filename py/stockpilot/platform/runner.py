@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import date, timedelta
 
 from stockpilot.io.clock import ist_now
 
@@ -120,6 +121,10 @@ def _order(jobs: list[Job]) -> list[Job]:
     return done
 
 
+def _since(end: str, days: int | None) -> str | None:
+    return (date.fromisoformat(end) - timedelta(days=days)).isoformat() if days else None
+
+
 def _window(job: Job, start: str | None, end: str | None, wm: Watermarks) -> Window:
     """The run's days: `start` if given, else the day after the watermark; a source with no watermark yet starts at its first day."""
     end = end or ist_now().date().isoformat()
@@ -217,7 +222,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         if ctx["leg"]:
             return _finish(rep, t0)
         tables = {t: read_table(ctx["store"], t) for t in job.reads}
-        tables.update({t: ModelReader(ctx["store"]).table(t, list(cols)) for t, cols in job.arrow_reads.items()})
+        tables.update({t: ModelReader(ctx["store"]).table(t, list(cols), since=_since(window.end, job.arrow_days.get(t))) for t, cols in job.arrow_reads.items()})
         rows = job.transform(raw, tables) if (job.reads or job.arrow_reads) else job.transform(raw)
         rep.rows_read = len(rows)
         rep.info = getattr(rows, "info", None)

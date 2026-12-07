@@ -66,6 +66,10 @@ _Avoid_: reviewer, critic
 A dated, logged recommendation on one stock or fund: buy, add, hold, trim, sell or switch, with probability, levels and reasons.
 _Avoid_: signal, prediction, tip
 
+**Model view**:
+The model's own dated read of one stock, written when a trigger picks it (a verdict changed, a level crossed, a large story, new results or a filing, about to enter Ideas) under a daily cap, in `model_views`. Shown beside the mechanical call, scored apart, never moves rank or Ideas (ADR 0028).
+_Avoid_: AI call, analyst call
+
 **Horizon**:
 The period a call is judged over; positional, one to six months.
 
