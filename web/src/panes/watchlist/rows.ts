@@ -24,6 +24,7 @@ export function rowOf(s: StockListRow): StockView {
     change: listChange(s),
     model: s.model_view ?? null,
     rank: s.rank,
+    levels: { up_at: s.up_at, down_at: s.down_at },
   };
 }
 

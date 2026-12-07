@@ -314,8 +314,12 @@ The 15-minute run of the `events` and `news_tag` Jobs in market hours (`news.yml
 _Avoid_: news tick, news poll
 
 **Live prices**:
-The 15-minute run of the `quotes` Job in market hours (`quotes.yml`, 09:35 to 15:20 IST, weekdays). It asks Yahoo for a delayed quote of every listed NSE stock (20 a call, one call a second) and writes the `prices` Overlay, with `at` (the time of the newest quote), through the signed door when a quote changed. Screens label the price "about 15 minutes delayed" with that time. If the source fails the run fails and writes nothing, so a screen keeps the last close and its date. BSE-only stocks are not quoted.
+The 15-minute run of the `quotes` Job in market hours (`quotes.yml`, 09:35 to 15:20 IST, weekdays). It asks Yahoo for a delayed quote of every listed NSE stock (20 a call, one call a second) and writes the `prices` Overlay, with `at` (the time of the newest quote), through the signed door when a quote changed. A row or pane shows a quote only while it is fresh (`QUOTE_FRESH_MINUTES`, 40) and labels it "about 15 minutes delayed" with its time; a stale quote is dropped and the screen shows the last close with its date. A list page says delayed only when a row shows a live quote. If the source fails the run fails and writes nothing, so quotes age out the same way. BSE-only stocks are not quoted.
 _Avoid_: tick, price poll, real-time prices
+
+**Crossing mark**:
+The yellow dot, with "Now above/below ₹X: our view moves up/down", on a stock whose live quote has reached the call's `up_at` or `down_at` (the price at which the verdict moves one step). The browser decides it (`crossing` in `web/src/panekit/crossing.ts`) from the prices Overlay and the levels the row or the stock's call carries; a close never marks, only a live quote. Ideas rows have no call, so no levels. Not a Change feed entry: nothing is stored.
+_Avoid_: alert, breakout flag
 
 **Neighbour**:
 A stock linked to another by the same industry, by prices that move together, or by being held by the same funds or index. Each link has a strength. An Event on one stock flags its Neighbours as possibly affected.

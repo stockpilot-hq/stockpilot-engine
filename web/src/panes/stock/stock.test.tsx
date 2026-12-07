@@ -23,7 +23,13 @@ window.matchMedia ??= (() => ({
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
+/** The clock the pane reads, set to a time of the quotes' day; timers keep running so the pane can fetch. */
+const clockAt = (iso: string) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(iso));
+};
 
 /** The owner has switched the parked sections on (Admin, Screens): their own tests draw them. */
 const OPEN = Object.fromEntries(
@@ -675,17 +681,44 @@ describe("overlays", () => {
     expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(1);
   });
 
+  const live = (close: number) => ({
+    "/api/pointer/overlay/prices": {
+      as_of: "2026-11-27",
+      at: "2026-11-27T11:45:00+05:30",
+      prices: { DEMO: { close, prev_close: 98 } },
+    },
+  });
+
   it("a live quote is labelled about 15 minutes delayed, with its time; the morning overlay is not", async () => {
-    serve({
-      ...withScreen,
-      "/api/pointer/overlay/prices": {
-        as_of: "2026-11-27",
-        at: "2026-11-27T11:45:00+05:30",
-        prices: { DEMO: { close: 104.5, prev_close: 98 } },
-      },
-    });
+    clockAt("2026-11-27T11:50:00+05:30");
+    serve({ ...withScreen, ...live(104.5) });
     show();
     expect(await screen.findByText(/Price about 15 minutes delayed, 11:45 am\./)).toBeTruthy();
+  });
+
+  it("a stale quote is dropped: the pane shows the last close with its date", async () => {
+    clockAt("2026-11-27T13:00:00+05:30");
+    serve({ ...withScreen, ...live(104.5) });
+    show();
+    expect(await screen.findByText(/Price from 27 Nov\./)).toBeTruthy();
+    expect(screen.queryByText("₹104.5")).toBeNull();
+    expect(screen.queryByText(/delayed/)).toBeNull();
+  });
+
+  it("marks a live price that has crossed a level that changes our view, and says which", async () => {
+    clockAt("2026-11-27T11:50:00+05:30");
+    serve({ ...withScreen, ...live(1350) }); // the call's up level is 1,300
+    show();
+    expect(await screen.findByText("Now above ₹1,300: our view moves up.")).toBeTruthy();
+    expect(screen.getByTestId("crossing-mark")).toBeTruthy();
+  });
+
+  it("does not mark a live price between the levels", async () => {
+    clockAt("2026-11-27T11:50:00+05:30");
+    serve({ ...withScreen, ...live(1200) });
+    show();
+    await screen.findByText(/Price about 15 minutes delayed/);
+    expect(screen.queryByTestId("crossing-mark")).toBeNull();
   });
 
   it("a newer day in the overlay adds the chart's next point", async () => {

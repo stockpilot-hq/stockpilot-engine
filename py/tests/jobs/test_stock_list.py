@@ -132,3 +132,25 @@ def test_a_row_carries_the_models_dated_read_and_the_two_views_mark(tmp_path):
     assert got["DIFF"]["model_view"] == {"on": DAY, "call": "buy", "chance_pct": 65, "two_views": True}
     assert got["SAME"]["model_view"] == {"on": DAY, "call": "avoid", "chance_pct": 30, "two_views": False}
     assert got["UNREAD"]["model_view"] is None
+
+
+def test_a_row_carries_the_levels_that_change_its_view_from_the_same_forecast(built):
+    """The browser compares live prices with these (#450). The recorded window is too short for any view, so the forecast rows are read
+    as a Buy with levels 5% above and 10% below the close; a stock with no view has no levels."""
+    store, bodies = built
+    close = {r["isin"]: r["price"] for r in bodies["today"]["stocks"]}
+
+    class Viewed(ModelReader):
+        def rows(self, table, columns=None, since=None, as_of=None):
+            rows = super().rows(table, columns, since, as_of)
+            if table == "calls":
+                for r in rows:
+                    if r["kind"] == "forecast":
+                        r.update(verdict="Buy", chance=0.6, up_at=round(close[r["isin"]] * 1.05, 2), down_at=round(close[r["isin"]] * 0.9, 2))
+            return rows
+
+    section = next(s for s in stock_list.SECTIONS if s.key == "today")
+    for row in section.build([], Viewed(store))["stocks"]:
+        assert (row["up_at"], row["down_at"]) == (round(close[row["isin"]] * 1.05, 2), round(close[row["isin"]] * 0.9, 2))
+    for row in bodies["today"]["stocks"]:
+        assert (row["up_at"], row["down_at"]) == (None, None)

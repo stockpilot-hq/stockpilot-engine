@@ -103,6 +103,8 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     price_on: s.price_on,
     change: listChange(s),
     model_view: s.model_view ?? null,
+    up_at: s.up_at ?? null,
+    down_at: s.down_at ?? null,
     why,
   });
   const call = (c: HoldCall): TodayCall | TodayListed =>

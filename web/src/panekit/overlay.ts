@@ -3,7 +3,9 @@
 // polling is cheap. An overlay not written yet is `null`: the screen stands as it is.
 import { overlayPath, PRICES_OVERLAY, PricesOverlay } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import type { z } from "zod";
+import { freshOverlay } from "./crossing";
 import { fetchPane, type PaneFetcher, PaneHttpError } from "./fetchPane";
 
 /** The overlay `name`, checked against `schema`; null while nothing is written. Any other failure throws. */
@@ -53,5 +55,13 @@ export function priceNow<P extends Price>(
   };
 }
 
-/** The prices overlay, kept fresh. */
-export const usePrices = () => useOverlay(PRICES_OVERLAY, PricesOverlay);
+/** The prices overlay, kept fresh, and null once its quote is stale: the screens then show the last close with its date. */
+export function usePrices() {
+  const overlay = useOverlay(PRICES_OVERLAY, PricesOverlay);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(new Date()), OVERLAY_POLL_MS);
+    return () => clearInterval(tick);
+  }, []);
+  return useMemo(() => freshOverlay(overlay, now), [overlay, now]);
+}
