@@ -56,9 +56,10 @@ class RawStore:
                             raise
                         continue  # an index that vanished: its bundle is not read
                     indexes.append((index.get("written", ""), bundle, index["members"]))
-            for _, bundle, listed in sorted(indexes):  # a file kept twice (a day's file fetched again as it grew) is read from the newest bundle
-                for member in listed:
-                    members[member] = bundle
+            for written, bundle, listed in sorted(indexes):  # a file kept twice (a day's file fetched again as it grew) is read from the newest bundle
+                for member in listed:  # indexes with no `written` (made before it) come first: the first of them keeps a member, as it always did
+                    if written or member not in members:
+                        members[member] = bundle
             self._members[tag] = members
         return self._members[tag]
 
