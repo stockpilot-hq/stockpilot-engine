@@ -1,4 +1,4 @@
-"""The Worker configs (v3.2, #297): no cron, no duties queue, static files skip the Worker, Smart Placement on in production."""
+"""The Worker configs (v3.2, #297; cron v4 #518): no duties queue, a cron only in production (at most 5 triggers, dispatch only), static files skip the Worker, Smart Placement on in production."""
 import tomllib
 from pathlib import Path
 
@@ -10,11 +10,17 @@ def load(name):
     return tomllib.loads((ROOT / name).read_text())
 
 
-def test_no_config_has_a_cron_or_a_queue():
+def test_no_config_has_a_queue_and_only_production_has_a_cron():
     for name in CONFIGS:
         cfg = load(name)
-        assert "triggers" not in cfg, name
         assert "queues" not in cfg, name
+        if name != "wrangler.account2.toml":  # a preview Worker with a cron would dispatch every run a second time
+            assert "triggers" not in cfg, name
+
+
+def test_production_cron_triggers_fit_the_free_plan():
+    crons = load("wrangler.account2.toml")["triggers"]["crons"]
+    assert 1 <= len(crons) <= 5 and len(set(crons)) == len(crons)
 
 
 def test_static_files_skip_the_worker():

@@ -150,7 +150,7 @@ A button press (Analyse, Refresh) or an Admin Try again makes the Worker dispatc
 _Avoid_: queue, run key, job_runs, Job runtime
 
 **Tick**:
-(Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker has no cron trigger and runs no duty; a Job starts only by `workflow_dispatch`, by hand or from a button. From launch (ADR 0018), a Cloudflare cron only *dispatches* GitHub runs; it does no work itself.
+(Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker runs no duty; a Job starts only by `workflow_dispatch`, by hand, from a button or from the Worker's cron (v4 #518, `api/src/cron.ts`), which only *dispatches* GitHub runs and does no work itself.
 
 **Door**:
 A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job health door (a Job's report of how it ended), the model gate, the screen-store door, the ingest door (kept records: the owner's trades) and the bench door. A request carries a signature made with a shared key.

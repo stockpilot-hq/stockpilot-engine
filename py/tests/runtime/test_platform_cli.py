@@ -2,10 +2,12 @@
 import io
 import json
 import sys
+from datetime import datetime
 
 import pytest
 from fake_runtime_worker import KEY, FakeRuntimeWorker
 from stockpilot.io import Door
+from stockpilot.io.clock import IST
 from stockpilot.platform import __main__ as cli
 
 
@@ -97,3 +99,17 @@ def test_budget_flags_default_to_off_so_backfills_are_not_cut(monkeypatch):
     assert seen == {}
     cli.main(["--jobs", "prices_nse", "--plan", "--run-minutes", "60"])
     assert seen == {"run": 3600}
+
+
+def test_the_summary_prints_the_scheduled_time_and_the_start_time(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(cli, "run", lambda *a, **k: [])
+    monkeypatch.setattr(cli, "ist_now", lambda: datetime(2026, 12, 8, 7, 41, 30, tzinfo=IST))
+    cli.main(["--jobs", "prices_nse", "--local", str(tmp_path), "--merge", "--scheduled", "2026-12-08T02:10:00.000Z"])
+    out = capsys.readouterr().out
+    assert "scheduled 2026-12-08T07:40:00+05:30, started 2026-12-08T07:41:30+05:30 (1.5 minutes late)" in out
+
+
+def test_a_run_nobody_scheduled_says_so(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(cli, "run", lambda *a, **k: [])
+    cli.main(["--jobs", "prices_nse", "--local", str(tmp_path), "--merge"])
+    assert "scheduled: not given" in capsys.readouterr().out

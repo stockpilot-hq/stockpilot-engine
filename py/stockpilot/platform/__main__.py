@@ -16,7 +16,7 @@ from .fanout import parse_leg
 from .model_store import DryStore, SharedFolder
 from .quota import CloudflareKvUsage, QuotaGuard
 from .releases import DirReleases, GithubReleases
-from .report import render, usage_line
+from .report import render, timing_line, usage_line
 from .runner import plan_tags
 from .screens import CountingSink, current_screens
 
@@ -72,7 +72,7 @@ def _env_quota() -> QuotaGuard | None:
 def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None = None) -> int:
     """`remote` is the real model store (default: the repo's GitHub releases); `quota` the KV quota guard (default: from CF_ANALYTICS_TOKEN and
     CF_ACCOUNT_ID, none without them); tests pass fakes."""
-    started, calls_before = time.monotonic(), model_client.calls_made()
+    started, calls_before, started_at = time.monotonic(), model_client.calls_made(), ist_now()
     ap = argparse.ArgumentParser(prog="stockpilot.platform")
     ap.add_argument("--jobs", default="prices_nse", help="comma list of Jobs and groups in config/jobs.json (the morning run is `--jobs morning`)")
     ap.add_argument("--subject", default="all", help="a runtime Job's subject (Analyse: the symbol; Documents: the upload id)")
@@ -84,6 +84,7 @@ def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None
     ap.add_argument("--merge", action="store_true", help="the run after the legs: fetch what is missing, transform, publish")
     ap.add_argument("--symbols", default="", help="comma list of NSE symbols for per-stock sources (default: every listed stock on the master list)")
     ap.add_argument("--ensure-releases", action="store_true", help="create every raw release the run writes, then stop (the plan job, before the legs)")
+    ap.add_argument("--scheduled", default="", help="the time the run was due (ISO, from the Worker's cron); the summary prints it beside the start time")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--job-minutes", type=float, default=0, help="a platform Job still running after this long is failed as timed out and the rest go on (0: no limit, for backfills)")
     ap.add_argument("--run-minutes", type=float, default=0, help="the whole run's time box: past it the stacks are dumped and the run exits non-zero (0: no limit)")
@@ -137,6 +138,8 @@ def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
                   job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh, quota=quota)
+    if not a.leg:
+        print(timing_line(a.scheduled, started_at))
     print(render(reports))
     if quota and quota.summary():  # a held publish stays green; the summary says it and when the quota resets
         print(quota.summary())

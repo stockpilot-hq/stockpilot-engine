@@ -40,7 +40,7 @@ PRODUCTION_READ = re.compile(
 
 
 # Started by hand or by a button, never by a timer: run.yml starts every Job (ADR 0026 B2); deploy.yml is a tool.
-MANUAL = {"run.yml", "deploy.yml", "measure.yml"}
+MANUAL = {"run.yml", "deploy.yml", "measure.yml", "weekly.yml", "results.yml"}  # weekly and results (#518) are dispatched by the Worker cron, never by a GitHub schedule
 MEASURE = {"measure.yml"}  # #415: the one production measurement; by hand, reads production once, holds only the two account2 secrets
 MEASURE_SECRETS = {"SP_BOT_KEY", "CLOUDFLARE_API_TOKEN"}
 DEPLOY = {"deploy.yml"}  # #400: also starts when ci finishes on main (workflow_run), the only event besides dispatch

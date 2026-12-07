@@ -10,6 +10,10 @@ on:
   schedule:
     - cron: "*/15 4-9 * * 1-5"   # 09:30 to 15:15 IST, Monday to Friday
   workflow_dispatch:
+    inputs:
+      scheduled:
+        description: The time the Worker's cron meant this run to start (ISO, set by the cron; empty by hand or from GitHub's schedule). The run summary prints it beside the start time.
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -23,6 +27,7 @@ jobs:
     environment: models
     env:
       GITHUB_TOKEN: ${{ github.token }}
+      SCHEDULED: ${{ inputs.scheduled }}
       STOCKPILOT_API_URL: ${{ vars.APP_URL }}
       STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -43,4 +48,4 @@ jobs:
       - name: Refresh the news
         shell: bash
         timeout-minutes: 12
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs events,news_tag --refresh --job-minutes 6 --run-minutes 10 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: uv run --frozen --project py python -m stockpilot.platform --scheduled "${SCHEDULED}" --jobs events,news_tag --refresh --job-minutes 6 --run-minutes 10 | tee -a "$GITHUB_STEP_SUMMARY"
