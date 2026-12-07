@@ -13,6 +13,7 @@ import json
 import threading
 import urllib.error
 import zipfile
+from datetime import datetime, timezone
 
 BUNDLE = ".zip"
 INDEX = ".index.json"
@@ -44,17 +45,21 @@ class RawStore:
         if tag not in self._members:
             found = self.store.assets(tag)
             members: dict[str, str] = {}
+            indexes = []
             for name in sorted(found):
                 bundle = name.removesuffix(INDEX) + BUNDLE
                 if name.endswith(INDEX) and bundle in found:
                     try:
-                        listed = json.loads(self.store.get(tag, name))["members"]
+                        index = json.loads(self.store.get(tag, name))
                     except urllib.error.HTTPError as e:
                         if e.code != 404:
                             raise
                         continue  # an index that vanished: its bundle is not read
-                    for member in listed:
-                        members.setdefault(member, bundle)
+                    indexes.append((index.get("written", ""), bundle, index["members"]))
+            for written, bundle, listed in sorted(indexes):  # a file kept twice (a day's file fetched again as it grew) is read from the newest bundle
+                for member in listed:  # indexes with no `written` (made before it) come first: the first of them keeps a member, as it always did
+                    if written or member not in members:
+                        members[member] = bundle
             self._members[tag] = members
         return self._members[tag]
 
@@ -111,10 +116,10 @@ class RawStore:
                 if stem + BUNDLE not in have:
                     self.store.put(tag, stem + BUNDLE, data)
                 if stem + INDEX not in have:
-                    self.store.put(tag, stem + INDEX, json.dumps({"members": sorted(files)}).encode())
+                    self.store.put(tag, stem + INDEX, json.dumps({"members": sorted(files), "written": datetime.now(timezone.utc).isoformat()}).encode())
                 if tag in self._members:
                     for member in files:
-                        self._members[tag].setdefault(member, stem + BUNDLE)
+                        self._members[tag][member] = stem + BUNDLE
                 self._open[(tag, stem + BUNDLE)] = zipfile.ZipFile(io.BytesIO(data))
                 del self._pending[tag]
             self._pending_bytes = 0

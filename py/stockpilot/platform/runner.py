@@ -60,8 +60,8 @@ class _Outcome:
 class _Fetch:
     """One Job's fetching: the raw layer is the run cache; clients are made per (source, runner)."""
 
-    def __init__(self, job: Job, raw: RawStore, transport: Transport, http: HttpCache, sleep, refetch: bool):
-        self.job, self.raw, self.transport, self.http, self.sleep, self.refetch = job, raw, transport, http, sleep, refetch
+    def __init__(self, job: Job, raw: RawStore, transport: Transport, http: HttpCache, sleep, refetch: bool, end: str):
+        self.job, self.raw, self.transport, self.http, self.sleep, self.refetch, self.end = job, raw, transport, http, sleep, refetch, end
         self._clients: dict[tuple[str, str], Client] = {}
         self._lock = threading.RLock()
 
@@ -85,7 +85,8 @@ class _Fetch:
             except Refused as e:
                 return _Outcome(item, gap=f"refused on {runner}: {e}", refused=True)
             return _Outcome(item, Raw(source, item.url, item.day, res.body))
-        if not self.refetch:
+        filling = self.job.sources[source].fills_today and item.day >= self.end  # today's file grows all day: the stored copy is stale
+        if not self.refetch and not filling:
             kept = self._stored(source, item)
             if kept:
                 return _Outcome(item, kept)
@@ -192,7 +193,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                 raise RuntimeError(f"blocked by failed Job {', '.join(never)}")  # no history to fall back on: the gap shows as a failed Job, not as a blank screen
             rep.stale = list(deps_failed)  # they read the table as the last good run left it, and the report says so
         end = _end(ctx["end"])
-        f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
+        f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"], end)
         legs, workers = ctx["legs"], ctx["workers"]
         raw: dict[str, list[Raw]] = {}
         planned = got = 0
@@ -228,6 +229,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in outcomes if o.gap]
             raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
             through = _complete_through(outcomes, end)
+            if through and source.fills_today and through >= end:
+                through = (date.fromisoformat(end) - timedelta(days=1)).isoformat()
             if through:
                 advance[name] = through
         ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched

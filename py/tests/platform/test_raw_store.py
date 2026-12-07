@@ -1,6 +1,7 @@
 """The raw store (ADR 0022, #434): one bundle per source-year and leg, an index from file name to member, a bundle downloaded once per
 run, and back-off on 403 and 429. Tested through the raw store port over both adapters: a local folder and a fake GitHub."""
 import io
+import json
 import urllib.error
 import zipfile
 
@@ -166,3 +167,28 @@ def test_a_bundle_that_has_vanished_from_the_release_is_a_file_not_kept_so_the_r
     reader = RawStore(GithubReleases("o/r", "token", call=call, sleep=lambda s: None))
     assert reader.get("raw-n2-2020", "2020-01-01-a-f.csv") is None
     assert not reader.has("raw-n2-2020", "2020-01-01-a-f.csv")
+
+
+def _bundle_with(store, tag, stem, body, written=None):
+    """A bundle holding file `f`, as an older writer (no `written` in its index) or a newer one made it."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("f", body)
+    store.put(tag, f"bundle-{stem}.zip", out.getvalue())
+    index = {"members": ["f"], **({"written": written} if written else {})}
+    store.put(tag, f"bundle-{stem}.index.json", json.dumps(index).encode())
+
+
+def test_a_file_in_two_old_bundles_is_read_from_the_first_by_name_as_before(tmp_path):
+    store = DirReleases(tmp_path)
+    _bundle_with(store, "raw-n2-2020", "a", b"first")
+    _bundle_with(store, "raw-n2-2020", "b", b"second")
+    assert RawStore(store).get("raw-n2-2020", "f") == b"first"
+
+
+def test_a_file_kept_again_is_read_from_the_newest_written_bundle_over_an_old_one(tmp_path):
+    store = DirReleases(tmp_path)
+    _bundle_with(store, "raw-n2-2020", "z", b"old")
+    _bundle_with(store, "raw-n2-2020", "a", b"mid", written="2026-12-07T01:00:00+00:00")
+    _bundle_with(store, "raw-n2-2020", "b", b"new", written="2026-12-08T01:00:00+00:00")
+    assert RawStore(store).get("raw-n2-2020", "f") == b"new"
