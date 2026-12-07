@@ -1,0 +1,38 @@
+# The production measurement (#415, ADR 0020): started by hand with workflow_dispatch, never by a timer, so nothing polls production.
+# One run from a GitHub runner: 16 requests (the run pointer, the four tabs, one stock shard and the prices overlay, each cold then warm),
+# then one look at D1 and KV analytics (tools/measure/measure.mjs). It calls no owner route, prints no body, and writes no D1 row beyond
+# the bot sign-in. The numbers go to the step summary, for ADR 0020. It holds only the account2 environment's SP_BOT_KEY and
+# CLOUDFLARE_API_TOKEN (the analytics look needs Account Analytics: Read), contents: read, main only; the gate (tools/gates) holds it to that.
+name: measure
+on:
+  workflow_dispatch:
+    inputs:
+      shard:
+        description: The stock shard the pane opens (stock-NN, or stock-NNN from 100)
+        default: stock-00
+concurrency:
+  group: measure
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  measure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: account2
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+      SP_BOT_KEY: ${{ secrets.SP_BOT_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Measure
+        shell: bash
+        env:
+          SHARD: ${{ inputs.shard }}
+        run: node tools/measure/measure.mjs --shard "$SHARD" | tee -a "$GITHUB_STEP_SUMMARY"
