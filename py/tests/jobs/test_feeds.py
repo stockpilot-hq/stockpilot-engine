@@ -102,7 +102,19 @@ def test_the_saved_asset_is_read_back_as_the_file_not_as_its_json_description(mo
     decompressor and the Job died with 'error determining content size from frame header'."""
     raw = json.dumps(RECORDED, separators=(",", ":"), sort_keys=True).encode()
     github = FakeGitHub({"flows-2026-11-27.json.zst": zstandard.ZstdCompressor(level=19).compress(raw)})
-    monkeypatch.setattr(feeds.urllib.request, "urlopen", github)
+    monkeypatch.setattr(feeds, "_open", github)
     summary = feeds.save(answer(RECORDED), feeds.ReleaseStore("token"))
     assert "unchanged" in summary
     assert not [c for c in github.calls if c[0] != "GET"], "identical bytes upload nothing"
+
+
+def test_the_token_does_not_follow_a_redirect_to_another_host():
+    """The asset API redirects to pre-signed storage: sending the GitHub token there leaks it and makes the storage host refuse the request."""
+    import urllib.request
+
+    handler = feeds._DropAuthOffHost()
+    req = urllib.request.Request("https://api.github.com/assets/1", headers={"Authorization": "Bearer t", "Accept": "application/octet-stream"})
+    off = handler.redirect_request(req, None, 302, "Found", {}, "https://objects.example.net/signed?x=1")
+    same = handler.redirect_request(req, None, 302, "Found", {}, "https://api.github.com/assets/2")
+    assert not off.has_header("Authorization") and off.get_header("Accept") == "application/octet-stream"
+    assert same.has_header("Authorization")
