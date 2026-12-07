@@ -69,6 +69,21 @@ async function pressAnalyse(base, get, cookie) {
   return { pressedAt, press, overlay };
 }
 
+/** Sign in with the bot key; returns the session cookie and a JSON `get(path)` that sends it. Shared with the production measurement (#415). */
+export async function signIn(base, botKey) {
+  const login = await fetch(`${base}/login/bot`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${botKey}` },
+  });
+  if (!login.ok) throw new Error(`bot sign-in answered ${login.status}`);
+  const cookie = (login.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+  const get = async (path) => {
+    const r = await fetch(`${base}${path}`, { headers: { cookie } });
+    return { status: r.status, body: r.ok ? await r.json().catch(() => null) : null };
+  };
+  return { cookie, get };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -77,18 +92,11 @@ async function main() {
   if (!base) throw new Error("APP_URL is not set");
   let pointer = null;
   let analyse;
+  let cookie;
+  let get;
   const screens = {};
   if (botKey.length >= 32) {
-    const login = await fetch(`${base}/login/bot`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${botKey}` },
-    });
-    if (!login.ok) throw new Error(`bot sign-in answered ${login.status}`);
-    const cookie = (login.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
-    const get = async (path) => {
-      const r = await fetch(`${base}${path}`, { headers: { cookie } });
-      return { status: r.status, body: r.ok ? await r.json().catch(() => null) : null };
-    };
+    ({ cookie, get } = await signIn(base, botKey));
     const p = await get("/api/pointer/run");
     pointer = p.status === 200 ? p.body : null;
     if (pointer?.run)

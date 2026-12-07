@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import threading
+import urllib.error
 import zipfile
 
 BUNDLE = ".zip"
@@ -46,10 +47,19 @@ class RawStore:
             for name in sorted(found):
                 bundle = name.removesuffix(INDEX) + BUNDLE
                 if name.endswith(INDEX) and bundle in found:
-                    for member in json.loads(self.store.get(tag, name))["members"]:
+                    try:
+                        listed = json.loads(self.store.get(tag, name))["members"]
+                    except urllib.error.HTTPError as e:
+                        if e.code != 404:
+                            raise
+                        continue  # an index that vanished: its bundle is not read
+                    for member in listed:
                         members.setdefault(member, bundle)
             self._members[tag] = members
         return self._members[tag]
+
+    def _forget(self, tag: str, bundle: str) -> None:
+        self._members[tag] = {m: b for m, b in self._members.get(tag, {}).items() if b != bundle}
 
     def names(self, tag: str) -> set[str]:
         """The files kept in a release (not those put and not yet flushed)."""
@@ -70,7 +80,13 @@ class RawStore:
             if bundle is None:
                 return None
             if (tag, bundle) not in self._open:
-                self._open[(tag, bundle)] = zipfile.ZipFile(io.BytesIO(self.store.get(tag, bundle)))
+                try:
+                    self._open[(tag, bundle)] = zipfile.ZipFile(io.BytesIO(self.store.get(tag, bundle)))
+                except urllib.error.HTTPError as e:
+                    if e.code != 404:
+                        raise
+                    self._forget(tag, bundle)  # the raw layer is a cache: a bundle that vanished from its release is a file not kept, fetched again from the source
+                    return None
             return self._open[(tag, bundle)].read(name)
 
     def put(self, tag: str, name: str, body: bytes) -> None:

@@ -1,4 +1,4 @@
-"""Workflow-triggers gate: every workflow except ci.yml starts only by workflow_dispatch (v3.2, #297: Jobs start by hand only until launch, so
+"""Workflow-triggers gate: every workflow except ci.yml starts only by workflow_dispatch (measure.yml, #415, is held tighter: see _measure_problems; v3.2, #297: Jobs start by hand only until launch, so
 no workflow carries a `schedule`, except morning.yml, v3.3 #384: the 07:40 IST run of Today's Jobs, one schedule plus workflow_dispatch, `contents: write` only, main only,
 and news.yml, v4.1 #446: the 15-minute news refresh in market hours, one schedule plus workflow_dispatch, `contents: write` only, its own concurrency group that
 cancels a run still going, writing overlays through the signed door and never calling run.yml, and quotes.yml, v4.1 #449: the 15-minute live prices, built the same way and needing no model token). No other push, pull_request or other event may start one.
@@ -36,7 +36,9 @@ PRODUCTION_READ = re.compile(
 
 
 # Started by hand or by a button, never by a timer: run.yml starts every Job (ADR 0026 B2); deploy.yml is a tool.
-MANUAL = {"run.yml", "deploy.yml"}
+MANUAL = {"run.yml", "deploy.yml", "measure.yml"}
+MEASURE = {"measure.yml"}  # #415: the one production measurement; by hand, reads production once, holds only the two account2 secrets
+MEASURE_SECRETS = {"SP_BOT_KEY", "CLOUDFLARE_API_TOKEN"}
 DEPLOY = {"deploy.yml"}  # #400: also starts when ci finishes on main (workflow_run), the only event besides dispatch
 
 
@@ -134,6 +136,23 @@ def _deploy_problems(name, doc):
     return out
 
 
+def _measure_problems(name, doc, text):
+    """measure.yml reads production on purpose, so it is held tight: no timer, `contents: read`, account2 only, main only, two secrets."""
+    out = []
+    if doc.get("permissions") != {"contents": "read"}:
+        out.append(f"{name}: top-level `permissions:` must be exactly `contents: read`")
+    for secret in sorted(set(re.findall(r"secrets\.(\w+)", text)) - MEASURE_SECRETS):
+        out.append(f"{name}: uses secret {secret}; the measurement holds only {', '.join(sorted(MEASURE_SECRETS))}")
+    for job_id, job in (doc.get("jobs") or {}).items():
+        if _env_name(job) != "account2":
+            out.append(f"{name}: job {job_id} must hold the `account2` environment, the one that holds the site's keys")
+        if MAIN_GUARD not in str(job.get("if", "")):
+            out.append(f"{name}: job {job_id} must be limited to main with an `if`")
+        if "uses" in job:
+            out.append(f"{name}: job {job_id} calls another workflow; the measurement calls none")
+    return out
+
+
 def _env_name(job):
     env = job.get("environment")
     return env.get("name") if isinstance(env, dict) else env
@@ -191,6 +210,8 @@ def check(files):
         else:
             ok = got == {"workflow_dispatch"}
             allowed = "workflow_dispatch"
+            if name in MEASURE:
+                problems.extend(_measure_problems(name, doc, text))
         problems.extend(_schedule_problems(name, doc))
         problems.extend(_permission_problems(name, doc, docs))
         if name not in EXEMPT and not ok:

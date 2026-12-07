@@ -22,7 +22,7 @@ from .client import (
     urllib_transport,
 )
 from .fanout import fan_out, leg_items
-from .job import Item, Job, Window
+from .job import Item, Job, Source, Window
 from .publish import (
     MODEL_TAG,
     check_rows,
@@ -30,6 +30,7 @@ from .publish import (
     ModelReader,
     publish_table,
     read_table,
+    table_published,
 )
 from .raw_store import RawStore
 from .releases import raw_name, raw_tag
@@ -125,12 +126,15 @@ def _since(end: str, days: int | None) -> str | None:
     return (date.fromisoformat(end) - timedelta(days=days)).isoformat() if days else None
 
 
-def _window(job: Job, start: str | None, end: str | None, wm: Watermarks) -> Window:
-    """The run's days: `start` if given, else the day after the watermark; a source with no watermark yet starts at its first day."""
-    end = end or ist_now().date().isoformat()
-    firsts = {s: wm.next_day(s) or src.first_day or end for s, src in job.sources.items()}
-    start = start or min((d for s, d in firsts.items() if not (job.sources[s].last_day and d > job.sources[s].last_day)), default=end)  # a source past its last day no longer sets the start
-    return Window(min(start, end), end)
+def _end(end: str | None) -> str:
+    return end or ist_now().date().isoformat()
+
+
+def _window(source: Source, name: str, start: str | None, end: str, wm: Watermarks) -> Window:
+    """One source's days: `start` if given, else the day after its own watermark, else its first day. Each source is asked only for its own
+    new days: a source that never finished (no watermark) must not pull the others back to its first day (BSE's 2006 start made NSE
+    re-walk twenty years in every morning run, 7 Dec)."""
+    return Window(min(start or wm.next_day(name) or source.first_day or end, end), end)
 
 
 def _symbols(releases, given: list[str] | None) -> list[str]:
@@ -147,11 +151,11 @@ def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | No
     wm, _ = _load_state(releases)
     tags: set[str] = set()
     symbols = _symbols(releases, symbols) if any(s.per_stock for j in jobs for s in j.sources.values()) else []
+    end = _end(end)
     for job in jobs:
-        window = _window(job, start, end, wm)
         for name, source in job.sources.items():
             if not source.private and not source.follow:
-                tags.update(raw_tag(name, i.day) for i in source.items(window, symbols))
+                tags.update(raw_tag(name, i.day) for i in source.items(_window(source, name, start, end, wm), symbols))
     return sorted(tags)
 
 
@@ -161,11 +165,18 @@ def _note_earliest(rep: JobReport, source: str, outcomes: list[_Outcome]) -> Non
         rep.earliest[source] = min(days)
 
 
-def _complete_through(outcomes: list[_Outcome]) -> str | None:
-    """The latest day with every earlier item either fetched or genuinely missing."""
+RECENT_DAYS = 5  # a file missing this close to the run's end may simply not be out yet (NSE publishes a day's file in the evening)
+
+
+def _complete_through(outcomes: list[_Outcome], end: str) -> str | None:
+    """The latest day with every earlier item either fetched or genuinely missing. A missing file after the last one fetched and within
+    RECENT_DAYS of the run's end is "no file yet", not "no file": the watermark stays before it and the next run asks again."""
+    ordered = sorted(outcomes, key=lambda o: o.item.day)
+    newest = max((o.item.day for o in ordered if o.raw), default="")
+    recent = (date.fromisoformat(end) - timedelta(days=RECENT_DAYS)).isoformat()
     last = None
-    for o in sorted(outcomes, key=lambda o: o.item.day):
-        if o.refused:
+    for o in ordered:
+        if o.refused or (o.gap and o.item.day > newest and o.item.day > recent):
             break
         last = o.item.day
     return last
@@ -176,8 +187,11 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
     t0 = time.monotonic()
     try:
         if deps_failed:
-            raise RuntimeError(f"blocked by failed Job {', '.join(deps_failed)}")
-        window = _window(job, ctx["start"], ctx["end"], wm)
+            never = [d for d in deps_failed if not ctx["has_history"](d)]
+            if never:
+                raise RuntimeError(f"blocked by failed Job {', '.join(never)}")  # no history to fall back on: the gap shows as a failed Job, not as a blank screen
+            rep.stale = list(deps_failed)  # they read the table as the last good run left it, and the report says so
+        end = _end(ctx["end"])
         f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
         legs, workers = ctx["legs"], ctx["workers"]
         raw: dict[str, list[Raw]] = {}
@@ -185,6 +199,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         advance: dict[str, str] = {}
         symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.per_stock for s in job.sources.values()) else []
         for name, source in job.sources.items():
+            window = _window(source, name, ctx["start"], end, wm)
             items = source.items(window, symbols, raw)
             outcomes: list[_Outcome] = []
             retry: list[tuple[int, Item]] = []
@@ -212,7 +227,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             _note_earliest(rep, name, outcomes)
             rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in outcomes if o.gap]
             raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
-            through = _complete_through(outcomes)
+            through = _complete_through(outcomes, end)
             if through:
                 advance[name] = through
         ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched
@@ -222,7 +237,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         if ctx["leg"]:
             return _finish(rep, t0)
         tables = {t: read_table(ctx["store"], t) for t in job.reads}
-        tables.update({t: ModelReader(ctx["store"]).table(t, list(cols), since=_since(window.end, job.arrow_days.get(t))) for t, cols in job.arrow_reads.items()})
+        tables.update({t: ModelReader(ctx["store"]).table(t, list(cols), since=_since(end, job.arrow_days.get(t))) for t, cols in job.arrow_reads.items()})
         rows = job.transform(raw, tables) if (job.reads or job.arrow_reads) else job.transform(raw)
         rep.rows_read = len(rows)
         rep.info = getattr(rows, "info", None)
@@ -231,12 +246,12 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         if rows and job.output.door:
             rep.rows_written = job.output.door(rows)
         elif rows:
-            pub = publish_table(ctx["store"], job.output, rows, known_from=window.end)
+            pub = publish_table(ctx["store"], job.output, rows, known_from=end)
             rep.rows_written = len(rows) if pub.written else 0
         if extra:
             for output, more in extra.tables:
                 check_rows(more, output, raw)
-                if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=window.end).written:
+                if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=end).written:
                     rep.rows_written += len(more)
             rep.notes.update(extra.notes)
         if job.screen_sections or job.stock_sections:
@@ -314,7 +329,9 @@ def run(
         transport, sleep = replay_transport(env["STOCKPILOT_REPLAY"]), (lambda _s: None)  # recordings never need cooling down
     transport = transport or urllib_transport
     wm, http = _load_state(releases)
-    ctx = dict(store=releases, raw=RawStore(releases, keep=not refresh), transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch or refresh, sleep=sleep, payload_sink=payload_sink, symbols=symbols)
+    tables = {j.name: j.output.table for j in jobs}
+    ctx = dict(store=releases, raw=RawStore(releases, keep=not refresh), transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch or refresh, sleep=sleep, payload_sink=payload_sink, symbols=symbols,
+               has_history=lambda name: table_published(releases, tables[name]))
     reports: dict[str, JobReport] = {}
     for job in _order(jobs):
         failed = [a for a in job.after if a in reports and not reports[a].ok]
