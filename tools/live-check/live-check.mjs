@@ -2,7 +2,7 @@
 // when a tab does not answer with data or, after a rerun, the pointer still names the run from before. It then presses Analyse once on a
 // fixture stock (#448) and waits for the answer to reach the stock's overlay: the Worker's dispatch, the workflow, the Job and the
 // overlay write. A few KV reads for the tabs, then one pointer read every 15 seconds for the overlay (at most 40); no D1 rows.
-// Usage: APP_URL=... SP_BOT_KEY=... node tools/live-check/live-check.mjs [--previous-run <run>] [--print-run]
+// Usage: APP_URL=... SP_BOT_KEY=... node tools/live-check/live-check.mjs [--previous-run <run>] [--print-run] [--no-analyse]
 export const TABS = ["today", "watchlist", "ideas", "market"];
 
 /** The stock the check presses Analyse on: a fixture, never one the owners hold. */
@@ -53,7 +53,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function pressAnalyse(base, get, cookie) {
   const sym = ANALYSE_FIXTURE;
   const pressedAt = Date.now();
-  const r = await fetch(`${base}/api/analyse/${sym}/run`, { method: "POST", headers: { cookie } });
+  // A cookie-carrying write must come from the site itself: the Worker refuses one with no matching Origin (403 cross_site).
+  const r = await fetch(`${base}/api/analyse/${sym}/run`, {
+    method: "POST",
+    headers: { cookie, origin: new URL(base).origin },
+  });
   const press = { status: r.status };
   let overlay = null;
   if (r.status === 202)
@@ -90,7 +94,8 @@ async function main() {
     if (pointer?.run)
       for (const tab of TABS)
         screens[tab] = await get(`/api/screen/${encodeURIComponent(pointer.run)}/${tab}`);
-    if (!args.includes("--print-run")) analyse = await pressAnalyse(base, get, cookie);
+    if (!args.includes("--print-run") && !args.includes("--no-analyse"))
+      analyse = await pressAnalyse(base, get, cookie);
   }
   if (args.includes("--print-run")) {
     console.log(pointer?.run ?? "");
@@ -108,7 +113,7 @@ async function main() {
     process.exit(1);
   }
   console.log(
-    `live-site check passed: every tab answers at run ${pointer.run}, and Analyse on ${ANALYSE_FIXTURE} reached its overlay`,
+    `live-site check passed: every tab answers at run ${pointer.run}${analyse ? `, and Analyse on ${ANALYSE_FIXTURE} reached its overlay` : ""}`,
   );
 }
 

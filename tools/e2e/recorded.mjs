@@ -132,9 +132,10 @@ function runJobs(dir, spec) {
   return r.status === 0;
 }
 
-/** The deploy's own live-site check (tools/live-check) against this local app: the morning group must leave a run every tab answers at. */
+/** The deploy's own live-site check (tools/live-check) against this local app: the morning group must leave a run every tab answers at.
+ * Not the Analyse press (`--no-analyse`): it needs the Worker's GitHub bot and a workflow run, which only the deployed site has. */
 function runLiveCheck(base) {
-  const r = spawnSync("node", ["tools/live-check/live-check.mjs"], {
+  const r = spawnSync("node", ["tools/live-check/live-check.mjs", "--no-analyse"], {
     cwd: root,
     encoding: "utf8",
     env: { ...process.env, APP_URL: base, SP_BOT_KEY: "local-bot-key-".repeat(3) }, // api/src/previewseed/local.ts
