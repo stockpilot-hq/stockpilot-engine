@@ -1,10 +1,11 @@
 // Header and price with the watch star.
 import { clock, dayMove, money, pct, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
+import { crossing } from "../../panekit/crossing";
 import { priceNow, usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
 import { verdictOf } from "../_kit/stockbits";
-import { VChip } from "../_kit/ui";
+import { CrossingDot, CrossingNote, VChip } from "../_kit/ui";
 import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
 import { atClose, Section } from "./Section";
 
@@ -82,6 +83,7 @@ function Head({ symbol }: { symbol: string }) {
         const verdict = e.call ? verdictOf(e.call.verdict) : null;
         const now = priceNow(h, symbol, prices);
         const day = dayMove(now.close, now.prev_close);
+        const crossed = crossing(now, e.call);
         return (
           <>
             <header className="sk-head">
@@ -103,6 +105,12 @@ function Head({ symbol }: { symbol: string }) {
                     ? t("stock.d.priceLive").replace("{time}", clock(now.at).replace(" ", "\u00a0"))
                     : t("stock.d.priceOn").replace("{day}", shortDay(now.as_of))}
                 </p>
+                {crossed ? (
+                  <p className="sk-pl">
+                    <CrossingDot />
+                    <CrossingNote c={crossed} />
+                  </p>
+                ) : null}
               </div>
             </header>
             <Actions symbol={h.symbol} name={h.name} isin={h.isin} />

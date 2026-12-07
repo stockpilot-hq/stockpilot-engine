@@ -1,6 +1,7 @@
 // Shared v3 prototype pieces: the list row, the meter, the sparkline, the section heading, the segmented switch.
 import { type ReactNode, useEffect, useState } from "react";
 import { dayMove, money, pct, shortDay } from "../../format";
+import type { Crossing } from "../../panekit/crossing";
 import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
 import { changeLine, changeSeen } from "./changed";
@@ -142,6 +143,30 @@ export function DayMove({ price, prev }: { price: number | null; prev: number | 
   return day === null ? null : <span className={day >= 0 ? "up" : "dn"}>{pct(day)}</span>;
 }
 
+/** The yellow dot of a stock whose live price has crossed a level. */
+export function CrossingDot() {
+  const t = useWords();
+  return (
+    <span
+      className="k-dot"
+      role="img"
+      aria-label={t("_kit.crossLabel")}
+      title={t("_kit.crossLabel")}
+      data-testid="crossing-mark"
+    />
+  );
+}
+
+/** The yellow mark's words: which level the live price has reached and which way our view moves. */
+export function CrossingNote({ c }: { c: Crossing }) {
+  const t = useWords();
+  return (
+    <span className="k-chg" data-testid="crossing-note">
+      {fill(t(c.side === "up" ? "_kit.crossUp" : "_kit.crossDown"), { level: money(c.level) })}
+    </span>
+  );
+}
+
 export function StockRow({
   st,
   active,
@@ -174,6 +199,7 @@ export function StockRow({
         ) : null}
         <span className="lm">
           <b className="trunc">
+            {st.crossing ? <CrossingDot /> : null}
             {shown ? (
               <span
                 className="k-dot"
@@ -189,8 +215,9 @@ export function StockRow({
             {st.symbol}
             {st.sector ? ` · ${st.sector}` : ""}
           </span>
-          {shown || st.back || st.model ? (
+          {shown || st.back || st.model || st.crossing ? (
             <span className="k-why">
+              {st.crossing ? <CrossingNote c={st.crossing} /> : null}
               {st.model?.two_views ? (
                 <span className="k-two" data-testid="two-views-mark">
                   {t("_kit.twoViews")}

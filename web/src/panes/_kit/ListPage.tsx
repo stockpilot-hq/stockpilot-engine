@@ -1,13 +1,13 @@
 // One list page shape for Ideas, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { clock } from "../../format";
+import { clock, shortDay } from "../../format";
 import { AsOfLine } from "../../panekit/asof";
 import { usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
 import { Detail } from "../stock";
 import { markChangeSeen } from "./changed";
 import { type Fold, useFold } from "./fold";
-import { withPricesNow } from "./pricesnow";
+import { priceNote, withPricesNow } from "./pricesnow";
 import { Toast } from "./Toast";
 import type { StockView } from "./types";
 import { Seg, StockRow, StockTable } from "./ui";
@@ -71,6 +71,7 @@ export function ListPage({
   const w = useWatch();
   const prices = usePrices();
   const rows = useMemo(() => withPricesNow(screenRows, prices), [screenRows, prices]);
+  const note = priceNote(rows);
   const [chip, setChip] = useState("all");
   const [q, _setQ] = useState("");
   const [view, setView] = useState<"list" | "table">("list");
@@ -130,9 +131,17 @@ export function ListPage({
           <AsOfLine />
           {sub ? <p>{sub}</p> : null}
           {updated ? <p className="k-note">{updated}</p> : null}
-          {prices?.at ? (
+          {note.liveAt ? (
             <p className="k-note" data-testid="prices-live">
-              {t("_kit.pricesLive").replace("{time}", clock(prices.at).replace(" ", "\u00a0"))}
+              {t("_kit.pricesLive").replace("{time}", clock(note.liveAt).replace(" ", "\u00a0"))}
+            </p>
+          ) : null}
+          {note.closeOn ? (
+            <p className="k-note" data-testid="prices-close">
+              {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose").replace(
+                "{day}",
+                shortDay(note.closeOn),
+              )}
             </p>
           ) : null}
         </div>

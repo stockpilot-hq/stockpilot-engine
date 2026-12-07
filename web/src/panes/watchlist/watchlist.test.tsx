@@ -76,6 +76,16 @@ describe("rows", () => {
       ["BBB", null, null],
     ]);
   });
+  it("carries the levels that change our view into the row, for the live price to be compared with", () => {
+    const { rows } = watchedRows(
+      [stock("AAA", { verdict: "Buy", chance: 0.6, up_at: 120, down_at: 90 }), stock("BBB", {})],
+      owner({ watch: [star("AAA"), star("BBB")] }) as never,
+    );
+    expect(rows.map((r) => [r.id, r.levels])).toEqual([
+      ["AAA", { up_at: 120, down_at: 90 }],
+      ["BBB", { up_at: undefined, down_at: undefined }],
+    ]);
+  });
   it("carries the momentum rank into the row and orders by it, the unranked after, newest added first", () => {
     const { rows } = watchedRows(
       [stock("BBB", { rank: 2 }), stock("AAA", { rank: 9 }), stock("ZZZ"), stock("YYY")],

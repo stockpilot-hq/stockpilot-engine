@@ -14,5 +14,10 @@
   "pricesLive": "Prices about 15 minutes delayed, {time}.",
   "all": "All",
   "twoViews": "Two views",
-  "modelLine": "Model: {word}, {day}"
+  "modelLine": "Model: {word}, {day}",
+  "pricesClose": "Prices are the close of {day}.",
+  "pricesCloseSome": "Stocks without a live quote show the close of {day}.",
+  "crossUp": "Now above {level}: our view moves up.",
+  "crossDown": "Now below {level}: our view moves down.",
+  "crossLabel": "Price has crossed a level that changes our view"
 }

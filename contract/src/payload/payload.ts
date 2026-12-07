@@ -401,6 +401,13 @@ export const ListModelView = z.object({
 });
 export type ListModelView = z.infer<typeof ListModelView>;
 
+/** The prices at which a call's view moves up or down one step (`StockCall.up_at`, `down_at`), as list rows carry them so the browser can
+ *  mark a stock whose live price has crossed one (#450). Null when the call has no such level; absent on an older screen. */
+export const LevelFields = {
+  up_at: z.number().nullable().optional(),
+  down_at: z.number().nullable().optional(),
+};
+
 /** One stock on the shared stock list: who it is, its last two closes and the day, the share of the day's volume taken for delivery,
  * the month of closes behind the row's small chart, its momentum rank and its latest call. Public data only; the client picks the
  * held and watched stocks out of it by ISIN. A stock with no call has a null `verdict`. */
@@ -419,6 +426,7 @@ export const StockListRow = z.object({
   chance: z.number().min(0).max(1).nullable(),
   /** The call's stop: where it says to sell at once; null with no view. */
   stop_at: z.number().nullable(),
+  ...LevelFields,
   call_on: IsoDate.nullable(),
   /** What moved since the call before this one (R29): the earlier call's day, word and chance. Null or absent when nothing moved. */
   change: z

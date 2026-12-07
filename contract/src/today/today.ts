@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CallChange } from "../calls/calls";
-import { EventRow, ListModelView } from "../payload/payload";
+import { EventRow, LevelFields, ListModelView } from "../payload/payload";
 
 const num = z.number().nullable();
 
@@ -67,6 +67,7 @@ export const TodayCall = z.object({
   change: CallChange.nullable().optional(),
   /** The model's newest read of the stock beside the mechanical call (#459); the row shows its word, its day and the "two views" mark. */
   model_view: ListModelView.nullable().optional(),
+  ...LevelFields,
   /** Why the row is there, plain sentences in both languages. */
   why: z.array(said).min(1),
 });

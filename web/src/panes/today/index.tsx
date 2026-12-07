@@ -81,6 +81,7 @@ const viewOf = (c: TodayCall | TodayListed): StockView => ({
   spark: [],
   change: c.change ?? null,
   model: c.model_view ?? null,
+  levels: { up_at: c.up_at, down_at: c.down_at },
 });
 
 /** The newest market day whose calls should exist: today after the close (4 pm IST) on a weekday, else the weekday before. */

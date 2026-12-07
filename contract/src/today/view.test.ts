@@ -302,6 +302,23 @@ describe("two views on Today (#459)", () => {
   });
   const v = () => todayCalls(list, who);
 
+  it("carries the levels that change a stock's view onto its row, for the live price to be compared with", () => {
+    const withLevels = [
+      stock("AAA", "INE000A00001", {
+        verdict: "Hold",
+        stop_at: 80,
+        price: 79,
+        up_at: 120,
+        down_at: 70,
+      }),
+    ];
+    const [call] = todayCalls(
+      withLevels,
+      owner({ held: [{ symbol: "AAA", isin: "INE000A00001", quantity: 5 }] }),
+    ).calls;
+    expect([call?.up_at, call?.down_at]).toEqual([120, 70]);
+  });
+
   it("raises a picked stock whose two views disagree into its own group, ahead of Keep and Closest to a buy", () => {
     expect(v().two_views.map((c) => [c.symbol, c.action, c.held])).toEqual([
       ["BBB", "two_views", true], // held first, then by symbol

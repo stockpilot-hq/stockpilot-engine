@@ -1,6 +1,7 @@
 // The one row a list page draws: a stock with its call, price and day. Built from the API's answer by each screen
 // (watchlist/rows.ts). Nothing here is sample data.
 import type { CallChange, ListModelView } from "@stockpilot/contract";
+import type { Crossing, Levels } from "../../panekit/crossing";
 export type Verdict = "sell" | "weak" | "buy" | "keep" | "watch";
 export type StockView = {
   id: string;
@@ -18,6 +19,12 @@ export type StockView = {
   price: number | null;
   prev: number | null;
   priceOn: string | null;
+  /** The IST time of the live quote the price is, when it is one (else it is a close of `priceOn`). Set by `withPricesNow`. */
+  priceAt?: string;
+  /** The prices at which our view moves up or down a step; absent or null when the call has none. */
+  levels?: Levels | null;
+  /** The level the live price has reached, or null (the yellow mark). Set by `withPricesNow`. */
+  crossing?: Crossing | null;
   /** The share of the price day's volume taken for delivery (percent); null when we hold none. */
   delivery?: number | null;
   /** The last month's closes, oldest first, for the row's small chart; empty when none. */
