@@ -70,7 +70,7 @@ writeAtomic(
 );
 
 // 2. JSON Schemas (Python validates every row against them). Import after the index exists.
-const { INGEST_TABLES, routes, PAYLOAD_SECTIONS, KEY_FORMATS } = await import(
+const { INGEST_TABLES, routes, PAYLOAD_SECTIONS, OVERLAY_SHAPES, KEY_FORMATS } = await import(
   join(src, "index.ts")
 );
 const emit = (name: string, schema: z.ZodType) =>
@@ -89,6 +89,8 @@ for (const [id, r] of Object.entries(routes) as [
 }
 for (const [key, schema] of Object.entries(PAYLOAD_SECTIONS) as [string, z.ZodType][])
   emit(`section.${key}`, schema);
+for (const [name, schema] of Object.entries(OVERLAY_SHAPES) as [string, z.ZodType][])
+  emit(`overlay.${name}`, schema);
 const manifest = {
   routes: Object.fromEntries(
     (Object.entries(routes) as [string, { method: string; path: string; auth: string }][]).map(

@@ -132,3 +132,45 @@ def test_a_run_lays_the_latest_price_of_every_stock_in_the_prices_overlay(tmp_pa
     store = Store()
     assert publish_screens(rel, store, "r1") is True
     assert store.keys()[-2:] == ["pointer:overlay:prices", "pointer:run"]
+
+
+def _days(*names):
+    """An overlay builder as a Job declares it: `build(model) -> {overlay name: body}`."""
+    return lambda model: {n: {"n": n} for n in names}
+
+
+def test_a_jobs_overlays_go_after_the_screens_and_only_the_ones_that_changed_are_written_again(tmp_path):
+    rel, store = DirReleases(tmp_path), Store()
+    publish(rel, job("movers", MOVERS), [], lambda: "t1")
+    assert publish_screens(rel, store, "r1", [_days("news.2026-12-04", "news-days")]) is True
+    assert store.keys() == ["screen:r1:market", "pointer:overlay:news-days", "pointer:overlay:news.2026-12-04", "pointer:run"]
+    assert publish_screens(rel, store, "r2", [_days("news.2026-12-04", "news-days")]) is False
+    store.puts.clear()
+
+    def more(model):
+        return {"news.2026-12-04": {"n": "more"}, "news-days": {"n": "news-days"}}
+
+    assert publish_screens(rel, store, "r3", [more]) is True
+    assert store.keys() == ["pointer:overlay:news.2026-12-04"]  # the screens did not change: no screen, no run pointer
+
+
+def test_a_run_writes_at_most_so_many_overlays_and_the_rest_wait_for_the_next(tmp_path):
+    from stockpilot.platform import screens
+
+    rel, store = DirReleases(tmp_path), Store()
+    publish(rel, job("movers", MOVERS), [], lambda: "t1")
+    names = [f"news.d{n:03d}" for n in range(screens.MAX_OVERLAYS_PER_RUN + 5)]
+    assert publish_screens(rel, store, "r1", [_days(*names)]) is True
+    assert sum(k.startswith("pointer:overlay:") for k in store.keys()) == screens.MAX_OVERLAYS_PER_RUN
+    store.puts.clear()
+    assert publish_screens(rel, store, "r2", [_days(*names)]) is True
+    assert store.keys() == [f"pointer:overlay:{n}" for n in names[screens.MAX_OVERLAYS_PER_RUN:]]
+
+
+def test_a_crashed_overlay_write_is_tried_again_next_time(tmp_path):
+    rel = DirReleases(tmp_path)
+    publish(rel, job("movers", MOVERS), [], lambda: "t1")
+    with pytest.raises(RuntimeError):
+        publish_screens(rel, Store(crash_on="pointer:overlay:news-days"), "r1", [_days("news-days")])
+    store = Store()
+    assert publish_screens(rel, store, "r2", [_days("news-days")]) is True and "pointer:overlay:news-days" in store.keys()

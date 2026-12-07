@@ -125,3 +125,13 @@ def test_market_holds_india_and_world_stories_and_today_holds_only_those_naming_
     assert {s["region"] for s in market} == {"india", "world"}
     assert today["stories"] and all(s["stocks"] for s in today["stories"]) and len(today["stories"]) <= 100
     assert json.dumps(today["sectors"]) == "{}"
+
+
+def test_a_stock_keeps_its_stories_for_180_days_up_to_forty_and_older_ones_live_in_the_archive():
+    rows = [_row(f"s{n:02d}", published_at=f"2026-12-04T{n % 24:02d}:{n:02d}:00+05:30") for n in range(45)] + [
+        _row("old", published_at="2026-06-10T10:00:00+05:30"), _row("ancient", published_at="2026-05-01T10:00:00+05:30")]
+    tags = {r["id"]: [_tag("ISIN-A")] for r in rows}
+    mine = news_tag.stock_sections(rows, tags, BY_ISIN, "2026-12-04", NOW)["ALFA"]["stories"]
+    assert len(mine) == 40 and "old" not in {s["id"] for s in mine}
+    few = news_tag.stock_sections([rows[0], *rows[45:]], tags, BY_ISIN, "2026-12-04", NOW)["ALFA"]["stories"]
+    assert [s["id"] for s in few] == ["s00", "old"]  # 177 days before the newest story: kept; the 1 May one is past 180

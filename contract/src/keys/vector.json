@@ -7,6 +7,12 @@
     { "key": "overlay", "args": ["prices"], "expect": "pointer:overlay:prices" },
     { "key": "analyseOverlay", "args": ["tcs"], "expect": "pointer:overlay:analyse.TCS" },
     { "key": "analyseOverlay", "args": ["M&M"], "expect": "pointer:overlay:analyse.M-and-M" },
+    {
+      "key": "newsDayOverlay",
+      "args": ["2026-12-06"],
+      "expect": "pointer:overlay:news.2026-12-06"
+    },
+    { "key": "newsDaysOverlay", "args": [], "expect": "pointer:overlay:news-days" },
     { "key": "stockScreen", "args": ["TCS"], "expect": "stock-118" },
     { "key": "stockScreen", "args": ["tcs"], "expect": "stock-118" },
     { "key": "stockScreen", "args": ["RELIANCE"], "expect": "stock-104" },

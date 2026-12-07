@@ -18,6 +18,8 @@ from .publish import MODEL_TAG, ModelReader, publish_table, read_table
 
 PAYLOAD_VERSION = 1
 SCREENS_SENT = "screens_sent.json"
+OVERLAYS_SENT = "overlays_sent.json"  # overlay name -> hash of the body last written (a Job's overlays, e.g. the news archive)
+MAX_OVERLAYS_PER_RUN = 300  # KV writes a run may spend on a Job's overlays; a first run over a long archive catches up over several runs
 RUN_POINTER = keys.RUN_POINTER   # the key formats are defined once, in contract/src/keys/keys.ts
 STOCK_SHARDS = json.loads((Path(__file__).resolve().parents[3] / "config" / "screens.json").read_text())["stock_shards"]  # the client reads the same file
 STOCK_CALL_DAYS = 30  # a stock's shard carries its calls of the last month
@@ -56,6 +58,14 @@ def stock_screen_name(symbol: str) -> str:
 def analyse_overlay_name(symbol: str) -> str:
     """The overlay of one stock's Analyse result: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`)."""
     return f"analyse.{symbol.upper().replace('&', '-and-')}"
+
+
+NEWS_DAYS_OVERLAY = "news-days"  # the overlay listing the days that have news; the client's `NEWS_DAYS_OVERLAY` (contract/src/keys)
+
+
+def news_day_overlay_name(day: str) -> str:
+    """The overlay of one day's news: `news.2026-12-06`, as the client's `newsDayOverlayName` makes it."""
+    return f"news.{day}"
 
 
 # ---- building: a Job's sections, kept in the model release ----
@@ -205,22 +215,49 @@ def publish_run(sink, run: str, screens: dict[str, dict], overlays: dict[str, di
     sink.put(RUN_POINTER, json.dumps({"run": run}))
 
 
-def publish_screens(store, sink, run: str) -> bool:
-    """Publish the current screens as run `run` unless they are what the last published run held. Returns whether it wrote."""
+def _changed_overlays(store, builders) -> tuple[dict[str, dict], dict[str, str]]:
+    """The overlays the Jobs' builders make that the store has not got as they are now, at most MAX_OVERLAYS_PER_RUN in builder order (the rest
+    wait for the next run), and the hashes to remember once they are written."""
+    raw = store.get(MODEL_TAG, OVERLAYS_SENT)
+    sent = json.loads(raw) if raw else {}
+    reader, changed, hashes = ModelReader(store), {}, {}
+    for build in builders:
+        for name, body in build(reader).items():
+            digest = hashlib.sha256(_canonical(body)).hexdigest()
+            if sent.get(name) != digest and len(changed) < MAX_OVERLAYS_PER_RUN:
+                changed[name], hashes[name] = body, digest
+    return changed, {**sent, **hashes}
+
+
+def publish_screens(store, sink, run: str, overlay_builders=()) -> bool:
+    """Publish the current screens as run `run` unless they are what the last published run held, and the overlays the Jobs' builders make
+    (`build(model) -> {name: body}`) when they changed: with the run, or alone when no screen changed. Returns whether it wrote."""
     screens = current_screens(store)
     digest = hashlib.sha256(_canonical({n: s["hash"] for n, s in screens.items()})).hexdigest()
     sent = store.get(MODEL_TAG, SCREENS_SENT)
-    if not screens or (sent and json.loads(sent)["hash"] == digest):
+    if not screens:
         return False
+    overlays, remember = _changed_overlays(store, overlay_builders)
+    unchanged = bool(sent) and json.loads(sent)["hash"] == digest
+    if unchanged and not overlays:
+        return False
+    if unchanged:
+        for name in sorted(overlays):
+            publish_overlay(sink, name, overlays[name])
+        store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(remember, sort_keys=True).encode())
+        return True
     prices = prices_overlay(store)
     marks = None
     if "today" in screens:  # marks are about stocks: no Today screen, no marks
         raw = store.get(MODEL_TAG, MARKS_STATE)
         marks = next_state(json.loads(raw) if raw else None, screens, run)
         screens = {**screens, "marks": marks_screen(marks, screens)}
-    publish_run(sink, run, screens, {"prices": prices} if prices else None)
+    laid = {**({"prices": prices} if prices else {}), **overlays}
+    publish_run(sink, run, screens, laid or None)
     if marks:
         store.put(MODEL_TAG, MARKS_STATE, json.dumps(marks, sort_keys=True).encode())
+    if overlays:
+        store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(remember, sort_keys=True).encode())
     store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": digest, "run": run}).encode())
     return True
 

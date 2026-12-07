@@ -461,12 +461,12 @@ export const MarksScreen = PayloadEnvelope.extend({
 });
 export type MarksScreen = z.infer<typeof MarksScreen>;
 
-/** `stock.news`: the newest 20 stories of the last 14 days that name this stock, newest first. `as_of` is the price day the Part
+/** `stock.news`: the newest 40 stories of the last 180 days that name this stock (older ones are in the news archive, by day), newest first. `as_of` is the price day the Part
  *  joins (every stock Part of a run shares it); each story carries its own time. */
 export const StockNews = z.object({
   as_of: IsoDate,
   symbol: z.string().min(1),
-  stories: z.array(NewsStory).min(1).max(20),
+  stories: z.array(NewsStory).min(1).max(40),
 });
 export type StockNews = z.infer<typeof StockNews>;
 
