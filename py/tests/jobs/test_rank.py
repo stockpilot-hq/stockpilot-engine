@@ -5,8 +5,10 @@ import dataclasses
 import io
 import json
 import re
+import shutil
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -14,7 +16,8 @@ from stockpilot.jobs import rank
 from stockpilot.jobs.rank import framework
 from stockpilot.jobs.stock_call import method
 from stockpilot.platform import Job
-from stockpilot.platform.publish import ModelReader, read_table
+from stockpilot.platform.publish import ModelReader, is_in, read_table
+from stockpilot.platform.releases import DirReleases
 from stockpilot.platform.screens import current_screens, publish
 
 DAY = "2026-12-03"
@@ -210,3 +213,21 @@ def test_the_job_names_what_it_reads_and_runs_after_it(real_run):
     assert rank.AFTER == ("prices_nse", "master", "indices", "flows") and rank.SOURCES == []
     assert [s.key for s in rank.SECTIONS] == ["ideas", "stock"] and [s.section for s in rank.SECTIONS] == ["ranking", "rank"]
     assert method.rank01(np.array([3.0, 1.0, 2.0])).tolist() == [1.0, 0.0, 0.5]  # the percentile the framework builds on
+
+
+# -- a model table with no file reads as all-null columns, which must filter as matching nothing, never raise (the morning run's ArrowTypeError)
+
+@pytest.mark.parametrize("gone", ["index_levels", "master", "prices_raw"])
+def test_a_ranking_over_a_store_missing_a_table_does_not_fail(built, tmp_path, gone):
+    shutil.copytree(built[0].root, tmp_path, dirs_exist_ok=True)
+    for p in (tmp_path / "model").glob(f"{gone}.*parquet"):
+        p.unlink()
+    got = rank.ranking_of(ModelReader(DirReleases(tmp_path)))
+    assert (gone == "index_levels") == bool(got["stocks"])  # no sector indices still ranks; no stocks or master list ranks nothing
+    assert got["sector_strength"]["series"] == []
+
+
+def test_a_filter_by_values_over_an_all_null_column_matches_nothing():
+    t = pa.table({"x": pa.nulls(3)})
+    assert is_in(t["x"], ["a"]).to_pylist() == [False] * 3
+    assert is_in(pa.chunked_array([["a", None, "b"]]), ["a"]).to_pylist() == [True, False, False]

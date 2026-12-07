@@ -189,6 +189,14 @@ def _with_columns(raw: bytes, columns: list[str] | None, filters) -> pa.Table:
     return t.select(columns) if columns else t
 
 
+def is_in(column: pa.ChunkedArray | pa.Array, values) -> pa.ChunkedArray | pa.Array:
+    """Which cells of `column` are one of `values` (strings). A model table with no rows, or a column no stored file holds, reads as an
+    all-null column of Arrow's `null` type, and `pc.is_in` refuses a string value set against it: such a column matches nothing."""
+    if pa.types.is_null(column.type):
+        return pa.array([False] * len(column), pa.bool_())
+    return pc.is_in(column, value_set=pa.array(list(values), type=column.type))
+
+
 class ModelReader:
     """Reads other model tables from the release store, only the columns and days asked for."""
 
