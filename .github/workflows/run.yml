@@ -117,7 +117,8 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code
       - run: uv sync --frozen --project py
       - uses: ./.github/actions/contract
-      - env:
+      - shell: bash
+        env:
           JOBS: ${{ inputs.jobs }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}

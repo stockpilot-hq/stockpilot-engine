@@ -238,6 +238,25 @@ def test_the_production_measurement_fails_on_a_timer_any_other_trigger_wider_per
     assert any("main" in p for p in wt.check(measure(job={"if": "true"})))
 
 
+def piped(step):
+    job = {"runs-on": "x", "steps": [step]}
+    return {"run.yml": yaml.safe_dump({"name": "run", "on": {"workflow_dispatch": None}, "jobs": {"a": job}})}
+
+
+PIPED_RUN = 'uv run python -m stockpilot.platform --jobs rank | tee -a "$GITHUB_STEP_SUMMARY"'
+
+
+def test_a_platform_run_piped_without_pipefail_fails():
+    assert problems(piped({"run": PIPED_RUN}), "pipefail")  # bash -e {0}: tee's exit 0 hides a failed Job
+
+
+def test_a_platform_run_piped_is_fine_with_shell_bash_or_set_pipefail_or_no_pipe():
+    assert problems(piped({"run": PIPED_RUN, "shell": "bash"}), "pipefail") == []
+    assert problems(piped({"run": "set -o pipefail\n" + PIPED_RUN}), "pipefail") == []
+    assert problems(piped({"run": 'uv run python -m stockpilot.platform --plan >> "$GITHUB_OUTPUT"'}), "pipefail") == []
+    assert problems(piped({"run": "uv run python -m stockpilot.platform --jobs a || true"}), "pipefail") == []
+
+
 def test_the_real_workflows_pass_the_gate():
     assert wt.check_dir(WORKFLOWS) == []
 
