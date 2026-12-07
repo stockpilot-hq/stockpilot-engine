@@ -2,6 +2,9 @@
 # `legs` jobs each fetch their share of every source into the raw layer (GitHub releases `raw-<source>-<year>`), then one
 # `merge` job fetches what is missing (a request a leg's runner was refused goes to this other runner), transforms,
 # checks invariants, publishes changed model tables to the `model` release, and posts one counts-only summary per Job.
+# `dry=true` (#511): no raw release is created, no fetch leg runs (a leg writes the raw releases), and the merge job reads the real store into a
+# local copy, runs the Jobs and every content check against it, and gets no door key, so nothing is written to releases, KV or D1. It may run
+# from any branch; the `models` environment (the model token) is main only, so a dry run from another branch makes no model calls.
 # The one workflow every Job starts from (ADR 0026 B2): `jobs` is a Job or group named in config/jobs.json, and the platform refuses
 # a name that is not there. A Job that needs the model token (its `environment` in the registry) runs in the protected `models`
 # environment, main only. The Analyse button and the Documents upload dispatch it too, with `subject`. Jobs that read nothing
@@ -28,6 +31,10 @@ on:
       legs:
         description: Matrix legs (runners) that fetch in parallel
         default: "4"
+      dry:
+        description: Dry run - work on a local copy of the real store, run the Jobs and the content checks, publish nothing to releases, KV or D1 (the summary says what a real run would have written)
+        type: boolean
+        default: false
 concurrency:
   group: model-writes   # one lock for every workflow that writes the model release (ADR 0021); never cancels a run
   cancel-in-progress: false
@@ -63,14 +70,15 @@ jobs:
         env:
           JOBS: ${{ inputs.jobs }}
         run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --plan >> "$GITHUB_OUTPUT"
-      - env:
+      - if: ${{ !inputs.dry }}
+        env:
           JOBS: ${{ inputs.jobs }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
         run: uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --ensure-releases
   fetch:
     needs: plan
-    if: ${{ needs.plan.outputs.fetches == 'true' }}
+    if: ${{ needs.plan.outputs.fetches == 'true' && !inputs.dry }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -94,13 +102,13 @@ jobs:
   merge:
     needs: [plan, fetch]
     # The model token is the secret of the protected `models` environment: a Job that needs it runs on main only.
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.environment == 'none' || github.ref == 'refs/heads/main') }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.environment == 'none' || github.ref == 'refs/heads/main' || inputs.dry) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    environment: ${{ needs.plan.outputs.environment == 'models' && 'models' || '' }}
+    environment: ${{ needs.plan.outputs.environment == 'models' && github.ref == 'refs/heads/main' && 'models' || '' }}
     env:
-      STOCKPILOT_API_URL: ${{ vars.APP_URL }}
-      STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
+      STOCKPILOT_API_URL: ${{ !inputs.dry && vars.APP_URL || '' }}   # a dry run holds no door key
+      STOCKPILOT_INGEST_KEY: ${{ !inputs.dry && secrets.INGEST_HMAC_KEY || '' }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       OWNER_PAN: ${{ secrets.OWNER_PAN }}
     steps:
@@ -109,11 +117,11 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: py/uv.lock
-      - if: ${{ needs.plan.outputs.environment == 'models' }}
+      - if: ${{ needs.plan.outputs.environment == 'models' && github.ref == 'refs/heads/main' }}
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-      - if: ${{ needs.plan.outputs.environment == 'models' }}
+      - if: ${{ needs.plan.outputs.environment == 'models' && github.ref == 'refs/heads/main' }}
         run: npm install -g @anthropic-ai/claude-code
       - run: uv sync --frozen --project py
       - uses: ./.github/actions/contract
@@ -125,7 +133,9 @@ jobs:
           SUBJECT: ${{ inputs.subject }}
           DAY: ${{ inputs.day }}
           STOCKPILOT_VERSION: ${{ github.sha }}
+          DRY: ${{ inputs.dry }}
         run: |
           args=(--subject "${SUBJECT:-all}")
+          [ "$DRY" = "true" ] && args+=(--dry)
           [ -n "$DAY" ] && args+=(--day "$DAY")
           uv run --frozen --project py python -m stockpilot.platform --jobs "$JOBS" --from "$FROM" --to "$TO" --merge "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

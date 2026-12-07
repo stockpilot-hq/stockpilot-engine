@@ -283,11 +283,22 @@ def publish_screens(store, sink, run: str, overlay_builders=()) -> bool:
     return True
 
 
+class CountingSink:
+    """A sink that writes nowhere and counts: a dry run's screen store (`writes` is what a real run would have written)."""
+
+    def __init__(self, run_id: str):
+        self.run_id, self.writes = run_id, 0
+
+    def put(self, key: str, body: str) -> None:
+        self.writes += 1
+
+
 class DoorSink:
     """The screen store's write, through the signed door; `run_id` names the run a platform run publishes."""
 
     def __init__(self, client, run_id: str):
-        self.client, self.run_id = client, run_id
+        self.client, self.run_id, self.writes = client, run_id, 0
 
     def put(self, key: str, body: str) -> None:
         self.client.put_screen(key, body)
+        self.writes += 1

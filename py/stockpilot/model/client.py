@@ -7,6 +7,7 @@ only; nothing here reads holdings, tax or feedback.
 import hashlib
 import os
 import subprocess
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -16,6 +17,21 @@ from . import fake
 from .kinds import model_for
 
 TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
+
+
+_calls = 0
+_calls_lock = threading.Lock()
+
+
+def calls_made() -> int:
+    """The model calls this process has made (a cached answer is no call): the run summary prints it."""
+    return _calls
+
+
+def _count_call() -> None:
+    global _calls
+    with _calls_lock:
+        _calls += 1
 
 
 class NoModelToken(RuntimeError):
@@ -43,6 +59,7 @@ def claude_command(model: str) -> list[str]:
 
 def run_claude(brief: str, model: str, *, timeout: int = 300, run=subprocess.run, env: dict | None = None) -> str:
     env = dict(os.environ if env is None else env)
+    _count_call()
     if env.get(fake.ENV):
         return fake.answer(brief)
     if not env.get(TOKEN_ENV):

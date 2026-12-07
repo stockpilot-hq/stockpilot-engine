@@ -47,6 +47,12 @@ def render(reports: list[JobReport]) -> str:
     return "\n".join(lines)
 
 
+def usage_line(kv_writes: int, model_calls: int, seconds: float, dry: bool = False) -> str:
+    """What the run spent, measured: the screen-store (KV) writes, the model calls, the minutes."""
+    kv = f"KV writes {kv_writes} (a real run would write this many)" if dry else f"KV writes {kv_writes}"
+    return f"usage: {kv}, model calls {model_calls}, minutes {seconds / 60:.1f}"
+
+
 GAP_RANGES_SHOWN = 30
 
 

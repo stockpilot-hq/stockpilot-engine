@@ -5,16 +5,19 @@ import importlib
 import os
 import sys
 import tempfile
+import time
 
 from stockpilot.io.clock import ist_now
 from stockpilot.io.door import Door
+from stockpilot.model import client as model_client
 
 from . import Job, content_check, registry, run
 from .fanout import parse_leg
-from .model_store import SharedFolder
+from .model_store import DryStore, SharedFolder
 from .releases import DirReleases, GithubReleases
-from .report import render
+from .report import render, usage_line
 from .runner import plan_tags
+from .screens import CountingSink
 
 
 def load(names: list[str]) -> list[Job]:
@@ -59,7 +62,9 @@ def _told(report) -> None:
     print(f"{'ok  ' if report.ok else 'FAIL'} {report.name} in {report.seconds:.1f}s", file=sys.stderr, flush=True)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, remote=None) -> int:
+    """`remote` is the real model store (default: the repo's GitHub releases); tests pass a fake."""
+    started, calls_before = time.monotonic(), model_client.calls_made()
     ap = argparse.ArgumentParser(prog="stockpilot.platform")
     ap.add_argument("--jobs", default="prices_nse", help="comma list of Jobs and groups in config/jobs.json (the morning run is `--jobs morning`)")
     ap.add_argument("--subject", default="all", help="a runtime Job's subject (Analyse: the symbol; Documents: the upload id)")
@@ -77,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--refresh", action="store_true",
                     help="the 15-minute news refresh between runs: fetch again what is kept for today, keep no raw file, send only the overlays that changed through the door")
     ap.add_argument("--local", default=None, help="a folder to use instead of GitHub releases (full local run)")
+    ap.add_argument("--dry", action="store_true",
+                    help="work on a local copy of the real store, run the Jobs and the content checks, publish nothing to releases, KV or D1; the summary says what a real run would have written")
     a = ap.parse_args(argv)
     try:
         names = registry.expand([j for j in a.jobs.split(",") if j])
@@ -88,7 +95,12 @@ def main(argv: list[str] | None = None) -> int:
     if a.plan:
         print(f"environment={registry.environment_for(names)}\nfetches={'true' if on_platform else 'false'}")
         return 0
-    store = DirReleases(a.local) if a.local else SharedFolder(GithubReleases(os.environ["GITHUB_REPOSITORY"]), os.environ.get("STOCKPILOT_MODEL_DIR") or tempfile.mkdtemp(prefix="model-"))
+    folder = os.environ.get("STOCKPILOT_MODEL_DIR") or tempfile.mkdtemp(prefix="model-")
+    if a.local:
+        store = DirReleases(a.local)
+    else:
+        real = remote or GithubReleases(os.environ["GITHUB_REPOSITORY"])
+        store = DryStore(real, folder) if a.dry else SharedFolder(real, folder)
     symbols = [s for s in a.symbols.split(",") if s]
     if a.ensure_releases:
         tags = plan_tags(load(on_platform), store, a.start or None, a.end or None, symbols)
@@ -98,7 +110,14 @@ def main(argv: list[str] | None = None) -> int:
     if a.leg and not on_platform:
         return 0
     door = sink = None
-    if os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY") and not a.leg:
+    if a.dry:  # no door at all: no KV write, no D1 report, no runtime Job (they write through it)
+        if a.leg:
+            return 0
+        sink = CountingSink(f"dry-{ist_now():%Y%m%d%H%M%S}")
+        if on_runtime:
+            print(f"dry run: runtime Jobs skipped (they write through the door): {', '.join(on_runtime)}", file=sys.stderr, flush=True)
+            on_runtime = []
+    elif os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY") and not a.leg:
         door = Door.from_env()
         from stockpilot.runtime.client import JobClient
 
@@ -110,6 +129,10 @@ def main(argv: list[str] | None = None) -> int:
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
                   job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh)
     print(render(reports))
+    if not a.leg:  # the usage is measured, dry or not: KV writes the run made, model calls it made, minutes it took
+        print(usage_line(getattr(sink, "writes", 0), model_client.calls_made() - calls_before, time.monotonic() - started, dry=a.dry))
+        if a.dry:
+            print("dry run: nothing was published (no release, no KV, no D1 write)")
     checked = sink is not None and on_platform and not a.refresh  # a run that publishes screens is checked on what it left; a refresh leaves none
     content = content_check.problems(store, a.end or ist_now().date().isoformat(), set(names)) if checked else []
     for problem in content:
