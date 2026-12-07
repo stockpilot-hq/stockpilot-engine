@@ -131,6 +131,23 @@ def _weekly_before_the_last(full: dict, daily_days: int) -> dict:
 HANDOVER_DAYS = 10  # an ISIN that ends and another that starts within this many days under one symbol are one stock (a face-value split)
 
 
+def _takes_over(run: list, head: list) -> bool:
+    """Whether the ISIN `run` carries on the stock that `head` (an ISIN, or ISINs already joined) ends: under the same symbol, it has a row within
+    `HANDOVER_DAYS` after the head's last day. Not its first row: a stock's new ISIN also holds the BSE days placed on it before the split (BSE's
+    older files carry no ISIN), which begin years earlier."""
+    end = head[2]
+    if run is head or run[2]["date"] < end["date"]:
+        return False
+    for part in run[0]:
+        days = part["date"].to_numpy(zero_copy_only=False)
+        i = int(np.searchsorted(days, np.datetime64(end["date"]), side="left"))
+        while i < len(days) and (days[i].astype("datetime64[D]").astype(object) - end["date"]).days <= HANDOVER_DAYS:
+            if part["symbol"][i].as_py() == end["symbol"]:
+                return True
+            i += 1
+    return False
+
+
 def stocks_by_isin(model):
     """(isin, newest symbol, its rows oldest first), by symbol, for stocks still trading at the newest priced day. A renamed stock
     is one history under its newest symbol (ADR 0024); so is a stock whose ISIN changed under the same symbol (the history then
@@ -146,16 +163,16 @@ def stocks_by_isin(model):
     newest = pc.max(t["date"]).as_py()
     isins = t["isin"].to_numpy(zero_copy_only=False)
     edges = [0, *(np.flatnonzero(isins[1:] != isins[:-1]) + 1).tolist(), len(isins)]
-    runs = []  # one per ISIN: [slice, first row, last row]
+    runs = []  # one per ISIN: [slices, first row, last row]
     for a, b in zip(edges, edges[1:]):
         part = t.slice(a, b - a)
         runs.append([[part], part.slice(0, 1).to_pylist()[0], part.slice(part.num_rows - 1).to_pylist()[0]])
-    runs.sort(key=lambda r: r[1]["date"])
+    runs.sort(key=lambda r: (r[2]["date"], r[1]["date"]))
     heads: list[list] = []  # runs not yet taken over by a successor
     for run in runs:
-        before = next((h for h in heads if h[2]["symbol"] == run[1]["symbol"] and 0 <= (run[1]["date"] - h[2]["date"]).days <= HANDOVER_DAYS), None)
+        before = next((h for h in heads if _takes_over(run, h)), None)
         if before:
-            run[0], run[1] = before[0] + run[0], before[1]
+            run[0], run[1] = before[0] + run[0], min(before[1], run[1], key=lambda r: r["date"])
             heads.remove(before)
         heads.append(run)
     for parts, first, last in sorted(heads, key=lambda r: r[2]["symbol"]):
@@ -175,24 +192,42 @@ def stocks_by_symbol(model):
     return ((symbol, rows) for _, symbol, rows in stocks_by_isin(model))
 
 
-ACTION_COLUMNS = ["isin", "ex_date", "kind", "amount", "share_factor"]
+ACTION_COLUMNS = ["isin", "symbol", "ex_date", "kind", "amount", "share_factor"]
 
 
-def actions_by_isin(model) -> dict[str, list[dict]]:
-    """The `corporate_actions` rows of every stock, by ISIN (the newest revision of each; {} before the Job's first run)."""
-    out: dict[str, list[dict]] = {}
-    for r in model.rows("corporate_actions", ACTION_COLUMNS):
-        out.setdefault(r["isin"], []).append(r)
-    return out
+class ActionIndex(dict):
+    """{isin: that ISIN's `corporate_actions` rows}, with the same rows by symbol in `by_symbol`. The exchange lists an action under the ISIN and symbol
+    of its day: a stock whose ISIN changed has its older actions under the old one, which its price rows may not reach."""
+
+    def __init__(self, by_isin: dict[str, list[dict]] | None = None, by_symbol: dict[str, list[dict]] | None = None):
+        super().__init__(by_isin or {})
+        self.by_symbol = by_symbol or {}
+
+    @classmethod
+    def of(cls, rows) -> "ActionIndex":
+        index = cls()
+        for r in rows:
+            index.setdefault(r["isin"], []).append(r)
+            index.by_symbol.setdefault(r["symbol"], []).append(r)
+        return index
 
 
-def actions_of(rows: list[dict], by_isin: dict[str, list[dict]]) -> list[dict]:
-    """The actions of a stock's whole history: a stock whose ISIN changed (a face-value split) holds actions under both. The exchange can list one
-    event twice (two subject wordings, or both ISINs), so the same day, kind and size counts once: adjusting twice would put a cliff the other way."""
+def actions_by_isin(model) -> ActionIndex:
+    """The `corporate_actions` rows of every stock, by ISIN and by symbol (the newest revision of each; empty before the Job's first run)."""
+    return ActionIndex.of(model.rows("corporate_actions", ACTION_COLUMNS))
+
+
+def actions_of(rows: list[dict], index: dict[str, list[dict]]) -> list[dict]:
+    """The actions of a stock's whole history, found by every ISIN and every symbol its rows carry: a stock whose ISIN changed (a face-value split) holds
+    actions under both, and one whose old ISIN's prices are not part of its history holds them under the old ISIN and the same symbol. An action of a
+    reused symbol from before the stock's first day moves nothing (`adjust` ignores ex-dates on or before it). The exchange can list one event
+    twice (two subject wordings, or both ISINs), so the same day, kind and size counts once: adjusting twice would put a cliff the other way."""
+    by_symbol = getattr(index, "by_symbol", {})
     seen: dict[tuple, dict] = {}
-    for isin in sorted({r["isin"] for r in rows}):
-        for a in by_isin.get(isin, []):
-            seen.setdefault((str(a["ex_date"]), a["kind"], a.get("share_factor"), a.get("amount")), a)
+    found = [a for isin in sorted({r["isin"] for r in rows}) for a in index.get(isin, [])]
+    found += [a for symbol in sorted({r["symbol"] for r in rows if r.get("symbol")}) for a in by_symbol.get(symbol, [])]
+    for a in found:
+        seen.setdefault((str(a["ex_date"]), a["kind"], a.get("share_factor"), a.get("amount")), a)
     return list(seen.values())
 
 

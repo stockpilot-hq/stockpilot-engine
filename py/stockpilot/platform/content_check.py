@@ -3,7 +3,10 @@ is empty. The morning run fails on any problem it returns, so a screen with noth
 Later tickets add their checks to `problems`."""
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
+
+from stockpilot.jobs.prices_nse import STOCK_SERIES
 
 from .publish import ModelReader, table_years
 from .screens import _canonical, current_screens
@@ -14,6 +17,9 @@ BACKFILL_YEAR = 2006  # a store with no price file before this year (recordings,
 HISTORY_SLACK_DAYS = 30  # a stock may trade a month after its listing day, or be held at its first file's edge, without failing
 JUMP_LIMIT = 0.40  # an adjusted close that moves more than this in a day, with nothing to explain it, fails
 JUMP_EXPLAINED_BY = ("demerger", "rights")  # an action that really moves a price; a split or bonus is adjusted away, so one that leaves a jump is a defect
+JUMP_SERIES = STOCK_SERIES  # the jump rule judges NSE's main-board feed only (both days): SME series and BSE groups have no corporate-actions source, and nobody trades them from here
+JUMP_MAX_GAP_DAYS = 7  # a move across a longer break in a stock's prices (a trading halt, a relisting, a hole in the files) is not a daily move
+RIGHTS_TICKER = re.compile(r"-RE\d*$")  # NSE's rights-entitlement tickers ("ABC-RE", "ABC-RE3"): a short-lived entitlement, not a stock
 YAHOO_TABLE = "prices_yahoo"  # (isin, date, adj_close): Yahoo's adjusted closes, when a run got them; absent or empty, there is nothing to cross-check
 CROSS_TOLERANCE = 0.03  # how far Yahoo's adjusted close may sit from ours, both anchored on the newest day both hold
 CROSS_NAMED = 5  # stocks named in the cross-check's sentence
@@ -84,6 +90,25 @@ def _plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
 
+def first_jump(symbol: str, days: list[dict], close: list[float], actions: list[dict]) -> tuple[str, float] | None:
+    """(day, step) of the first adjusted daily move over `JUMP_LIMIT` that no demerger or rights issue explains, among the days the chart shows as daily
+    candles (`stock_chart.DAILY_DAYS`: an older jump is history nobody decides on). A day counts only when it and the day before are NSE main-board rows
+    (`JUMP_SERIES`) at most `JUMP_MAX_GAP_DAYS` apart; a rights-entitlement ticker has none."""
+    from stockpilot.jobs.stock_chart import DAILY_DAYS
+
+    if RIGHTS_TICKER.search(symbol):
+        return None
+    moving = {str(a["ex_date"]) for a in actions if a["kind"] in JUMP_EXPLAINED_BY}
+    for i in range(max(1, len(days) - DAILY_DAYS), len(days)):
+        before, day = days[i - 1], days[i]
+        if before["series"] not in JUMP_SERIES or day["series"] not in JUMP_SERIES or (day["date"] - before["date"]).days > JUMP_MAX_GAP_DAYS:
+            continue
+        step = close[i] / close[i - 1] - 1
+        if abs(step) > JUMP_LIMIT and not any(str(before["date"]) < ex <= str(day["date"]) for ex in moving):
+            return str(day["date"]), step
+    return None
+
+
 def price_series(store) -> list[str]:
     """The adjusted close of every stock, read as the chart reads it (`stock_chart.adjust`), held to two checks: no daily move over `JUMP_LIMIT`
     that a demerger or rights issue does not explain, and, for a stock Yahoo answered for, no day more than `CROSS_TOLERANCE` from Yahoo's
@@ -101,12 +126,9 @@ def price_series(store) -> list[str]:
         actions = actions_of(rows, by_isin)
         adjusted = adjust(days, actions)
         close = [d["close"] * f for d, f in zip(days, adjusted.factor)]
-        moving = {str(a["ex_date"]) for a in actions if a["kind"] in JUMP_EXPLAINED_BY}
-        for i in range(1, len(days)):
-            step = close[i] / close[i - 1] - 1
-            if abs(step) > JUMP_LIMIT and not any(str(days[i - 1]["date"]) < ex <= str(days[i]["date"]) for ex in moving):
-                jumps.append((symbol, str(days[i]["date"]), step))
-                break
+        found = first_jump(symbol, days, close, actions)
+        if found:
+            jumps.append((symbol, *found))
         theirs = yahoo.get(isin)
         if theirs:
             ours = {str(d["date"]): d["close"] * f for d, f in zip(days, adjusted.total or adjusted.factor)}

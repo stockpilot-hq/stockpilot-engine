@@ -61,14 +61,14 @@ def _bonus_factor(s: str) -> float | None:
 def read_subject(subject: str) -> tuple[str, float | None, float | None]:
     """(kind, cash per share, share factor) from the exchange's subject text."""
     s = re.sub(r"\.{2,}", ".", subject or "")  # the exchange types "Re 0..30" and "Rs 62..50"
-    if re.search(r"split|sub-?division", s, re.IGNORECASE) and (m := _SPLIT.search(s)) and float(m[2]):
+    if re.search(r"spl(?:i)?t|sub-?division", s, re.IGNORECASE) and (m := _SPLIT.search(s)) and float(m[2]):
         bonus = _bonus_factor(s) or 1.0  # "Bonus 1:1/Face Value Split From Rs 10 To Re 1": both happen on the one ex-date
         return "split", None, round(float(m[1]) / float(m[2]) * bonus, 6)  # before the dividend branch: "Interim Div - Rs 6/- + Face Value Split From Rs 10 To Re 1" is a split
+    if _BONUS.search(s) and _bonus_factor(s):
+        return "bonus", None, _bonus_factor(s)  # "Bonus 1:1/Dividend- Rs 7": the share count moves the price, the cash is a lesser thing on the same day
     if re.search(r"dividend", s, re.IGNORECASE):
         return "dividend", round(sum(float(a) for a in _RS.findall(s)), 4) or None, None
-    if _BONUS.search(s):
-        return "bonus", None, _bonus_factor(s)
-    if re.search(r"split|sub-?division", s, re.IGNORECASE):
+    if re.search(r"spl(?:i)?t|sub-?division", s, re.IGNORECASE):
         return "split", None, None  # no face values in the subject: a split whose ratio the exchange did not write
     if re.search(r"buy\s*back", s, re.IGNORECASE):
         return "buyback", None, None
