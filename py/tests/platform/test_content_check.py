@@ -1,8 +1,11 @@
 """The content check through its one seam: problems(store, today) over a model store."""
 import json
+
+import pytest
 from datetime import date
 from pathlib import Path
 
+from stockpilot.platform import content_check
 from stockpilot.platform.content_check import problems
 from stockpilot.platform.publish import MODEL_TAG
 from stockpilot.platform.screens import current_screens
@@ -21,15 +24,17 @@ def test_the_real_run_s_adjusted_prices_hold_no_jump(real_run):
     assert problems(real_run[0], "2026-12-03", MORNING | {"stock_chart"}) == []
 
 
-def test_twenty_years_of_real_prices_jump_on_three_one_for_one_bonuses_until_the_actions_table_lists_them(full_run, tmp_path):
-    """The recorded 2006 and 2017 bonuses the exchange's file leaves uncorrected and the volume heuristic cannot see (volume fell that day)."""
+def test_twenty_years_of_real_prices_jump_on_two_one_for_one_bonuses_until_the_actions_table_lists_them(full_run, tmp_path, monkeypatch):
+    """The recorded 2006 and 2017 bonuses of NSE-priced stocks that the exchange's file leaves uncorrected and the volume heuristic cannot see (volume fell that day); a third, priced by a BSE group then, is not judged."""
     import shutil
     from datetime import date
 
     from stockpilot.jobs import corporate_actions, stock_chart
     from stockpilot.platform.publish import ModelReader, publish_table
 
-    assert problems(full_run[0], "2026-12-03", {"stock_chart"}) == ["3 stocks have an unexplained daily price jump over 40%, first INFY on 2006-07-13 (-50%)."]
+    monkeypatch.setattr(stock_chart, "DAILY_DAYS", 10**6)  # judge the whole history, not only the daily candles
+    monkeypatch.setattr(content_check, "JUMP_MAX_GAP_DAYS", 10**6)  # the recordings hold a few days a year, far apart
+    assert problems(full_run[0], "2026-12-03", {"stock_chart"}) == ["2 stocks have an unexplained daily price jump over 40%, first RELIANCE on 2017-09-07 (-50%)."]
     shutil.copytree(full_run[0].root, tmp_path, dirs_exist_ok=True)
     store = DirReleases(tmp_path)
     isin = {symbol: i for i, symbol, _ in stock_chart.stocks_by_isin(ModelReader(store))}
@@ -142,7 +147,7 @@ ISIN = "INE000A01010"
 DAYS = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"]
 
 
-def price_store(tmp_path, closes, actions=(), yahoo=None):
+def price_store(tmp_path, closes, actions=(), yahoo=None, series="EQ", symbol="ABC", days=DAYS):
     from datetime import date
 
     from helpers import list_stocks
@@ -152,17 +157,17 @@ def price_store(tmp_path, closes, actions=(), yahoo=None):
     from stockpilot.platform.publish import publish_table
 
     store = DirReleases(tmp_path)
-    rows = [{"isin": ISIN, "symbol": "ABC", "series": "EQ", "date": d, "open": c, "high": c, "low": c, "close": c, "prev_close": p, "volume": 1, "turnover": 1.0, "trades": 1,
-             "delivery_qty": None, "delivery_pct": None} for d, c, p in zip(DAYS, closes, [closes[0], *closes])]
+    rows = [{"isin": ISIN, "symbol": symbol, "series": series, "date": d, "open": c, "high": c, "low": c, "close": c, "prev_close": p, "volume": 1, "turnover": 1.0, "trades": 1,
+             "delivery_qty": None, "delivery_pct": None} for d, c, p in zip(days, closes, [closes[0], *closes])]
     publish_table(store, prices_nse.OUTPUT, rows)
     list_stocks(store, ISIN)
-    full = [{"symbol": "ABC", "isin": ISIN, "ex_date": date.fromisoformat(ex), "record_date": None, "kind": kind, "subject": f"{kind} {ex}", "amount": amount, "share_factor": factor,
+    full = [{"symbol": symbol, "isin": ISIN, "ex_date": date.fromisoformat(ex), "record_date": None, "kind": kind, "subject": f"{kind} {ex}", "amount": amount, "share_factor": factor,
              "face_value": None, "source": "nse"} for ex, kind, factor, amount in actions]
     if full:
         publish_table(store, corporate_actions.OUTPUT, full, known_from="2026-11-01")
     if yahoo:
         table = Output("prices_yahoo", ("isin", "date"), {"isin": "string", "date": "date", "adj_close": "float64"})
-        publish_table(store, table, [{"isin": ISIN, "date": d, "adj_close": v} for d, v in zip(DAYS, yahoo)])
+        publish_table(store, table, [{"isin": ISIN, "date": d, "adj_close": v} for d, v in zip(days, yahoo)])
     return store
 
 
@@ -195,6 +200,47 @@ def test_a_demerger_on_the_day_explains_a_jump(tmp_path):
 def test_a_bonus_that_leaves_a_jump_behind_is_not_an_explanation(tmp_path):
     store = price_store(tmp_path, [100.0, 100.0, 50.0, 50.0], actions=[("2026-11-04", "bonus", 1.1, None)])
     assert len(problems(store, "2026-11-05", CHART)) == 1
+
+
+JUMPING = [100.0, 100.0, 150.0, 150.0]
+
+
+@pytest.mark.parametrize("series", ["A", "B", "XT", "SM", "ST"])
+def test_a_jump_in_a_bse_group_or_an_sme_series_is_not_judged(tmp_path, series):
+    # only NSE's main-board feed (EQ, BE) has a corporate-actions source and a stock the owners can act on
+    assert problems(price_store(tmp_path, JUMPING, series=series), "2026-11-05", CHART) == []
+
+
+def test_a_jump_in_nse_s_trade_for_trade_series_is_judged(tmp_path):
+    assert len(problems(price_store(tmp_path, JUMPING, series="BE"), "2026-11-05", CHART)) == 1
+
+
+@pytest.mark.parametrize("symbol", ["ABC-RE", "ABC-RE3"])
+def test_a_rights_entitlement_ticker_is_not_a_stock(tmp_path, symbol):
+    assert problems(price_store(tmp_path, JUMPING, symbol=symbol), "2026-11-05", CHART) == []
+
+
+def test_a_move_after_a_week_without_a_price_is_not_a_daily_move(tmp_path):
+    days = ["2026-10-20", "2026-11-03", "2026-11-04", "2026-11-05"]  # the stock traded nothing for two weeks
+    assert problems(price_store(tmp_path, [100.0, 150.0, 150.0, 150.0], days=days), "2026-11-05", CHART) == []
+
+
+def test_a_move_after_a_long_weekend_still_is(tmp_path):
+    days = ["2026-10-30", "2026-11-03", "2026-11-04", "2026-11-05"]
+    assert len(problems(price_store(tmp_path, [100.0, 150.0, 150.0, 150.0], days=days), "2026-11-05", CHART)) == 1
+
+
+def test_a_jump_older_than_the_daily_candles_is_not_judged(tmp_path, monkeypatch):
+    from stockpilot.jobs import stock_chart
+
+    monkeypatch.setattr(stock_chart, "DAILY_DAYS", 2)  # the chart's last two days are daily candles: the jump is two days before them
+    assert problems(price_store(tmp_path, [100.0, 150.0, 150.0, 150.0]), "2026-11-05", CHART) == []
+    assert len(problems(price_store(tmp_path, [100.0, 100.0, 150.0, 150.0]), "2026-11-05", CHART)) == 1
+
+
+def test_a_skipped_jump_does_not_hide_a_later_one(tmp_path):
+    days = ["2026-10-01", "2026-10-20", "2026-10-21", "2026-10-22"]  # a gap, then a real jump in a row of days
+    assert problems(price_store(tmp_path, [100.0, 150.0, 150.0, 300.0], days=days), "2026-11-05", CHART) == ["1 stock has an unexplained daily price jump over 40%, first ABC on 2026-10-22 (+100%)."]
 
 
 def test_the_price_checks_apply_only_when_the_chart_job_ran(tmp_path):
