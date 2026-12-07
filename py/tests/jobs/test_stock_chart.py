@@ -31,7 +31,7 @@ def test_the_chart_of_a_recorded_stock_ends_on_the_last_real_close(real_run):
     assert chart["d"] == sorted(chart["d"]) and len(set(chart["d"])) == len(chart["d"])
     assert all(len(chart[k]) == len(chart["d"]) for k in ("o", "h", "l", "c", "v", "ma50", "ma200"))
     recent = [r["date"].isoformat() for r in raw[-stock_chart.DAILY_DAYS :]]
-    assert chart["d"][-len(recent) :] == recent  # every one of the last 500 trading days, one candle each
+    assert chart["d"][-len(recent) :] == recent  # every one of the last 260 trading days, one candle each
 
 
 def test_old_days_are_weekly_candles_that_keep_the_week_s_range_and_volume(real_run):
