@@ -1,18 +1,16 @@
 // Analyse on the stock pane: one button that starts the Analyse run for this stock (the Worker dispatches it at once), a bar that
-// fills over the usual time while it works, and the stored answer in the reader's language (English and Bengali come from one
-// answer). The Worker keeps no run record, so the bar ends when an answer stored after the press arrives (or after a while).
+// fills over the usual time while it works, and the answer in the reader's language (English and Bengali come from one answer).
+// The answer comes from the stock's Analyse overlay only (ADR 0023): the pane reads no database row for it. The Worker keeps
+// no run record, so the bar ends when an overlay stored after the press arrives (or after a while).
 import {
   AnalyseOverlay,
-  type AnalyseResponse,
   AnalyseRunResponse,
   analyseOverlayName,
-  routePath,
-  screenRoutes,
+  analyseRunPath,
 } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { shortDay } from "../../format";
-import { Pane } from "../../panekit";
 import { useOverlay } from "../../panekit/overlay";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
@@ -24,9 +22,7 @@ const GIVE_UP_MS = 15 * 60_000;
 /** This device's clock may run a little behind the Worker's: an answer stored this close before the press still counts. */
 const CLOCK_SLACK_MS = 60_000;
 
-type Stored = NonNullable<AnalyseResponse["call"]>;
-
-function Answer({ c }: { c: Stored }) {
+function Answer({ c }: { c: AnalyseOverlay }) {
   const t = useWords();
   const bn = getLang() === "bn";
   const pick = (p: { text_en: string; text_bn: string }) => (bn ? p.text_bn : p.text_en);
@@ -70,20 +66,17 @@ function Answer({ c }: { c: Stored }) {
   );
 }
 
-function Body({ symbol, d: read }: { symbol: string; d: AnalyseResponse }) {
+export function Analyse({ symbol }: { symbol: string }) {
   const t = useWords();
   const qc = useQueryClient();
-  // The run's own answer, laid over the read as soon as it ends; an older day never replaces a newer stored answer.
+  // The stock's own overlay: `undefined` while it is read, `null` when no run has written one yet (the button then offers a first read).
   const overlayName = analyseOverlayName(symbol);
-  const overlay = useOverlay(overlayName, AnalyseOverlay);
-  const d: AnalyseResponse =
-    overlay && (!read.call || overlay.day >= read.call.day) ? { ...read, call: overlay } : read;
-  const path = routePath(screenRoutes.stockAnalyse, { symbol });
+  const call = useOverlay(overlayName, AnalyseOverlay) ?? null;
   const [started, setStarted] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const answered =
-    started !== null && d.call !== null && Date.parse(d.call.stored_at) >= started - CLOCK_SLACK_MS;
+    started !== null && call !== null && Date.parse(call.stored_at) >= started - CLOCK_SLACK_MS;
   const gaveUp = started !== null && now - started > GIVE_UP_MS;
   const pending = started !== null && !answered && !gaveUp;
   useEffect(() => {
@@ -92,26 +85,23 @@ function Body({ symbol, d: read }: { symbol: string; d: AnalyseResponse }) {
   useEffect(() => {
     if (!pending) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    const poll = setInterval(() => {
-      qc.invalidateQueries({ queryKey: ["pane", path] });
-      qc.invalidateQueries({ queryKey: ["overlay", overlayName] });
-    }, POLL_MS);
+    const poll = setInterval(
+      () => qc.invalidateQueries({ queryKey: ["overlay", overlayName] }),
+      POLL_MS,
+    );
     return () => {
       clearInterval(tick);
       clearInterval(poll);
     };
-  }, [pending, qc, path, overlayName]);
+  }, [pending, qc, overlayName]);
   const press = async () => {
     setError(null);
     setStarted(Date.now());
     setNow(Date.now());
     try {
-      const res = await fetch(`${routePath(screenRoutes.stockAnalyse, { symbol })}/run`, {
-        method: "POST",
-      });
+      const res = await fetch(analyseRunPath(symbol), { method: "POST" });
       const got = AnalyseRunResponse.parse(await res.json());
       if (!res.ok || got.state === "failed") throw new Error(got.error ?? String(res.status));
-      qc.invalidateQueries({ queryKey: ["pane", path] });
     } catch (e) {
       setStarted(null);
       setError(e instanceof Error ? e.message : String(e));
@@ -120,11 +110,11 @@ function Body({ symbol, d: read }: { symbol: string; d: AnalyseResponse }) {
   const p = Math.min(0.95, (now - (started ?? now)) / 1000 / USUAL_SECONDS);
   const left = Math.max(1, Math.ceil((USUAL_SECONDS * (1 - p)) / 60));
   return (
-    <div className="k-analyse" data-testid="stock-analyse-body">
-      {d.call ? <Answer c={d.call} /> : null}
+    <div className="k-analyse" data-pane="stock-analyse" data-testid="stock-analyse-body">
+      {call ? <Answer c={call} /> : null}
       <div className="k-bar">
         <button type="button" className="sk-btn sk-tonal" disabled={pending} onClick={press}>
-          {pending ? t("v3.analysing") : d.call ? t("v3.analyseAgain") : t("v3.analyse")}
+          {pending ? t("v3.analysing") : call ? t("v3.analyseAgain") : t("v3.analyse")}
         </button>
       </div>
       {pending ? (
@@ -153,23 +143,5 @@ function Body({ symbol, d: read }: { symbol: string; d: AnalyseResponse }) {
       ) : null}
       <p className="k-note">{t("v3.analyseNote")}</p>
     </div>
-  );
-}
-
-export function Analyse({ symbol }: { symbol: string }) {
-  const t = useWords();
-  return (
-    <Pane<AnalyseResponse>
-      bare
-      id="stock-analyse"
-      title={t("v3.analyseH")}
-      route={screenRoutes.stockAnalyse}
-      params={{ symbol }}
-      // No answer yet: there is nothing old to flag, so the section is as fresh as the page.
-      updatedAt={(d) => d.call?.stored_at ?? new Date().toISOString()}
-      windowHours={24 * 30}
-    >
-      {(d) => <Body symbol={symbol} d={d} />}
-    </Pane>
   );
 }

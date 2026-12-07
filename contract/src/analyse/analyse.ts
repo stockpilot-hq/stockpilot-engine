@@ -83,18 +83,16 @@ export const FundAnalyseCall = AnalyseCall.omit({ symbol: true, call: true }).ex
 });
 export type FundAnalyseCall = z.infer<typeof FundAnalyseCall>;
 
-/** The newest stored Analyse call for a stock, as `GET /api/analyse/:symbol` answers it. */
-export const AnalyseResponse = z.object({
-  symbol: z.string(),
-  call: AnalyseCall.omit({ reasons: true, risks: true })
-    .extend({
-      reasons: z.array(Reason),
-      risks: z.array(Pair),
-      stored_at: z.string(),
-    })
-    .nullable(),
+/** An Analyse answer as the stock's overlay carries it (ADR 0023): the model's dated view, or the code-only call when the model gave none. */
+export const AnalyseStored = AnalyseCall.omit({ reasons: true, risks: true }).extend({
+  reasons: z.array(Reason),
+  risks: z.array(Pair),
+  stored_at: z.string(),
 });
-export type AnalyseResponse = z.infer<typeof AnalyseResponse>;
+export type AnalyseStored = z.infer<typeof AnalyseStored>;
+
+/** The Analyse button's route: `POST` starts the run for `symbol` (the Worker dispatches the workflow at once). */
+export const analyseRunPath = (symbol: string) => `/api/analyse/${encodeURIComponent(symbol)}/run`;
 
 /** What the Analyse button's `POST /api/analyse/:symbol/run` answers: the run was started, or it could not be. */
 export const AnalyseRunResponse = z.object({

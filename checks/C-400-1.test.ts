@@ -1,7 +1,7 @@
 // C-400-1: the live-site check (ADR 0021, #400) fails loudly on a missing bot key, a tab that does not answer, a tab that holds no data,
 // and a run pointer that did not move after the morning group reran.
 import { describe, expect, it } from "vitest";
-import { liveProblems, TABS } from "../tools/live-check/live-check.mjs";
+import { ANALYSE_FIXTURE, liveProblems, TABS } from "../tools/live-check/live-check.mjs";
 
 const ok = (n: number) => ({ status: 200, body: { as_of: "2026-12-05", rows: Array(n).fill(1) } });
 const KEY = "k".repeat(32);
@@ -42,5 +42,47 @@ describe("liveProblems", () => {
     expect(
       liveProblems({ botKey: KEY, pointer: { run: "r2" }, screens: answers(), previousRun: "r1" }),
     ).toEqual([]);
+  });
+});
+
+// #448: the check presses Analyse once on a fixture stock and waits for the answer to reach the stock's overlay: the Worker's dispatch,
+// the workflow, the Job and the overlay write, end to end.
+describe("liveProblems: Analyse", () => {
+  const PRESSED = Date.parse("2026-12-07T10:00:00+05:30");
+  const answered = (stored_at: string) => ({
+    status: 200,
+    body: { symbol: ANALYSE_FIXTURE, call: "watch", chance_pct: 50, stored_at },
+  });
+  const run = (analyse: object) =>
+    liveProblems({
+      botKey: KEY,
+      pointer: { run: "r2" },
+      screens: answers(),
+      analyse: { pressedAt: PRESSED, press: { status: 202 }, ...analyse },
+    });
+
+  it("passes when the press is accepted and an answer stored after it reaches the overlay", () => {
+    expect(run({ overlay: answered("2026-12-07T10:04:00+05:30") })).toEqual([]);
+  });
+  it("names a fixture stock, not a held one", () => {
+    expect(ANALYSE_FIXTURE).toBe("ARTX");
+  });
+  it("fails when the press is refused", () => {
+    expect(run({ press: { status: 503 }, overlay: null }).join()).toMatch(/Analyse.*503/);
+  });
+  it("fails when no overlay arrives", () => {
+    expect(run({ overlay: null }).join()).toMatch(/Analyse.*no answer/);
+  });
+  it("fails when the overlay is older than the press", () => {
+    expect(run({ overlay: answered("2026-12-06T10:04:00+05:30") }).join()).toMatch(
+      /Analyse.*no answer/,
+    );
+  });
+  it("fails when the overlay holds no call", () => {
+    const overlay = { status: 200, body: { stored_at: "2026-12-07T10:04:00+05:30" } };
+    expect(run({ overlay }).join()).toMatch(/Analyse.*no call/);
+  });
+  it("is skipped when the check does not press", () => {
+    expect(liveProblems({ botKey: KEY, pointer: { run: "r2" }, screens: answers() })).toEqual([]);
   });
 });

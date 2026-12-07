@@ -16,7 +16,7 @@
     "today": ["auth", "feedback", "trades", "pointer", "screen", "owner_data"],
     "watchlist": ["auth", "trades", "pointer", "screen", "owner_data"],
     "ideas": ["auth", "trades", "pointer", "screen", "owner_data"],
-    "stock": ["auth", "analyse", "trades", "pointer", "screen", "owner_data"],
+    "stock": ["auth", "trades", "pointer", "pointer", "screen", "owner_data"],
     "market": ["auth", "pointer", "screen", "owner_data", "pointer", "pointer"],
     "portfolio": ["auth", "portfolio", "trades", "pointer", "screen", "owner_data"]
   },
@@ -25,12 +25,6 @@
       "ceiling": 2,
       "paths": ["/api/me"],
       "probe": []
-    },
-    "analyse": {
-      "_why": "#386: the stock pane's Analyse section reads the newest stored answer (analyse_calls, indexed by symbol and day: 1 row); the press dispatches the workflow and keeps no run record (#451)",
-      "ceiling": 4,
-      "paths": ["/api/analyse/:symbol"],
-      "probe": ["/api/analyse/ARTX"]
     },
     "trades": {
       "_why": "#381: the stock pane's chart draws our buys and sells as dots, so every stock open reads the trades",
@@ -296,11 +290,11 @@
     "_why": "#399: on-demand things a person starts, counted per day. Rows are per use.",
     "analyse": {
       "per_day": 20,
-      "rows_read": 2,
+      "rows_read": 1,
       "rows_written": 1,
       "kv_reads": 0,
       "kv_writes": 0,
-      "_why": "the Worker's answer gate and the page's read of the stored call; the press itself dispatches a workflow and touches no row; the Job's own rows are in jobs.analyse"
+      "_why": "the Worker's answer gate; the press itself dispatches a workflow and touches no row, and the pane reads the answer from the overlay (#448), not from a row; the Job's own rows are in jobs.analyse"
     },
     "admin_and_flags": {
       "per_day": 50,

@@ -49,17 +49,22 @@ const call = (over: Partial<AnalyseCall> = {}): AnalyseCall => ({
 });
 
 describe("analyse routes", () => {
-  it("stores one call per stock and day and reads the newest back", async () => {
+  it("stores one call per stock and day: a second press the same day replaces the first", async () => {
     const t = await makeApp();
     expect((await t.signed("POST", "/api/analyse/call", call())).status).toBe(200);
     expect((await t.signed("POST", "/api/analyse/call", call({ chance_pct: 65 }))).status).toBe(
       200,
     );
-    const r = (await (await t.app.request("/api/analyse/abc")).json()) as {
-      call: { chance_pct: number; reasons: unknown[] };
-    };
-    expect(r.call.chance_pct).toBe(65);
-    expect(r.call.reasons).toHaveLength(1);
+    const rows = (await t.db
+      .prepare("select chance_pct from analyse_calls where symbol = 'ABC'")
+      .all()) as { results: { chance_pct: number }[] };
+    expect(rows.results).toEqual([{ chance_pct: 65 }]);
+  });
+
+  it("has no database read for the pane: the answer reaches it as the stock's overlay (#448)", async () => {
+    const t = await makeApp();
+    await t.signed("POST", "/api/analyse/call", call());
+    expect((await t.app.request("/api/analyse/ABC")).status).toBe(404);
   });
 
   it("refuses a model call without Bengali (C-039-1 at the door)", async () => {
@@ -224,13 +229,5 @@ describe("analyse routes", () => {
     refuse = false;
     expect((await app.request("/api/analyse/abc/run", { method: "POST" })).status).toBe(202);
     expect(github.dispatched).toHaveLength(1);
-  });
-
-  it("the read of a stock's call names no Job and no run time", async () => {
-    const t = await makeApp();
-    expect(await (await t.app.request("/api/analyse/abc")).json()).toEqual({
-      symbol: "ABC",
-      call: null,
-    });
   });
 });
