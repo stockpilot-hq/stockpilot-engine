@@ -406,3 +406,44 @@ def test_a_stale_run_adds_nothing_that_looks_fresh_it_restamps_no_row_and_the_sc
     stale = {r.name: r for r in go([prices(True), calls], store, src, start="2026-11-20", end="2026-11-20")}
     assert stale["calls"].ok and stale["calls"].stale == ["prices"] and stale["calls"].rows_written == 0
     assert [r["known_from"].isoformat() for r in read_table(store, "calls_t", history=True)] == ["2026-11-19"]
+
+
+def test_a_stale_dependents_screen_keeps_its_as_of_and_built_at_and_is_not_sent_again(store):
+    """The screen half of the stale-run claim: a dependent whose inputs did not change leaves its section file byte for byte as it was
+    (`as_of` is the price day in the body, `built_at` moves only when the body does) and `publish_screens` sends no new run."""
+    from stockpilot.platform.job import Item, Job, Output, Section, Source
+    from stockpilot.platform.screens import current_screens, publish_screens
+
+    pol = Policy(retries=1, backoff=0.0, breaker=50)
+    movers = {"as_of": "2026-11-19", "floor_cr": 5.0, "gainers": [], "losers": [], "unnamed": 0}
+
+    def prices(boom):
+        def transform(raw):
+            if boom:
+                raise ValueError("transform blew up")
+            return [{"date": "2026-11-19", "value": 1}]
+        return Job("prices", {"p": Source("p", lambda w: [Item("https://p.test/a", w.end)], pol)}, transform,
+                   Output(table="prices_t", key=("date",), columns={"date": "date", "value": "int64"}))
+
+    calls = Job("calls", {"c": Source("c", lambda w: [Item("https://c.test/a", w.end)], pol)}, lambda raw: [{"key": "k", "value": 1}],
+                Output(table="calls_t", key=("key",), columns={"key": "string", "value": "int64"}), ("prices",),
+                sections=(Section("market", "movers", lambda rows, model: movers),))
+    src = FakeSource({"https://p.test/a": [ok(b"x")], "https://c.test/a": [ok(b"y")]})
+
+    class Sink:
+        def __init__(self):
+            self.puts = []
+
+        def put(self, key, body):
+            self.puts.append(key)
+
+    go([prices(False), calls], store, src, start="2026-11-19", end="2026-11-19")
+    before = store.get("model", "payload_market.json")
+    first = Sink()
+    assert publish_screens(store, first, "r1") is True
+    go([prices(True), calls], store, src, start="2026-11-20", end="2026-11-20")
+    assert store.get("model", "payload_market.json") == before  # same bytes: as_of, built_at and body
+    screen = current_screens(store)["market"]
+    assert screen["as_of"] == "2026-11-19" and screen["built_at"] == json.loads(before)["built_at"]
+    second = Sink()
+    assert publish_screens(store, second, "r2") is False and second.puts == []
