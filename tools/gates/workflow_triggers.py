@@ -1,7 +1,6 @@
 """Workflow-triggers gate: every workflow except ci.yml starts only by workflow_dispatch (measure.yml, #415, is held tighter: see _measure_problems; v3.2, #297: Jobs start by hand only until launch, so
 no workflow carries a `schedule`, except morning.yml, v3.3 #384: the 07:40 IST run of Today's Jobs, one schedule plus workflow_dispatch, `contents: write` only, main only,
-and news.yml, v4.1 #446: the 15-minute news refresh in market hours, one schedule plus workflow_dispatch, `contents: write` only, its own concurrency group that
-cancels a run still going, writing overlays through the signed door and never calling run.yml, and quotes.yml, v4.1 #449: the 15-minute live prices, built the same way and needing no model token). No other push, pull_request or other event may start one.
+and news.yml, v4.1 #446: the 15-minute news refresh in market hours, one schedule plus workflow_dispatch, `contents: write` only, the shared `model-writes` lock, writing overlays through the signed door and never calling run.yml, and quotes.yml, v4.1 #449: the 15-minute live prices, built the same way and needing no model token). No other push, pull_request or other event may start one.
 
 A workflow that ever runs on a `schedule` (or a reusable workflow it calls) never reads production: no `curl`/`wget`, no call to
 the smoke, status or check tools, and no `/api/status` or `/api/checks` route (the Cloudflare read budget).
@@ -9,6 +8,9 @@ Jobs that write through the ingest door are not reads and pass.
 
 Every workflow is classified (a Job or tool is named in MANUAL, none has a cron), and a reusable workflow never asks for more
 permission than its caller grants (GitHub then refuses the whole run).
+
+Every workflow that publishes to the `model` release (runs the Job platform other than as a fetch leg, the plan or the release setup) holds
+the one concurrency group `model-writes` with `cancel-in-progress: false`; a caller of such a workflow (deploy.yml) never holds it itself (deadlock).
 
 A step that pipes `stockpilot.platform` into another command runs under `shell: bash` (or `set -o pipefail`), so a failed Job fails the run.
 
@@ -26,11 +28,11 @@ MORNING_CRON = "10 2 * * *"  # 07:40 IST
 REUSABLE = {"_job.yml"}  # a reusable workflow starts nothing by itself (none exists now)
 NEWS = {"news.yml"}  # v4.1 #446: the 15-minute news refresh in market hours; owner-approved 6 Dec
 NEWS_CRON = "*/15 4-9 * * 1-5"  # 09:30 to 15:15 IST, Monday to Friday: 24 runs a day
-NEWS_GROUP = "news-refresh"
 QUOTES = {"quotes.yml"}  # v4.1 #449: the live prices every 15 minutes in market hours, five minutes after the news refresh starts
 QUOTES_CRON = "5,20,35,50 4-9 * * 1-5"  # 09:35 to 15:20 IST, Monday to Friday: 24 runs a day
-QUOTES_GROUP = "quotes-refresh"
 MAIN_GUARD = "refs/heads/main"
+MODEL_LOCK = {"group": "model-writes", "cancel-in-progress": False}  # ADR 0021: the one lock for every workflow that writes the `model` release
+NOT_WRITING = ("--leg", "--plan", "--ensure-releases")  # a platform command with one of these never writes the model release
 CLOUDFLARE = re.compile(r"secrets\.(CF_|D1_|INGEST_HMAC_KEY|SP_)|vars\.APP_URL|workers\.dev|CLOUDFLARE|wrangler")
 PRODUCTION_READ = re.compile(
     r"\b(curl|wget)\b|/api/(status|checks|health|admin)\b|tools/check-status"
@@ -106,22 +108,20 @@ def _morning_problems(name, doc, text):
     return _timer_problems(name, doc, text, MORNING_CRON, "07:40 IST")
 
 
-def _refresh_problems(name, doc, text, cron, when, group, what):
-    """A 15-minute refresh in market hours: its one schedule, its own concurrency group that cancels a run still going, no other workflow's stages."""
+def _refresh_problems(name, doc, text, cron, when, what):
+    """A 15-minute refresh in market hours: its one schedule, no other workflow's stages (its lock is checked with every writer's)."""
     out = _timer_problems(name, doc, text, cron, when)
-    if doc.get("concurrency") != {"group": group, "cancel-in-progress": True}:
-        out.append(f"{name}: `concurrency:` must be exactly group `{group}` with `cancel-in-progress: true` (its own group; a run still going is cancelled by the next)")
     if _calls(doc):
         out.append(f"{name}: calls {sorted(_calls(doc))}; {what} does not use another workflow's stages (run.yml)")
     return out
 
 
 def _news_problems(name, doc, text):
-    return _refresh_problems(name, doc, text, NEWS_CRON, "every 15 minutes, 09:30 to 15:15 IST, Monday to Friday", NEWS_GROUP, "the news refresh")
+    return _refresh_problems(name, doc, text, NEWS_CRON, "every 15 minutes, 09:30 to 15:15 IST, Monday to Friday", "the news refresh")
 
 
 def _quotes_problems(name, doc, text):
-    out = _refresh_problems(name, doc, text, QUOTES_CRON, "every 15 minutes, 09:35 to 15:20 IST, Monday to Friday", QUOTES_GROUP, "the live prices run")
+    out = _refresh_problems(name, doc, text, QUOTES_CRON, "every 15 minutes, 09:35 to 15:20 IST, Monday to Friday", "the live prices run")
     if any("models" in str(_env_name(job)) for job in (doc.get("jobs") or {}).values() if isinstance(job, dict)):
         out.append(f"{name}: uses the models environment; the live prices need no model token")
     return out
@@ -152,6 +152,27 @@ def _measure_problems(name, doc, text):
             out.append(f"{name}: job {job_id} must be limited to main with an `if`")
         if "uses" in job:
             out.append(f"{name}: job {job_id} calls another workflow; the measurement calls none")
+    return out
+
+
+def _writes_model_release(doc):
+    """True when a step runs the Job platform in a form that publishes to the `model` release (anything but a fetch leg, the plan or the release setup)."""
+    for job in (doc.get("jobs") or {}).values():
+        for step in (job.get("steps") or []) if isinstance(job, dict) else []:
+            for line in str(step.get("run", "")).splitlines():
+                if "stockpilot.platform" in line and not any(flag in line for flag in NOT_WRITING):
+                    return True
+    return False
+
+
+def _lock_problems(name, doc, docs):
+    """Two runs that write the `model` release at once delete each other's assets (HTTP 404, 7 Dec), so every writer waits in one group, never cancelling."""
+    out = []
+    if _writes_model_release(doc) and doc.get("concurrency") != MODEL_LOCK:
+        out.append(f"{name}: writes the model release, so `concurrency:` must be exactly group `model-writes` with `cancel-in-progress: false` (one lock for every writer; a cancel would kill a run mid-publish)")
+    callee_writes = any(t in docs and _writes_model_release(docs[t]) for t in _calls(doc))
+    if callee_writes and (doc.get("concurrency") or {}).get("group") == MODEL_LOCK["group"]:
+        out.append(f"{name}: calls a workflow that holds `model-writes` and holds it too; the run would wait for itself (deadlock), leave the lock to the called workflow")
     return out
 
 
@@ -230,6 +251,7 @@ def check(files):
             allowed = "workflow_dispatch"
             if name in MEASURE:
                 problems.extend(_measure_problems(name, doc, text))
+        problems.extend(_lock_problems(name, doc, docs))
         problems.extend(_schedule_problems(name, doc))
         problems.extend(_pipefail_problems(name, doc))
         problems.extend(_permission_problems(name, doc, docs))

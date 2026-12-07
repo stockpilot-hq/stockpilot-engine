@@ -43,7 +43,8 @@ def test_a_nested_job_asking_for_more_permission_than_its_caller_gives_fails():
     assert problems({"_job.yml": job, "x.yml": caller_ok}, "permission") == []
 
 
-MORNING = {"on": {"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None, "workflow_call": None}, "permissions": {"contents": "write"}}
+LOCK = {"group": "model-writes", "cancel-in-progress": False}
+MORNING = {"on": {"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None, "workflow_call": None}, "permissions": {"contents": "write"}, "concurrency": LOCK}
 
 
 def morning(step="uv run python -m stockpilot.platform --jobs rank", **over):
@@ -68,7 +69,7 @@ def test_morning_needs_dispatch_and_nothing_else():
 
 
 NEWS = {"on": {"schedule": [{"cron": "*/15 4-9 * * 1-5"}], "workflow_dispatch": None}, "permissions": {"contents": "write"},
-        "concurrency": {"group": "news-refresh", "cancel-in-progress": True}}
+        "concurrency": LOCK}
 
 
 def news(step="uv run python -m stockpilot.platform --jobs events,news_tag --refresh", **over):
@@ -88,10 +89,10 @@ def test_the_news_refresh_fails_on_another_time_wider_permissions_cloudflare_or_
     assert any("reads production" in p for p in wt.check(news(step="curl $U/api/status")))
 
 
-def test_the_news_refresh_has_its_own_concurrency_group_that_cancels_a_run_still_going():
-    assert any("concurrency" in p for p in wt.check(news(concurrency={"group": "job-morning", "cancel-in-progress": True})))
-    assert any("concurrency" in p for p in wt.check(news(concurrency={"group": "news-refresh", "cancel-in-progress": False})))
-    assert any("concurrency" in p for p in wt.check(news(concurrency=None)))
+def test_the_news_refresh_waits_in_the_model_writes_lock_and_never_cancels_a_run():
+    assert any("model-writes" in p for p in wt.check(news(concurrency={"group": "news-refresh", "cancel-in-progress": True})))
+    assert any("model-writes" in p for p in wt.check(news(concurrency={"group": "model-writes", "cancel-in-progress": True})))
+    assert any("model-writes" in p for p in wt.check(news(concurrency=None)))
 
 
 def test_the_news_refresh_needs_dispatch_and_nothing_else_and_never_calls_run_yml():
@@ -102,7 +103,7 @@ def test_the_news_refresh_needs_dispatch_and_nothing_else_and_never_calls_run_ym
 
 
 QUOTES = {"on": {"schedule": [{"cron": "5,20,35,50 4-9 * * 1-5"}], "workflow_dispatch": None}, "permissions": {"contents": "write"},
-          "concurrency": {"group": "quotes-refresh", "cancel-in-progress": True}}
+          "concurrency": LOCK}
 
 
 def quotes(step="uv run python -m stockpilot.platform --jobs quotes --refresh", **over):
@@ -122,10 +123,10 @@ def test_the_live_prices_fail_on_another_time_wider_permissions_cloudflare_or_a_
     assert any("reads production" in p for p in wt.check(quotes(step="curl $U/api/status")))
 
 
-def test_the_live_prices_have_their_own_concurrency_group_that_cancels_a_run_still_going():
-    assert any("concurrency" in p for p in wt.check(quotes(concurrency={"group": "news-refresh", "cancel-in-progress": True})))
-    assert any("concurrency" in p for p in wt.check(quotes(concurrency={"group": "quotes-refresh", "cancel-in-progress": False})))
-    assert any("concurrency" in p for p in wt.check(quotes(concurrency=None)))
+def test_the_live_prices_wait_in_the_model_writes_lock_and_never_cancel_a_run():
+    assert any("model-writes" in p for p in wt.check(quotes(concurrency={"group": "quotes-refresh", "cancel-in-progress": True})))
+    assert any("model-writes" in p for p in wt.check(quotes(concurrency={"group": "model-writes", "cancel-in-progress": True})))
+    assert any("model-writes" in p for p in wt.check(quotes(concurrency=None)))
 
 
 def test_the_live_prices_need_dispatch_and_nothing_else_never_call_another_workflow_and_need_no_model_token():
@@ -134,6 +135,43 @@ def test_the_live_prices_need_dispatch_and_nothing_else_never_call_another_workf
     assert any("run.yml" in p for p in wt.check({"quotes.yml": called, "run.yml": wf("run")}))
     job = {"runs-on": "x", "if": "github.ref == 'refs/heads/main'", "environment": "models", "steps": [{"run": "true"}]}
     assert any("models" in p for p in wt.check({"quotes.yml": yaml.safe_dump({"name": "quotes", **QUOTES, "jobs": {"a": job}})}))
+
+
+def test_morning_waits_in_the_model_writes_lock_without_cancelling_the_run_in_front():
+    assert any("model-writes" in p for p in wt.check(morning(concurrency={"group": "job-morning", "cancel-in-progress": False})))
+    assert any("model-writes" in p for p in wt.check(morning(concurrency={"group": "model-writes", "cancel-in-progress": True})))
+    assert any("model-writes" in p for p in wt.check(morning(concurrency=None)))
+
+
+def _run_yml(command, concurrency=None):
+    doc = {"name": "run", "on": {"workflow_dispatch": None}, "jobs": {"merge": {"runs-on": "x", "steps": [{"run": command}]}}}
+    if concurrency is not None:
+        doc["concurrency"] = concurrency
+    return {"run.yml": yaml.safe_dump(doc)}
+
+
+MERGE = "uv run python -m stockpilot.platform --jobs $J --merge"
+
+
+def test_a_workflow_that_publishes_to_the_model_release_must_hold_the_shared_lock():
+    assert problems(_run_yml(MERGE, {"group": "run", "cancel-in-progress": False}), "model-writes")
+    assert problems(_run_yml(MERGE), "model-writes")
+    assert problems(_run_yml(MERGE, {"group": "model-writes", "cancel-in-progress": True}), "model-writes")
+    assert problems(_run_yml(MERGE, LOCK), "model-writes") == []
+
+
+def test_a_workflow_that_only_fetches_or_plans_needs_no_lock():
+    for step in ("uv run python -m stockpilot.platform --jobs $J --leg 0/4", "uv run python -m stockpilot.platform --jobs $J --plan", "uv run python -m stockpilot.platform --jobs $J --ensure-releases"):
+        assert problems(_run_yml(step), "model-writes") == []
+
+
+def test_a_caller_of_a_writer_does_not_hold_the_lock_itself():
+    """The called workflow holds it; a caller in the same group would wait for itself and deadlock."""
+    caller = lambda c: {"deploy.yml": yaml.safe_dump({"on": {"workflow_dispatch": None, "workflow_run": {"workflows": ["ci"], "branches": ["main"]}}, "concurrency": c,
+                                                      "jobs": {"deploy": {"if": "workflow_run.conclusion == 'success'", "runs-on": "x", "steps": [{"run": "true"}]},
+                                                               "rerun": {"uses": "./.github/workflows/morning.yml"}}}), **morning()}
+    assert problems(caller(LOCK), "deadlock")
+    assert problems(caller({"group": "deploy", "cancel-in-progress": False}), "deadlock") == []
 
 
 def test_the_timers_are_the_morning_run_the_news_refresh_and_the_live_prices():
