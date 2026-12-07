@@ -7,7 +7,7 @@ status: accepted
 
 **Decision.**
 - Every fact stores the date it became knowable (`known_from`) beside the date it describes.
-- A revision appends a new row; nothing is overwritten.
+- A revision appends a new row; nothing is overwritten. A second run on the same day replaces that day's row (the day is the grain: no reader can have seen the first one as a different day).
 - Delisted names are kept.
 - Prices are stored raw, with a corporate-actions table; adjusted series are derived, never stored as truth.
 - A benchmark comparison is always total-return against total-return.

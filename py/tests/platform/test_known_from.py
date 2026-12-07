@@ -36,8 +36,25 @@ def test_a_row_that_did_not_change_appends_nothing(store):
     assert len(read_table(store, "res", history=True)) == 1
 
 
-def test_a_change_on_the_day_a_row_became_known_is_refused_as_a_rewrite(store):
+def test_a_change_on_the_day_a_row_became_known_replaces_that_days_row(store):
     publish_table(store, RESULTS, [row(10.0)], known_from="2026-11-01")
+    publish_table(store, RESULTS, [row(11.0)], known_from="2026-11-01")  # a second run the same day
+
+    assert [r["profit"] for r in read_table(store, "res", history=True)] == [11.0]
+    assert [r["profit"] for r in read_table(store, "res", as_of="2026-11-01")] == [11.0]
+
+
+def test_a_same_day_change_keeps_the_earlier_days_row(store):
+    publish_table(store, RESULTS, [row(10.0)], known_from="2026-11-01")
+    publish_table(store, RESULTS, [row(12.0)], known_from="2026-12-01")
+    publish_table(store, RESULTS, [row(13.0)], known_from="2026-12-01")
+
+    assert [r["profit"] for r in read_table(store, "res", history=True)] == [10.0, 13.0]
+    assert [r["profit"] for r in read_table(store, "res", as_of="2026-11-15")] == [10.0]
+
+
+def test_a_change_dated_before_the_newest_row_is_still_refused(store):
+    publish_table(store, RESULTS, [row(10.0)], known_from="2026-12-01")
     with pytest.raises(RewriteError):
         publish_table(store, RESULTS, [row(11.0)], known_from="2026-11-01")
 

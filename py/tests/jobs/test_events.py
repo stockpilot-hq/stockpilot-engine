@@ -170,6 +170,20 @@ def test_a_second_source_arriving_later_appends_a_revision_and_an_earlier_day_st
     assert len(read_table(store, "events", history=True)) == 2
 
 
+def test_a_second_source_arriving_the_same_day_replaces_that_days_row_and_does_not_fail(tmp_path):
+    store = DirReleases(tmp_path / "rel")
+    story = "Bank stocks rally after RBI hikes repo rate"
+    publish_table(store, events.OUTPUT, merge.merge([], [report(story, "Mint", "13:14")]), known_from="2026-12-04")
+    publish_table(store, events.OUTPUT, merge.merge(read_table(store, "events"), [report(story, "Zee Business", "09:00", day="2026-12-05")]), known_from="2026-12-05")
+    again = merge.merge(read_table(store, "events"), [report(story, "Zee Business", "09:00", day="2026-12-05"), report(story, "Hindu", "10:00", day="2026-12-05")])
+    publish_table(store, events.OUTPUT, again, known_from="2026-12-05")  # a deploy's rerun, changed content, the same IST day
+    [now] = read_table(store, "events")
+    assert str(now["known_from"]) == "2026-12-05" and "Hindu" in now["sources"]
+    assert [str(r["known_from"]) for r in read_table(store, "events", history=True)] == ["2026-12-04", "2026-12-05"]
+    [then] = read_table(store, "events", as_of="2026-12-04")
+    assert then["sources"] == "Mint"
+
+
 # ---- the events section ----
 
 def filing(day, source="nse", n=0, time="10:00:00", sources=None):

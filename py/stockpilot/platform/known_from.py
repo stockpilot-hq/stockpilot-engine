@@ -52,15 +52,19 @@ def _content(row: dict) -> dict:
 
 def append_revisions(history: list[dict], new: list[dict], identity: tuple[str, ...], known_from: str) -> list[dict]:
     """`history` plus a row for each of `new` (rows without known_from) that is not already the newest row for its identity.
-    A changed row whose identity already has a row known from `known_from` or later would rewrite it in place: it raises."""
+    `known_from` is a day, so the newest row of that day is the day's answer: a changed row whose identity already has a row
+    known from that same day replaces it (a second run the same day). A row known from a later day than `known_from` would be
+    rewritten in the past: that raises."""
     day, newest = _day(known_from), {tuple(r[c] for c in identity): r for r in latest(history, identity)}
-    out = list(history)
+    out, replaced = list(history), []
     for r in new:
         k = tuple(r[c] for c in identity)
         have = newest.get(k)
         if have and _content(have) == _content(r):
             continue
-        if have and _day(have[KNOWN_FROM]) >= day:
-            raise RewriteError(f"{k}: a revision on {day} would rewrite the row known from {have[KNOWN_FROM]}; a revision needs a later day")
+        if have and _day(have[KNOWN_FROM]) > day:
+            raise RewriteError(f"{k}: a revision on {day} would rewrite the row known from {have[KNOWN_FROM]}; a revision needs a day no earlier")
+        if have and _day(have[KNOWN_FROM]) == day:
+            replaced.append(id(have))
         out.append({**r, KNOWN_FROM: day})
-    return out
+    return [r for r in out if id(r) not in replaced]
