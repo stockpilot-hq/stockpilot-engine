@@ -9,6 +9,7 @@ from stockpilot.platform import run
 from stockpilot.platform.client import Response
 from stockpilot.platform.job import Policy
 from stockpilot.platform.releases import DirReleases
+from stockpilot.platform.publish import read_table
 from stockpilot.platform.report import render
 
 DAY = "2026-11-20"
@@ -381,3 +382,27 @@ def test_a_failed_dependency_with_no_history_still_blocks_its_dependents_the_gap
     reps = {r.name: r for r in go(jobs, store, FakeSource({"https://child.test/2026-11-20": [ok(b"y")]}))}
     assert not reps["child"].ok and "blocked by failed Job prices" in reps["child"].error
     assert "child_t.parquet" not in store.assets("model")
+
+
+def test_a_stale_run_adds_nothing_that_looks_fresh_it_restamps_no_row_and_the_screens_keep_the_old_days(store):
+    """Yesterday's calls made on last night's prices must not be re-stamped as today's: a stale dependent whose inputs did not change writes nothing, so
+    the rows keep their `known_from`, a screen keeps its `as_of` (the price day) and `built_at`, and the freshness chip ages as the web already shows it."""
+    from stockpilot.platform.job import Item, Job, Output, Source
+
+    pol = Policy(retries=1, backoff=0.0, breaker=50)
+
+    def prices(boom):
+        def transform(raw):
+            if boom:
+                raise ValueError("transform blew up")
+            return [{"date": "2026-11-19", "value": 1}]
+        return Job("prices", {"p": Source("p", lambda w: [Item("https://p.test/a", w.end)], pol)}, transform,
+                   Output(table="prices_t", key=("date",), columns={"date": "date", "value": "int64"}))
+
+    calls = Job("calls", {"c": Source("c", lambda w: [Item("https://c.test/a", w.end)], pol)}, lambda raw: [{"key": "k", "value": 1}],
+                Output(table="calls_t", key=("key",), columns={"key": "string", "value": "int64", "known_from": "date"}, revisable=True), ("prices",))
+    src = FakeSource({"https://p.test/a": [ok(b"x")], "https://c.test/a": [ok(b"y")]})
+    go([prices(False), calls], store, src, start="2026-11-19", end="2026-11-19")
+    stale = {r.name: r for r in go([prices(True), calls], store, src, start="2026-11-20", end="2026-11-20")}
+    assert stale["calls"].ok and stale["calls"].stale == ["prices"] and stale["calls"].rows_written == 0
+    assert [r["known_from"].isoformat() for r in read_table(store, "calls_t", history=True)] == ["2026-11-19"]
