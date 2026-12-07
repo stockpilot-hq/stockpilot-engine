@@ -172,7 +172,7 @@ _Avoid_: shared daily data, near-live data, dataset rows, dataset (a Job is its 
 Flags and Job health. They live in KV, so a database outage cannot hide them (ADR 0011).
 
 **Rerun**:
-Running a Job again: dispatch `run.yml` for it (Admin's Try again, or a merge that touched it). The Job rebuilds what it publishes; nothing marks the earlier run as used up.
+Running a Job again: dispatch `run.yml` for it (Admin's Try again, or by hand). The Job rebuilds what it publishes; nothing marks the earlier run as used up.
 
 **Vault**:
 The encrypted copy of all private data, kept in the repo and opened with one password.

@@ -135,6 +135,8 @@ def _deploy_problems(name, doc):
         out.append(f"{name}: workflow_run must be exactly `workflows: [ci]` on `branches: [main]`; a pull request never deploys")
     if "workflow_run.conclusion == 'success'" not in str((doc.get("jobs") or {}).get("deploy", {}).get("if", "")):
         out.append(f"{name}: the deploy job must run only when ci concluded `success`")
+    if _calls(doc):
+        out.append(f"{name}: calls {sorted(_calls(doc))}; a merge deploys the Worker and runs no Job or publish (#512)")
     return out
 
 
@@ -170,9 +172,6 @@ def _lock_problems(name, doc, docs):
     out = []
     if _writes_model_release(doc) and doc.get("concurrency") != MODEL_LOCK:
         out.append(f"{name}: writes the model release, so `concurrency:` must be exactly group `model-writes` with `cancel-in-progress: false` (one lock for every writer; a cancel would kill a run mid-publish)")
-    callee_writes = any(t in docs and _writes_model_release(docs[t]) for t in _calls(doc))
-    if callee_writes and (doc.get("concurrency") or {}).get("group") == MODEL_LOCK["group"]:
-        out.append(f"{name}: calls a workflow that holds `model-writes` and holds it too; the run would wait for itself (deadlock), leave the lock to the called workflow")
     return out
 
 
@@ -231,8 +230,8 @@ def check(files):
             ok = got == {"workflow_call"}
             allowed = "workflow_call"
         elif name in MORNING:
-            ok = got == {"schedule", "workflow_dispatch", "workflow_call"}
-            allowed = "schedule, workflow_dispatch and workflow_call (deploy.yml reruns the group)"
+            ok = got == {"schedule", "workflow_dispatch"}
+            allowed = "schedule and workflow_dispatch"
             problems.extend(_morning_problems(name, doc, text))
         elif name in NEWS:
             ok = got == {"schedule", "workflow_dispatch"}

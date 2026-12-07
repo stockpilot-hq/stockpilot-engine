@@ -4,7 +4,26 @@
 // Usage: APP_URL=... SP_BOT_KEY=... CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node tools/measure/measure.mjs [--shard stock-NN] [--settle-seconds 120]
 import { readFileSync } from "node:fs";
 import { dailyTotals } from "../budget-ledger/ledger.ts";
-import { screenRunOf, signIn, TABS } from "../live-check/live-check.mjs";
+
+export const TABS = ["today", "watchlist", "ideas", "market"];
+
+/** Pure: the run whose address holds screen `name` now. A publish writes only the screens that changed, so the pointer lists where each is (#502). */
+export const screenRunOf = (pointer, name) => pointer?.screens?.[name] ?? pointer?.run;
+
+/** Sign in with the bot key; returns the session cookie and a JSON `get(path)` that sends it. */
+export async function signIn(base, botKey) {
+  const login = await fetch(`${base}/login/bot`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${botKey}` },
+  });
+  if (!login.ok) throw new Error(`bot sign-in answered ${login.status}`);
+  const cookie = (login.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+  const get = async (path) => {
+    const r = await fetch(`${base}${path}`, { headers: { cookie } });
+    return { status: r.status, body: r.ok ? await r.json().catch(() => null) : null };
+  };
+  return { cookie, get };
+}
 
 const MAX_REQUESTS = 100;
 const MAX_D1_ROWS = 100;
