@@ -10,6 +10,8 @@ Jobs that write through the ingest door are not reads and pass.
 Every workflow is classified (a Job or tool is named in MANUAL, none has a cron), and a reusable workflow never asks for more
 permission than its caller grants (GitHub then refuses the whole run).
 
+A step that pipes `stockpilot.platform` into another command runs under `shell: bash` (or `set -o pipefail`), so a failed Job fails the run.
+
 A job that uses the `models` environment (the Claude token) must be guarded to main, and ci.yml may not use it at all.
 """
 from pathlib import Path
@@ -174,6 +176,22 @@ def _production_reads(doc):
     return None
 
 
+_PIPE = re.compile(r"(?<![|\\])\|(?!\|)")
+
+
+def _pipefail_problems(name, doc):
+    """A step that pipes the platform runner into another command needs `shell: bash` (adds `-o pipefail`) or `set -o pipefail`.
+    GitHub's default `bash -e {0}` has none, so `| tee` hides a failed Job behind exit 0 (a green run over red Jobs, 7 Dec)."""
+    out = []
+    for job_id, job in (doc.get("jobs") or {}).items():
+        for step in (job.get("steps") or []) if isinstance(job, dict) else []:
+            run = str(step.get("run", ""))
+            piped = any("stockpilot.platform" in ln and _PIPE.search(ln.split("stockpilot.platform", 1)[1]) for ln in run.splitlines())
+            if piped and step.get("shell") != "bash" and "pipefail" not in run:
+                out.append(f"{name}: job {job_id} pipes stockpilot.platform without pipefail; add `shell: bash` to the step so a failed Job fails the run")
+    return out
+
+
 def check(files):
     """`files` maps a workflow file name to its YAML text. Returns a list of problems."""
     problems = []
@@ -213,6 +231,7 @@ def check(files):
             if name in MEASURE:
                 problems.extend(_measure_problems(name, doc, text))
         problems.extend(_schedule_problems(name, doc))
+        problems.extend(_pipefail_problems(name, doc))
         problems.extend(_permission_problems(name, doc, docs))
         if name not in EXEMPT and not ok:
             problems.append(f"{name}: triggers {sorted(got)}; only {allowed} is allowed")
