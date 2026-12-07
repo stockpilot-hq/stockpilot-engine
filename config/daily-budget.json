@@ -260,8 +260,8 @@
     "screen store": {
       "rows_read": 0,
       "rows_written": 0,
-      "kv_writes": 50,
-      "_why": "#408, #409 (ADR 0020): a platform run writes each screen it holds (market, ideas, events: about 3) and then the run pointer through the signed `POST /api/screens/put`, one KV write each, and only when a screen changed; at most about 50 KV writes a day. Overlay updates are in `overlays`"
+      "kv_writes": 200,
+      "_why": "#408, #409 (ADR 0020), #426: a platform run writes every screen it holds and then the run pointer through the signed `POST /api/screens/put`, one KV write each, only when a screen changed: 192 stock shards (`config/screens.json`) plus about 8 other screens and the pointer, so about 200 for the morning run (one run a day is planned; a rerun that changes a screen writes them all again, inside the free 1,000). Raising the shard count raises this line one for one. Overlay updates are in `overlays`"
     }
   },
   "overlays": {

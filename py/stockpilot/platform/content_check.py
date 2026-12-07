@@ -9,7 +9,7 @@ from .publish import ModelReader, table_years
 from .screens import _canonical, current_screens
 
 FIRST_FILE = "1994-11-03"  # the exchange's first daily file: a stock listed before it can have no older price
-SHARD_MAX_BYTES = 3_000_000  # a stock shard past this is a slow first open: raise `stock_shards` in config/screens.json
+SHARD_MAX_BYTES = 3_000_000  # a stock shard past this is a slow first open: raise `stock_shards` in config/screens.json (each shard is a KV write per published run: `jobs."screen store"` in config/daily-budget.json)
 BACKFILL_YEAR = 2006  # a store with no price file before this year (recordings, or before the backfill) has no history to check
 HISTORY_SLACK_DAYS = 30  # a stock may trade a month after its listing day, or be held at its first file's edge, without failing
 JUMP_LIMIT = 0.40  # an adjusted close that moves more than this in a day, with nothing to explain it, fails

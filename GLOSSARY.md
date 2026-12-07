@@ -219,7 +219,7 @@ _Avoid_: gold, view
 _Avoid_: stock file, chart file
 
 **Stock shard**:
-The screen `stock-NN` (`stock-NNN` from shard 100) that holds every section of the stocks whose symbol hashes to that number (crc32 modulo 128), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
+The screen `stock-NN` (`stock-NNN` from shard 100) that holds every section of the stocks whose symbol hashes to that number (crc32 modulo 192), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
 _Avoid_: stock bundle, chunk
 
 **Screen store**:

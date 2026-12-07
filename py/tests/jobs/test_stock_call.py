@@ -201,7 +201,7 @@ def test_the_platform_runs_the_job_after_its_prices_and_indices(recorded):
                                       start=REAL_START, end=REAL_END)}
     assert reports["stock_call"].ok, reports["stock_call"].error
     assert reports["stock_call"].sections_built == 30
-    assert screen(recorded[0], "stock-118")["body"]["stocks"]["TCS"]["call"]["symbol"] == "TCS"
+    assert screen(recorded[0], "stock-54")["body"]["stocks"]["TCS"]["call"]["symbol"] == "TCS"
 
 
 def test_a_job_that_finds_a_thin_fitted_forecast_fails_instead_of_publishing_it(monkeypatch, recorded):

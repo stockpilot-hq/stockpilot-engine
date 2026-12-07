@@ -3,7 +3,7 @@
 // both languages make the same text. A new key format is added here and nowhere else (keys.test.ts scans for strays).
 import screensConfig from "../../../config/screens.json" with { type: "json" };
 
-/** `{name}` is filled by the caller. `stockShard` is the shard of a stock, 0 to 127: the name of its screen is `stock-NN`, or `stock-NNN` from shard 100. */
+/** `{name}` is filled by the caller. `stockShard` is the shard of a stock, 0 to 191: the name of its screen is `stock-NN`, or `stock-NNN` from shard 100. */
 export const KEY_FORMATS = {
   screen: "screen:{run}:{name}",
   runPointer: "pointer:run",
@@ -38,7 +38,7 @@ export const newsDayOverlayName = (day: string) => `news.${day}`;
 export const analyseOverlayName = (symbol: string) =>
   `analyse.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
 
-/** How many bundles the stocks are hash-sharded into (spec #394; 128 since #435). One number in `config/screens.json`, read here and by the Jobs. */
+/** How many bundles the stocks are hash-sharded into (spec #394; 192 since #426: a shard stays under 60% of the content check's 3 MB). One number in `config/screens.json`, read here and by the Jobs. */
 export const STOCK_SHARDS: number = screensConfig.stock_shards;
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {

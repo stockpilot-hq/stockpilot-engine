@@ -31,13 +31,13 @@ def test_the_chart_of_a_recorded_stock_ends_on_the_last_real_close(real_run):
     assert chart["d"] == sorted(chart["d"]) and len(set(chart["d"])) == len(chart["d"])
     assert all(len(chart[k]) == len(chart["d"]) for k in ("o", "h", "l", "c", "v", "ma50", "ma200"))
     recent = [r["date"].isoformat() for r in raw[-stock_chart.DAILY_DAYS :]]
-    assert chart["d"][-len(recent) :] == recent  # every one of the last 500 trading days, one candle each
+    assert chart["d"][-len(recent) :] == recent  # every one of the last 260 trading days, one candle each
 
 
 def test_old_days_are_weekly_candles_that_keep_the_week_s_range_and_volume(real_run):
     store, _ = real_run
     raw = prices_of(store, "RELIANCE")
-    chart = stock_chart.chart_of(raw, daily_days=100)
+    chart = stock_chart.chart_of(raw, daily_days=100, weekly_days=10_000)
     old = chart["d"][:-100]
     assert old and len({stock_chart.iso_week(d) for d in old}) == len(old), "one candle per week before the daily stretch"
     assert chart["d"][-100:] == [r["date"].isoformat() for r in raw[-100:]]
@@ -51,7 +51,7 @@ def test_a_chart_with_every_recorded_day_fits_a_part_with_room_for_twenty_years(
     store, _ = real_run
     chart = built(store)["chart"]["RELIANCE"]
     year = len(json.dumps(chart, separators=(",", ":"))) / len(chart["d"]) * 1.0
-    assert year * (stock_chart.DAILY_DAYS + 20 * 52) < 200_000
+    assert year * (stock_chart.DAILY_DAYS + stock_chart.WEEKLY_DAYS / 5 + 30 * 12) < 200_000
 
 
 def test_the_head_names_the_stock_and_gives_its_last_two_closes(real_run):
