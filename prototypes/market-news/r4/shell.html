@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market and News, round 4</title>
+<meta name="description" content="Clickable prototype, round 4: four ways to show the market block over the news list, and three ways to show a stock's numbers. Production theme.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700;800&display=swap">
+<style>
+__TOKENS__
+__CSS__
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div class="shell">
+  <nav class="rail" aria-label="Main menu"><div class="brand"><i>S</i><span>stockpilot</span></div><div id="railnav" style="display:flex;flex-direction:column;gap:4px"></div></nav>
+  <header class="top" id="top"></header>
+  <main class="page" id="page">
+    <div id="mblock"></div>
+    <div class="lp" id="lp" data-open="list">
+      <nav class="lp-list" id="list" aria-label="Stories and stocks"></nav>
+      <section class="lp-pane" id="pane" aria-label="Details"></section>
+    </div>
+  </main>
+  <nav class="bar" id="bar" aria-label="Main menu"></nav>
+</div>
+<script>
+const D=__DATA__;
+__JS__
+</script>
+</body>
+</html>
