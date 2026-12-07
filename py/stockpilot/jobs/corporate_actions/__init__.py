@@ -48,26 +48,32 @@ COLUMNS = {"symbol": "string", "isin": "string", "ex_date": "date", "record_date
            "amount": "float64", "share_factor": "float64", "face_value": "float64", "source": "string", "known_from": "date"}
 OUTPUT = Output(table="corporate_actions", key=("isin", "ex_date", "subject"), columns=COLUMNS, revisable=True)
 
-_RS = re.compile(r"\b(?:rs|re)\b\.?\s*([\d.]+)", re.IGNORECASE)  # NSE writes both "Rs 5" and "Re. 1"
+_RS = re.compile(r"\b(?:rs|re)(?![a-z])\.?\s*-?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)  # NSE writes "Rs 5", "Re. 1" and "Rs. - 2.80"
 _BONUS = re.compile(r"bonus\s+(\d+)\s*:\s*(\d+)", re.IGNORECASE)
-_SPLIT = re.compile(r"from\s+rs\.?\s*([\d.]+).*?to\s+rs\.?\s*([\d.]+)", re.IGNORECASE)
+_SPLIT = re.compile(r"\b(?:rs|re)(?![a-z])\.?\s*(\d+(?:\.\d+)?)\D*?\bto\s+(?:rs|re)(?![a-z])\.?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)  # "From Rs 10 To Re 1", "Fv Split Rs.10/- To Rs.2"
 
 
 def _number(text: str) -> float:
-    return float(text.rstrip("."))
+    return float(text)
+
+
+def _bonus_factor(s: str) -> float | None:
+    m = _BONUS.search(s)
+    return (int(m[1]) + int(m[2])) / int(m[2]) if m and int(m[2]) else None
 
 
 def read_subject(subject: str) -> tuple[str, float | None, float | None]:
     """(kind, cash per share, share factor) from the exchange's subject text."""
-    s = subject or ""
+    s = re.sub(r"\.{2,}", ".", subject or "")  # the exchange types "Re 0..30" and "Rs 62..50"
+    if re.search(r"split|sub-?division", s, re.IGNORECASE) and (m := _SPLIT.search(s)) and _number(m[2]):
+        bonus = _bonus_factor(s) or 1.0  # "Bonus 1:1/Face Value Split From Rs 10 To Re 1": both happen on the one ex-date
+        return "split", None, round(_number(m[1]) / _number(m[2]) * bonus, 6)  # before the dividend branch: "Interim Div - Rs 6/- + Face Value Split From Rs 10 To Re 1" is a split
     if re.search(r"dividend", s, re.IGNORECASE):
         return "dividend", round(sum(_number(a) for a in _RS.findall(s)), 4) or None, None
-    if m := _BONUS.search(s):
-        new, held = int(m[1]), int(m[2])
-        return "bonus", None, (new + held) / held if held else None
+    if _BONUS.search(s):
+        return "bonus", None, _bonus_factor(s)
     if re.search(r"split|sub-?division", s, re.IGNORECASE):
-        m = _SPLIT.search(s)
-        return "split", None, round(_number(m[1]) / _number(m[2]), 6) if m and _number(m[2]) else None
+        return "split", None, None  # no face values in the subject: a split whose ratio the exchange did not write
     if re.search(r"buy\s*back", s, re.IGNORECASE):
         return "buyback", None, None
     if re.search(r"rights", s, re.IGNORECASE):

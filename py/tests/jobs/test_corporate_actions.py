@@ -144,3 +144,43 @@ def test_a_429_stops_the_backfill_and_keeps_the_years_that_arrived(store):
     assert len(nse.calls) == 31 and any("429" in g.reason for g in rep.gaps)
     assert ("INE000A01001", "2007-01-20", "dividend") in newest(store)  # 2007 arrived before the halt
     assert ("INE000A01001", "2026-03-14", "dividend") not in newest(store)  # the last year was never asked
+
+
+@pytest.mark.parametrize("subject, cash", [
+    ("Annual General Meeting/Dividend - Re 0..30 Per Share", 0.30),  # the exchange's typo: a doubled point
+    ("Annual General Meeting/Dividend - Rs 62..50/- Per Share", 62.50),
+    ("Annual General Meeting/Dividend Rs. - 2.80/- Per Share", 2.80),  # a dash between the rupee sign and the number
+    ("Interim Dividend - Rs 4.50 Per Share", 4.50),
+])
+def test_a_misspelt_dividend_amount_is_read_not_a_crash(subject, cash):
+    assert corporate_actions.read_subject(subject) == ("dividend", cash, None)
+
+
+@pytest.mark.parametrize("subject, factor", [
+    ("Face Value Split (Sub-Division) - From Rs 2/- Per Share To Re 1/- Per Share", 2.0),
+    ("Face Value Split From Rs 10 To Re 1", 10.0),  # the new face value is "Re 1", not "Rs"
+    ("Fv Split Rs.10 To Rs.2", 5.0),  # no "From"
+    ("Agm/Fv Split Rs10 To Rs2", 5.0),
+    ("Fv Split Rs.10/- To Rs.2/Rd Revised", 5.0),
+    ("Fv Split Rs.10/- To Re.1/", 10.0),
+    (" Interim Div - Rs 6/- Per Share + Face Value Split (Sub-Division) - From Rs 10/- Per Share To Re 1/- Per Share ", 10.0),  # the split, not the 6, is the ratio
+])
+def test_a_face_value_split_in_any_of_the_exchanges_wordings_gives_its_share_factor(subject, factor):
+    assert corporate_actions.read_subject(subject)[::2] == ("split", factor)
+
+
+def test_a_bonus_and_split_in_one_subject_multiply():
+    assert corporate_actions.read_subject(" Bonus 1:1/Face Value Split (Sub-Division) - From Rs 10/- Per Share To Re 1/- Per Share") == ("split", None, 20.0)
+    assert corporate_actions.read_subject("Annual General Meeting/Bonus 2:1/Face Value Split From Rs.10/- To Re.1/-") == ("split", None, 30.0)
+
+
+def test_a_split_with_no_face_values_stays_a_split_without_a_factor():
+    assert corporate_actions.read_subject("Div/Entitlement In Ciba Speciality Chemicals(I) Ltd/Sub-Division Of Equity Shares") == ("split", None, None)
+
+
+def test_a_bad_subject_never_fails_the_whole_job(store):
+    bad = [{"symbol": "ALPHA", "isin": "INE000A01001", "exDate": "20-Jan-2007", "recDate": "21-Jan-2007", "faceVal": "10", "subject": "Dividend Rs. - 2.80/-", "series": "EQ"},
+           {"symbol": "ALPHA", "isin": "INE000A01001", "exDate": "21-Jan-2007", "recDate": "21-Jan-2007", "faceVal": "10", "subject": "Dividend Rs. - To Be Announced", "series": "EQ"}]
+    rep = go(store, NseFixture(rows=bad), "1996-01-01", DAY)
+    assert rep.ok, rep.error
+    assert {(r["kind"], r["amount"]) for r in history(store)} == {("dividend", 2.8), ("dividend", None)}
