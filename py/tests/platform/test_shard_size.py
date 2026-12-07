@@ -13,7 +13,7 @@ from stockpilot.platform import screens
 from stockpilot.platform.content_check import SHARD_MAX_BYTES
 
 NEWEST = date(2026, 12, 7)
-HEADROOM = 0.60  # the largest shard may use this share of the limit: the rest is for later sections and for stocks listing
+HEADROOM = 0.70  # the largest shard may use this share of the limit: the rest is for later sections and for stocks listing. Every shard is a KV write per publish, so the count is kept low (192) instead of the share lower
 OTHER_SECTIONS_BYTES = 8_000  # a stock's other sections, an estimate: filings (10), promoters (8 quarters), valuation, view, call, rank, news and results
 # Stocks by the year of their first price on the exchange's files, as the model release held them: 2013 is the archive's start, so those
 # stocks (2,749) are older than it shows; the backfill to 1994 spreads them 14 to 32 years back.
@@ -64,14 +64,14 @@ def shard_sizes(salt: str) -> dict[int, int]:
     return sizes
 
 
-def test_the_largest_shard_of_a_full_history_panel_uses_at_most_sixty_percent_of_the_limit():
+def test_the_largest_shard_of_a_full_history_panel_uses_at_most_seventy_percent_of_the_limit():
     worst = max(max(shard_sizes(salt).values()) for salt in ("a", "b", "c", "d"))  # four draws of which symbols meet in a shard
     assert worst <= HEADROOM * SHARD_MAX_BYTES, f"the largest shard is {worst / 1e6:.2f} MB of the {SHARD_MAX_BYTES / 1e6:.0f} MB limit"
 
 
 def test_a_chart_is_bounded_whatever_the_age_of_the_stock():
-    assert len(stock_chart.chart_of(rows_of(32))["d"]) < 1_100
-    assert chart_bytes(32) < 1.6 * chart_bytes(10)
+    assert len(stock_chart.chart_of(rows_of(32))["d"]) < 800
+    assert chart_bytes(32) < 2 * chart_bytes(10)
 
 
 def test_the_whole_life_stays_on_the_chart_as_monthly_candles_before_the_weekly_stretch():

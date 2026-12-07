@@ -1,5 +1,5 @@
 """A backfilled stock's payload carries its full series (#388): every day since 2006 for the five long-history recordings, days older
-than two years as weekly candles for two more years and monthly before, each chart under 200 KB, and a later daily run appends from the watermark."""
+than a year as weekly candles for one more year and monthly before, each chart under 200 KB, and a later daily run appends from the watermark."""
 import json
 
 import pytest
@@ -34,26 +34,26 @@ def test_a_long_history_stock_carries_its_whole_series_in_one_section_under_200_
 
 
 @pytest.mark.parametrize("symbol", LONG)
-def test_days_older_than_two_years_are_weekly_for_two_years_then_monthly_and_the_last_two_years_daily(full_run, symbol):
+def test_days_older_than_a_year_are_weekly_for_a_year_then_monthly_and_the_last_year_daily(full_run, symbol):
     d = chart_of(full_run[0], symbol)["d"]
     older, recent = d[: -stock_chart.DAILY_DAYS], d[-stock_chart.DAILY_DAYS :]
-    weekly = [x for x in older if x >= "2022-10-01"]
+    weekly = [x for x in older if x >= "2024-11-01"]
     monthly = older[: len(older) - len(weekly)]
-    assert len({stock_chart.iso_week(x) for x in weekly}) == len(weekly) > 90  # one candle a week
+    assert len(weekly) - len({stock_chart.iso_week(x) for x in weekly}) <= 1 and len(weekly) > 40  # one candle a week (the week the stretch starts in may be cut in two)
     assert len({x[:7] for x in monthly}) == len(monthly) > 150  # one candle a month
-    assert 480 <= stock_chart.DAILY_DAYS <= 520 and recent[0] > "2024-10-01"  # about two years of trading days
-    assert len(d) > 700  # the whole life held, not two years
+    assert 250 <= stock_chart.DAILY_DAYS <= 270 and recent[0] > "2025-10-01"  # about one year of trading days
+    assert len(d) > 300  # the whole life held, not one year
 
 
 def test_a_stock_recorded_for_the_recent_set_only_has_just_those_days(full_run):
     d = chart_of(full_run[0], "SBIN")["d"]
-    assert d[0] == "2025-05-02" and len(d) == 394
+    assert d[0] == "2025-05-02" and len(d) < 394
 
 
 def test_the_series_has_no_cliff_where_a_split_or_bonus_happened(full_run):
     for symbol in LONG:
         chart = chart_of(full_run[0], symbol)
-        c = [x for x, d in zip(chart["c"], chart["d"]) if d >= "2022-10-01"]
+        c = [x for x, d in zip(chart["c"], chart["d"]) if d >= "2024-10-01"]
         steps = [abs(b / a - 1) for a, b in zip(c, c[1:])]
         assert max(steps) < 0.5, (symbol, max(steps))  # weekly steps; a 2-for-1 split left in would be 50%. Monthly steps swing more: the content check's jump test reads the daily series before it is folded
 

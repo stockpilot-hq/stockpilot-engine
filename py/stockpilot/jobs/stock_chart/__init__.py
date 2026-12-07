@@ -2,7 +2,7 @@
 `prices_raw` and the master list; no source and no table of its own. The chart is the stock's whole price history with
 splits and bonuses taken out, even one the exchange's file leaves uncorrected (the latest candle is the real price), the 50- and 200-day averages and the
 close of the Nifty 50 and of the stock's sector index on each day (the browser draws strength against them); the last
-`DAILY_DAYS` trading days are daily candles, the `WEEKLY_DAYS` before them weekly and everything older monthly, so a chart is bounded at any age (about 1,000 points, 70 KB at 30 years) and a stock shard of about 25 stocks stays well under the 3 MB limit (ADR 0020).
+`DAILY_DAYS` trading days are daily candles, the `WEEKLY_DAYS` before them weekly and everything older monthly, so a chart is bounded at any age (about 650 points, 50 KB at 30 years) and a stock shard of about 31 stocks stays well under the 3 MB limit (ADR 0020).
 A Job on the platform (ADR 0018)."""
 import math
 from bisect import bisect_right
@@ -22,8 +22,8 @@ AFTER = ("prices_nse", "master", "indices")
 SOURCES: list = []
 OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 
-DAILY_DAYS = 500  # trading days kept as daily candles
-WEEKLY_DAYS = 500  # the trading days before those kept as weekly candles; older days are monthly
+DAILY_DAYS = 260  # trading days kept as daily candles
+WEEKLY_DAYS = 250  # the trading days before those kept as weekly candles; older days are monthly
 MA_DAYS = {"ma50": 50, "ma200": 200}  # the 50- and 200-day averages, in trading days
 BENCHMARK = "Nifty 50"
 # The NSE sector index each Industry of the master list (the Nifty Total Market list's) belongs to; the others have no index of their own.
