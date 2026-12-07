@@ -43,6 +43,9 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code
       - run: uv sync --frozen --project py
       - uses: ./.github/actions/contract
+      # The time boxes (#416): a Job past 25 minutes is failed as timed out and the rest go on; the run past 60 dumps every stack and
+      # exits non-zero; the step's own limit is the last net. The run itself takes about 10 minutes.
       - name: Run the Jobs
         shell: bash
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs "${JOBS}" | tee -a "$GITHUB_STEP_SUMMARY"
+        timeout-minutes: 70
+        run: uv run --frozen --project py python -m stockpilot.platform --jobs "${JOBS}" --job-minutes 25 --run-minutes 60 | tee -a "$GITHUB_STEP_SUMMARY"

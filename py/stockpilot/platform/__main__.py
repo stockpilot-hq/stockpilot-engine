@@ -1,5 +1,6 @@
 """python -m stockpilot.platform --jobs a,b --from D --to D [--leg i/n | --merge]: the entry the run.yml workflow calls."""
 import argparse
+import faulthandler
 import importlib
 import os
 import sys
@@ -41,6 +42,23 @@ def run_runtime(names: list[str], door, **args) -> bool:
     return ok
 
 
+def arm_budget(seconds: float) -> None:
+    """The whole run's time box: past it, every thread's stack goes to stderr and the process exits non-zero, so a hang names where it
+    sits (the 6 Dec morning run sat 90 minutes with nothing in its log) and the step ends before the workflow's own limit."""
+    faulthandler.dump_traceback_later(seconds, exit=True)
+
+
+def finish(code: int) -> None:
+    """Flush and leave at once. A normal exit waits for every thread and native library to finish; this run's report is already out."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
+def _told(report) -> None:
+    print(f"{'ok  ' if report.ok else 'FAIL'} {report.name} in {report.seconds:.1f}s", file=sys.stderr, flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="stockpilot.platform")
     ap.add_argument("--jobs", default="prices_nse", help="comma list of Jobs and groups in config/jobs.json (the morning run is `--jobs morning`)")
@@ -54,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--symbols", default="", help="comma list of NSE symbols for per-stock sources (default: every listed stock on the master list)")
     ap.add_argument("--ensure-releases", action="store_true", help="create every raw release the run writes, then stop (the plan job, before the legs)")
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--job-minutes", type=float, default=0, help="a platform Job still running after this long is failed as timed out and the rest go on (0: no limit, for backfills)")
+    ap.add_argument("--run-minutes", type=float, default=0, help="the whole run's time box: past it the stacks are dumped and the run exits non-zero (0: no limit)")
     ap.add_argument("--local", default=None, help="a folder to use instead of GitHub releases (full local run)")
     a = ap.parse_args(argv)
     try:
@@ -61,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     except registry.Unregistered as err:
         ap.error(str(err))
     on_platform, on_runtime = split(names)
+    if a.run_minutes:
+        arm_budget(a.run_minutes * 60)
     if a.plan:
         print(f"environment={registry.environment_for(names)}\nfetches={'true' if on_platform else 'false'}")
         return 0
@@ -83,7 +105,8 @@ def main(argv: list[str] | None = None) -> int:
         sink = DoorSink(JobClient(door), f"platform-{ist_now():%Y%m%d%H%M%S}")
     ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None)
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
-                  workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols)
+                  workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
+                  job_seconds=a.job_minutes * 60 or None, progress=_told)
     print(render(reports))
     content = content_check.problems(store, a.end or ist_now().date().isoformat(), set(names)) if sink is not None and on_platform else []  # a run that publishes is checked on what it left
     for problem in content:
@@ -92,4 +115,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    finish(main())

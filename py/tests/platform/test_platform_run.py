@@ -1,5 +1,6 @@
 """The Job platform through its one seam: run(jobs, ...) against a fake source and a local release store."""
 import json
+import time
 
 import pytest
 from fakes_platform import FakeSource, feed_job, ok
@@ -117,6 +118,33 @@ def test_one_failing_job_leaves_the_unrelated_one_green_and_blocks_its_dependent
     assert not reps["bad"].ok and "transform blew up" in reps["bad"].error
     assert not reps["child"].ok and "bad" in reps["child"].error
     assert "bad_t.parquet" not in store.assets("model")
+
+
+def _stuck(job, seconds):
+    """The same Job, its transform stuck (a socket that never answers) for `seconds`."""
+    return type(job)(job.name, job.sources, lambda raw: (time.sleep(seconds), job.transform(raw))[1], job.output, job.after)
+
+
+def test_a_job_past_its_time_is_failed_and_named_and_the_rest_of_the_run_goes_on(store):
+    jobs = [_stuck(feed_job("stuck"), 5), feed_job("good"), feed_job("child", after=("stuck",))]
+    t0 = time.monotonic()
+    reps = {r.name: r for r in go(jobs, store, FakeSource(GOOD), job_seconds=0.3)}
+    assert time.monotonic() - t0 < 3  # the run did not wait for the stuck Job
+    assert not reps["stuck"].ok and "timed out" in reps["stuck"].error
+    assert reps["good"].ok and reps["good"].rows_written == 2
+    assert not reps["child"].ok and "stuck" in reps["child"].error
+    assert "stuck_t.parquet" not in store.assets("model")
+
+
+def test_no_time_limit_by_default_so_a_long_backfill_is_not_cut(store):
+    [rep] = go([_stuck(feed_job("slow"), 0.4)], store, FakeSource(GOOD))
+    assert rep.ok
+
+
+def test_each_finished_job_is_told_as_it_ends(store):
+    told = []
+    go([feed_job("a"), feed_job("b", after=("a",))], store, FakeSource(GOOD), progress=told.append)
+    assert [r.name for r in told] == ["a", "b"] and all(r.ok for r in told)
 
 
 def test_dependency_order(store):

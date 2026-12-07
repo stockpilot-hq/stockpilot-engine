@@ -56,3 +56,44 @@ def test_runtime_jobs_run_each_with_the_subject_and_one_failure_does_not_stop_th
     assert ok is False
     assert seen == [("feeds", "ABC"), ("analyse", "ABC")]
     assert [(r["job"], r["outcome"]) for r in reports] == [("feeds", "error"), ("analyse", "ok")]
+
+
+def _py(code: str, timeout=30):
+    import subprocess
+
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=timeout)
+
+
+def test_the_process_ends_when_main_ends_even_if_something_else_is_still_alive():
+    """The 6 Dec morning run printed its report and then never exited (90 minutes). `finish` flushes and leaves at once, whatever else is alive."""
+    done = _py(
+        "import threading, time\n"
+        "from stockpilot.platform.__main__ import finish\n"
+        "threading.Thread(target=time.sleep, args=(600,)).start()\n"  # a thread that would keep a normal exit waiting
+        "print('report line')\n"
+        "finish(3)\n",
+        timeout=20,
+    )
+    assert done.returncode == 3 and done.stdout == "report line\n"
+
+
+def test_a_run_over_its_budget_dumps_where_it_is_stuck_and_exits():
+    done = _py(
+        "import time\n"
+        "from stockpilot.platform.__main__ import arm_budget\n"
+        "arm_budget(0.5)\n"
+        "print('started', flush=True)\n"
+        "time.sleep(60)\n",
+        timeout=20,
+    )
+    assert done.returncode != 0 and "started" in done.stdout
+    assert "most recent call first" in done.stderr and "line 5 in <module>" in done.stderr  # the stack of the stuck thread, down to the line
+
+
+def test_budget_flags_default_to_off_so_backfills_are_not_cut(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(cli, "arm_budget", lambda s: seen.setdefault("run", s))
+    cli.main(["--jobs", "prices_nse", "--plan"])
+    assert seen == {}
+    cli.main(["--jobs", "prices_nse", "--plan", "--run-minutes", "60"])
+    assert seen == {"run": 3600}
