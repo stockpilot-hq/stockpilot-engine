@@ -52,7 +52,8 @@ class Window:
 @dataclass(frozen=True)
 class Source:
     """`urls` is a list of urls, or a function of the Window yielding urls or Items. Two other ways to name files:
-    `symbol_urls(symbol, window)` is asked for every stock on the master list (or the run's own symbol list), and
+    `symbol_urls(symbol, window)` is asked for every stock on the master list (or the run's own symbol list), `batch_urls(symbols, window)` once
+    with all of them (a source that answers many stocks in one call, such as Yahoo's quotes), and
     `follow(fetched, window)` names files found inside the answers of the sources listed before it (`fetched` is {source: [Raw]})."""
 
     name: str
@@ -62,11 +63,17 @@ class Source:
     first_day: str | None = None  # the earliest day the source has files for: a run with no `from` and no watermark starts at the earliest of its Job's sources
     last_day: str | None = None  # the latest day it has files for (an index NSE stopped): a run whose window starts after it asks nothing of it
     symbol_urls: Callable[[str, Window], Iterable[str | Item]] | None = None
+    batch_urls: Callable[[list[str], Window], Iterable[str | Item]] | None = None
     follow: Callable[[Mapping[str, list], Window], Iterable[Item]] | None = None
     # A source that needs a session (a cookie and a crumb) before it answers: `signin(get)` makes one with `get(url, headers=None)` (paced, one
     # request) and returns a Session. The client signs in once, rides the Session on every request and signs in again after a 401. The raw layer
     # keeps the Item's url without the Session, so a stored file's name never holds a crumb.
     signin: Callable[[Callable[..., object]], Session] | None = None
+
+    @property
+    def per_stock(self) -> bool:
+        """Whether the run hands this source the list of stocks (the master list's, or the run's own)."""
+        return bool(self.symbol_urls or self.batch_urls)
 
     def items(self, window: Window, symbols: Iterable[str] = (), fetched: Mapping[str, list] | None = None) -> list[Item]:
         if self.last_day and window.start > self.last_day:
@@ -75,6 +82,8 @@ class Source:
             got = self.follow(fetched or {}, window)
         elif self.symbol_urls:
             got = [i for s in symbols for i in self.symbol_urls(s, window)]
+        elif self.batch_urls:
+            got = self.batch_urls(list(symbols), window)
         else:
             got = self.urls(window) if callable(self.urls) else self.urls
         return [i if isinstance(i, Item) else Item(i, window.end) for i in got]

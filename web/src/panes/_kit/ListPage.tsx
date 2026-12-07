@@ -1,5 +1,6 @@
 // One list page shape for Ideas, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { clock } from "../../format";
 import { AsOfLine } from "../../panekit/asof";
 import { usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
@@ -129,6 +130,11 @@ export function ListPage({
           <AsOfLine />
           {sub ? <p>{sub}</p> : null}
           {updated ? <p className="k-note">{updated}</p> : null}
+          {prices?.at ? (
+            <p className="k-note" data-testid="prices-live">
+              {t("_kit.pricesLive").replace("{time}", clock(prices.at))}
+            </p>
+          ) : null}
         </div>
         {actions}
       </header>

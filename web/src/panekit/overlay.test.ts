@@ -45,6 +45,16 @@ describe("priceNow", () => {
     });
     expect(priceNow(head, "AAA", { ...prices, as_of: "2026-12-03" })?.close).toBe(11);
   });
+  it("carries the time of a live quote, so the screen can say how old it is", () => {
+    const live = { ...prices, at: "2026-12-04T11:45:00+05:30" };
+    expect(priceNow(head, "AAA", live)).toEqual({
+      as_of: "2026-12-04",
+      close: 11,
+      prev_close: 10,
+      at: "2026-12-04T11:45:00+05:30",
+    });
+    expect(priceNow(head, "AAA", prices)).not.toHaveProperty("at");
+  });
   it("keeps the screen's price when the overlay is older, absent or has no such stock", () => {
     expect(priceNow(head, "AAA", { ...prices, as_of: "2026-12-02" })).toEqual(head);
     expect(priceNow(head, "AAA", null)).toEqual(head);

@@ -35,7 +35,7 @@ export function useOverlay<S extends z.ZodType>(name: string, schema: S, pollMs 
   }).data;
 }
 
-export type Price = { as_of: string; close: number; prev_close: number | null };
+export type Price = { as_of: string; close: number; prev_close: number | null; at?: string };
 
 /** A stock's price now: the prices overlay's when it is of the screen's day or later, else the screen's own. */
 export function priceNow<P extends Price>(
@@ -45,7 +45,12 @@ export function priceNow<P extends Price>(
 ): P | Price {
   const latest = overlay?.prices[symbol];
   if (!overlay || !latest || overlay.as_of < screenPrice.as_of) return screenPrice;
-  return { as_of: overlay.as_of, close: latest.close, prev_close: latest.prev_close };
+  return {
+    as_of: overlay.as_of,
+    close: latest.close,
+    prev_close: latest.prev_close,
+    ...(overlay.at ? { at: overlay.at } : {}),
+  };
 }
 
 /** The prices overlay, kept fresh. */

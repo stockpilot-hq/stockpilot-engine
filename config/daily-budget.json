@@ -193,6 +193,14 @@
       "_why": "#456: the weekly group (one run a week): three one-year windows of the exchange's shareholding filings (three NSE calls, 1.1 s apart, about 7,000 filings each). Its `shareholding` model table (one row a stock and quarter, a revisable release asset) is no D1 row; its `promoters` section (at most 8 quarters, under 700 bytes a stock) goes into the stock shard screens: one KV write a week, no database row. The run record and health report are the Job runtime's, counted in 'run records'",
       "kv_writes": 1
     },
+    "quotes": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_writes": 24,
+      "_why": "#449: quotes.yml runs this Job every 15 minutes from 09:35 to 15:20 IST on weekdays (24 runs a day, GitHub Actions, about 5 minutes each, so about 120 minutes a day, free for a public repository). Yahoo's delayed quotes, 20 stocks a call and one call a second (about 130 calls a run), into the `quotes` model table (one row a stock, a release asset written only when the quotes changed: no D1 row) and the `prices` overlay (counted in `overlays`: one KV write a run, none when no quote changed). The kv_writes here are the Job's health report, one KV write a run (the Worker reads the line first: 24 KV reads, under 1% of the free day). Nothing reads production, no screen is built and no stock shard is loaded (`--refresh`). A run that gets under half the stocks fails and writes nothing, so the screens keep the last close and its date",
+      "kv_reads": 24
+    },
     "corporate_actions": {
       "platform": true,
       "rows_read": 0,
@@ -259,12 +267,12 @@
   "overlays": {
     "_why": "#399: an overlay is one small bundle per update (ADR 0023): one KV write through the signed `POST /api/screens/put`, no D1 row. Reads are the `pointer` route's, one KV read each. #458: a Market open counts two more pointer reads for the Past news (the day list, then the picked day), so every open is assumed to look at one day.",
     "prices": {
-      "per_day": 5,
+      "per_day": 29,
       "rows_read": 0,
       "rows_written": 0,
       "kv_reads": 0,
       "kv_writes": 1,
-      "_why": "#412: the latest price of every stock, written after the screens when a platform run changed them (the morning run, a rerun or two)"
+      "_why": "#412: the latest price of every stock, written after the screens when a platform run changed them (the morning run, a rerun or two). #449: and by the 15-minute quotes run in market hours (at most 24 a day, none when no quote changed). Browsers poll it every 60 s while a screen is open (the `pointer` route, one KV read each): two open desktop tabs for a trading day are about 720 KV reads, under 1% of the free day"
     },
     "news_day": {
       "per_day": 60,

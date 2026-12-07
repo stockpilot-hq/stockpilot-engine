@@ -11,6 +11,7 @@
   "uStocks": "stocks",
   "undo": "Undo",
   "backSnooze": "Back from snooze",
+  "pricesLive": "Prices about 15 minutes delayed, {time}.",
   "all": "All",
   "twoViews": "Two views",
   "modelLine": "Model: {word}, {day}"
