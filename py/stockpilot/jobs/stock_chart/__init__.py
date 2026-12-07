@@ -16,6 +16,7 @@ import pyarrow.compute as pc
 from stockpilot.jobs.prices_nse import PRICED_SERIES
 from stockpilot.jobs.stock_chart.adjust import adjust, adjustment, split_ratio  # noqa: F401  (stock_call and the content check read these here)
 from stockpilot.platform.job import Output, Section
+from stockpilot.platform.publish import is_in
 
 AFTER = ("prices_nse", "master", "indices")
 SOURCES: list = []
@@ -137,8 +138,8 @@ def stocks_by_isin(model):
     a price to chart, call or rank."""
     t = model.table("prices_raw", COLUMNS)
     master = model.table("master", ["isin", "kind"])
-    stocks = pa.array(master.filter(pc.is_in(master["kind"], value_set=pa.array(INSTRUMENT_KINDS)))["isin"].to_pylist() if master.num_rows else [], pa.string())
-    t = t.filter(pc.and_(pc.is_in(t["series"], value_set=pa.array(PRICED_SERIES)), pc.is_in(t["isin"], value_set=stocks)))
+    stocks = master.filter(is_in(master["kind"], INSTRUMENT_KINDS))["isin"].to_pylist()
+    t = t.filter(pc.and_(is_in(t["series"], PRICED_SERIES), is_in(t["isin"], stocks)))
     if t.num_rows == 0:
         return
     t = t.sort_by([("isin", "ascending"), ("date", "ascending")])
@@ -200,7 +201,7 @@ def index_closes(model) -> dict[str, dict[str, float]]:
     t = model.table("index_levels", ["date", "index", "close"])
     if not t.num_rows:
         return {}
-    t = t.filter(pc.is_in(t["index"], value_set=pa.array([BENCHMARK, *set(SECTOR_INDEX.values())], type=pa.string())))  # not the other ~150 indices
+    t = t.filter(is_in(t["index"], [BENCHMARK, *set(SECTOR_INDEX.values())]))  # not the other ~150 indices
     out: dict[str, dict[str, float]] = {}
     for d, name, close in zip(t["date"].to_pylist(), t["index"].to_pylist(), t["close"].to_pylist()):
         out.setdefault(name, {})[str(d)] = close

@@ -14,12 +14,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
-import pyarrow as pa
-import pyarrow.compute as pc
 
 from stockpilot.jobs.movers import LIQUIDITY_FLOOR
 from stockpilot.jobs.stock_call import method
 from stockpilot.jobs.stock_chart import SECTOR_INDEX
+from stockpilot.platform.publish import is_in
 
 from .framework import Family, Method, family_score, vote
 
@@ -61,7 +60,7 @@ def build_context(model, panel: method.Panel, industry: list[str]) -> Context:
     """The sector indices and flows of the model tables laid on the panel's days. `industry` is each panel stock's Industry."""
     wanted = sorted({SECTOR_INDEX[i] for i in industry if i in SECTOR_INDEX})
     levels = model.table("index_levels", ["date", "index", "close"])
-    levels = levels.filter(pc.is_in(levels["index"], value_set=pa.array(wanted, type=pa.string())))
+    levels = levels.filter(is_in(levels["index"], wanted))
     by_index: dict[str, dict[str, float]] = {}
     for d, name, close in zip(levels["date"].to_pylist(), levels["index"].to_pylist(), levels["close"].to_pylist()):
         by_index.setdefault(name, {})[str(d)] = close
