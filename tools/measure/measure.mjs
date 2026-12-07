@@ -12,6 +12,8 @@ const IMMUTABLE = "immutable";
 
 /** Pure: the opens, in order. Each is read cold, then warm at the same address; the pointer's warm read is conditional on its ETag. */
 export function openPlan(run, shard) {
+  // The shard comes from a dispatch input and rides with the bot cookie: only a stock shard name may reach the URL.
+  if (!/^stock-\d{2,3}$/.test(shard)) throw new Error("shard must look like stock-00");
   const twice = (name, path) => [
     { label: `${name} cold`, path },
     { label: `${name} warm`, path },

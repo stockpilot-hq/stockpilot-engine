@@ -31,6 +31,9 @@ describe("openPlan", () => {
       expect(plan.filter((p) => p.path.includes(what)).length, what).toBe(2);
     expect(plan.map((p) => p.path)).toContain("/api/screen/r7/stock-42");
   });
+  it("refuses a shard that is not a stock shard name, before any request, so the bot cookie never reaches another route", () => {
+    for (const bad of ["../x", "../../api/me", "stock-1", "stock-00/../x", "today", ""]) expect(() => openPlan("r7", bad), bad).toThrow();
+  });
   it("calls no owner route and presses nothing", () => {
     expect(plan.map((p) => p.path).join()).not.toMatch(/owner-data|holdings|analyse/);
   });
