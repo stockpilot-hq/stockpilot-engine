@@ -34,7 +34,7 @@ from .publish import (
 from .raw_store import RawStore
 from .releases import raw_name, raw_tag
 from .report import Gap, JobReport, post_summaries
-from .screens import publish, publish_screens
+from .screens import publish, publish_overlays, publish_screens
 from .watermark import Watermarks
 
 STATE = "_state.json"
@@ -303,16 +303,18 @@ def run(
     symbols: list[str] | None = None,
     job_seconds: float | None = None,
     progress: Callable[[JobReport], None] | None = None,
+    refresh: bool = False,
 ) -> list[JobReport]:
     """Run Jobs in dependency order. A failing Job never skips an unrelated one. A Job still running after `job_seconds` is failed as
     timed out (so one stuck call cannot starve the Jobs after it); `progress` is told of each Job as it ends. With STOCKPILOT_REPLAY=<dir> every
-    request answers from recordings and a missing one fails the Job."""
+    request answers from recordings and a missing one fails the Job. `refresh` is the 15-minute news refresh between runs (#446):
+    it fetches again what is already kept for today, keeps no raw file, and sends only the overlays that changed (no screen, no run pointer)."""
     env = os.environ if env is None else env
     if env.get("STOCKPILOT_REPLAY"):
         transport, sleep = replay_transport(env["STOCKPILOT_REPLAY"]), (lambda _s: None)  # recordings never need cooling down
     transport = transport or urllib_transport
     wm, http = _load_state(releases)
-    ctx = dict(store=releases, raw=RawStore(releases), transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch, sleep=sleep, payload_sink=payload_sink, symbols=symbols)
+    ctx = dict(store=releases, raw=RawStore(releases, keep=not refresh), transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch or refresh, sleep=sleep, payload_sink=payload_sink, symbols=symbols)
     reports: dict[str, JobReport] = {}
     for job in _order(jobs):
         failed = [a for a in job.after if a in reports and not reports[a].ok]
@@ -321,8 +323,11 @@ def run(
             progress(reports[job.name])
     if not leg:
         _save_state(releases, wm, http)
-        if payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs):
-            publish_screens(releases, payload_sink, payload_sink.run_id, [j.overlays for j in jobs if j.overlays])
+        builders = [j.overlays for j in jobs if j.overlays]
+        if payload_sink is not None and refresh:  # a refresh: its bundles only
+            publish_overlays(releases, payload_sink, builders)
+        elif payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs):
+            publish_screens(releases, payload_sink, payload_sink.run_id, builders)
     out = [reports[j.name] for j in jobs]
     if door is not None and not leg:
         post_summaries(door, out)

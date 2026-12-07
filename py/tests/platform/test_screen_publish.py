@@ -174,3 +174,49 @@ def test_a_crashed_overlay_write_is_tried_again_next_time(tmp_path):
         publish_screens(rel, Store(crash_on="pointer:overlay:news-days"), "r1", [_days("news-days")])
     store = Store()
     assert publish_screens(rel, store, "r2", [_days("news-days")]) is True and "pointer:overlay:news-days" in store.keys()
+
+
+def test_an_overlays_only_publish_writes_the_changed_bundles_and_never_a_screen_or_the_run_pointer(tmp_path):
+    from stockpilot.platform.screens import publish_overlays
+
+    rel, store = DirReleases(tmp_path), Store()
+    publish(rel, job("movers", MOVERS), [], lambda: "t1")  # a screen is held and never sent: a full publish would write it
+    assert publish_overlays(rel, store, [_days("news-latest", "news-days")]) == 2
+    assert store.keys() == ["pointer:overlay:news-days", "pointer:overlay:news-latest"]
+    store.puts.clear()
+    assert publish_overlays(rel, store, [_days("news-latest", "news-days")]) == 0 and store.puts == []  # nothing changed: nothing written
+
+
+def test_an_overlay_whose_only_change_is_the_clock_is_not_written_again(tmp_path):
+    from stockpilot.platform.screens import publish_overlays
+
+    def stories(moment, fade, ids=("a",)):
+        return lambda model: {"news-latest": {"ranked_at": moment, "stories": [{"id": i, "fade": fade, "slow_fade": fade} for i in ids]}}
+
+    rel, store = DirReleases(tmp_path), Store()
+    assert publish_overlays(rel, store, [stories("2026-12-07T10:00:00+05:30", 0.9)]) == 1
+    assert publish_overlays(rel, store, [stories("2026-12-07T10:15:00+05:30", 0.88)]) == 0  # the same stories, a quarter hour older
+    assert publish_overlays(rel, store, [stories("2026-12-07T10:30:00+05:30", 0.86, ("a", "b"))]) == 1  # a new story is a change
+
+
+def test_a_crashed_overlays_only_publish_is_tried_again_next_time(tmp_path):
+    from stockpilot.platform.screens import publish_overlays
+
+    rel = DirReleases(tmp_path)
+    with pytest.raises(RuntimeError):
+        publish_overlays(rel, Store(crash_on="pointer:overlay:news-latest"), [_days("news-latest")])
+    assert publish_overlays(rel, Store(), [_days("news-latest")]) == 1
+
+
+def test_a_platform_run_can_publish_only_its_overlays(tmp_path):
+    from dataclasses import replace
+
+    from stockpilot.platform import run
+
+    class Sink(Store):
+        run_id = "platform-1"
+
+    sink = Sink()
+    [rep] = run([replace(job("movers", MOVERS), overlays=_days("news-latest"))], releases=DirReleases(tmp_path), env={}, payload_sink=sink, refresh=True)
+    assert rep.ok, rep.error
+    assert sink.keys() == ["pointer:overlay:news-latest"]  # no screen, no run pointer

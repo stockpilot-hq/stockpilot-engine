@@ -54,6 +54,8 @@ const news = (stories: unknown[], sectors: Record<string, string[]> = {}) =>
   payload({
     news: { as_of: "2026-12-04", ranked_at: "2026-12-04T22:00:00+05:30", stories, sectors },
   });
+const newsAt = (stories: unknown[], rankedAt: string) =>
+  payload({ news: { as_of: "2026-11-28", ranked_at: rankedAt, stories, sectors: {} } });
 const mine = {
   watch: [
     {
@@ -72,8 +74,13 @@ const mine = {
   money_left: null,
 };
 
-function show(body: unknown, lang: "en" | "bn" = "en", owner: unknown = mine) {
-  vi.stubGlobal("fetch", vi.fn(screenAnswers({ market: body }, owner)));
+function show(
+  body: unknown,
+  lang: "en" | "bn" = "en",
+  owner: unknown = mine,
+  overlays: Record<string, unknown> = {},
+) {
+  vi.stubGlobal("fetch", vi.fn(screenAnswers({ market: body }, owner, overlays)));
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
     lang,
@@ -93,6 +100,44 @@ const titles = (id: string) =>
   [...(screen.getByTestId(`news-${id}`).querySelectorAll("[data-testid=news-tile] h4") ?? [])].map(
     (h) => h.textContent,
   );
+
+const latest = (stories: unknown[], rankedAt: string) => ({
+  as_of: "2026-12-04",
+  ranked_at: rankedAt,
+  stories,
+  sectors: {},
+});
+
+describe("Market news refreshed every 15 minutes (#446)", () => {
+  it("shows the latest-news overlay in place of the screen's stories when it is the newer, and says when it was updated", async () => {
+    show(newsAt([story("morning")], "2026-11-28T07:40:00+05:30"), "en", mine, {
+      "news-latest": latest([story("morning"), story("midday")], "2026-11-28T09:45:00+05:30"),
+    });
+    await waitFor(() => expect(screen.getAllByTestId("news-tile")).toHaveLength(2));
+    expect(titles("india").sort()).toEqual(["Story midday", "Story morning"]);
+    expect(screen.getByTestId("freshness").textContent).toBe("Updated 9:45 am today");
+  });
+
+  it("keeps the screen's stories when the overlay is older than the screen (a morning run after a stale refresh)", async () => {
+    show(newsAt([story("morning")], "2026-11-28T07:40:00+05:30"), "en", mine, {
+      "news-latest": latest([story("old")], "2026-11-27T11:00:00+05:30"),
+    });
+    await waitFor(() => expect(screen.getAllByTestId("news-tile")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(titles("india")).toEqual(["Story morning"]);
+  });
+
+  it("ranks the overlay's stories for this owner like the screen's", async () => {
+    show(newsAt([story("a")], "2026-11-28T07:40:00+05:30"), "en", mine, {
+      "news-latest": latest(
+        [story("a"), story("held", { stocks: [stock("AAA")] })],
+        "2026-11-28T09:45:00+05:30",
+      ),
+    });
+    await waitFor(() => expect(screen.getByTestId("news-yours")).toBeTruthy());
+    expect(titles("yours")).toEqual(["Story held"]);
+  });
+});
 
 describe("Market news tiles", () => {
   it("draws each story as a tile with its picture, link, source and the stocks it names", async () => {

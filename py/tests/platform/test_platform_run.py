@@ -96,6 +96,21 @@ def test_conditional_request_reuses_raw_on_304(store):
     assert any(h.get("If-None-Match") == '"v1"' for h in src.headers)
 
 
+def test_a_refresh_fetches_again_what_is_kept_publishes_the_new_rows_and_keeps_no_raw_file(store):
+    """The 15-minute news refresh (#446): a feed already fetched today is asked again, the new story reaches the model table, and no raw bundle is added."""
+    go([feed_job()], store, FakeSource(GOOD))
+    from stockpilot.platform.releases import raw_tag
+
+    tag = raw_tag("feed", DAY)
+    kept = sorted(store.assets(tag))
+    assert kept  # the first run kept its raw files
+    src = FakeSource({"https://feed.test/a": [ok(b"x,1")], "https://feed.test/b": [ok(b"y,2"), ok(b"y,2")], "https://feed.test/c": [ok(b"z,3")]})
+    [rep] = go([feed_job(urls=["https://feed.test/a", "https://feed.test/b", "https://feed.test/c"])], store, src, refresh=True)
+    assert rep.ok and len(src.calls) == 3  # asked again, though every raw file was kept
+    assert rep.rows_written == 3
+    assert sorted(store.assets(tag)) == kept  # no raw bundle added
+
+
 def test_fan_out_runs_requests_in_parallel(store):
     urls = [f"https://feed.test/{i}" for i in range(8)]
     src = FakeSource({u: [ok(b"k%d,1" % i)] for i, u in enumerate(urls)}, delay=0.05)

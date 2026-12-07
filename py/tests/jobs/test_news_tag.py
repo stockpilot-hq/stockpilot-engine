@@ -45,8 +45,8 @@ class Scripted:
         return self.replies.pop(0)
 
 
-def tag(stories, ask, known=()):
-    return news_tag.tag_rows({"master": MASTER, "events": stories, "news_tags": list(known)}, ask)
+def tag(stories, ask, known=(), **kw):
+    return news_tag.tag_rows({"master": MASTER, "events": stories, "news_tags": list(known)}, ask, **kw)
 
 
 def tags_of(row):
@@ -99,6 +99,21 @@ def test_the_model_is_asked_in_batches_newest_first_and_only_for_the_last_14_day
     tag(stories, ask)
     assert len(ask.briefs) == 3 and "ancient" not in "".join(ask.briefs)
     assert ask.briefs[0].index("id:s23|") < ask.briefs[0].index("id:s22|")
+
+
+def test_a_refresh_caps_the_stories_it_asks_about_and_the_rest_wait_for_the_next_one():
+    """The 15-minute refresh (#446) spends at most `limit` stories (so limit/10 Haiku calls) a run: 24 runs a day cap the day's calls."""
+    stories = [story(f"s{i:02d}", f"headline {i}", at=f"2026-12-04T{i % 24:02d}:00:00+05:30") for i in range(25)]
+    ask = Scripted(answer(), answer())
+    tag(stories, ask, limit=20)
+    assert len(ask.briefs) == 2
+    assert "id:s23|" in ask.briefs[0] and "id:s03|" not in "".join(ask.briefs)  # the newest 20 are asked; the oldest 5 wait
+
+
+def test_the_cap_of_a_run_is_read_from_the_environment_and_a_full_run_has_the_default():
+    assert news_tag.limit_of({}) == news_tag.MAX_TAGGED_PER_RUN
+    assert news_tag.limit_of({"NEWS_TAG_LIMIT": "40"}) == 40
+    assert news_tag.limit_of({"NEWS_TAG_LIMIT": ""}) == news_tag.MAX_TAGGED_PER_RUN
 
 
 def test_no_model_token_leaves_the_known_tags_as_they_are():

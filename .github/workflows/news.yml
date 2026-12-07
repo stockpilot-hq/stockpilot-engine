@@ -1,0 +1,46 @@
+# The news refresh (v4.1 #446): every 15 minutes in market hours (09:30 to 15:15 IST, Monday to Friday: 24 runs a day) it runs the `events` and
+# `news_tag` Jobs again and writes the latest-news overlay (and today's archive day) through the signed ingest door, only when a story arrived.
+# Not the morning run's stages and not run.yml: one process, no legs. `--refresh` fetches again what is kept for today, keeps no raw file
+# (a release holds at most 1,000 assets) and sends no screen and no run pointer, so a refresh costs at most 3 KV writes and none when the news is the same.
+# Haiku tags only the stories not yet tagged, at most 40 a run (4 calls: `NEWS_TAG_LIMIT`), so at most 96 calls a day from here.
+# Its own concurrency group cancels a refresh still going when the next one starts. It never reads production (no curl, no status or check call).
+# GitHub Actions minutes are free for a public repository: about 4 minutes a run, about 100 a day.
+name: news
+on:
+  schedule:
+    - cron: "*/15 4-9 * * 1-5"   # 09:30 to 15:15 IST, Monday to Friday
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: news-refresh
+  cancel-in-progress: true
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    if: github.ref == 'refs/heads/main'
+    environment: models
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      STOCKPILOT_API_URL: ${{ vars.APP_URL }}
+      STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      NEWS_TAG_LIMIT: "40"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: py/uv.lock
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: uv sync --frozen --project py
+      - uses: ./.github/actions/contract
+      # The time boxes as in the morning run: a Job past 6 minutes is failed as timed out; the run past 10 dumps every stack and exits non-zero.
+      - name: Refresh the news
+        shell: bash
+        timeout-minutes: 12
+        run: uv run --frozen --project py python -m stockpilot.platform --jobs events,news_tag --refresh --job-minutes 6 --run-minutes 10 | tee -a "$GITHUB_STEP_SUMMARY"

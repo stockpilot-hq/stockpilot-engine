@@ -30,6 +30,8 @@ export const isPointerKey = (key: string) => POINTER_KEYS.some((p) => p.test(key
 
 /** The news archive (#458): one overlay holds one day's stories, `news.2026-12-06`, and one lists the days that have any, `news-days`. */
 export const NEWS_DAYS_OVERLAY = "news-days";
+/** The latest news, rewritten every 15 minutes in market hours (#446). */
+export const NEWS_LATEST_OVERLAY = "news-latest";
 export const newsDayOverlayName = (day: string) => `news.${day}`;
 
 /** The Analyse overlay of one stock: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`). */

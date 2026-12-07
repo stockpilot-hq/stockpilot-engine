@@ -309,6 +309,10 @@ _Avoid_: importance, relevance
 Every kept news story, browsable by day and by stock. By day: one Overlay per day that holds news (`news.<day>`, every story of the day, faded as at the day's end so a finished day never changes) and one listing the days (`news-days`); a day is written again only when its stories change. By stock: the stock pane's `news` section keeps up to 40 stories of 180 days, the newest ten shown and the rest behind "Older stories". Shown as Market's Past news.
 _Avoid_: news log
 
+**News refresh**:
+The 15-minute run of the `events` and `news_tag` Jobs in market hours (`news.yml`, 09:30 to 15:15 IST, weekdays). It fetches the feeds again, tags only stories not yet tagged (at most 40 a run), and writes the `news-latest` Overlay (Market's news section as it stands, with `ranked_at`, the time Market & News shows as "Updated") through the signed door when a story arrived. It writes no screen and no run pointer, and keeps no raw file.
+_Avoid_: news tick, news poll
+
 **Neighbour**:
 A stock linked to another by the same industry, by prices that move together, or by being held by the same funds or index. Each link has a strength. An Event on one stock flags its Neighbours as possibly affected.
 _Avoid_: peer, comp

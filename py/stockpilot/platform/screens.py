@@ -61,6 +61,7 @@ def analyse_overlay_name(symbol: str) -> str:
 
 
 NEWS_DAYS_OVERLAY = "news-days"  # the overlay listing the days that have news; the client's `NEWS_DAYS_OVERLAY` (contract/src/keys)
+NEWS_LATEST_OVERLAY = "news-latest"  # the overlay of the latest news, rewritten every 15 minutes in market hours (#446); the client's `NEWS_LATEST_OVERLAY`
 
 
 def news_day_overlay_name(day: str) -> str:
@@ -215,6 +216,18 @@ def publish_run(sink, run: str, screens: dict[str, dict], overlays: dict[str, di
     sink.put(RUN_POINTER, json.dumps({"run": run}))
 
 
+CLOCK_KEYS = frozenset({"ranked_at", "fade", "slow_fade"})  # what a news bundle holds only because of the moment it was built at
+
+
+def _without_clock(node):
+    """The body minus the numbers that only age: a bundle whose stories are the same as the last one written is not a change (a 15-minute refresh of quiet news writes nothing)."""
+    if isinstance(node, dict):
+        return {k: _without_clock(v) for k, v in node.items() if k not in CLOCK_KEYS}
+    if isinstance(node, list):
+        return [_without_clock(v) for v in node]
+    return node
+
+
 def _changed_overlays(store, builders) -> tuple[dict[str, dict], dict[str, str]]:
     """The overlays the Jobs' builders make that the store has not got as they are now, at most MAX_OVERLAYS_PER_RUN in builder order (the rest
     wait for the next run), and the hashes to remember once they are written."""
@@ -223,10 +236,21 @@ def _changed_overlays(store, builders) -> tuple[dict[str, dict], dict[str, str]]
     reader, changed, hashes = ModelReader(store), {}, {}
     for build in builders:
         for name, body in build(reader).items():
-            digest = hashlib.sha256(_canonical(body)).hexdigest()
+            digest = hashlib.sha256(_canonical(_without_clock(body))).hexdigest()
             if sent.get(name) != digest and len(changed) < MAX_OVERLAYS_PER_RUN:
                 changed[name], hashes[name] = body, digest
     return changed, {**sent, **hashes}
+
+
+def publish_overlays(store, sink, overlay_builders) -> int:
+    """Write only the overlays the Jobs' builders make that changed, never a screen or the run pointer (the 15-minute news refresh, #446).
+    Each is remembered once written, so a crash leaves the unwritten ones for the next run. Returns how many it wrote."""
+    overlays, remember = _changed_overlays(store, overlay_builders)
+    for name in sorted(overlays):
+        publish_overlay(sink, name, overlays[name])
+    if overlays:
+        store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(remember, sort_keys=True).encode())
+    return len(overlays)
 
 
 def publish_screens(store, sink, run: str, overlay_builders=()) -> bool:

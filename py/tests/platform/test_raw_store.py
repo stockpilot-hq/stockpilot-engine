@@ -41,6 +41,17 @@ def test_a_file_put_is_readable_at_once_and_after_a_fresh_start(tmp_path):
     assert not RawStore(store).has("raw-n2-1999", "a")
 
 
+def test_a_store_that_keeps_nothing_serves_the_run_its_files_and_uploads_none(tmp_path):
+    """The 15-minute news refresh (#446) must not add a bundle to a release 24 times a day (a release holds at most 1,000 assets)."""
+    store = DirReleases(tmp_path)
+    raw = RawStore(store, keep=False)
+    raw.put("raw-n2-2020", "2020-01-01-f.csv", b"fetched now")
+    assert raw.get("raw-n2-2020", "2020-01-01-f.csv") == b"fetched now"  # the run still reads what it fetched
+    raw.flush()
+    assert store.puts == 0 and store.assets("raw-n2-2020") == {}
+    assert raw.get("raw-n2-2020", "2020-01-01-f.csv") == b"fetched now"  # still served after the flush
+
+
 def test_the_bundles_of_two_legs_read_as_one_release_and_a_rerun_adds_nothing(tmp_path):
     store = DirReleases(tmp_path)
     for leg, name in enumerate(["a", "b"]):
