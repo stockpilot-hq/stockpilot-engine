@@ -16,9 +16,9 @@ def ranked(isin, rank, day=DAY):
     return {"date": day, "isin": isin, "symbol": isin[-1], "kind": "rank", "rank": rank}
 
 
-def pick(forecasts=(), ranks=(), prices=None, stories=(), results=(), filings=(), cap=30, done=()):
+def pick(forecasts=(), ranks=(), prices=None, stories=(), results=(), filings=(), cap=30, done=(), tracked=()):
     return triggers.choose(forecasts=list(forecasts), ranks=list(ranks), prices=prices or {}, stories=list(stories), results=list(results),
-                           filings=list(filings), day=DAY, cap=cap, done=set(done))
+                           filings=list(filings), day=DAY, cap=cap, done=set(done), tracked=set(tracked))
 
 
 def shape(picks):
@@ -45,7 +45,7 @@ def test_a_stock_just_outside_the_ideas_list_and_climbing_is_about_to_enter_it()
     got = pick(ranks=[ranked("A", top + 3), ranked("A", top + 9, BEFORE),
                       ranked("B", top + 3), ranked("B", top + 1, BEFORE),
                       ranked("C", top + margin + 1), ranked("C", 900, BEFORE),
-                      ranked("D", 3), ranked("D", 20, BEFORE)],
+                      ranked("D", triggers.READ_TOP + 5), ranked("D", triggers.READ_TOP + 15, BEFORE)],
                forecasts=[forecast(i) for i in "ABCD"])
     assert shape(got) == [("A", "ideas", ("about to enter Ideas",))]
 
@@ -77,3 +77,25 @@ def test_the_cap_cuts_the_list_from_the_bottom_and_the_days_earlier_reads_count_
     assert [p.isin for p in pick(forecasts, cap=3)] == ["S0", "S1", "S2"]
     assert [p.isin for p in pick(forecasts, cap=3, done={"S0"})] == ["S1", "S2"]
     assert pick(forecasts, cap=3, done={"S0", "S1", "S2", "S3"}) == []
+
+
+def test_every_tracked_stock_and_every_top_idea_is_read_each_day_with_no_trigger_at_all():
+    top = triggers.READ_TOP
+    got = pick([forecast(i) for i in ("H", "W", "T1", f"T{top}", f"T{top + 1}", "X")],
+               ranks=[ranked("T1", 1), ranked(f"T{top}", top), ranked(f"T{top + 1}", top + 1), ranked("X", 500)], tracked={"H", "W"})
+    assert shape(got) == [(f"T{top}", "daily", ()), ("T1", "daily", ()), ("H", "daily", ()), ("W", "daily", ())]  # by symbol, the last character here
+
+
+def test_the_daily_reads_come_before_the_triggered_ones_and_the_cap_cuts_the_triggered_first():
+    forecasts = [forecast("U", "Weak"), forecast("U", "Hold", BEFORE), forecast("H"), forecast("W")]
+    assert [p.isin for p in pick(forecasts, tracked={"H", "W"}, cap=3)] == ["H", "W", "U"]
+    assert [p.isin for p in pick(forecasts, tracked={"H", "W"}, cap=2)] == ["H", "W"]
+
+
+def test_a_tracked_stock_that_also_has_a_trigger_is_read_once_and_a_tracked_stock_with_no_forecast_today_is_not_read():
+    got = pick([forecast("H", "Weak"), forecast("H", "Hold", BEFORE)], tracked={"H", "GONE"})
+    assert shape(got) == [("H", "daily", ("verdict changed",))]
+
+
+def test_an_untracked_stock_outside_the_top_is_read_only_when_a_trigger_fires():
+    assert pick([forecast("X"), forecast("Y")], ranks=[ranked("X", 300)], tracked=set()) == []

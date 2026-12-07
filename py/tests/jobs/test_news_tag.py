@@ -86,6 +86,15 @@ def test_a_story_the_model_says_touches_nothing_is_recorded_as_tagged_so_it_is_n
     assert tag([s], Scripted(), known=[row]) == [row]  # nothing asked: a Scripted with no replies would fail
 
 
+def test_a_run_sends_only_the_stories_not_tagged_before_and_asks_nothing_when_all_are_tagged():
+    old, new = story("s1", "already tagged"), story("s2", "fresh news")
+    [kept] = tag([old], Scripted(answer(("s1", [touch()]))))
+    ask = Scripted(answer(("s2", [])))
+    rows = tag([old, new], ask, known=[kept])
+    assert len(ask.briefs) == 1 and "id:s2|" in ask.briefs[0] and "id:s1|" not in ask.briefs[0]
+    assert {r["id"] for r in rows} == {"s1", "s2"}
+
+
 def test_a_story_the_model_skipped_or_a_garbled_answer_is_left_for_the_next_run():
     rows = tag([story("s1", "a"), story("s2", "b")], Scripted(answer(("s1", [touch()]))))
     assert [r["id"] for r in rows] == ["s1"]

@@ -29,7 +29,7 @@ jobs:
       SCHEDULED: ${{ inputs.scheduled }}
       STOCKPILOT_API_URL: ${{ vars.APP_URL }}
       STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets[format('MODEL_TOKEN_{0}', vars.MODEL_ACCOUNT || '1')] || secrets.CLAUDE_CODE_OAUTH_TOKEN }}   # the account the repo variable MODEL_ACCOUNT (1 or 2) names; the old secret is the fallback
       JOBS: morning
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

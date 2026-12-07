@@ -60,5 +60,23 @@ export default function routes(ctx: Ctx) {
     return c.json({ symbols: rows.results.map((r) => r.id.toUpperCase()) });
   });
 
+  // The stocks the owners hold or watch, for the one Job that reads each of them daily (`model_read`). Held = the newest snapshot of each
+  // source. Symbols and ISINs only; no account, quantity or price leaves the Worker.
+  app.get("/api/ingest/tracked", ctx.guard.ingest, async (c) => {
+    const rows = (await ctx.d1
+      .prepare(
+        `select upper(id) as symbol, isin from watchlist where kind = 'stock'
+         union
+         select upper(h.symbol), h.isin from holdings h
+           join (select account, source, max(snapshot_at) as at from holdings group by account, source) m
+             on m.account = h.account and m.source = h.source and m.at = h.snapshot_at
+          where h.kind = 'stock'`,
+      )
+      .all()) as { results: { symbol: string; isin: string | null }[] };
+    const symbols = [...new Set(rows.results.map((r) => r.symbol))].sort();
+    const isins = [...new Set(rows.results.flatMap((r) => (r.isin ? [r.isin] : [])))].sort();
+    return c.json({ symbols, isins });
+  });
+
   return app;
 }
