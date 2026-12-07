@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { analyseOverlayName } from "../keys/keys";
-import { AnalyseOverlay, overlayPath, PRICES_OVERLAY, PricesOverlay } from "./screens";
+import { analyseOverlayName, NEWS_DAYS_OVERLAY, newsDayOverlayName } from "../keys/keys";
+import {
+  AnalyseOverlay,
+  NewsDay,
+  NewsDays,
+  overlayPath,
+  PRICES_OVERLAY,
+  PricesOverlay,
+} from "./screens";
 
 // The expected names are what the Python Job writes (`analyse_overlay_name`): the Job and the client must agree.
 describe("overlays", () => {
@@ -33,5 +40,50 @@ describe("overlays", () => {
       stored_at: "2026-12-04 10:00",
     };
     expect(AnalyseOverlay.parse(call).day).toBe("2026-12-04");
+  });
+
+  it("reads the news archive at one overlay for the days and one for each day", () => {
+    expect(overlayPath(NEWS_DAYS_OVERLAY)).toBe("/api/pointer/overlay/news-days");
+    expect(overlayPath(newsDayOverlayName("2026-12-06"))).toBe(
+      "/api/pointer/overlay/news.2026-12-06",
+    );
+  });
+
+  it("checks the news archive shapes: the days newest first, a day as many stories as the market section holds", () => {
+    const days = {
+      days: [
+        { day: "2026-12-06", count: 12 },
+        { day: "2026-12-05", count: 3 },
+      ],
+    };
+    expect(NewsDays.parse(days)).toEqual(days);
+    expect(() => NewsDays.parse({ days: [{ day: "6 Dec", count: 1 }] })).toThrow();
+    const story = {
+      id: "a",
+      title: "T",
+      link: "https://x.test/a",
+      source: "S",
+      source_count: 1,
+      published_at: "2026-12-06T09:00:00+05:30",
+      thumbnail: "",
+      kind: "wire",
+      region: "india",
+      weight: 2,
+      fade: 0.5,
+      slow_fade: 0.5,
+      size: null,
+      sector: null,
+      stocks: [],
+    };
+    const many = {
+      as_of: "2026-12-06",
+      ranked_at: "2026-12-07 00:00",
+      sectors: {},
+      stories: Array.from({ length: 300 }, () => story),
+    };
+    expect(NewsDay.parse(many).stories).toHaveLength(300);
+    expect(() =>
+      NewsDay.parse({ ...many, stories: Array.from({ length: 501 }, () => story) }),
+    ).toThrow();
   });
 });

@@ -5,8 +5,10 @@ import type { StockScreenName } from "../keys/keys";
 import { MarksSeen } from "../marks/marks";
 import {
   IdeasPayload,
+  MarketNews,
   MarketPayload,
   MarksScreen,
+  NewsStory,
   PayloadEnvelope,
   SearchScreen,
   StockCall,
@@ -128,6 +130,23 @@ export const PricesOverlay = z.object({
   prices: z.record(z.string(), z.object({ close: z.number(), prev_close: z.number().nullable() })),
 });
 export type PricesOverlay = z.infer<typeof PricesOverlay>;
+
+/** The news archive (#458): `news-days` lists the days that hold news, newest first, with how many stories each holds. */
+export const NewsDays = z.object({
+  days: z.array(z.object({ day: IsoDate, count: z.number().int().min(1) })),
+});
+export type NewsDays = z.infer<typeof NewsDays>;
+
+/** One day of the archive (named by `newsDayOverlayName`): the market section's shape, every story of that day (a busy day holds
+ *  more than the market's 100 tiles), faded as at the day's end so the bundle never changes once the day is over. */
+export const NewsDay = MarketNews.extend({ stories: z.array(NewsStory).max(500) });
+export type NewsDay = z.infer<typeof NewsDay>;
+
+/** The shapes the Jobs' overlays are checked against in Python (`pnpm gen` writes each as `overlay.<name>.schema.json`). */
+export const OVERLAY_SHAPES = { news_days: NewsDays, news_day: NewsDay } as const satisfies Record<
+  string,
+  z.ZodType
+>;
 
 /** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run just stored, the same shape the pane reads from `/api/analyse/:symbol`. */
 export const AnalyseOverlay = AnalyseResponse.shape.call.unwrap();

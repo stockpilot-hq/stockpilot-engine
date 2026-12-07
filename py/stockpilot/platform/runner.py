@@ -295,8 +295,8 @@ def run(
         reports[job.name] = _run_job(job, ctx, wm, http, failed)
     if not leg:
         _save_state(releases, wm, http)
-        if payload_sink is not None and any(j.screen_sections or j.stock_sections for j in jobs):
-            publish_screens(releases, payload_sink, payload_sink.run_id)
+        if payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs):
+            publish_screens(releases, payload_sink, payload_sink.run_id, [j.overlays for j in jobs if j.overlays])
     out = [reports[j.name] for j in jobs]
     if door is not None and not leg:
         post_summaries(door, out)

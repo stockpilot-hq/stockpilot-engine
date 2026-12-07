@@ -17,7 +17,7 @@
     "watchlist": ["auth", "trades", "pointer", "screen", "owner_data"],
     "ideas": ["auth", "trades", "pointer", "screen", "owner_data"],
     "stock": ["auth", "analyse", "trades", "pointer", "screen", "owner_data"],
-    "market": ["auth", "pointer", "screen", "owner_data"],
+    "market": ["auth", "pointer", "screen", "owner_data", "pointer", "pointer"],
     "portfolio": ["auth", "portfolio", "trades", "pointer", "screen", "owner_data"]
   },
   "routes": {
@@ -154,7 +154,7 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 2,
-      "_why": "#386: the `news` section of the market screen and the `news` section of each stock a story of the last 14 days is tagged to (stock shard screens: KV writes). The model calls (at most 30 a run, Haiku) are no database rows: the Worker's answer gate writes one cache row per call, counted in 'records'",
+      "_why": "#386: the `news` section of the market screen and the `news` section of each stock a story of the last 14 days is tagged to (stock shard screens: KV writes). #458: a stock's section keeps up to 40 stories of 180 days (same shard, no extra write); the archive overlays `news.<day>` and `news-days` are counted in `overlays`. The model calls (at most 30 a run, Haiku) are no database rows: the Worker's answer gate writes one cache row per call, counted in 'records'",
       "kv_writes": 1
     },
     "stock_call": {
@@ -251,7 +251,7 @@
     }
   },
   "overlays": {
-    "_why": "#399: an overlay is one small bundle per update (ADR 0023): one KV write through the signed `POST /api/screens/put`, no D1 row. Reads are the `pointer` route's, one KV read each.",
+    "_why": "#399: an overlay is one small bundle per update (ADR 0023): one KV write through the signed `POST /api/screens/put`, no D1 row. Reads are the `pointer` route's, one KV read each. #458: a Market open counts two more pointer reads for the Past news (the day list, then the picked day), so every open is assumed to look at one day.",
     "prices": {
       "per_day": 5,
       "rows_read": 0,
@@ -259,6 +259,22 @@
       "kv_reads": 0,
       "kv_writes": 1,
       "_why": "#412: the latest price of every stock, written after the screens when a platform run changed them (the morning run, a rerun or two)"
+    },
+    "news_day": {
+      "per_day": 60,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_reads": 0,
+      "kv_writes": 1,
+      "_why": "#458: the news archive writes `news.<day>` only for a day whose stories changed. After a first catch-up (at most 300 a run) that is today's day each run: the morning run plus, from #446, the 15-minute refreshes in market hours (about 25), and a rerun or two"
+    },
+    "news_days": {
+      "per_day": 30,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_reads": 0,
+      "kv_writes": 1,
+      "_why": "#458: the `news-days` list, written when a day gains its first story or a day's story count changes: about as often as today's day bundle, less when a refresh finds nothing new"
     },
     "analyse": {
       "per_day": 20,

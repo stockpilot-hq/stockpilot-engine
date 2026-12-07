@@ -28,6 +28,10 @@ const POINTER_KEYS = [pattern(KEY_FORMATS.runPointer), pattern(KEY_FORMATS.overl
 export const isScreenKey = (key: string) => SCREEN_KEY.test(key);
 export const isPointerKey = (key: string) => POINTER_KEYS.some((p) => p.test(key));
 
+/** The news archive (#458): one overlay holds one day's stories, `news.2026-12-06`, and one lists the days that have any, `news-days`. */
+export const NEWS_DAYS_OVERLAY = "news-days";
+export const newsDayOverlayName = (day: string) => `news.${day}`;
+
 /** The Analyse overlay of one stock: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`). */
 export const analyseOverlayName = (symbol: string) =>
   `analyse.${symbol.toUpperCase().replace(/&/g, "-and-")}`;

@@ -13,14 +13,15 @@ A tag the checks refuse (a symbol not on the master list, a direction or size ou
 is dropped; the rest of the story's tags stand."""
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
-from stockpilot.io.clock import ist_now, ist_text
+from stockpilot.io.clock import IST, ist_now, ist_text
 from stockpilot.jobs.events import for_haiku
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
 from stockpilot.platform.job import Extra, Output, Section
+from stockpilot.platform.screens import NEWS_DAYS_OVERLAY, news_day_overlay_name
 from stockpilot.prompts import load
 
 from . import rank
@@ -31,11 +32,13 @@ SOURCES: list = []
 KIND = "news_tag"  # the model kind (py/stockpilot/model/kinds.py)
 
 BATCH = 10  # stories a model call judges
-TAG_DAYS = 14  # only stories a screen can show are tagged (the stock pane's 14 days)
+TAG_DAYS = 14  # a story is tagged while it is fresh: only the last 14 days (a 15-minute refresh tags each one as it arrives)
 MAX_TAGGED_PER_RUN = 300  # newest first: 30 calls a run
 MARKET_DAYS = 3  # the Market & News tiles: the newest story's day and the two before it
 MARKET_TILES = 100  # the owner's cap (29 Nov 2026)
-STOCK_STORIES = 20  # the owner's cap per stock (29 Nov 2026)
+STOCK_DAYS = 180  # a stock keeps its stories this long; older ones are in the news archive, by day (#458)
+STOCK_STORIES = 40  # per stock: the stock pane shows the newest few and the older ones under "older stories" (#458)
+DAY_STORIES = 500  # a day of the archive holds at most this many stories (a busy day is a few hundred)
 MAX_TOUCHES = 5
 SEP = "|"
 DIRECTIONS = ("good", "bad", "mixed")
@@ -215,9 +218,9 @@ def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[s
 
 
 def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], day: str, now: datetime) -> dict[str, dict]:
-    """`{symbol: body}`: for each stock a story is tagged to, its newest 20 stories of the last 14 days. `day` is the price day the stock sections join."""
+    """`{symbol: body}`: for each stock a story is tagged to, its newest 40 stories of the last 180 days. `day` is the price day the stock sections join."""
     mine: dict[str, list[dict]] = {}
-    for r in _newest_first(_recent(rows, TAG_DAYS)):
+    for r in _newest_first(_recent(rows, STOCK_DAYS)):
         for t in tags.get(r["id"], []):
             if t["isin"] in by_isin:
                 mine.setdefault(t["isin"], []).append(r)
@@ -246,5 +249,24 @@ def _stock_news(model) -> dict[str, dict]:
     days = model.days("prices_raw", since=(newest - timedelta(days=TAG_DAYS)).isoformat())
     return stock_sections(rows, _tag_map(model), _by_isin(model), days[-1], ist_now()) if days else {}
 
+
+def archive_overlays(model) -> dict[str, dict]:
+    """The news archive (#458): `news.<day>` for each day that holds news (the market section's shape, every story of the day, faded as at the
+    day's end so a finished day's bundle never changes again) and `news-days`, the days newest first with their story counts. The index comes
+    first: when a run may write only so many, the newest days follow it. Ranking and closeness work as on Market (the browser adds closeness)."""
+    rows, tags, by_isin, sectors = _news(model.rows("events")), _tag_map(model), _by_isin(model), _sector_map(model)
+    by_day: dict[str, list[dict]] = {}
+    for r in rows:
+        by_day.setdefault(r["published_at"][:10], []).append(r)
+    days, out = [], {}
+    for day in sorted(by_day, reverse=True):
+        end = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(), tzinfo=IST)
+        stories = [_story(r, tags.get(r["id"], []), by_isin, sectors.get(r["id"], ""), end) for r in _newest_first(by_day[day])[:DAY_STORIES]]
+        days.append({"day": day, "count": len(stories)})
+        out[news_day_overlay_name(day)] = {"as_of": day, "ranked_at": ist_text(end), "stories": stories, "sectors": _sectors_named(stories, by_isin)}
+    return {NEWS_DAYS_OVERLAY: {"days": days}, **out} if days else {}
+
+
+OVERLAYS = archive_overlays
 
 SECTIONS = (Section("market", "news", _market), Section("today", "news", _today), Section("stock", "news", _stock_news, stock=True))

@@ -1,0 +1,103 @@
+"""The news archive (#458): every kept story browsable by day. `overlays(model)` makes one bundle for each day that holds news
+(`news.<day>`: the market section's shape) and one listing the days (`news-days`). Seams: the bundles for recorded stories, and that a
+day's bundle never changes once the day is over (so only a changed day is ever written again)."""
+import json
+
+from stockpilot.jobs import news_tag
+from stockpilot.platform import Job
+from test_news_rank import BY_ISIN, _row, _tag
+from test_news_tag import ran  # noqa: F401 - the recorded run, a fixture
+
+
+class Model:
+    """The model tables a Job reads, in memory."""
+
+    def __init__(self, events, tags=(), master=()):
+        self.tables = {"events": events, "news_tags": list(tags), "master": list(master)}
+
+    def rows(self, table, columns=None, since=None, as_of=None):
+        return self.tables[table]
+
+
+MASTER = [{"isin": i["isin"], "kind": "stock", "series": "EQ", "nse_symbol": i["symbol"], "name": i["name"], "delisted_on": None, "industry": i["sector"]}
+          for i in BY_ISIN.values()]
+
+
+def tagged(sid, *tags, sector=""):
+    return {"id": sid, "tagged_at": "t", "tags": json.dumps(list(tags)), "sector": sector}
+
+
+def make(events, tags=()):
+    return news_tag.archive_overlays(Model(events, tags, MASTER))
+
+
+def test_each_day_with_news_gets_its_own_bundle_and_the_days_are_listed_newest_first():
+    got = make([_row("a", published_at="2026-12-04T10:00:00+05:30"), _row("b", published_at="2026-12-04T11:00:00+05:30"),
+                _row("c", published_at="2026-11-20T09:00:00+05:30")])
+    assert got["news-days"] == {"days": [{"day": "2026-12-04", "count": 2}, {"day": "2026-11-20", "count": 1}]}
+    assert {s["id"] for s in got["news.2026-12-04"]["stories"]} == {"a", "b"}
+    assert got["news.2026-11-20"]["as_of"] == "2026-11-20" and [s["id"] for s in got["news.2026-11-20"]["stories"]] == ["c"]
+
+
+def test_a_filing_is_not_a_story():
+    got = make([_row("a"), _row("f", filing_kind="results")])
+    assert [s["id"] for s in got["news.2026-12-04"]["stories"]] == ["a"]
+
+
+def test_a_busy_day_keeps_every_story_not_just_the_markets_hundred():
+    got = make([_row(f"s{n:03d}", published_at=f"2026-12-04T{n % 24:02d}:00:00+05:30") for n in range(250)])
+    assert len(got["news.2026-12-04"]["stories"]) == 250 and got["news-days"]["days"][0]["count"] == 250
+
+
+def test_the_bundles_are_the_shapes_the_client_checks():
+    from stockpilot.io.schemas import check
+
+    got = make([_row("a"), _row("b", published_at="2026-11-20T09:00:00+05:30")], [tagged("a", _tag("ISIN-A"))])
+    check("overlay.news_days", got["news-days"])
+    check("overlay.news_day", got["news.2026-12-04"])
+    check("overlay.news_day", got["news.2026-11-20"])
+
+
+def test_the_recorded_run_publishes_the_archive_with_the_screens_and_writes_nothing_twice(ran):
+    from stockpilot.io.schemas import check
+    from stockpilot.platform.screens import publish_screens
+
+    store, _ = ran
+    job = Job.from_module("news_tag", news_tag)
+    assert job.overlays is news_tag.archive_overlays  # a module's OVERLAYS is what the platform serves beside the screens
+
+    class Sink:
+        def __init__(self):
+            self.puts = {}
+
+        def put(self, key, body):
+            self.puts[key] = json.loads(body)
+
+    sink = Sink()
+    assert publish_screens(store, sink, "r1", [job.overlays]) is True
+    days = sink.puts["pointer:overlay:news-days"]
+    check("overlay.news_days", days)
+    assert days["days"] and {f"pointer:overlay:news.{d['day']}" for d in days["days"]} <= set(sink.puts)
+    for d in days["days"]:
+        body = sink.puts[f"pointer:overlay:news.{d['day']}"]
+        check("overlay.news_day", body)
+        assert len(body["stories"]) == d["count"]
+    assert publish_screens(store, Sink(), "r2", [job.overlays]) is False
+
+
+def test_a_story_carries_its_tags_and_the_sectors_of_the_stocks_it_names():
+    got = make([_row("a")], [tagged("a", _tag("ISIN-A"))])
+    [s] = got["news.2026-12-04"]["stories"]
+    assert [x["symbol"] for x in s["stocks"]] == ["ALFA"]
+    assert got["news.2026-12-04"]["sectors"] == {"Autos": ["ALFA"]}
+
+
+def test_a_days_bundle_is_the_same_whenever_it_is_built():
+    """Faded as at the day's end, so nothing in it depends on the clock: a past day is written once."""
+    events, tags = [_row("a", published_at="2026-11-20T09:00:00+05:30")], [tagged("a", _tag("ISIN-A"))]
+    first = json.dumps(make(events, tags)["news.2026-11-20"], sort_keys=True)
+    assert json.dumps(make(events, tags)["news.2026-11-20"], sort_keys=True) == first
+
+
+def test_no_news_makes_no_bundles():
+    assert make([]) == {}

@@ -92,6 +92,7 @@
   "newsL": "In the news",
   "yourHold": "Your holding",
   "d.newsAsOf": "Stories up to {day}.",
+  "d.newsOlder": "Older stories ({n})",
   "resultsH": "Quarterly results",
   "resultsP": "What the company told the exchange, and what the price means against it.",
   "res.quarter": "Quarter ended",

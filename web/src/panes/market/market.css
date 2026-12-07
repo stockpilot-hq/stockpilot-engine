@@ -463,3 +463,31 @@
   background: var(--c3);
   color: var(--text-2);
 }
+
+/* past news: a button for each recent day, a list for the rest */
+.mk-archive {
+  display: grid;
+  gap: var(--sp-3);
+}
+.mk-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.mk-day {
+  display: grid;
+  gap: 0;
+  padding: var(--sp-2) var(--sp-3);
+  min-height: 44px;
+  text-align: left;
+  border-radius: var(--r-control);
+  background: var(--c1);
+}
+.mk-day.on {
+  background: var(--tonal);
+  color: var(--on-tonal);
+}
+.mk-daypick {
+  min-height: 44px;
+  max-width: 100%;
+}
