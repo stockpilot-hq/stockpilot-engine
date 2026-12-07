@@ -314,7 +314,7 @@ The 15-minute run of the `events` and `news_tag` Jobs in market hours (`news.yml
 _Avoid_: news tick, news poll
 
 **Live prices**:
-The 15-minute run of the `quotes` Job in market hours (`quotes.yml`, 09:35 to 15:20 IST, weekdays). It asks Yahoo for a delayed quote of every listed NSE stock (20 a call, one call a second) and writes the `prices` Overlay, with `at` (the time of the newest quote), through the signed door when a quote changed. A row or pane shows a quote only while it is fresh (`QUOTE_FRESH_MINUTES`, 40) and labels it "about 15 minutes delayed" with its time; a stale quote is dropped and the screen shows the last close with its date. A list page says delayed only when a row shows a live quote. If the source fails the run fails and writes nothing, so quotes age out the same way. BSE-only stocks are not quoted.
+The 15-minute run of the `quotes` Job in market hours (`quotes.yml`, 09:35 to 15:20 IST, weekdays). It asks Yahoo for a delayed quote of every listed NSE stock (20 a call, one call a second) and writes the `prices` Overlay, with `at` (the time of the newest quote), through the signed door when a quote changed. A row or pane shows a quote only while it is fresh (`QUOTE_FRESH_MINUTES`, 40) and labels it "about 15 minutes delayed" with its time; a stale quote is dropped and the screen shows the last close with its date. A list page says delayed only when a row shows a live quote. If Yahoo throttles the sweep the run keeps the quotes it got and its summary says how many were skipped; if no quote comes back the run fails and writes nothing, so the last good quotes stay and age out the same way. BSE-only stocks are not quoted.
 _Avoid_: tick, price poll, real-time prices
 
 **Crossing mark**:
