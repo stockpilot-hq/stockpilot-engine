@@ -16,7 +16,7 @@ SHARD_MAX_BYTES = 3_000_000  # a stock shard past this is a slow first open: rai
 BACKFILL_YEAR = 2006  # a store with no price file before this year (recordings, or before the backfill) has no history to check
 HISTORY_SLACK_DAYS = 30  # a stock may trade a month after its listing day, or be held at its first file's edge, without failing
 JUMP_LIMIT = 0.40  # an adjusted close that moves more than this in a day, with nothing to explain it, fails
-JUMP_EXPLAINED_BY = ("demerger", "rights")  # an action that really moves a price; a split or bonus is adjusted away, so one that leaves a jump is a defect
+JUMP_EXPLAINED_BY = ("demerger", "rights")  # an action that really moves a price; a split or bonus is adjusted away, so one that leaves a jump is a defect. A cash dividend is added back in the with-dividend series the rule reads
 JUMP_SERIES = STOCK_SERIES  # the jump rule judges NSE's main-board feed only (both days): SME series and BSE groups have no corporate-actions source, and nobody trades them from here
 JUMP_MAX_GAP_DAYS = 7  # a move across a longer break in a stock's prices (a trading halt, a relisting, a hole in the files) is not a daily move
 RIGHTS_TICKER = re.compile(r"-RE\d*$")  # NSE's rights-entitlement tickers ("ABC-RE", "ABC-RE3"): a short-lived entitlement, not a stock
@@ -93,7 +93,9 @@ def _plural(n: int, one: str, many: str) -> str:
 def first_jump(symbol: str, days: list[dict], close: list[float], actions: list[dict]) -> tuple[str, float] | None:
     """(day, step) of the first adjusted daily move over `JUMP_LIMIT` that no demerger or rights issue explains, among the days the chart shows as daily
     candles (`stock_chart.DAILY_DAYS`: an older jump is history nobody decides on). A day counts only when it and the day before are NSE main-board rows
-    (`JUMP_SERIES`) at most `JUMP_MAX_GAP_DAYS` apart; a rights-entitlement ticker has none."""
+    (`JUMP_SERIES`) at most `JUMP_MAX_GAP_DAYS` apart; a rights-entitlement ticker has none. `close` is the with-dividend close, so a dividend that moves
+    the price is no jump. The day an ISIN hands over to its successor under the same symbol is not judged: the new identifier carries a unit split or
+    consolidation the actions feed does not list."""
     from stockpilot.jobs.stock_chart import DAILY_DAYS
 
     if RIGHTS_TICKER.search(symbol):
@@ -101,7 +103,7 @@ def first_jump(symbol: str, days: list[dict], close: list[float], actions: list[
     moving = {str(a["ex_date"]) for a in actions if a["kind"] in JUMP_EXPLAINED_BY}
     for i in range(max(1, len(days) - DAILY_DAYS), len(days)):
         before, day = days[i - 1], days[i]
-        if before["series"] not in JUMP_SERIES or day["series"] not in JUMP_SERIES or (day["date"] - before["date"]).days > JUMP_MAX_GAP_DAYS:
+        if before["series"] not in JUMP_SERIES or day["series"] not in JUMP_SERIES or (day["date"] - before["date"]).days > JUMP_MAX_GAP_DAYS or day["isin"] != before["isin"]:
             continue
         step = close[i] / close[i - 1] - 1
         if abs(step) > JUMP_LIMIT and not any(str(before["date"]) < ex <= str(day["date"]) for ex in moving):
@@ -125,7 +127,7 @@ def price_series(store) -> list[str]:
         days = one_per_day(rows)
         actions = actions_of(rows, by_isin)
         adjusted = adjust(days, actions)
-        close = [d["close"] * f for d, f in zip(days, adjusted.factor)]
+        close = [d["close"] * f for d, f in zip(days, adjusted.total or adjusted.factor)]
         found = first_jump(symbol, days, close, actions)
         if found:
             jumps.append((symbol, *found))

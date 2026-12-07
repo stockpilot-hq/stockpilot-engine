@@ -147,7 +147,7 @@ ISIN = "INE000A01010"
 DAYS = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"]
 
 
-def price_store(tmp_path, closes, actions=(), yahoo=None, series="EQ", symbol="ABC", days=DAYS):
+def price_store(tmp_path, closes, actions=(), yahoo=None, series="EQ", symbol="ABC", days=DAYS, isins=None):
     from datetime import date
 
     from helpers import list_stocks
@@ -157,10 +157,11 @@ def price_store(tmp_path, closes, actions=(), yahoo=None, series="EQ", symbol="A
     from stockpilot.platform.publish import publish_table
 
     store = DirReleases(tmp_path)
-    rows = [{"isin": ISIN, "symbol": symbol, "series": series, "date": d, "open": c, "high": c, "low": c, "close": c, "prev_close": p, "volume": 1, "turnover": 1.0, "trades": 1,
-             "delivery_qty": None, "delivery_pct": None} for d, c, p in zip(days, closes, [closes[0], *closes])]
+    isins = isins or [ISIN] * len(days)  # one ISIN a day: a stock whose ISIN changed under the same symbol has two
+    rows = [{"isin": i, "symbol": symbol, "series": series, "date": d, "open": c, "high": c, "low": c, "close": c, "prev_close": p, "volume": 1, "turnover": 1.0, "trades": 1,
+             "delivery_qty": None, "delivery_pct": None} for i, d, c, p in zip(isins, days, closes, [closes[0], *closes])]
     publish_table(store, prices_nse.OUTPUT, rows)
-    list_stocks(store, ISIN)
+    list_stocks(store, *dict.fromkeys(isins))
     full = [{"symbol": symbol, "isin": ISIN, "ex_date": date.fromisoformat(ex), "record_date": None, "kind": kind, "subject": f"{kind} {ex}", "amount": amount, "share_factor": factor,
              "face_value": None, "source": "nse"} for ex, kind, factor, amount in actions]
     if full:
@@ -195,6 +196,28 @@ def test_a_listed_one_for_ten_split_is_no_jump(tmp_path):
 def test_a_demerger_on_the_day_explains_a_jump(tmp_path):
     store = price_store(tmp_path, [100.0, 100.0, 50.0, 50.0], actions=[("2026-11-04", "demerger", None, None)])
     assert problems(store, "2026-11-05", CHART) == []
+
+
+def test_a_dividend_that_moves_the_price_on_its_ex_date_is_no_jump(tmp_path):
+    store = price_store(tmp_path, [100.0, 100.0, 58.0, 58.0], actions=[("2026-11-04", "dividend", None, 40.0)])
+    assert problems(store, "2026-11-05", CHART) == []
+
+
+def test_a_fall_of_over_forty_percent_beyond_the_dividend_is_still_a_jump(tmp_path):
+    store = price_store(tmp_path, [100.0, 100.0, 58.0, 58.0], actions=[("2026-11-04", "dividend", None, 1.0)])
+    assert len(problems(store, "2026-11-05", CHART)) == 1
+
+
+def test_a_new_isin_under_the_same_symbol_with_a_unit_split_the_feed_lacks_is_no_jump(tmp_path):
+    other = "INE000A01028"
+    store = price_store(tmp_path, [100.0, 100.0, 10.0, 10.0], isins=[ISIN, ISIN, other, other])
+    assert problems(store, "2026-11-05", CHART) == []
+
+
+def test_a_real_jump_after_an_isin_handover_is_still_judged(tmp_path):
+    other = "INE000A01028"
+    store = price_store(tmp_path, [100.0, 10.0, 10.0, 20.0], isins=[ISIN, other, other, other])
+    assert problems(store, "2026-11-05", CHART) == ["1 stock has an unexplained daily price jump over 40%, first ABC on 2026-11-05 (+100%)."]
 
 
 def test_a_bonus_that_leaves_a_jump_behind_is_not_an_explanation(tmp_path):
