@@ -37,6 +37,13 @@ const GROUPS = [
   { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell", chip: "sell" },
   { id: "trim", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak", chip: "weak" },
   { id: "buy", key: "today.secBuy", sentence: "today.secBuyP", cls: "r-buy", chip: "buy" },
+  {
+    id: "two_views",
+    key: "today.secTwo",
+    sentence: "today.secTwoP",
+    cls: "r-watch",
+    chip: "watch",
+  },
   { id: "keep", key: "today.secKeep", sentence: "today.secKeepP", cls: "r-keep", chip: "keep" },
   {
     id: "closest",
@@ -53,8 +60,8 @@ const GROUPS = [
   chip: Verdict;
 }[];
 
-/** The groups that start open: the ones that ask us to act. */
-const OPEN = ["sell", "trim", "buy"];
+/** The groups that start open: the ones that ask us to act, and the stocks whose two views disagree. */
+const OPEN = ["sell", "trim", "buy", "two_views"];
 
 const chipOf = (a: TodayCall["action"] | TodayListed["action"]): Verdict =>
   GROUPS.find((g) => g.id === a)?.chip ?? "keep";
@@ -73,6 +80,7 @@ const viewOf = (c: TodayCall | TodayListed): StockView => ({
   priceOn: c.price_on,
   spark: [],
   change: c.change ?? null,
+  model: c.model_view ?? null,
 });
 
 /** The newest market day whose calls should exist: today after the close (4 pm IST) on a weekday, else the weekday before. */
@@ -100,7 +108,7 @@ const NO_STOCKS: StockListRow[] = [];
 function Body({ d, news }: { d: TodayResponse; news: InTheNewsRow[] }) {
   const t = useWords();
   const lang = getLang() === "bn" ? "bn" : "en";
-  const all = [...d.calls, ...d.keeps, ...d.closest];
+  const all = [...d.calls, ...d.two_views, ...d.keeps, ...d.closest];
   const calls = new Map(all.map((c) => [c.symbol, c]));
   const rows = all.map(viewOf);
   const group = (id: (typeof GROUPS)[number]["id"]): ListGroup => {

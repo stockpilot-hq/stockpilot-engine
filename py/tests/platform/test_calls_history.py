@@ -107,6 +107,26 @@ def test_the_scorecard_reader_returns_past_calls_with_their_score(tmp_path):
     assert [c["symbol"] for c in history.scorecard(store, since=DAY2)] == ["AAA"]
 
 
+def test_the_scorecard_keeps_the_mechanical_and_the_model_calls_apart_each_with_its_own_score(tmp_path):
+    """#459 (ADR 0028): the model's reads are scored beside the mechanical calls, never mixed into them: every row says which view made it."""
+    from stockpilot.jobs import model_read
+
+    store = DirReleases(tmp_path)
+    model = priced(store, ("AAA", "INE001"))
+    publish_table(store, history.CALLS, stock_call.forecast_rows({"AAA": forecast("AAA", DAY1)}, model))
+    read = {c: None for c in model_read.COLUMNS}
+    publish_table(store, model_read.OUTPUT, [{**read, "date": DAY1, "isin": "INE001", "symbol": "AAA", "call": "buy", "chance_pct": 70, "code_call": "watch"}])
+    publish_table(store, history.SCORES, [
+        {"date": "2027-03-05", "call_id": f"NSE:AAA:{DAY1}:63", "isin": "INE001", "beat": 1, "stock_ret": 0.1, "nifty_ret": 0.04, "equal_ret": 0.05},
+        {"date": "2027-03-06", "call_id": history.model_call_id("AAA", DAY1), "isin": "INE001", "beat": 0, "stock_ret": 0.1, "nifty_ret": 0.12, "equal_ret": 0.05}])
+    got = {c["view"]: c for c in history.scorecard(store)}
+    assert set(got) == {"mechanical", "model"}
+    assert got["mechanical"]["score"]["beat"] == 1 and got["mechanical"]["verdict"] == "Buy"
+    assert (got["model"]["call"], got["model"]["chance"], got["model"]["horizon_days"], got["model"]["score"]["beat"]) == ("buy", 0.7, 91, 0)
+    assert history.model_call_id("AAA", DAY1) != f"NSE:AAA:{DAY1}:91"
+    assert [c["view"] for c in history.scorecard(store, view="model")] == ["model"]
+
+
 # -- the copy of the old D1 tables, on a local D1: the real migrations on a SQLite file
 
 def local_d1(path):

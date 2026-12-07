@@ -670,6 +670,43 @@ svg.sp.dn path.a {
   margin: 0;
 }
 
+/* Two views: our numbers and the model's read side by side, stacked on a narrow screen. */
+.mv-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--sp-4);
+}
+.mv-numbers,
+.mv-model {
+  min-width: 0;
+}
+.mv-model {
+  padding-left: var(--sp-4);
+  border-left: 1px solid var(--line-2);
+}
+@media (max-width: 40rem) {
+  .mv-model {
+    padding: var(--sp-3) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line-2);
+  }
+}
+.mv-h {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-note);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+}
+.mv-two {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-chip);
+  background: color-mix(in srgb, var(--mark) 16%, var(--surface));
+  color: var(--mark-ink);
+}
+
 /* Promoter holding: a small step line, then the quarters as a wrapping row. */
 .sk-step {
   display: block;

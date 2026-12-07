@@ -70,6 +70,10 @@ _Avoid_: signal, prediction, tip
 The model's own dated read of one stock, written when a trigger picks it (a verdict changed, a level crossed, a large story, new results or a filing, about to enter Ideas) under a daily cap, in `model_views`. Shown beside the mechanical call, scored apart, never moves rank or Ideas (ADR 0028).
 _Avoid_: AI call, analyst call
 
+**Two views**:
+The mark on a stock whose newest Model view (read within 10 days) says a different word (buy, watch, avoid) from the one today's mechanical verdict reads as. It raises the stock on Today as its own group, or above the other calls of its group when it is already a call, and never changes the headline. The pane and the lists show both views side by side, each dated. The scorecard keeps the two apart (`call_scores`; a model view's id is `model:<symbol>:<day>`).
+_Avoid_: disagreement flag, conflict
+
 **Horizon**:
 The period a call is judged over; positional, one to six months.
 

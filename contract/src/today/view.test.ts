@@ -271,6 +271,85 @@ describe("what Today says for one owner", () => {
   });
 });
 
+describe("two views on Today (#459)", () => {
+  const view = (call: "buy" | "watch" | "avoid", two = true) => ({
+    on: "2026-12-03",
+    call,
+    chance_pct: 65,
+    two_views: two,
+  });
+  const list = [
+    stock("AAA", "INE000A00001", { price: 79, stop_at: 80, verdict: "Hold" }), // held, a Sell on its stop
+    stock("BBB", "INE000B00002", { verdict: "Hold", chance: 0.5, model_view: view("avoid") }), // held, nothing to do, but two views
+    stock("CCC", "INE000C00003", { verdict: "Buy", chance: 0.62 }), // watched, a Buy
+    stock("DDD", "INE000D00004", { verdict: "Buy", chance: 0.7, model_view: view("avoid") }), // watched, a Buy with two views
+    stock("EEE", "INE000E00005", { verdict: "Weak", chance: 0.3, model_view: view("buy") }), // watched, not on Today at all but for two views
+    stock("FFF", "INE000F00006", {
+      verdict: "Hold",
+      chance: 0.5,
+      model_view: view("watch", false),
+    }), // watched, the views agree
+    stock("GGG", "INE000G00007", { verdict: "Weak", chance: 0.3, model_view: view("buy") }), // not picked
+  ];
+  const who = owner({
+    held: [
+      { symbol: "AAA", isin: "INE000A00001", quantity: 100 },
+      { symbol: "BBB", isin: "INE000B00002", quantity: 1 },
+    ],
+    watch: ["CCC", "DDD", "EEE", "FFF"].map((s) =>
+      star(s, list.find((x) => x.symbol === s)?.isin ?? null),
+    ),
+  });
+  const v = () => todayCalls(list, who);
+
+  it("raises a picked stock whose two views disagree into its own group, ahead of Keep and Closest to a buy", () => {
+    expect(v().two_views.map((c) => [c.symbol, c.action, c.held])).toEqual([
+      ["BBB", "two_views", true], // held first, then by symbol
+      ["EEE", "two_views", false],
+    ]);
+    expect(v().keeps.map((c) => c.symbol)).toEqual([]);
+    expect(v().closest.map((c) => c.symbol)).toEqual(["FFF"]);
+  });
+
+  it("leaves a stock that is already a call in its action group, marked, and raises it above the group's other calls", () => {
+    expect(v().calls.map((c) => [c.symbol, c.action, c.model_view?.call ?? null])).toEqual([
+      ["AAA", "sell", null],
+      ["DDD", "buy", "avoid"], // best chance first would put DDD first anyway: the mark is what raises it
+      ["CCC", "buy", null],
+    ]);
+  });
+
+  it("raises a marked call above an unmarked one with a better chance", () => {
+    const l = [
+      stock("CCC", "INE000C00003", { verdict: "Buy", chance: 0.8 }),
+      stock("DDD", "INE000D00004", { verdict: "Buy", chance: 0.6, model_view: view("avoid") }),
+    ];
+    const w = owner({ watch: [star("CCC", "INE000C00003"), star("DDD", "INE000D00004")] });
+    expect(todayCalls(l, w).calls.map((c) => c.symbol)).toEqual(["DDD", "CCC"]);
+  });
+
+  it("never touches the headline: two views are not an action", () => {
+    const only = list.filter((s) => s.symbol === "EEE");
+    const t = todayCalls(only, owner({ watch: [star("EEE", "INE000E00005")] }));
+    expect(t.line.kind).toBe("nothing");
+    expect(t.two_views).toHaveLength(1);
+  });
+
+  it("leaves out a two-views stock the owner hid, and Today's response carries the group", () => {
+    const hidden = {
+      symbol: "EEE",
+      isin: "INE000E00005",
+      until: "2999-01-01T00:00:00+05:30",
+      created_at: "2026-11-01T10:00:00+05:30",
+    };
+    expect(todayCalls(list, { ...who, not_now: [hidden] }).two_views.map((c) => c.symbol)).toEqual([
+      "BBB",
+    ]);
+    const response = todayView({ body: { sections: { stocks: { stocks: list } } } } as never, who);
+    expect(response.two_views.map((c) => c.symbol)).toEqual(["BBB", "EEE"]);
+  });
+});
+
 describe("the changed-call mark (R29)", () => {
   it("is the row's change with the call it moved to, and Today carries it to its rows", () => {
     const moved = stock("AAA", "INE000AAA000", {

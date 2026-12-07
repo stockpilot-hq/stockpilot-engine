@@ -1,6 +1,6 @@
 // The one row a list page draws: a stock with its call, price and day. Built from the API's answer by each screen
 // (watchlist/rows.ts). Nothing here is sample data.
-import type { CallChange } from "@stockpilot/contract";
+import type { CallChange, ListModelView } from "@stockpilot/contract";
 export type Verdict = "sell" | "weak" | "buy" | "keep" | "watch";
 export type StockView = {
   id: string;
@@ -24,6 +24,8 @@ export type StockView = {
   spark: number[];
   /** What moved since the call before (R29); the row shows an amber dot and the change in numbers. */
   change?: CallChange | null;
+  /** The model's newest read, dated, beside the mechanical call (ticket 459): the row says it, and marks "Two views" when the two disagree. */
+  model?: ListModelView | null;
   /** True for a stock whose snooze ended in the last week. */
   back?: boolean;
   /** The stock's place in the momentum ranking (1 is the best); null or absent when it is not ranked. */

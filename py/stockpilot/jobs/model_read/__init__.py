@@ -4,7 +4,8 @@
 or a filing, about to enter Ideas), in reading order, under the day's cap. For each the model gets the mechanical numbers and the stock's news
 (Analyse's brief, `view`) and writes its own view with English and Bengali text -> model table `model_views`, one row per stock and day, kept
 as a record (ADR 0024): a stock with no trigger keeps its last read, shown with its date. The view is scored apart and never moves the rank,
-the calls or Ideas. A stock with no mechanical forecast today is not read. The owners' holdings and watchlist are not known here: the
+the calls or Ideas. Each stock's newest read goes into its shard as the `view` section, dated, with the "two views" mark (#459, `two_views`).
+A stock with no mechanical forecast today is not read. The owners' holdings and watchlist are not known here: the
 Worker's owner read raises those stocks on Today. A refused or failed answer keeps nothing; no model token (a local run, a pull request) asks
 nothing. A Job on the platform (ADR 0018); the model runs through the Worker's gate, with the owners' token (the protected `models` environment)."""
 import json
@@ -18,9 +19,9 @@ from stockpilot.jobs.stock_chart import ACTION_COLUMNS, COLUMNS as PRICE_COLUMNS
 from stockpilot.jobs.prices_nse import PRICED_SERIES
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
-from stockpilot.platform.job import Extra, Output
+from stockpilot.platform.job import Extra, Output, Section
 
-from . import triggers, view
+from . import triggers, two_views, view
 
 AFTER = ("prices_nse", "master", "events", "news_tag", "stock_call", "rank")
 SOURCES: list = []
@@ -121,6 +122,25 @@ def transform(raw, tables):
         if got:
             out.append({"date": date.fromisoformat(day), "isin": pick.isin, "symbol": pick.symbol, "tier": pick.tier, "triggers": ", ".join(pick.triggers), **got})
     return out
+
+
+def _said(raw: str) -> list[dict]:
+    """A stored list of reasons or risks as the pane shows it: both languages, without the evidence the checks used."""
+    return [{"text_en": r["text_en"], "text_bn": r["text_bn"]} for r in json.loads(raw)]
+
+
+def _view(model) -> dict[str, dict]:
+    """The `view` section of every stock the model has read: its newest read, dated, with the two-views mark (symbol -> body)."""
+    out = {}
+    for v in two_views.current(model).values():
+        r = v["read"]
+        out[r["symbol"]] = {"as_of": v["on"], "symbol": r["symbol"], "call": r["call"], "chance_pct": r["chance_pct"], "code_call": r["code_call"],
+                            "code_chance_pct": r["code_chance_pct"], "summary_en": r["summary_en"], "summary_bn": r["summary_bn"],
+                            "reasons": _said(r["reasons_json"]), "risks": _said(r["risks_json"]), "two_views": v["two_views"], "model": r["model"]}
+    return out
+
+
+SECTIONS = (Section("stock", "view", _view, stock=True),)
 
 
 def also(rows, raw, tables):

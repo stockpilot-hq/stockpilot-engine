@@ -194,6 +194,29 @@ describe("Watchlist pane", () => {
     expect(screen.queryByText(/Rank null/)).toBeNull();
   });
 
+  it("shows the model's dated read on a row, and the two views mark only where it disagrees (#459)", async () => {
+    const model = (call: string, two_views: boolean) => ({
+      on: "2026-11-26",
+      call,
+      chance_pct: 60,
+      two_views,
+    });
+    mount(
+      [
+        stock("AAA", { verdict: "Weak", chance: 0.3, model_view: model("buy", true) }),
+        stock("BBB", { verdict: "Weak", chance: 0.3, model_view: model("avoid", false) }),
+        stock("CCC", { verdict: "Weak", chance: 0.3 }),
+      ],
+      owner({ watch: [star("AAA"), star("BBB"), star("CCC")] }),
+    );
+    await screen.findAllByText("aaa");
+    expect(screen.getAllByTestId("two-views-mark")).toHaveLength(1);
+    expect(screen.getAllByTestId("model-line").map((e) => e.textContent)).toEqual([
+      "Model: Buy, 26 Nov",
+      "Model: Avoid, 26 Nov",
+    ]);
+  });
+
   it("removing a star deletes it through the API", async () => {
     const { fetchMock } = mount(
       [stock("AAA", { verdict: "Buy", chance: 0.62 })],

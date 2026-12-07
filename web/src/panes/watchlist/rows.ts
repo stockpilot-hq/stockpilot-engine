@@ -22,6 +22,7 @@ export function rowOf(s: StockListRow): StockView {
     delivery: s.delivery_pct,
     spark: s.spark,
     change: listChange(s),
+    model: s.model_view ?? null,
     rank: s.rank,
   };
 }

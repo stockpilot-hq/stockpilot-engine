@@ -11,5 +11,7 @@
   "uStocks": "stocks",
   "undo": "Undo",
   "backSnooze": "Back from snooze",
-  "all": "All"
+  "all": "All",
+  "twoViews": "Two views",
+  "modelLine": "Model: {word}, {day}"
 }

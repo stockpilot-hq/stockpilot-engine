@@ -1,6 +1,7 @@
 // Shared v3 prototype pieces: the list row, the meter, the sparkline, the section heading, the segmented switch.
 import { type ReactNode, useEffect, useState } from "react";
 import { dayMove, money, pct, shortDay } from "../../format";
+import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
 import { changeLine, changeSeen } from "./changed";
 import { sparkPath } from "./stockbits";
@@ -188,8 +189,21 @@ export function StockRow({
             {st.symbol}
             {st.sector ? ` · ${st.sector}` : ""}
           </span>
-          {shown || st.back ? (
+          {shown || st.back || st.model ? (
             <span className="k-why">
+              {st.model?.two_views ? (
+                <span className="k-two" data-testid="two-views-mark">
+                  {t("_kit.twoViews")}
+                </span>
+              ) : null}
+              {st.model ? (
+                <span data-testid="model-line">
+                  {fill(t("_kit.modelLine"), {
+                    word: t(`stock.mv.call.${st.model.call}`),
+                    day: shortDay(st.model.on),
+                  })}
+                </span>
+              ) : null}
               {shown ? <span className="k-chg">{changeLine(shown)}</span> : null}
               {st.back ? <span data-testid="back-snooze">{t("marks.back")}</span> : null}
             </span>

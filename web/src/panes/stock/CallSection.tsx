@@ -6,6 +6,7 @@ import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { verdictOf } from "../_kit/stockbits";
 import { Sec } from "../_kit/ui";
+import { ModelBody, TwoViewsMark } from "./ModelView";
 import { atClose, Section } from "./Section";
 
 /** The two levels of the call: the edges of its price range. */
@@ -94,7 +95,20 @@ export function CallSection({ symbol }: { symbol: string }) {
         >
           {(e) =>
             e?.call ? (
-              <CallBody c={e.call} />
+              e.view ? (
+                <>
+                  <TwoViewsMark call={e.call} view={e.view} />
+                  <div className="mv-cols">
+                    <div className="mv-numbers">
+                      <h3 className="mv-h">{t("stock.mv.numbers")}</h3>
+                      <CallBody c={e.call} />
+                    </div>
+                    <ModelBody view={e.view} />
+                  </div>
+                </>
+              ) : (
+                <CallBody c={e.call} />
+              )
             ) : (
               <p className="pane-state empty" data-testid="stock-call-none">
                 {t("stock.d.noCall")}

@@ -11,5 +11,7 @@
   "uStocks": "টা স্টক",
   "undo": "পূর্বাবস্থায় ফেরান",
   "backSnooze": "Snooze শেষ, ফিরে এসেছে",
-  "all": "সব"
+  "all": "সব",
+  "twoViews": "দুটি মত",
+  "modelLine": "মডেল: {word}, {day}"
 }
