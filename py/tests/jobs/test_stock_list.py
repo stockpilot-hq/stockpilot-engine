@@ -105,3 +105,30 @@ def test_a_row_names_what_moved_since_the_call_before_today_s(tmp_path):
     got = rows_of(stock_list.build([], ModelReader(store)))
     assert got["MOVED"]["change"] == {"since": "2026-12-02", "from_verdict": "Hold", "from_chance": 0.5}
     assert got["WORD"]["change"]["from_verdict"] == "Hold" and got["SAME"]["change"] is None
+
+
+def test_a_row_carries_the_models_dated_read_and_the_two_views_mark(tmp_path):
+    """#459: a stock the model has read shows its word and day beside the mechanical call; the mark is set when the two disagree."""
+    from datetime import date
+
+    from helpers import list_stocks
+    from test_two_views import read
+
+    from stockpilot.jobs import model_read, prices_nse
+    from stockpilot.platform import calls_history
+    from stockpilot.platform.publish import publish_table
+    from stockpilot.platform.releases import DirReleases
+
+    store = DirReleases(tmp_path)
+    prices = [{**{c: 1.0 for c in prices_nse.OUTPUT.columns}, "isin": f"INE00{n}", "symbol": s, "series": "EQ", "exchange": "NSE", "date": date.fromisoformat(DAY),
+               "volume": 1, "trades": 1} for n, s in enumerate(("DIFF", "SAME", "UNREAD"), 1)]
+    publish_table(store, prices_nse.OUTPUT, prices)
+    list_stocks(store, "INE001", "INE002", "INE003")
+    for sym, isin in (("DIFF", "INE001"), ("SAME", "INE002"), ("UNREAD", "INE003")):
+        publish_table(store, calls_history.CALLS, [calls_history.row(date=DAY, isin=isin, symbol=sym, exchange="NSE", kind="forecast", horizon_days=63,
+                                                                      verdict="Weak", chance=0.3, sell_at_once_at=1.0)])
+    publish_table(store, model_read.OUTPUT, [read("INE001", DAY, call="buy", chance=65), read("INE002", DAY, call="avoid", chance=30)])
+    got = rows_of(stock_list.build([], ModelReader(store)))
+    assert got["DIFF"]["model_view"] == {"on": DAY, "call": "buy", "chance_pct": 65, "two_views": True}
+    assert got["SAME"]["model_view"] == {"on": DAY, "call": "avoid", "chance_pct": 30, "two_views": False}
+    assert got["UNREAD"]["model_view"] is None

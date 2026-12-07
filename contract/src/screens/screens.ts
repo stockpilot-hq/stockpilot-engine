@@ -16,6 +16,7 @@ import {
   StockFacts,
   StockFilings,
   StockHead,
+  StockModelView,
   StockNews,
   StockNumbers,
   StockPromoters,
@@ -104,6 +105,7 @@ export const StockEntry = z.object({
   filings: StockFilings.optional(),
   promoters: StockPromoters.optional(),
   valuation: StockValuation.optional(),
+  view: StockModelView.optional(),
   calls: z.array(CallLine),
 });
 export type StockEntry = z.infer<typeof StockEntry>;

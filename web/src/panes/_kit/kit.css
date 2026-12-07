@@ -237,6 +237,11 @@
   background: var(--c2);
   color: var(--text-2);
 }
+.k-why .k-two {
+  background: color-mix(in srgb, var(--mark) 16%, var(--surface));
+  color: var(--mark-ink);
+  font-weight: 700;
+}
 .k-toast {
   position: fixed;
   left: 50%;

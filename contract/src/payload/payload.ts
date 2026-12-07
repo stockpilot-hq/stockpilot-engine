@@ -315,6 +315,7 @@ export const STOCK_SECTIONS = [
   "filings",
   "promoters",
   "valuation",
+  "view",
 ] as const;
 export const StockSection = z.enum(STOCK_SECTIONS);
 export type StockSection = z.infer<typeof StockSection>;
@@ -365,6 +366,41 @@ export const StockCall = z.object({
 });
 export type StockCall = z.infer<typeof StockCall>;
 
+/** The model's word on a stock, in the same three words Analyse uses: the mechanical verdicts read as one of them (ADR 0028). */
+export const MODEL_CALLS = ["buy", "watch", "avoid"] as const;
+export const ModelCall = z.enum(MODEL_CALLS);
+export type ModelCall = z.infer<typeof ModelCall>;
+
+/** `stock.view` (the model_read Job, ADR 0028): the model's newest read of the stock, dated by `as_of` (a stock with no trigger keeps its
+ *  last read), beside the mechanical `call`. `two_views` is true when the model's word is not the mechanical verdict's word and the read is
+ *  recent; it raises the stock on Today. The view never moves rank, the calls or Ideas. */
+const Said = z.object({ text_en: z.string().min(1), text_bn: z.string().min(1) });
+export const StockModelView = z.object({
+  as_of: IsoDate,
+  symbol: z.string().min(1),
+  call: ModelCall,
+  chance_pct: z.number().int().min(0).max(100),
+  /** What the mechanical call said when the model read it, in the same words. */
+  code_call: ModelCall,
+  code_chance_pct: z.number().int().min(0).max(100),
+  summary_en: z.string().min(1),
+  summary_bn: z.string().min(1),
+  reasons: z.array(Said),
+  risks: z.array(Said),
+  two_views: z.boolean(),
+  model: z.string().min(1),
+});
+export type StockModelView = z.infer<typeof StockModelView>;
+
+/** The model's read as a list row carries it: its word and chance, the day it was read and the "two views" mark. */
+export const ListModelView = z.object({
+  on: IsoDate,
+  call: ModelCall,
+  chance_pct: z.number().int().min(0).max(100),
+  two_views: z.boolean(),
+});
+export type ListModelView = z.infer<typeof ListModelView>;
+
 /** One stock on the shared stock list: who it is, its last two closes and the day, the share of the day's volume taken for delivery,
  * the month of closes behind the row's small chart, its momentum rank and its latest call. Public data only; the client picks the
  * held and watched stocks out of it by ISIN. A stock with no call has a null `verdict`. */
@@ -393,6 +429,8 @@ export const StockListRow = z.object({
     })
     .nullable()
     .optional(),
+  /** The model's newest read (#459), null or absent when it has read none. */
+  model_view: ListModelView.nullable().optional(),
 });
 export type StockListRow = z.infer<typeof StockListRow>;
 
@@ -627,6 +665,8 @@ export const StockPromotersPayload = stockEnvelope("promoters", StockPromoters);
 export type StockPromotersPayload = z.infer<typeof StockPromotersPayload>;
 export const StockValuationPayload = stockEnvelope("valuation", StockValuation);
 export type StockValuationPayload = z.infer<typeof StockValuationPayload>;
+export const StockViewPayload = stockEnvelope("view", StockModelView);
+export type StockViewPayload = z.infer<typeof StockViewPayload>;
 export const StockRankPayload = stockEnvelope("rank", StockRank);
 export type StockRankPayload = z.infer<typeof StockRankPayload>;
 /** Every payload section's shape, once, keyed `<payload key>.<section>` (ADR 0026, design C1). `pnpm gen` writes each as
@@ -656,4 +696,5 @@ export const PAYLOAD_SECTIONS = {
   "stock.filings": StockFilings,
   "stock.promoters": StockPromoters,
   "stock.valuation": StockValuation,
+  "stock.view": StockModelView,
 } as const satisfies Record<string, z.ZodType>;

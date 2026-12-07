@@ -53,17 +53,38 @@ def place(bodies: dict[str, dict], isins: dict[str, str]) -> dict[str, str]:
     return {s: isins[s] for s in bodies}
 
 
-def scorecard(store, since: str | None = None) -> list[dict]:
-    """Every forecast in the history (from the date `since`), newest first, each with `score`: its beat/stock/Nifty/equal returns and
-    the day it was scored, or None while it is unscored."""
+def model_call_id(symbol: str, day: str) -> str:
+    """The id a score names a model view by (ADR 0028): its own prefix, so it never meets a mechanical call's id."""
+    return f"model:{symbol}:{day}"
+
+
+def scorecard(store, since: str | None = None, view: str | None = None) -> list[dict]:
+    """Every call in the history (from the date `since`), newest first, each with `score`: its beat/stock/Nifty/equal returns and the day
+    it was scored, or None while it is unscored. `view` says whose call it is: "mechanical" (a forecast of `stock_call`) or "model" (a read
+    in `model_views`, ADR 0028); the two are scored apart, never mixed. `view` given keeps only that view's rows."""
     scored = {r["call_id"]: {"scored_on": str(r["date"]), **{f: r[f] for f in SCORE_FIELDS}} for r in read_table(store, "call_scores")}
     out = []
-    for r in read_table(store, "calls", since=since):
-        if r["kind"] != "forecast":
-            continue
-        call = {**r, "date": str(r["date"])}
-        out.append({**call, "score": scored.get(call_id(call))})
+    if view in (None, "mechanical"):
+        for r in read_table(store, "calls", since=since):
+            if r["kind"] != "forecast":
+                continue
+            call = {**r, "date": str(r["date"])}
+            out.append({**call, "view": "mechanical", "score": scored.get(call_id(call))})
+    if view in (None, "model"):
+        out += _model_calls(store, since, scored)
     return _newest_first(out)
+
+
+def _model_calls(store, since: str | None, scored: dict[str, dict]) -> list[dict]:
+    """The model's reads as scorecard rows: its word, its chance (0..1) and the horizon its brief states."""
+    from stockpilot.jobs.analyse.brief import HORIZON_DAYS
+
+    out = []
+    for r in read_table(store, "model_views", since=since):
+        day = str(r["date"])
+        out.append({"date": day, "isin": r["isin"], "symbol": r["symbol"], "exchange": "NSE", "kind": "forecast", "view": "model", "call": r["call"],
+                    "chance": r["chance_pct"] / 100, "horizon_days": HORIZON_DAYS, "score": scored.get(model_call_id(r["symbol"], day))})
+    return out
 
 
 def _newest_first(calls: list[dict]) -> list[dict]:

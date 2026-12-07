@@ -175,8 +175,8 @@
       "platform": true,
       "rows_read": 30,
       "rows_written": 30,
-      "_why": "#447 (ADR 0028): the model reads at most 30 stocks a day (`DAILY_CAP`, Haiku), each through the Worker's answer gate: one cache lookup and one cache row, so 30 read and 30 written. Its `model_views` history is a release asset (a file a day), no screen, no KV write, no other D1 row",
-      "kv_writes": 0
+      "_why": "#447 (ADR 0028): the model reads at most 30 stocks a day (`DAILY_CAP`, Haiku), each through the Worker's answer gate: one cache lookup and one cache row, so 30 read and 30 written. Its `model_views` history is a release asset (a file a day), no other D1 row. #459: each stock's newest read goes into the stock shard screens as the `view` section (under 1.5 KB a stock, at most about 30 new reads a day, same shards, one KV write like every Job with a stock section), and `stock_list` rows gain the read's word, day and two-views mark (about 60 bytes on the stocks read, no extra read or write)",
+      "kv_writes": 1
     },
     "stock_list": {
       "platform": true,

@@ -172,6 +172,38 @@ describe("Today", () => {
     );
   });
 
+  it("raises a stock whose two views disagree in its own group, marked, and leaves the headline alone", async () => {
+    const two = { on: "2026-11-27", call: "buy", chance_pct: 66, two_views: true };
+    const stocks = [
+      ...(base.body.sections as { stocks: { stocks: unknown[] } }).stocks.stocks,
+      row("EEE", { verdict: "Weak", chance: 0.3, model_view: two }),
+    ];
+    const watching = {
+      ...mine,
+      watch: [
+        ...mine.watch,
+        {
+          id: "EEE",
+          kind: "stock",
+          name: null,
+          isin: "INE000EEE000",
+          added_at: "2026-11-02T10:00:00+05:30",
+        },
+      ],
+    };
+    show(screenOf({ ...base.body.sections, stocks: { as_of: "2026-11-27", stocks } }), watching);
+    await waitFor(() => expect(screen.getByText("EEE Mills")).toBeTruthy());
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Sell AAA. Trim BBB. Consider buying CCC.",
+    );
+    const heads = [...document.querySelectorAll(".lgh b")].map((b) => b.textContent);
+    expect(heads).toEqual(["Sell", "Trim", "Buy", "Two views"]);
+    expect(document.body.textContent).toContain(
+      "Our model says buy (66 in 100); our numbers say Weak.",
+    );
+    expect(screen.getAllByTestId("two-views-mark")).toHaveLength(1);
+  });
+
   describe("in the news", () => {
     const tag = (symbol: string, over: Record<string, unknown> = {}) => ({
       symbol,

@@ -27,6 +27,8 @@
   "ev.kind.buy_back": "Buy-back",
   "secBuy": "Buy",
   "secBuyP": "Stocks you hold or watch that our model likes most, while there is money left this month.",
+  "secTwo": "Two views",
+  "secTwoP": "Our model and our numbers disagree on these. Read both before you act.",
   "holdingsAsOf": "Holdings as of {day}.",
   "noHoldings": "No holdings yet: nothing has been synced from Zerodha.",
   "marketAsOf": "As of {day}.",

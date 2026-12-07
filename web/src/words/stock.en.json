@@ -151,5 +151,14 @@
   "cs.up.since": "Up {n}% since {day}",
   "cs.down.since": "Down {n}% since {day}",
   "cs.atHigh": "{head}, and at its high.",
-  "cs.below": "{head}; {g}% below its high of {high} on {day}."
+  "cs.below": "{head}; {g}% below its high of {high} on {day}.",
+  "mv.numbers": "Our numbers",
+  "mv.title": "Our model's read",
+  "mv.call.buy": "Buy",
+  "mv.call.watch": "Wait and watch",
+  "mv.call.avoid": "Avoid",
+  "mv.readOn": "Read on {day}.",
+  "mv.two": "Two views",
+  "mv.twoP": "Our numbers say {a}; our model says {b}. The model reads the same numbers and the news. It never moves the rank.",
+  "mv.risks": "Risks"
 }

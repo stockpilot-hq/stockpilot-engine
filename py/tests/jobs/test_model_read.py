@@ -14,7 +14,7 @@ from stockpilot.model import fake
 from stockpilot.model.client import NoModelToken
 from stockpilot.platform import Job, run
 from stockpilot.platform.calls_history import CALLS, row
-from stockpilot.platform.publish import publish_table, read_table
+from stockpilot.platform.publish import ModelReader, publish_table, read_table
 from stockpilot.platform.releases import DirReleases
 
 DAY, BEFORE = "2026-12-03", "2026-12-02"
@@ -116,3 +116,20 @@ def test_the_model_never_touches_the_calls_history(seeded):
     before = read_table(store, "calls")
     read(store)
     assert read_table(store, "calls") == before
+
+
+def test_the_models_latest_read_goes_into_the_stocks_shard_dated_with_the_two_views_mark(seeded):
+    """#459: the `view` section of a stock holds the model's read in both languages, its day, and whether it disagrees with the mechanical call."""
+    from stockpilot.platform.screens import current_screens
+
+    store, isins = seeded
+    views = {v["isin"]: v for v in read(store)}
+    [section] = model_read.SECTIONS
+    assert (section.key, section.section, section.stock) == ("stock", "view", True)
+    built = section.build(ModelReader(store))
+    body = built[views[isins[0]]["symbol"]]
+    assert (body["as_of"], body["call"], body["code_call"], body["two_views"]) == (DAY, "avoid", "avoid", False)
+    assert body["summary_en"] and body["summary_bn"] and body["reasons"][0]["text_bn"] and body["risks"][0]["text_en"]
+    assert "evidence" not in body["reasons"][0]
+    shards = [s for k, s in current_screens(store).items() if k.startswith("stock-")]
+    assert any(e.get("view", {}).get("as_of") == DAY for s in shards for e in s["body"]["stocks"].values())

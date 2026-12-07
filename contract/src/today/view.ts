@@ -3,11 +3,47 @@
 // the owner saved without an ISIN joins by symbol. Today's calls are made here from the screen's list and that data, with the same
 // rules (`money` holdcalls); the morning email reads the same screen through `todayView`.
 import { type HoldCall, todayCalls as holdCalls } from "../../../money/src/callline/holdcalls";
-import { type EventRow, listChange, type StockListRow, type TodayScreen } from "../payload/payload";
+import {
+  type EventRow,
+  listChange,
+  type ModelCall,
+  type StockListRow,
+  type TodayScreen,
+} from "../payload/payload";
 import type { OwnerData } from "../screens/screens";
 import { type StockRef, stockIndex } from "../stocks/stockref";
 import { marketLine } from "./marketline";
 import type { TodayCall, TodayListed, TodayResponse } from "./today";
+
+const MODEL_WORDS: Record<ModelCall, { en: string; bn: string }> = {
+  buy: { en: "buy", bn: "কিনুন" },
+  watch: { en: "wait and watch", bn: "অপেক্ষা করুন" },
+  avoid: { en: "avoid", bn: "এড়িয়ে চলুন" },
+};
+const VERDICT_BN: Record<string, string> = {
+  Buy: "কিনুন",
+  Watch: "নজরে রাখুন",
+  Hold: "ধরে রাখুন",
+  Weak: "দুর্বল",
+  Sell: "বিক্রি করুন",
+};
+
+/** Why a stock is raised for its two views: the model's word and the numbers' word, side by side. */
+function twoViewsWhy(s: StockListRow) {
+  const m = s.model_view;
+  if (!m) return [];
+  const word = MODEL_WORDS[m.call];
+  const verdict = s.verdict ?? "No view yet";
+  return [
+    {
+      en: `Our model says ${word.en} (${m.chance_pct} in 100); our numbers say ${verdict}.`,
+      bn: `আমাদের মডেল বলছে ${word.bn} (১০০-তে ${m.chance_pct}); আমাদের হিসাব বলছে ${VERDICT_BN[verdict] ?? verdict}।`,
+    },
+  ];
+}
+
+/** The order of the action groups; inside a group a stock with two views comes first, then the code's own order. */
+const ACTION_ORDER = ["sell", "trim", "buy"];
 
 export function ownerLens(owner: OwnerData) {
   const watched = stockIndex(
@@ -29,7 +65,9 @@ export function picked(list: readonly StockListRow[], owner: OwnerData): StockLi
   return list.filter((s) => lens.isWatched(s) || lens.heldQuantity(s) !== null);
 }
 
-/** Today's calls for the stocks the owner holds or watches: Sell and Trim for what is held, Buy for what has a Buy call and money left. */
+/** Today's calls for the stocks the owner holds or watches: Sell and Trim for what is held, Buy for what has a Buy call and money left.
+ * A stock whose two views disagree is marked and raised above the other calls of its group; one that is no call (a Keep, a Closest to a
+ * buy, or none at all) is lifted into the `two_views` group, so it is not lost in a folded group or left off Today. */
 export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
   const lens = ownerLens(owner);
   const mine = picked(list, owner);
@@ -49,25 +87,50 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     notNow: new Set(mine.filter(lens.isHidden).map((s) => s.symbol)),
   });
   const by = new Map(mine.map((s) => [s.symbol, s]));
-  const call = (c: HoldCall): TodayCall | TodayListed => {
-    const s = by.get(c.symbol) as StockListRow;
-    return {
-      symbol: s.symbol,
-      name: s.name,
-      action: c.action,
-      chance: c.chance,
-      held: lens.heldQuantity(s) !== null,
-      price: s.price,
-      prev_close: s.prev_close,
-      price_on: s.price_on,
-      change: listChange(s),
-      why: c.why as TodayCall["why"],
-    };
-  };
+  const rowOf = (
+    s: StockListRow,
+    action: TodayCall["action"] | TodayListed["action"],
+    chance: number | null,
+    why: TodayCall["why"],
+  ) => ({
+    symbol: s.symbol,
+    name: s.name,
+    action,
+    chance,
+    held: lens.heldQuantity(s) !== null,
+    price: s.price,
+    prev_close: s.prev_close,
+    price_on: s.price_on,
+    change: listChange(s),
+    model_view: s.model_view ?? null,
+    why,
+  });
+  const call = (c: HoldCall): TodayCall | TodayListed =>
+    rowOf(by.get(c.symbol) as StockListRow, c.action, c.chance, c.why as TodayCall["why"]) as
+      | TodayCall
+      | TodayListed;
+  const marked = (symbol: string) => by.get(symbol)?.model_view?.two_views === true;
+  const calls = (made.calls.map(call) as TodayCall[])
+    .map((c, i) => ({ c, i }))
+    .sort(
+      (a, b) =>
+        ACTION_ORDER.indexOf(a.c.action) - ACTION_ORDER.indexOf(b.c.action) ||
+        Number(marked(b.c.symbol)) - Number(marked(a.c.symbol)) ||
+        a.i - b.i,
+    )
+    .map(({ c }) => c);
+  const isCall = new Set(calls.map((c) => c.symbol));
+  const hiddenNow = new Set(mine.filter(lens.isHidden).map((s) => s.symbol));
+  const twoViews = mine
+    .filter((s) => marked(s.symbol) && !isCall.has(s.symbol) && !hiddenNow.has(s.symbol))
+    .map((s) => rowOf(s, "two_views", s.chance, twoViewsWhy(s)) as TodayListed)
+    .sort((a, b) => Number(b.held) - Number(a.held) || a.symbol.localeCompare(b.symbol));
+  const lifted = new Set(twoViews.map((c) => c.symbol));
   return {
-    calls: made.calls.map(call) as TodayCall[],
-    keeps: made.keeps.map(call) as TodayListed[],
-    closest: made.closest.map(call) as TodayListed[],
+    calls,
+    keeps: (made.keeps.map(call) as TodayListed[]).filter((c) => !lifted.has(c.symbol)),
+    closest: (made.closest.map(call) as TodayListed[]).filter((c) => !lifted.has(c.symbol)),
+    two_views: twoViews,
     line: made.line,
   };
 }
@@ -89,7 +152,7 @@ const NO_STOCKS: StockListRow[] = [];
 export function todayView(screen: TodayScreen | null, owner: OwnerData): TodayResponse {
   const sections = screen?.body.sections ?? {};
   const list = sections.stocks?.stocks ?? NO_STOCKS;
-  const { calls, keeps, closest, line } = todayCalls(list, owner);
+  const { calls, keeps, closest, two_views, line } = todayCalls(list, owner);
   const days = list
     .filter((s) => calls.some((c) => c.symbol === s.symbol))
     .map((s) => s.call_on ?? "");
@@ -98,6 +161,7 @@ export function todayView(screen: TodayScreen | null, owner: OwnerData): TodayRe
     calls,
     keeps,
     closest,
+    two_views,
     as_of: days.reduce<string | null>((a, d) => (d && (!a || d > a) ? d : a), null),
     holdings_as_of: owner.held_as_of,
     events: {
