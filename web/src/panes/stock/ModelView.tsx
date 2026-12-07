@@ -15,7 +15,7 @@ export function TwoViewsMark({ call, view }: { call: StockCall; view: StockModel
   if (!view.two_views) return null;
   return (
     <p className="mv-two" data-testid="two-views-mark" role="note">
-      <b>{t("stock.mv.two")}</b>{" "}
+      <b>{t("stock.mv.two")}:</b>{" "}
       {fill(t("stock.mv.twoP"), { a: call.verdict, b: t(`stock.mv.call.${view.call}`) })}
     </p>
   );
