@@ -312,7 +312,7 @@
     }
   },
   "tick": {
-    "_why": "#399: the Worker's scheduled tick. It is off (SP_LIVE=0) and does nothing; when it is turned on, its row says what one tick costs and how many run a day.",
+    "_why": "#399, #416: the Worker has no timer and no tick code (glossary \"Tick\"), so launch adds none: the schedules are GitHub workflows (the 07:40 IST morning run, the 15-minute ones of #446 and #449, each stating its own rows) and the email is fetched twice a day by the Apps Script (the `email` route). If a Worker tick ever returns, its row says what one tick costs and how many run a day.",
     "worker_tick": {
       "per_day": 0,
       "rows_read": 0,
