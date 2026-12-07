@@ -322,3 +322,29 @@ def test_the_ideas_check_runs_only_when_rank_ran(monkeypatch):
     monkeypatch.setattr(content_check, "empty_screens", lambda screens: [])
     assert content_check.problems(None, "2026-12-03", {"flows"}) == []
     assert len(content_check.problems(None, "2026-12-03", {"rank"})) == 1
+
+
+def _shards(verdicts):
+    """Stock shards (two stocks' calls per shard) holding the given verdicts."""
+    calls = [{"call": {"verdict": v, "sentences": [{"key": "x"}]}} for v in verdicts]
+    return {f"stock-{i // 2}": {"body": {"stocks": {f"S{i + j}": c for j, c in enumerate(calls[i:i + 2])}}} for i in range(0, len(calls), 2)}
+
+
+def test_a_run_below_the_minimum_share_of_real_verdicts_fails_and_says_the_counts():
+    got = content_check.few_verdicts(_shards(["Buy"] * 3 + ["No view yet"] * 7))
+    assert got == ["Only 3 of 10 stocks (30%) have a real verdict, under the 50% a run needs: Buy 3, No view yet 7."]
+
+
+def test_a_run_at_or_above_the_minimum_share_passes():
+    assert content_check.few_verdicts(_shards(["Buy", "Hold", "Sell", "Weak", "Watch"] + ["No view yet"] * 5)) == []
+
+
+def test_a_run_with_no_calls_at_all_is_left_to_the_empty_screen_check():
+    assert content_check.few_verdicts({}) == []
+
+
+def test_the_verdict_share_is_checked_only_when_stock_call_ran(monkeypatch, tmp_path):
+    monkeypatch.setattr(content_check, "current_screens", lambda store: _shards(["No view yet"] * 4))
+    store = DirReleases(tmp_path)
+    assert problems(store, "2026-12-03", {"rank"}) == []
+    assert problems(store, "2026-12-03", {"stock_call"}) == ["Only 0 of 4 stocks (0%) have a real verdict, under the 50% a run needs: No view yet 4."]

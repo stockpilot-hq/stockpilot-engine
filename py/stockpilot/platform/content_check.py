@@ -23,6 +23,8 @@ RIGHTS_TICKER = re.compile(r"-RE\d*$")  # NSE's rights-entitlement tickers ("ABC
 YAHOO_TABLE = "prices_yahoo"  # (isin, date, adj_close): Yahoo's adjusted closes, when a run got them; absent or empty, there is nothing to cross-check
 CROSS_TOLERANCE = 0.03  # how far Yahoo's adjusted close may sit from ours, both anchored on the newest day both hold
 CROSS_NAMED = 5  # stocks named in the cross-check's sentence
+MIN_VERDICT_SHARE = 0.5  # the share of stocks whose call is a real verdict (not "No view yet") below which a run fails: a stock too new to score is a few in a hundred, not half
+NO_VIEW = "No view yet"
 MIN_IDEAS = 20  # the Ideas screen's candidates before the client filter (the browser shows 20 to 30 once held stocks are out)
 
 
@@ -55,6 +57,28 @@ def few_ideas(screens: dict) -> list[str]:
     if not top or ranking.get("as_of") is None or len(top) >= MIN_IDEAS:
         return []
     return [f"The Ideas list has {len(top)} candidates before the owner's held stocks come out, under the {MIN_IDEAS} it needs."]
+
+
+def verdict_counts(screens: dict) -> dict[str, int]:
+    """The stock shards' calls counted by verdict word (`Buy`, `Watch`, ..., `No view yet`)."""
+    counts: dict[str, int] = {}
+    for name, screen in screens.items():
+        for entry in screen["body"].get("stocks", {}).values() if name.startswith("stock-") else ():
+            verdict = (entry.get("call") or {}).get("verdict")
+            if verdict:
+                counts[verdict] = counts.get(verdict, 0) + 1
+    return counts
+
+
+def few_verdicts(screens: dict) -> list[str]:
+    """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict: the forecast ran on too little (a missing index, a thin price file). No call at all is `empty_screens`'s to report."""
+    counts = verdict_counts(screens)
+    total = sum(counts.values())
+    real = total - counts.get(NO_VIEW, 0)
+    if not total or real / total >= MIN_VERDICT_SHARE:
+        return []
+    kinds = ", ".join(f"{k} {n}" for k, n in sorted(counts.items()))
+    return [f"Only {real} of {total} stocks ({real / total:.0%}) have a real verdict, under the {MIN_VERDICT_SHARE:.0%} a run needs: {kinds}."]
 
 
 def no_tagged_events(store, today: str) -> list[str]:
@@ -155,6 +179,6 @@ def problems(store, today: str, ran: set[str]) -> list[str]:
     """Every problem in what the run left in the model store, as plain sentences; [] when the run is good. `ran` names the Jobs this
     run ran: a check of one Job's output applies only when that Job ran, so a rerun of other Jobs is not failed for it."""
     screens = current_screens(store)
-    return [*empty_screens(screens), *big_shards(screens), *(few_ideas(screens) if "rank" in ran else []), *(no_tagged_events(store, today) if "events" in ran else []),
+    return [*empty_screens(screens), *big_shards(screens), *(few_ideas(screens) if "rank" in ran else []), *(few_verdicts(screens) if "stock_call" in ran else []), *(no_tagged_events(store, today) if "events" in ran else []),
             *(short_history(store) if "prices_nse" in ran else []),
             *(price_series(store) if "stock_chart" in ran else [])]

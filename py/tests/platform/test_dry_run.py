@@ -20,13 +20,13 @@ def remote(real_run, tmp_path):
     return DirReleases(tmp_path / "remote")
 
 
-def dry(remote, tmp_path, monkeypatch):
+def dry(remote, tmp_path, monkeypatch, jobs="movers"):
     for k, v in REAL_ENV.items():
         monkeypatch.setenv(k, v)
     monkeypatch.setenv("STOCKPILOT_API_URL", "http://door.invalid")  # a dry run that touched the door would fail on this
     monkeypatch.setenv("STOCKPILOT_INGEST_KEY", "k")
     monkeypatch.setenv("STOCKPILOT_MODEL_DIR", str(tmp_path / "copy"))
-    return entry.main(["--jobs", "movers", "--merge", "--dry", "--from", REAL_START, "--to", REAL_END], remote=remote)
+    return entry.main(["--jobs", jobs, "--merge", "--dry", "--from", REAL_START, "--to", REAL_END], remote=remote)
 
 
 def test_dry_store_reads_the_real_store_and_writes_only_the_copy(tmp_path):
@@ -49,6 +49,22 @@ def test_a_dry_run_writes_nothing_to_releases_or_the_door_and_prints_its_usage(r
     assert "dry run: nothing was published" in out
     assert "KV writes 78 (a real run would write this many)" in out  # counted at the fake screen store, never sent
     assert "model calls 0" in out and "minutes " in out
+
+
+def test_the_run_summary_counts_the_verdicts_by_kind(remote, tmp_path, monkeypatch, capsys):
+    from stockpilot.jobs import stock_call
+    from stockpilot.jobs.stock_call import method
+
+    monkeypatch.setattr(stock_call, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
+    dry(remote, tmp_path, monkeypatch, jobs="stock_chart,stock_call")
+    [line] = [x for x in capsys.readouterr().out.splitlines() if x.startswith("verdicts: ")]
+    counts = dict(part.rsplit(" ", 1) for part in line.removeprefix("verdicts: ").split(", "))
+    assert sum(int(n) for n in counts.values()) == 30 and set(counts) <= {"Buy", "Watch", "Hold", "Weak", "Sell", "No view yet"} and "No view yet" not in counts
+
+
+def test_a_run_without_stock_call_prints_no_verdict_line(remote, tmp_path, monkeypatch, capsys):
+    dry(remote, tmp_path, monkeypatch)
+    assert "verdicts: " not in capsys.readouterr().out
 
 
 def test_a_dry_run_fails_when_a_content_check_fails(remote, tmp_path, monkeypatch, capsys):

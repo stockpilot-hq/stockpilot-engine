@@ -17,7 +17,7 @@ from .model_store import DryStore, SharedFolder
 from .releases import DirReleases, GithubReleases
 from .report import render, usage_line
 from .runner import plan_tags
-from .screens import CountingSink
+from .screens import CountingSink, current_screens
 
 
 def load(names: list[str]) -> list[Job]:
@@ -129,6 +129,9 @@ def main(argv: list[str] | None = None, *, remote=None) -> int:
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
                   job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh)
     print(render(reports))
+    if sink is not None and any(r.name == "stock_call" and r.ok for r in reports):  # the answer has content: the day's calls by verdict
+        counts = content_check.verdict_counts(current_screens(store))
+        print("verdicts: " + ", ".join(f"{k} {n}" for k, n in sorted(counts.items())))
     if not a.leg:  # the usage is measured, dry or not: KV writes the run made, model calls it made, minutes it took
         print(usage_line(getattr(sink, "writes", 0), model_client.calls_made() - calls_before, time.monotonic() - started, dry=a.dry))
         if a.dry:
