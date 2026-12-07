@@ -11,7 +11,9 @@ describe("screenRun", () => {
   });
 
   it("is the pointer's own run for a screen it does not list, and for an older pointer with no list", () => {
-    expect(screenRun(RunPointer.parse({ run: "r2", screens: { market: "r1" } }), "today")).toBe("r2");
+    expect(screenRun(RunPointer.parse({ run: "r2", screens: { market: "r1" } }), "today")).toBe(
+      "r2",
+    );
     expect(screenRun(RunPointer.parse({ run: "r9" }), "market")).toBe("r9");
   });
 });

@@ -334,11 +334,13 @@ def run(
     job_seconds: float | None = None,
     progress: Callable[[JobReport], None] | None = None,
     refresh: bool = False,
+    quota=None,
 ) -> list[JobReport]:
     """Run Jobs in dependency order. A failing Job never skips an unrelated one. A Job still running after `job_seconds` is failed as
     timed out (so one stuck call cannot starve the Jobs after it); `progress` is told of each Job as it ends. With STOCKPILOT_REPLAY=<dir> every
     request answers from recordings and a missing one fails the Job. `refresh` is the 15-minute news refresh between runs (#446):
-    it fetches again what is already kept for today, keeps no raw file, and sends only the overlays that changed (no screen, no run pointer)."""
+    it fetches again what is already kept for today, keeps no raw file, and sends only the overlays that changed (no screen, no run pointer).
+    `quota` (a `QuotaGuard`, #515) holds the publish when today's KV writes plus the planned ones would pass 90% of the day's limit."""
     env = os.environ if env is None else env
     if env.get("STOCKPILOT_REPLAY"):
         transport, sleep = replay_transport(env["STOCKPILOT_REPLAY"]), (lambda _s: None)  # recordings never need cooling down
@@ -357,9 +359,9 @@ def run(
         _save_state(releases, wm, http)
         builders = [j.overlays for j in jobs if j.overlays]
         if payload_sink is not None and refresh:  # a refresh: its bundles only
-            publish_overlays(releases, payload_sink, builders)
+            publish_overlays(releases, payload_sink, builders, quota)
         elif payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs):
-            publish_screens(releases, payload_sink, payload_sink.run_id, builders)
+            publish_screens(releases, payload_sink, payload_sink.run_id, builders, quota)
     out = [reports[j.name] for j in jobs]
     if door is not None and not leg:
         post_summaries(door, out)

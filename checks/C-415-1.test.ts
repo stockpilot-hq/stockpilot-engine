@@ -27,18 +27,29 @@ const samples = () =>
 describe("openPlan", () => {
   it("opens the pointer, each tab, the pane's shard and the prices overlay, cold then warm, in at most 20 requests", () => {
     expect(plan.length).toBeLessThanOrEqual(20);
-    for (const what of ["pointer/run", "today", "watchlist", "ideas", "market", "stock-42", "prices"])
+    for (const what of [
+      "pointer/run",
+      "today",
+      "watchlist",
+      "ideas",
+      "market",
+      "stock-42",
+      "prices",
+    ])
       expect(plan.filter((p) => p.path.includes(what)).length, what).toBe(2);
     expect(plan.map((p) => p.path)).toContain("/api/screen/r7/stock-42");
   });
   it("opens a screen the last publish did not rewrite at the run the pointer lists for it (#502)", () => {
-    const p = openPlan({ run: "r8", screens: { market: "r7", "stock-42": "r5" } }, "stock-42").map((s) => s.path);
+    const p = openPlan({ run: "r8", screens: { market: "r7", "stock-42": "r5" } }, "stock-42").map(
+      (s) => s.path,
+    );
     expect(p).toContain("/api/screen/r7/market");
     expect(p).toContain("/api/screen/r5/stock-42");
     expect(p).toContain("/api/screen/r8/today");
   });
   it("refuses a shard that is not a stock shard name, before any request, so the bot cookie never reaches another route", () => {
-    for (const bad of ["../x", "../../api/me", "stock-1", "stock-00/../x", "today", ""]) expect(() => openPlan("r7", bad), bad).toThrow();
+    for (const bad of ["../x", "../../api/me", "stock-1", "stock-00/../x", "today", ""])
+      expect(() => openPlan("r7", bad), bad).toThrow();
   });
   it("calls no owner route and presses nothing", () => {
     expect(plan.map((p) => p.path).join()).not.toMatch(/owner-data|holdings|analyse/);

@@ -104,7 +104,9 @@ async function main() {
     pointer = p.status === 200 ? p.body : null;
     if (pointer?.run)
       for (const tab of TABS)
-        screens[tab] = await get(`/api/screen/${encodeURIComponent(screenRunOf(pointer, tab))}/${tab}`);
+        screens[tab] = await get(
+          `/api/screen/${encodeURIComponent(screenRunOf(pointer, tab))}/${tab}`,
+        );
     if (!args.includes("--print-run") && !args.includes("--no-analyse"))
       analyse = await pressAnalyse(base, get, cookie);
   }

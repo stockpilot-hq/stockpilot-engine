@@ -14,6 +14,7 @@ from stockpilot.model import client as model_client
 from . import Job, content_check, registry, run
 from .fanout import parse_leg
 from .model_store import DryStore, SharedFolder
+from .quota import CloudflareKvUsage, QuotaGuard
 from .releases import DirReleases, GithubReleases
 from .report import render, usage_line
 from .runner import plan_tags
@@ -62,8 +63,15 @@ def _told(report) -> None:
     print(f"{'ok  ' if report.ok else 'FAIL'} {report.name} in {report.seconds:.1f}s", file=sys.stderr, flush=True)
 
 
-def main(argv: list[str] | None = None, *, remote=None) -> int:
-    """`remote` is the real model store (default: the repo's GitHub releases); tests pass a fake."""
+def _env_quota() -> QuotaGuard | None:
+    """The guard over Cloudflare's analytics when the read-only analytics token and account are in the environment, else None (no check)."""
+    token, account = os.environ.get("CF_ANALYTICS_TOKEN"), os.environ.get("CF_ACCOUNT_ID")
+    return QuotaGuard(CloudflareKvUsage(token, account)) if token and account else None
+
+
+def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None = None) -> int:
+    """`remote` is the real model store (default: the repo's GitHub releases); `quota` the KV quota guard (default: from CF_ANALYTICS_TOKEN and
+    CF_ACCOUNT_ID, none without them); tests pass fakes."""
     started, calls_before = time.monotonic(), model_client.calls_made()
     ap = argparse.ArgumentParser(prog="stockpilot.platform")
     ap.add_argument("--jobs", default="prices_nse", help="comma list of Jobs and groups in config/jobs.json (the morning run is `--jobs morning`)")
@@ -102,6 +110,7 @@ def main(argv: list[str] | None = None, *, remote=None) -> int:
         real = remote or GithubReleases(os.environ["GITHUB_REPOSITORY"])
         store = DryStore(real, folder) if a.dry else SharedFolder(real, folder)
     symbols = [s for s in a.symbols.split(",") if s]
+    quota = quota or _env_quota()
     if a.ensure_releases:
         tags = plan_tags(load(on_platform), store, a.start or None, a.end or None, symbols)
         store.ensure_all(tags)
@@ -127,8 +136,10 @@ def main(argv: list[str] | None = None, *, remote=None) -> int:
     ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None)
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
-                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh)
+                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh, quota=quota)
     print(render(reports))
+    if quota and quota.summary():  # a held publish stays green; the summary says it and when the quota resets
+        print(quota.summary())
     if sink is not None and any(r.name == "stock_call" and r.ok for r in reports):  # the answer has content: the day's calls by verdict
         counts = content_check.verdict_counts(current_screens(store))
         print("verdicts: " + ", ".join(f"{k} {n}" for k, n in sorted(counts.items())))

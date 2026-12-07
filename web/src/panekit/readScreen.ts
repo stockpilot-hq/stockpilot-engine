@@ -16,7 +16,7 @@ import { fetchPane, type PaneFetcher } from "./fetchPane";
 const readPointer = async (fetcher?: PaneFetcher) =>
   RunPointer.parse((await fetchPane<unknown>(RUN_POINTER_PATH, undefined, fetcher)).data);
 
-/** The screen `name` of run `run`, or of the run the pointer lists for it now when no run is given (a publish writes only the screens that changed, #502). Throws `PaneHttpError` when
+/** The screen `name` of run `run`, or of the run the pointer lists for it now when no run is given (a publish writes only the screens that changed). Throws `PaneHttpError` when
  *  nothing is stored and a parse error when the screen breaks its contract shape. */
 export async function readScreen<N extends AnyScreenName>(
   name: N,
