@@ -150,7 +150,9 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
           label: t(`stock.group.${s.verdict ?? "none"}`),
           cls: `r-${s.verdict ?? "none"}`,
         })}
-        groupOrder={["sell", "weak", "buy", "keep", "watch", "none"] satisfies (Verdict | "none")[]}
+        groupOrder={
+          ["sell", "trim", "weak", "buy", "keep", "watch", "none"] satisfies (Verdict | "none")[]
+        }
         empty={t("v3.watchEmpty")}
         tableCols={["sector", "delivery"]}
         // The one line under a row: delivery and rank, then the day added when the owner has switched that on (the price day is in the page's

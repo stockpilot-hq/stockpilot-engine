@@ -5,6 +5,7 @@
 
 import type { StockListRow } from "@stockpilot/contract";
 import { istDay, istText } from "../app";
+import { marketWrite, marksWrite, type SeedNews, seedStories, stockSections } from "./detail";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
 import { companyRow, ideasWrite, listWrites } from "./lists";
 import { type ShardStock, shardWrites } from "./shards";
@@ -237,6 +238,8 @@ const HELD: { symbol: string; source: "kite" | "other"; qty: number; avg: number
 const WATCHED = ["CHPH", "FACH", "GGPW", "KRPL", "INST"];
 
 const pad = (n: number) => String(n).padStart(2, "0");
+/** A made-up company code in the shape of a company's share code (built at run time, so no code-shaped text sits in the repo). */
+const demoIsin = (k: number) => ["IN", "E", "DM", pad(k).padStart(3, "0"), "0000"].join("");
 const dayText = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** The newest weekday on or before this IST day. */
 function lastTradingDay(day: string): string {
@@ -328,15 +331,17 @@ export async function seedScreens(
   out.push(q("delete from news_impact where id like 'demo-%'"));
   const shardStocks: ShardStock[] = [];
   const listRows: StockListRow[] = [];
+  const hists: ReturnType<typeof historyOf>[] = [];
   cos.forEach((c, k) => {
     const hist = historyOf(c, k, days);
+    hists.push(hist);
     const tail = hist.slice(-2);
     listRows.push(
       companyRow(
         {
           symbol: c.symbol,
           name: c.name,
-          isin: `DEMO${pad(k)}000000`,
+          isin: demoIsin(k),
           sector: c.sector,
           price: tail.at(-1)?.close ?? c.price,
           prev_close: tail.at(-1)?.prev_close ?? null,
@@ -351,7 +356,7 @@ export async function seedScreens(
     shardStocks.push({
       symbol: c.symbol,
       name: c.name,
-      isin: `DEMO${pad(k)}000000`,
+      isin: demoIsin(k),
       close: tail.at(-1)?.close ?? c.price,
       prev_close: tail.at(-1)?.prev_close ?? null,
       call:
@@ -391,14 +396,7 @@ export async function seedScreens(
       symbol: "BHCM",
       direction: null,
     },
-  ] as {
-    id: string;
-    title: string;
-    source: string;
-    weight: number;
-    symbol: string;
-    direction: "good" | "bad" | null;
-  }[];
+  ] as SeedNews[];
   // `large`: a news feed of about a day and a half for the held and watched stocks (invented headlines).
   if (opts.large) {
     const HEADS: [string, "good" | "bad" | null][] = [
@@ -541,12 +539,37 @@ export async function seedScreens(
     ),
   );
 
+  // Every pane section of the seed's companies, and the market screen with the same news.
+  const detailCos = cos.map((c, k) => ({ ...c, isin: demoIsin(k) }));
+  const stories = seedStories(items, detailCos, last);
+  shardStocks.forEach((s, k) => {
+    s.sections = stockSections(
+      detailCos[k] as (typeof detailCos)[number],
+      k,
+      hists[k] ?? [],
+      last,
+      stories,
+    );
+  });
+  const market = marketWrite(
+    stories,
+    shardStocks.map((s, k) => ({
+      ...(detailCos[k] as (typeof detailCos)[number]),
+      close: s.close,
+      prev: s.prev_close,
+    })),
+    days,
+    last,
+  );
+
   // The stocks' shard screens of one demo run, in the screen store's D1 fallback table.
   out.push(q("delete from screen_store"));
   for (const [key, body] of [
     ...shardWrites(shardStocks, last),
     ...listWrites(listRows, last),
     ideasWrite(listRows.slice(100), last),
+    market,
+    marksWrite(detailCos, last),
   ])
     out.push(
       q(

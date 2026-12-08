@@ -34,7 +34,9 @@ function storedStocks(r: D1["raw"]): { stocks: ShardStock[]; day: string } {
     return Object.values(screen.body.stocks).flatMap((e) => {
       const call = e.calls[0];
       if (!e.head) return [];
+      const { head: _h, calls: _c, ...sections } = e;
       return {
+        sections,
         symbol: e.head.symbol,
         name: e.head.name,
         isin: e.head.isin ?? "",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bandRange,
   bandsOf,
   monthLabel,
   RANGES,
@@ -100,5 +101,27 @@ describe("tradeDays", () => {
   it("lists the days in time order", () => {
     const days = tradeDays([buy("2026-11-05"), sell("2026-11-02")], dates);
     expect(days.map((d) => d.time)).toEqual(["2026-11-02", "2026-11-05"]);
+  });
+});
+
+describe("bandRange", () => {
+  const pt = (time: string, mid: number, lo50: number, hi50: number) => ({
+    time,
+    mid,
+    lo50,
+    hi50,
+    lo80: lo50 - 10,
+    hi80: hi50 + 10,
+  });
+  it("is the prices the likely line and the inner band reach in the shown days, so the chart's scale keeps them in view", () => {
+    const pts = [
+      pt("2026-12-08", 100, 100, 100),
+      pt("2027-01-08", 104, 96, 112),
+      pt("2027-03-08", 110, 90, 130),
+    ];
+    expect(bandRange(pts, "2026-12-01", "2027-02-01")).toEqual({ minValue: 96, maxValue: 112 });
+  });
+  it("is null when no band day is shown", () => {
+    expect(bandRange([pt("2027-01-08", 104, 96, 112)], "2026-01-01", "2026-06-01")).toBeNull();
   });
 });

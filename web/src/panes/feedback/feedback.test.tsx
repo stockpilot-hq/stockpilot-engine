@@ -22,16 +22,34 @@ const ask = (id: string, status: string, over: Record<string, unknown> = {}) => 
   ...over,
 });
 
-function open(lang: "en" | "bn", server: { asks: ReturnType<typeof ask>[] }) {
+type Server = { asks: ReturnType<typeof ask>[]; person?: "owner" | "father"; calls?: string[] };
+
+function open(lang: "en" | "bn", server: Server) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_path: string, init?: RequestInit) => {
+    vi.fn(async (path: string, init?: RequestInit) => {
+      const one = /^\/api\/feedback\/([^/]+)(\/(archive|restore))?$/.exec(path);
+      if (one) {
+        server.calls?.push(`${init?.method} ${path}`);
+        const i = server.asks.findIndex((a) => a.id === one[1]);
+        if (init?.method === "DELETE") {
+          server.asks.splice(i, 1);
+          return Response.json({ ok: true });
+        }
+        const a = server.asks[i] as ReturnType<typeof ask>;
+        a.archived = one[3] === "archive";
+        return Response.json(a);
+      }
       if (init?.method === "POST") {
         const sent = ask("new", "received", { text: JSON.parse(String(init.body)).text });
         server.asks.unshift(sent);
         return Response.json(sent);
       }
-      return Response.json({ asks: server.asks, person: "father", updated_at: null });
+      return Response.json({
+        asks: server.asks,
+        person: server.person ?? "father",
+        updated_at: null,
+      });
     }),
   );
   const words = discoverWords(
@@ -80,6 +98,50 @@ describe("Feedback page", () => {
     open("en", { asks: [ask("a", "received"), ask("b", "received", { archived: true })] });
     await screen.findByText("note a");
     expect(screen.queryByText("note b")).toBeNull();
+  });
+
+  it("the Archived tab shows the archived asks only", async () => {
+    open("en", { asks: [ask("a", "received"), ask("b", "done", { archived: true })] });
+    await screen.findByText("note a");
+    fireEvent.click(screen.getByRole("button", { name: /Archived/ }));
+    expect(await screen.findByText("note b")).toBeTruthy();
+    expect(screen.queryByText("note a")).toBeNull();
+  });
+
+  it("the owner archives an ask, restores it, and deletes it only after saying yes", async () => {
+    const server: Server = { asks: [ask("a", "done")], person: "owner", calls: [] };
+    open("en", server);
+    await screen.findByText("note a");
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(screen.queryByText("note a")).toBeNull());
+    expect(server.calls).toEqual(["POST /api/feedback/a/archive"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Archived/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(server.calls).toContain("POST /api/feedback/a/restore"));
+
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(server.calls).not.toContain("DELETE /api/feedback/a");
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete it" }));
+    await waitFor(() => expect(screen.queryByText("note a")).toBeNull());
+    expect(server.calls).toContain("DELETE /api/feedback/a");
+  });
+
+  it("Cancel keeps the ask", async () => {
+    const server: Server = { asks: [ask("a", "done")], person: "owner", calls: [] };
+    open("en", server);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("note a")).toBeTruthy();
+    expect(server.calls).toEqual([]);
+  });
+
+  it("the father sees no Archive or Delete (they are the owner's)", async () => {
+    open("en", { asks: [ask("a", "done")] });
+    await screen.findByText("note a");
+    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
   it("shows the ticket number once the note has one, and our understanding", async () => {

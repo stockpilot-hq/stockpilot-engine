@@ -1,5 +1,5 @@
 // Market & News, the news part (L1) in the list-and-pane frame: the list holds one card per stock we hold or watch with up to 3 two-line
-// stories, then India and World as feeds; the pane shows the picked stock (the stock pane) or the picked story. "Strongest first" (default)
+// stories (source, time, good or bad for it), then India and World as feeds; the pane shows the picked stock (the stock pane) or the picked story. "Strongest first" (default)
 // or "Latest" orders every list; each list says which. Stories older than 2 trading days are in the Archive tab. An empty section shows one
 // short line and stays. Every 15 minutes in market hours the refresh writes the latest-news overlay; the pane shows it when it is newer
 // than the screen's own section, and its chip says when the list was last updated.
@@ -16,7 +16,7 @@ import {
 } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
-import { plainText, shortDay } from "../../format";
+import { shortDay } from "../../format";
 import { Pane } from "../../panekit";
 import { useOverlay } from "../../panekit/overlay";
 import { readScreenFor } from "../../panekit/readScreen";
@@ -37,7 +37,7 @@ import {
   type StockCard,
   stockCards,
 } from "./newsview";
-import { FeedStoryRow } from "./Story";
+import { CardStoryRow, FeedStoryRow } from "./Story";
 import { StoryPane } from "./StoryPane";
 
 const NO_ROWS: StockListRow[] = [];
@@ -101,33 +101,43 @@ const line = (
   testid,
 });
 
-/** A stock of ours: the shared stock row, its one line the top story (a dot for its direction, the headline, "+N more"). The rest of the
- *  stories are in the stock's own pane. */
+/** A card shows this many stories, then "+N more". */
+const CARD_STORIES = 3;
+
+/** A stock of ours (the approved card, RULES 10-17): the shared stock row's header, then up to 3 stories, each with its source, time and
+ *  whether it is good or bad for the stock, then "+N more". The rest are in the stock's own pane. A headline opens the stock, so its card stays
+ *  the chosen one. */
 function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
   const t = useWords();
-  const top = c.stories[0];
+  const shown = c.stories.slice(0, CARD_STORIES);
+  const big = bigStoryId(c.stories.map((x) => x.story));
   return (
     <StockRow
       st={c.row ? rowOf(c.row, c.rule) : bareView(c.symbol, c.name)}
       relation={c.role}
       active={ctx.selected}
       onClick={ctx.choose}
-      line={
-        top ? (
-          <>
-            <i className={`mk-dot ${top.direction}`} aria-hidden="true" />
-            <span data-testid="card-story">{plainText(top.story.title)}</span>
-            {c.stories.length > 1 ? (
-              <span className="lmore">
-                {t("mk.news.more").replace("{n}", String(c.stories.length - 1))}
-              </span>
-            ) : null}
-          </>
-        ) : (
-          t("mk.news.none.stock")
-        )
-      }
-    />
+      line={shown.length ? undefined : t("mk.news.none.stock")}
+    >
+      {shown.length ? (
+        <ul className="mk-stories mk-cardnews">
+          {shown.map((x) => (
+            <CardStoryRow
+              key={x.story.id}
+              s={x.story}
+              direction={x.direction}
+              big={x.story.id === big}
+              onPick={ctx.choose}
+            />
+          ))}
+        </ul>
+      ) : null}
+      {c.stories.length > CARD_STORIES ? (
+        <p className="mk-more">
+          {t("mk.news.more").replace("{n}", String(c.stories.length - CARD_STORIES))}
+        </p>
+      ) : null}
+    </StockRow>
   );
 }
 

@@ -4,6 +4,7 @@ import "./admin.css";
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
 import { clock } from "../../format";
+import { PageHead } from "../../shell/PageHead";
 import { useWords } from "../../words";
 import { Toast } from "../_kit/Toast";
 import { Seg } from "../_kit/ui";
@@ -19,13 +20,11 @@ function AdminPane() {
   const d = a.overview.data;
   return (
     <section className="admin">
-      <header className="ad-head">
-        <div>
-          <p className="k-eyebrow">{t("shell.nav.admin")}</p>
-          <h1>{t("admin.headline")}</h1>
-          {d ? <p className="k-note">{t("console.updated").replace("{t}", clock(d.at))}</p> : null}
-        </div>
-      </header>
+      <PageHead
+        eyebrow={t("shell.nav.admin")}
+        title={t("admin.headline")}
+        notes={d ? <p>{t("console.updated").replace("{t}", clock(d.at))}</p> : null}
+      />
       <div className="ad-view">
         <Seg
           label={t("console.view")}

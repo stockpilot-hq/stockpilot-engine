@@ -23,7 +23,7 @@ const stock = (over: Partial<StockListRow> = {}): StockListRow => ({
 
 it("wears the call's own word, or the portfolio rule's word when one acts on the stock", () => {
   expect(rowOf(stock()).verdict).toBe("keep");
-  expect(rowOf(stock(), { word: "Trim" }).verdict).toBe("weak");
+  expect(rowOf(stock(), { word: "Trim" }).verdict).toBe("trim");
   expect(rowOf(stock(), { word: "Sell" }).verdict).toBe("sell");
   expect(rowOf(stock({ verdict: "No view yet" })).verdict).toBeNull();
 });

@@ -89,7 +89,7 @@ describe("rows", () => {
       }) as never,
     );
     expect(rows.map((r) => [r.id, r.verdict])).toEqual([
-      ["AAA", "weak"],
+      ["AAA", "trim"],
       ["BBB", "keep"],
     ]);
   });
@@ -169,7 +169,7 @@ const pickSort = (id: string) =>
 const PARTS = ["name", "symbol", "role", "call", "price", "move", "star"];
 
 describe("Watchlist pane", () => {
-  it("draws the shared stock row and starts the pane level with the title (#545)", async () => {
+  it("draws the shared stock row and puts the title in the page head above the list and pane", async () => {
     mount(
       [
         stock("AAA", { verdict: "Buy", chance: 0.62 }),
@@ -186,12 +186,12 @@ describe("Watchlist pane", () => {
       expect(r.querySelectorAll(".lline").length).toBeLessThanOrEqual(1);
     }
     const frame = document.querySelector(".lp") as HTMLElement;
-    expect(frame.parentElement?.firstElementChild).toBe(frame);
     expect(frame.firstElementChild?.className).toContain("lp-list");
     expect(frame.lastElementChild?.className).toContain("lp-pane");
-    expect(screen.getByRole("heading", { level: 1 }).closest(".lp-list")).toBe(
-      frame.firstElementChild,
-    );
+    // the title is the page head right above the frame, never inside the list
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.closest(".lp")).toBeNull();
+    expect(h1.closest(".ph")?.nextElementSibling).toBe(frame);
   });
 
   it("says so when nothing is watched", async () => {

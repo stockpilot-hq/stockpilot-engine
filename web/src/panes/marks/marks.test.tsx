@@ -33,7 +33,7 @@ const marksScreen = (items: unknown[]) => ({
 });
 const owner = (marks_seen: Record<string, string> = {}) => ({
   watch: [],
-  held: [],
+  held: [{ symbol: "AAA", isin: "INE000AAA000", quantity: 10 }],
   held_as_of: null,
   not_now: [],
   back_from_snooze: [],
@@ -86,7 +86,7 @@ describe("What changed page", () => {
   it("lists each changed stock with a plain sentence per change", async () => {
     open("en", MarksPane);
     await screen.findByText("AAA Mills");
-    expect(screen.getByText("The call moved from Hold to Buy.")).toBeTruthy();
+    expect(screen.getByText("The call moved from Hold to Buy.")).toBeTruthy(); // AAA is held, so its Hold reads Hold
     expect(screen.getByText("The chance moved from 50% to 62%.")).toBeTruthy();
     expect(screen.getByText("New results filed: Q2 results.")).toBeTruthy();
     expect(screen.getByText("In the news: Big order.")).toBeTruthy();

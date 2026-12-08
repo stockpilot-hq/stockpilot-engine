@@ -192,6 +192,9 @@ const cards = () => screen.getAllByTestId("stock-row");
 const nameOf = (c: Element) => c.querySelector("[data-part=name]")?.textContent;
 const names = () => cards().map(nameOf);
 const lineOf = (c: Element) => c.querySelector(".lline")?.textContent ?? null;
+const cardStories = (c: Element) =>
+  [...c.querySelectorAll("[data-testid=card-story]")].map((x) => x.textContent);
+const cardMore = (c: Element) => c.querySelector(".mk-more")?.textContent ?? null;
 const headlines = (el: HTMLElement) =>
   [...el.querySelectorAll("[data-testid=story-title]")].map((h) => h.textContent);
 
@@ -328,27 +331,32 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     expect(cards()[1]?.textContent).toContain("Watching");
   });
 
-  it("is the shared stock row: the same header parts as Today, Watchlist and Ideas, and one line under it (#545)", async () => {
+  it("is the shared stock row: the same header parts as Today, Watchlist and Ideas, with its stories under it", async () => {
     show({ ...sections, news: news(stories) });
     await screen.findAllByTestId("stock-row");
-    for (const c of cards()) {
+    for (const c of cards())
       expect(
         [...c.querySelectorAll("[data-part]")].map((e) => e.getAttribute("data-part")),
       ).toEqual(["name", "symbol", "role", "call", "price", "move", "star"]);
-      expect(c.querySelectorAll(".lline")).toHaveLength(1);
-    }
-    expect(document.querySelector(".mk-scard, .mk-shead")).toBeNull();
   });
 
-  it("says in its one line the top story and how many more there are; a stock with none says so", async () => {
+  it("shows up to three stories, each with its source, time and good or bad for the stock, then how many more (the approved card)", async () => {
     show({ ...sections, news: news(stories) });
     await screen.findAllByTestId("stock-row");
-    expect(lineOf(cards()[0] as Element)).toBe("Story a1+3 more");
-    expect(lineOf(cards()[1] as Element)).toBe("Story b1");
+    const a = cards()[0] as HTMLElement;
+    expect(cardStories(a)).toEqual(["Story a1", "Story a2", "Story a3"]);
+    expect(cardMore(a)).toBe("+1 more");
+    const metas = [...a.querySelectorAll(".mk-meta")].map((m) => m.textContent ?? "");
+    expect(metas[0]).toContain("Wire");
+    expect(metas[0]).toContain("Good for it");
+    expect(metas[1]).toContain("Bad for it");
+    expect(metas[2]).toContain("Mixed");
+    expect(cardStories(cards()[1] as Element)).toEqual(["Story b1"]);
+    expect(cardMore(cards()[1] as Element)).toBeNull();
     expect(lineOf(cards()[2] as Element)).toBe("No news about this stock today.");
   });
 
-  it("tags the first feed story 'Big story' only when it has the top weight; a stock row has no tag", async () => {
+  it("tags the first story of a card or feed 'Big story' only when it has the top weight", async () => {
     show({
       ...sections,
       news: news([...stories, story("i1", { weight: 3 }), story("i2", { weight: 1 })]),
@@ -356,7 +364,8 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     await screen.findAllByTestId("stock-row");
     expect(within(feed("india")[0] as HTMLElement).getAllByText("Big story")).toHaveLength(1);
     expect(within(feed("india")[1] as HTMLElement).queryByText("Big story")).toBeNull();
-    expect(within(cards()[0] as HTMLElement).queryByText("Big story")).toBeNull();
+    expect(within(cards()[0] as HTMLElement).getAllByText("Big story")).toHaveLength(1);
+    expect(within(cards()[1] as HTMLElement).queryByText("Big story")).toBeNull();
   });
 
   it("clicking a card header selects that card and puts its stock in the pane", async () => {
@@ -391,7 +400,7 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Latest" }));
     expect(screen.getAllByText("Sorted by: newest story first.").length).toBeGreaterThan(0);
     expect(names()).toEqual(["BBB Works Limited", "AAA Works Limited", "CCC Works Limited"]);
-    expect(lineOf(cards()[1] as Element)).toBe("Story a1+3 more");
+    expect(cardStories(cards()[1] as Element)).toEqual(["Story a1", "Story a2", "Story a3"]);
   });
 
   it("keeps a stock we hold when the watchlist screen has no row for it", async () => {

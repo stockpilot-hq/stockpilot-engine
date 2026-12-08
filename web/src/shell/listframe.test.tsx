@@ -1,5 +1,5 @@
-// The frame Today, Watchlist, Ideas and Market and News share (#545): the list column holds the page's own head (title, as-of lines, banners),
-// then its tools, then the rows; the stock pane stands beside it from the same top edge; the split is 30 / 70 and lives in one variable.
+// The frame Today, Watchlist, Ideas and Market and News share: the list column holds the tools, then the rows; the stock pane stands beside it
+// from the same top edge; the page's title is the PageHead above the frame, never inside the list; the split lives in one variable.
 
 import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -8,6 +8,7 @@ import { discoverWords } from "../areas";
 import { WordsProvider } from "../words";
 import enWords from "./../words/shell.en.json";
 import { ListFrame } from "./ListFrame";
+import { PageHead } from "./PageHead";
 
 afterEach(cleanup);
 const words = discoverWords({ "./words/shell.en.json": { default: enWords } }, "en");
@@ -19,7 +20,6 @@ function show(props: Partial<Parameters<typeof ListFrame>[0]> = {}) {
         label="Stocks"
         open="list"
         onBack={() => {}}
-        head={<h1>Today</h1>}
         top={<p>tools</p>}
         pane={<p>the pane</p>}
         {...props}
@@ -30,28 +30,36 @@ function show(props: Partial<Parameters<typeof ListFrame>[0]> = {}) {
   );
 }
 
-it("puts the head, then the tools, then the rows in the list column, and the pane beside it", () => {
+it("puts the tools, then the rows in the list column, and the pane beside it", () => {
   const { container } = show();
   const frame = container.querySelector(".lp") as HTMLElement;
   const [list, pane] = [...frame.children] as HTMLElement[];
   expect(list?.className).toContain("lp-list");
   expect(pane?.className).toContain("lp-pane");
-  expect([...(list?.children ?? [])].map((c) => c.textContent)).toEqual(["Today", "tools", "rows"]);
-  expect(frame.firstElementChild).toBe(list);
+  expect([...(list?.children ?? [])].map((c) => c.textContent)).toEqual(["tools", "rows"]);
+  expect(screen.getByText("tools").closest(".lp-top")).not.toBeNull();
   expect(pane?.textContent).toContain("the pane");
 });
 
-it("the title is in the list column, so the pane's top edge is the title's: nothing sits above the frame", () => {
-  const { container } = show();
-  const h1 = screen.getByRole("heading", { name: "Today" });
-  expect(h1.closest(".lp-list")).not.toBeNull();
-  expect(container.firstElementChild?.className).toContain("lp");
-});
-
-it("keeps the head out of the sticky tools, so only the tools stay while the list scrolls", () => {
-  show();
-  expect(screen.getByText("tools").closest(".lp-top")).not.toBeNull();
-  expect(screen.getByRole("heading", { name: "Today" }).closest(".lp-top")).toBeNull();
+it("the page head sits above the frame, apart from the list: label, headline, notes and buttons", () => {
+  const { container } = render(
+    <WordsProvider value={words}>
+      <PageHead
+        eyebrow="Today"
+        title="Nothing to do today."
+        notes={<p>Calls as of 3:30 pm</p>}
+        actions={<button type="button">Print</button>}
+      />
+      <ListFrame label="Stocks" open="list" onBack={() => {}} pane={null}>
+        <p>rows</p>
+      </ListFrame>
+    </WordsProvider>,
+  );
+  const h1 = screen.getByRole("heading", { level: 1, name: "Nothing to do today." });
+  expect(h1.closest(".lp")).toBeNull();
+  expect(container.firstElementChild?.tagName).toBe("HEADER");
+  expect(screen.getByText("Calls as of 3:30 pm").closest(".ph-side")).not.toBeNull();
+  expect(screen.getByRole("button", { name: "Print" }).closest(".ph-side")).not.toBeNull();
 });
 
 it("on a phone shows the list or the pane, and the back button leaves the pane", () => {
@@ -67,8 +75,8 @@ it("a table takes the whole width: the pane is not drawn beside it", () => {
   expect(container.querySelector(".lp")?.getAttribute("data-view")).toBe("table");
 });
 
-it("splits 30 / 70 in one variable, and no other stylesheet sets the split", () => {
+it("sets the split in one variable: the list a third of the width, never under 340px nor over 460px", () => {
   const css = readFileSync(`${__dirname}/shell.css`, "utf8");
-  expect(css).toMatch(/--lp-split:\s*minmax\(0,\s*30fr\)\s*minmax\(0,\s*70fr\)/);
+  expect(css).toMatch(/--lp-split:\s*clamp\(340px,\s*34%,\s*460px\)\s*minmax\(0,\s*1fr\)/);
   expect(css.match(/--lp-split:/g)).toHaveLength(1);
 });

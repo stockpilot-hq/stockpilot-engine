@@ -1,14 +1,15 @@
 // One mark as a plain sentence, in the person's language: "The call moved from Hold to Buy."
-import { callChip, type MarkChange, Verdict } from "@stockpilot/contract";
+import type { MarkChange } from "@stockpilot/contract";
 import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
+import { verdictKey, verdictOf } from "../_kit/stockbits";
 
-export function MarkLine({ mark }: { mark: MarkChange }) {
+/** `held`: the owner holds the stock, so a Hold call reads "Hold" (else "No action"). */
+export function MarkLine({ mark, held = false }: { mark: MarkChange; held?: boolean }) {
   const t = useWords();
   const word = (v: string | null) => {
-    const parsed = Verdict.safeParse(v);
-    const chip = parsed.success ? callChip(parsed.data) : null;
-    return chip ? t(`stock.verdict.${chip}`) : t("stock.meter.none");
+    const chip = verdictOf(v);
+    return chip ? t(verdictKey(chip, held)) : t("stock.meter.none");
   };
   const vars =
     mark.kind === "verdict"

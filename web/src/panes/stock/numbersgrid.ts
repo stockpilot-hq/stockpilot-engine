@@ -1,6 +1,6 @@
-// The stock pane's numbers grid (N2): three blocks of rows that have data, and one muted line per block naming the figures we do not
-// have. One pure function from a stock's entry to the blocks; the component only draws them. A figure is a row when its source gave it,
-// else its label joins the block's missing line, so a row is never drawn blank.
+// The stock pane's numbers grid (N2): three blocks of rows that have data, and one muted line per block naming the figures this stock has
+// none of yet. One pure function from a stock's entry to the blocks; the component only draws them. Only figures a Job collects are listed:
+// a figure is a row when its source gave it for this stock, else its label joins the block's line, so a row is never drawn blank.
 import type { StockEntry } from "@stockpilot/contract";
 import { money, shortDay } from "../../format";
 import { fill } from "../../panekit/freshness";
@@ -139,7 +139,6 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
     ),
     ...(isCompany(e)
       ? [
-          spec("beta", null),
           spec("promo", latest ? `${latest.promoter_pct.toFixed(1)}%` : null, {
             bar: own(latest?.promoter_pct),
             on: p?.as_of,
@@ -149,8 +148,6 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
             on: f?.as_of,
             stale: f?.stale,
           }),
-          spec("pledge", null),
-          spec("funds", null),
         ]
       : []),
   ]);
@@ -182,12 +179,7 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
       spec("profitQ", growth(q?.profit_yoy), { bar: gbar(q?.profit_yoy), on: q?.filed_on }),
       spec("pm", ratio(n?.profit_margin_pct, "%"), filing),
       spec("om", ratio(n?.operating_margin_pct, "%"), filing),
-      spec("roe", null),
-      spec("roce", null),
-      spec("sales35", null),
-      spec("profit35", null),
       spec("de", n?.debt_to_equity == null ? null : n.debt_to_equity.toFixed(2), filing),
-      spec("fv", null),
     ]),
     trading,
   ];

@@ -80,5 +80,6 @@
   "card.trend": "{name}: last 30 days",
   "news.read": "Read the full story",
   "news.sources": "{n} sources",
-  "news.noStock": "This story does not name a stock we follow."
+  "news.noStock": "This story does not name a stock we follow.",
+  "headline": "How the market did, and the news on our stocks"
 }

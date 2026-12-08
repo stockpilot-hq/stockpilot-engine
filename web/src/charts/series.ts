@@ -179,10 +179,10 @@ export function withLatestClose(bars: Ohlc[], day: string, close: number): Ohlc[
   return [...bars, { time: day, open: close, high: close, low: close, close, volume: 0 }];
 }
 
-/** The most of the view the forecast may take. */
-export const FORECAST_SHARE = 0.2;
-/** The logical range to show: history from bar `from` to the last bar `last`, then room for the forecast. The forecast takes the
- * right fifth on a year (63 bars beside 252), shrinks to its own width when zoomed out and is cut at the fifth when zoomed in. */
+/** The most of the view the forecast may take: the price history keeps the room. */
+export const FORECAST_SHARE = 0.15;
+/** The logical range to show: history from bar `from` to the last bar `last`, then room for the forecast. The forecast takes at most the
+ * right 15% (about two of its three months beside a year), shrinks to its own width when zoomed out and is cut at 15% when zoomed in. */
 export function viewRange(last: number, from: number, aheadBars: number = HORIZON_DAYS) {
   const hist = Math.max(4, last - from);
   const ahead = Math.min(aheadBars, (hist * FORECAST_SHARE) / (1 - FORECAST_SHARE));
@@ -257,4 +257,15 @@ export function tradeDays(trades: ChartTrade[], dates: string[]): TradeDay[] {
       const sells = list.some((x) => x.kind === "sell");
       return { time, kind: buys && sells ? "both" : buys ? "buy" : "sell", trades: list };
     });
+}
+
+/** The prices the likely line and the inner (50%) band reach between two days, or null if no band day falls there. The chart's price scale
+ *  takes this in, so the forecast is never cut off at the top or bottom; the faint outer band may still run past the edge. */
+export function bandRange(points: BandPoint[], from: string, to: string) {
+  const shown = points.filter((p) => p.time >= from && p.time <= to);
+  if (!shown.length) return null;
+  return {
+    minValue: Math.min(...shown.map((p) => Math.min(p.lo50, p.mid))),
+    maxValue: Math.max(...shown.map((p) => Math.max(p.hi50, p.mid))),
+  };
 }

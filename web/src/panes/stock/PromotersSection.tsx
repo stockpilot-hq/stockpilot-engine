@@ -1,4 +1,4 @@
-// How much of the company its promoters hold, quarter by quarter (the shareholding Job's `promoters` Part): a step line over up to
+// How much of the company its promoters hold, quarter by quarter (the shareholding Job's `promoters` Part): a step line (only if the share moved) over up to
 // eight quarters and one plain sentence. Absent, title and all, while the exchange has no filing for the stock.
 import type { StockPromoters } from "@stockpilot/contract";
 import { shortDay } from "../../format";
@@ -49,9 +49,10 @@ function Card({ p }: { p: StockPromoters }) {
         </b>{" "}
         {change}
       </p>
-      {p.quarters.length > 1 ? (
+      {new Set(p.quarters.map((q) => q.promoter_pct)).size > 1 ? (
         <svg
           viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
           className="sk-step"
           role="img"
           aria-label={t("stock.p.chart")}
@@ -62,6 +63,7 @@ function Card({ p }: { p: StockPromoters }) {
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
             points={stepPoints(p.quarters.map((q) => q.promoter_pct))}
           />
         </svg>

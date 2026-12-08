@@ -18,6 +18,8 @@ export type ShardStock = {
   prev_close: number | null;
   /** The latest call, or null for a stock with no view. */
   call: { verdict: string; chance: number; could_rise_to: number; sell_at_once_at: number } | null;
+  /** The pane's other sections (chart, call, numbers, ...), for the seed's own companies; absent for the invented padding stocks. */
+  sections?: Omit<StockEntry, "head" | "calls">;
 };
 
 /** The store writes of one run: every shard screen that holds a stock, then the run pointer. */
@@ -26,6 +28,7 @@ export function shardWrites(stocks: ShardStock[], day: string): [key: string, bo
   for (const s of stocks) {
     const name = stockScreenName(s.symbol);
     const entry: StockEntry = {
+      ...s.sections,
       head: {
         as_of: day,
         symbol: s.symbol,

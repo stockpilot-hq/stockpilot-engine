@@ -9,37 +9,43 @@
 }
 .mk-wrap {
   display: grid;
-  gap: var(--sp-4);
+  gap: var(--sp-3);
+}
+.mk-wrap > .ph {
+  margin-bottom: 0;
 }
 .mk-all {
   justify-self: start;
-  min-height: 44px;
 }
 .mk-group {
   display: grid;
   gap: var(--sp-2);
 }
+/* one compact card per stock, two or three to a row on a wide screen, so a morning's changes fit on one screen */
 .mk-list {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: var(--sp-2);
   list-style: none;
   padding: 0;
   margin: 0;
 }
 .mk-stock {
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
 }
 .mk-stock > a {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 44px;
+  min-height: 36px;
   color: inherit;
   text-decoration: none;
 }
 .mk-stock ul {
   margin: 0;
   padding-left: var(--sp-4);
+  font-size: var(--fs-cell);
+  color: var(--text-2);
 }
 .mk-strip {
   display: flex;
