@@ -1,5 +1,5 @@
 // Today: the headline says what to do (or "Nothing to do today."), the calls sit grouped Sell, Trim and Buy with why each
-// is there, the holdings date shows, the market line and the filings sit below, and a row opens its stock in the pane.
+// is there, the holdings date shows, nothing sits under the list and pane, and a row opens its stock in the pane.
 import { stockScreenName } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -159,7 +159,7 @@ describe("Today", () => {
     );
   });
 
-  it("draws the headline, the holdings date, the calls with their reasons, the market line and the filings", async () => {
+  it("draws the headline, the holdings date and the calls with their reasons, and nothing under the list and pane", async () => {
     show(base);
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
@@ -176,12 +176,15 @@ describe("Today", () => {
     expect(heads).toEqual(["Sell", "Trim", "Buy"]);
     // A stock nobody holds or watches is not a call, whatever its verdict.
     expect(page).not.toContain("DDD Mills");
-    expect(screen.getByTestId("market-line").textContent).toBe(
-      "Nifty 50 closed at 25,648.50, up 1.33%.",
-    );
-    expect(screen.getByTestId("market-asof").textContent).toBe("As of 27 Nov 2026.");
-    // Only the filing that touches a stock we hold or watch.
-    expect(screen.getAllByTestId("event-row")).toHaveLength(1);
+    // The market line, the stocks in the news and the filings live on Market and News and in the stock pane, not under Today.
+    expect(screen.queryByTestId("market-line")).toBeNull();
+    expect(screen.queryByTestId("inthenews-row")).toBeNull();
+    expect(screen.queryByTestId("event-row")).toBeNull();
+    expect(
+      document.querySelector(
+        '[data-pane="market-health"], [data-pane="in-the-news"], [data-pane="events"]',
+      ),
+    ).toBeNull();
     expect(page).not.toMatch(/\d{4}-\d{2}-\d{2}|Later|sample|NaN|undefined/);
     expect(screen.getByTestId("calls-banner").textContent).toContain("Calls are from 27 Nov");
     // The right-hand pane shows the first stock; a row selects another.
@@ -230,104 +233,6 @@ describe("Today", () => {
     );
   });
 
-  describe("in the news", () => {
-    const tag = (symbol: string, over: Record<string, unknown> = {}) => ({
-      symbol,
-      isin: `INE000${symbol}000`,
-      name: `${symbol} Mills`,
-      sector: "Autos",
-      direction: "good",
-      size: "small",
-      why_en: `${symbol} orders rise.`,
-      why_bn: "অর্ডার বাড়ছে।",
-      ...over,
-    });
-    const tale = (id: string, stocks: unknown[], over: Record<string, unknown> = {}) => ({
-      id,
-      title: `Headline ${id}`,
-      link: `https://news.example/${id}`,
-      source: "Wire",
-      source_count: 1,
-      published_at: "2026-11-27T09:00:00+05:30",
-      thumbnail: "",
-      kind: "wire",
-      region: "india",
-      weight: 2,
-      fade: 0.5,
-      slow_fade: 0.9,
-      size: null,
-      sector: null,
-      stocks,
-      ...over,
-    });
-    const withNews = (stories: unknown[]) =>
-      screenOf({
-        ...(base.body.sections as Record<string, unknown>),
-        news: {
-          as_of: "2026-11-27",
-          ranked_at: "2026-11-27T20:00:00+05:30",
-          stories,
-          sectors: {},
-        },
-      });
-
-    it("lists the held and watched stocks with a story, each with its best headline and why", async () => {
-      show(
-        withNews([
-          tale("a", [tag("AAA")]),
-          tale("c", [tag("CCC", { direction: "bad", why_en: "CCC margins fall." })], { weight: 3 }),
-          tale("d", [tag("DDD")]), // nobody holds or watches it
-        ]),
-      );
-      await waitFor(() => expect(screen.getAllByTestId("inthenews-row")).toHaveLength(2));
-      const [first, second] = screen.getAllByTestId("inthenews-row");
-      expect(first?.textContent).toContain("CCC Mills");
-      expect(first?.textContent).toContain("Headline c");
-      expect(first?.textContent).toContain("CCC margins fall.");
-      expect(first?.textContent).toContain("Bad for it");
-      expect(second?.textContent).toContain("AAA Mills");
-      expect(first?.querySelector("a[href='https://news.example/c']")).toBeTruthy();
-      expect(document.body.textContent).not.toContain("DDD Mills");
-      // The stock pane beside it has its own "In the news" title; this one is Today's eyebrow.
-      expect(
-        screen
-          .getAllByRole("heading", { name: "In the news" })
-          .some((h) => h.className === "k-eyebrow"),
-      ).toBe(true);
-    });
-
-    it("shows at most 12 stocks", async () => {
-      const names = Array.from({ length: 14 }, (_, i) => `N${i}`);
-      const rows = names.map((n) => row(n));
-      const owner = {
-        ...mine,
-        held: names.map((n) => ({ symbol: n, isin: `INE000${n}000`, quantity: 1 })),
-      };
-      const screenWith = screenOf({
-        stocks: { as_of: "2026-11-27", stocks: rows },
-        news: {
-          as_of: "2026-11-27",
-          ranked_at: "2026-11-27T20:00:00+05:30",
-          stories: names.map((n, i) => tale(`t${i}`, [tag(n)], { source_count: i + 1 })),
-          sectors: {},
-        },
-      });
-      show(screenWith, owner);
-      await waitFor(() => expect(screen.getAllByTestId("inthenews-row")).toHaveLength(12));
-    });
-
-    it("is left out when no story names a stock we hold or watch", async () => {
-      show(withNews([tale("d", [tag("DDD")])]));
-      await waitFor(() => expect(screen.getByTestId("calls-banner")).toBeTruthy());
-      expect(screen.queryByTestId("inthenews-row")).toBeNull();
-      expect(
-        screen
-          .queryAllByRole("heading", { name: "In the news" })
-          .some((h) => h.className === "k-eyebrow"),
-      ).toBe(false);
-    });
-  });
-
   describe("groups and folding", () => {
     // AAA breaks its stop (Sell); K1..K7 are held and quiet (Keep); CCC is a Buy; W1..W7 are watched and short of a buy.
     const keepers = ["K1", "K2", "K3", "K4", "K5", "K6", "K7"];
@@ -366,45 +271,44 @@ describe("Today", () => {
         name.test(b.textContent ?? ""),
       ) as HTMLButtonElement;
 
-    it("shows Sell and Buy open, Keep and Closest to a buy folded with their counts, and Closest capped at 5", async () => {
+    it("starts every group open on a first visit, with its count, and Closest capped at 5", async () => {
       show(many, owner);
       await waitFor(() => expect(screen.getByText("AAA Mills")).toBeTruthy());
       expect(heads()).toEqual([
         ["Sell", "1", "true"],
         ["Buy", "1", "true"],
-        ["Keep", "7", "false"],
-        ["Closest to a buy", "5", "false"],
+        ["Keep", "7", "true"],
+        ["Closest to a buy", "5", "true"],
       ]);
       expect(screen.getByText("CCC Mills")).toBeTruthy();
-      expect(screen.queryByText("K1 Mills")).toBeNull();
-      expect(screen.queryByText("W1 Mills")).toBeNull();
-    });
-
-    it("opens a folded group on a tap, and remembers it on the next visit", async () => {
-      show(many, owner);
-      await waitFor(() => expect(screen.getByText("AAA Mills")).toBeTruthy());
-      fireEvent.click(head(/Closest to a buy/));
+      expect(screen.getByText("K1 Mills")).toBeTruthy();
       // Best chance first; the sixth and seventh are not listed.
-      await waitFor(() => expect(screen.getByText("W1 Mills")).toBeTruthy());
+      expect(screen.getByText("W1 Mills")).toBeTruthy();
       expect(screen.getByText("W5 Mills")).toBeTruthy();
       expect(screen.queryByText("W6 Mills")).toBeNull();
       expect(document.body.textContent).toContain(
         "58 in 100 chance of beating the Nifty, short of our buy line",
       );
-      cleanup();
+    });
+
+    it("remembers a fold the person makes, and opening it again, on the next visit", async () => {
       show(many, owner);
-      await waitFor(() => expect(screen.getByText("W1 Mills")).toBeTruthy());
-      expect(heads().map((h) => h[2])).toEqual(["true", "true", "false", "true"]);
-      // Folding it again is remembered too.
+      await waitFor(() => expect(screen.getByText("AAA Mills")).toBeTruthy());
       fireEvent.click(head(/Closest to a buy/));
       expect(screen.queryByText("W1 Mills")).toBeNull();
       cleanup();
       show(many, owner);
       await waitFor(() => expect(screen.getByText("AAA Mills")).toBeTruthy());
       expect(screen.queryByText("W1 Mills")).toBeNull();
+      expect(heads().map((h) => h[2])).toEqual(["true", "true", "true", "false"]);
+      fireEvent.click(head(/Closest to a buy/));
+      expect(screen.getByText("W1 Mills")).toBeTruthy();
+      cleanup();
+      show(many, owner);
+      await waitFor(() => expect(screen.getByText("W1 Mills")).toBeTruthy());
     });
 
-    it("never says there is something to do for Keep and Closest alone, and the rows of a folded group stay hidden", async () => {
+    it("never says there is something to do for Keep and Closest alone, and a folded group's rows stay hidden", async () => {
       show(
         screenOf({
           stocks: {
@@ -418,11 +322,11 @@ describe("Today", () => {
         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Nothing to do today."),
       );
       expect(heads().map((h) => h[0])).toEqual(["Keep", "Closest to a buy"]);
-      // Both groups are folded, so no row is on screen; opening Keep shows its seven.
-      expect(screen.queryByText("K1 Mills")).toBeNull();
-      fireEvent.click(head(/Keep/));
-      await waitFor(() => expect(screen.getByText("K1 Mills")).toBeTruthy());
+      // Both groups are open: Keep shows its seven; folding it hides them.
+      expect(screen.getByText("K1 Mills")).toBeTruthy();
       expect(screen.getByText("K6 Mills")).toBeTruthy();
+      fireEvent.click(head(/Keep/));
+      expect(screen.queryByText("K1 Mills")).toBeNull();
     });
 
     it("a quiet held stock shows its own call word in its row, as its pane does, not its group's word (#541)", async () => {
@@ -440,7 +344,6 @@ describe("Today", () => {
         owner,
       );
       await waitFor(() => expect(heads().length).toBe(1));
-      fireEvent.click(head(/Keep/));
       const chipOf = (name: string) =>
         screen.getByText(name).closest("li, tr, article, div")?.textContent ?? "";
       await waitFor(() => expect(screen.getByText("K1 Mills")).toBeTruthy());
@@ -452,7 +355,6 @@ describe("Today", () => {
       show(many, owner, "bn");
       await waitFor(() => expect(heads().length).toBe(4));
       expect(heads().map((h) => h[0])).toEqual(["Sell", "Buy", "Keep", "কেনার সবচেয়ে কাছে"]);
-      fireEvent.click(head(/কেনার সবচেয়ে কাছে/));
       await waitFor(() => expect(document.body.textContent).toContain("নজর রাখুন"));
     });
   });
@@ -477,7 +379,7 @@ describe("Today", () => {
     await waitFor(() => expect(document.body.textContent).toContain("Its price, ₹79"));
   });
 
-  it("says Nothing to do today when no call qualifies, and leaves out the market and filings it has none of", async () => {
+  it("says Nothing to do today when no call qualifies", async () => {
     show(
       screenOf({
         stocks: { as_of: "2026-11-27", stocks: [row("AAA")] },
@@ -489,8 +391,6 @@ describe("Today", () => {
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Nothing to do today."),
     );
     expect(document.body.textContent).toContain("Nothing needs doing in the stocks you hold");
-    expect(screen.queryByTestId("market-line")).toBeNull();
-    expect(document.querySelector('[data-pane="events"]')).toBeNull();
   });
 
   it("says plainly when nothing has been synced from Zerodha yet", async () => {
@@ -504,7 +404,6 @@ describe("Today", () => {
       expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("AAA বিক্রি করুন।"),
     );
     expect(document.body.textContent).toContain("এর দাম");
-    expect(screen.getByTestId("market-line").textContent).toContain("বন্ধ হয়েছে");
   });
 
   it("shows the failed state when the screen does not answer", async () => {
