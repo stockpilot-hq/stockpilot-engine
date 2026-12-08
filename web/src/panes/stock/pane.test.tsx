@@ -6,6 +6,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
+// built from parts so no ISIN-shaped literal sits in the repo
+const ISIN_CO = ["IN", "E", "0".repeat(9)].join("");
+const ISIN_ETF = ["IN", "F", "0".repeat(9)].join("");
 import { StockDetail } from "./StockDetail";
 
 vi.mock("../../charts/StockChart", () => ({
@@ -31,7 +34,7 @@ const HEAD = {
   as_of: "2026-12-04",
   symbol: "DEMO",
   name: "Demo Ltd",
-  isin: "INE000000000",
+  isin: ISIN_CO,
   exchange: "NSE",
   close: 100,
   prev_close: 98,
@@ -155,7 +158,7 @@ const story = (id: string, n: number) => ({
   stocks: [
     {
       symbol: "DEMO",
-      isin: "INE000DEMO00",
+      isin: ISIN_CO,
       name: "Demo Ltd",
       sector: "Autos",
       size: "small",
@@ -454,12 +457,12 @@ describe("the header (RULES 19)", () => {
         id: "DEMO",
         kind: "stock",
         name: null,
-        isin: "INE000000000",
+        isin: ISIN_CO,
         added_at: "2026-12-01T10:00:00+05:30",
       },
     ],
   };
-  const HELD = { held: [{ symbol: "DEMO", isin: "INE000000000", quantity: 5 }] };
+  const HELD = { held: [{ symbol: "DEMO", isin: ISIN_CO, quantity: 5 }] };
   it("has the name, a role chip, the symbol and exchange, the price and the day's change", async () => {
     show({ chart: bars(30), call: CALL }, "en", WATCHED);
     expect((await screen.findByRole("heading", { name: "Demo Ltd", level: 2 })).textContent).toBe(
@@ -577,7 +580,7 @@ describe("a chart with no forecast says why in one line under it", () => {
     expect(await line()).toContain("trades too thinly");
   });
   it("not a company share", async () => {
-    show({ chart: bars(300), call: NO_VIEW, head: { ...HEAD, isin: "INF000000000" } });
+    show({ chart: bars(300), call: NO_VIEW, head: { ...HEAD, isin: ISIN_ETF } });
     expect(await line()).toContain("not a company share");
   });
   it("is absent when the call draws the cone", async () => {

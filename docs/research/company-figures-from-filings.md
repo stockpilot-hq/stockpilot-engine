@@ -20,7 +20,7 @@ Do not call Yahoo for company figures. Work them out from data the engine alread
 | Sector | `master` (the Nifty list's industry) | as filed |
 | Quarterly results | `results` | unchanged |
 
-Verified on the recordings: for a large company the Sep 2026 consolidated filing gives paid-up capital 13,533 crore of Rs 10 shares (1,353.3 crore shares), owners' equity 9,44,404 crore, borrowings 3,84,952 crore, total expenses 3,00,041 crore and finance costs 8,481 crore; the four quarters to Sep 2026 add to Rs 60.68 a share. A bank's quarterly file has the share capital but no balance sheet and no total expenses, so a bank has market value, P/E, EPS and profit margin and no P/B or operating margin. A company whose share count changed in the year (a split, a bonus) gets no per-share figure (the same rule as the valuation's own history): withheld, not guessed.
+Verified on the recordings: for a large company the Sep 2026 consolidated filing gives paid-up capital, face value, owners' equity, borrowings, total expenses and finance costs, and the four quarters to Sep 2026 add to the trailing earnings per share. A bank's quarterly file has the share capital but no balance sheet and no total expenses, so a bank has market value, P/E, EPS and profit margin and no P/B or operating margin. A company whose share count changed in the year (a split, a bonus) gets no per-share figure (the same rule as the valuation's own history): withheld, not guessed.
 
 Not available without a paid or keyed service, and so left empty: beta, a one-sentence company profile, and an industry finer than the Nifty list's. The stock page already leaves a figure it lacks out of the grid and names it on the "not in our data yet" line.
 
