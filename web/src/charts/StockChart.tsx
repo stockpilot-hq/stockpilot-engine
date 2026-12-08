@@ -679,7 +679,7 @@ export function StockChart(props: {
   );
 }
 
-/** The forecast takes the right fifth on a year, shrinks when zoomed out and is cut at the fifth when zoomed in (`viewRange`). */
+/** The forecast takes at most the right 15% of the view, shrinks when zoomed out (`viewRange`). */
 function showWithForecast(chart: IChartApi, last: number, from: number, ahead: number) {
   chart.timeScale().setVisibleLogicalRange(viewRange(last, from, ahead));
 }

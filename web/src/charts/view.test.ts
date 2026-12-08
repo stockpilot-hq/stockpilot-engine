@@ -50,12 +50,11 @@ describe("what the chart opens with", () => {
 });
 
 describe("what the chart shows", () => {
-  it("gives the forecast a fifth of the width on a year, and never more on a short zoom", () => {
+  it("gives the forecast at most 15% of the width, on a year and on a short zoom, so the price keeps the room", () => {
     const year = viewRange(1000, 1000 - 252, 63);
-    expect(year.to - year.from).toBeCloseTo(315);
-    expect((year.to - 1000) / (year.to - year.from)).toBeCloseTo(0.2);
+    expect((year.to - 1000) / (year.to - year.from)).toBeCloseTo(0.15);
     const month = viewRange(1000, 1000 - 21, 63);
-    expect((month.to - 1000) / (month.to - month.from)).toBeCloseTo(0.2);
+    expect((month.to - 1000) / (month.to - month.from)).toBeCloseTo(0.15);
   });
   it("shrinks the forecast to its own width when zoomed out to the whole life", () => {
     const life = viewRange(1500, 0, 63);

@@ -103,6 +103,13 @@ describe("promoter holding card", () => {
     expect(screen.queryByTestId("stock-promoters-line")).toBeNull();
   });
 
+  it("draws no line when the share never moved: a flat line says nothing the sentence does not", async () => {
+    const flat = PROMOTERS.quarters.map((q) => ({ ...q, promoter_pct: 48 }));
+    show({ promoters: { ...PROMOTERS, quarters: flat, change_pp: 0 } });
+    await screen.findByTestId("stock-promoters");
+    expect(screen.queryByTestId("stock-promoters-line")).toBeNull();
+  });
+
   it("says in one line that the exchange has no filing for the stock", async () => {
     show({});
     await screen.findByText("Demo Ltd");

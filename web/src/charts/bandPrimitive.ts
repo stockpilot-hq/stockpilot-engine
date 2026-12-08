@@ -1,6 +1,6 @@
 // Forecast bands drawn behind the price, as v2 did: 80% and 50% ranges, a dashed likely line, a "today" divider.
 import type { IChartApi, ISeriesApi, ISeriesPrimitive, SeriesType, Time } from "lightweight-charts";
-import type { BandPoint } from "./series";
+import { type BandPoint, bandRange } from "./series";
 
 export type BandState = {
   points: BandPoint[];
@@ -94,6 +94,20 @@ export function bandPrimitive(getState: () => BandState | null) {
       series = null;
     },
     updateAllViews() {},
+    // Keeps the forecast's likely line and inner band inside the price scale.
+    autoscaleInfo(from, to) {
+      const st = getState();
+      if (!st?.show || !chart) return null;
+      const ts = chart.timeScale();
+      const day = (i: number) => {
+        const c = ts.logicalToCoordinate(i as never);
+        const t = c === null ? null : ts.coordinateToTime(c);
+        return typeof t === "string" ? t : null;
+      };
+      const [a, b] = [day(from), day(to)];
+      const range = bandRange(st.points, a ?? "0000", b ?? "9999");
+      return range ? { priceRange: range } : null;
+    },
     paneViews: () => [view],
     redraw() {
       request?.();
