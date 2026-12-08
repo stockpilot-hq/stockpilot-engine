@@ -56,6 +56,7 @@ const children = panes.map((p) =>
   createRoute({
     getParentRoute: () => root,
     path: p.path,
+    beforeLoad: p.beforeLoad,
     // Every screen sits behind its banner flag (panekit/Banner.tsx).
     component: () => (
       <Bannered screen={p.id}>
