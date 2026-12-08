@@ -190,7 +190,7 @@
       "platform": true,
       "rows_read": 0,
       "rows_written": 0,
-      "_why": "#436: the weekly group (one run a week, 2,600 quoteSummary calls at one a second, about 45 minutes). Its `fundamentals` model table (about 15 rows a stock) is a release asset: no D1 row. #442: its `numbers` and `facts` sections go into the stock shard screens (KV writes, no database row; one run a week). #456: its `valuation` section (under 400 bytes a stock, from the `results` and `prices_raw` model tables and the `corporate_actions` release asset: release reads, no database row) goes in the same write. The run record and health report are the Job runtime's, counted in 'run records'",
+      "_why": "#535: the `results` group, after the `results` Job (no outside call: the figures are worked out from the `results`, `prices_raw`, `corporate_actions` and `shareholding` model tables). Its `fundamentals` model table (about 15 rows a stock, rebuilt whole each run) is a release asset: no D1 row. #442: its `numbers` and `facts` sections go into the stock shard screens (KV writes, no database row; one run a day in a results season, one a week otherwise). #456: its `valuation` section (under 400 bytes a stock, from the `results` and `prices_raw` model tables and the `corporate_actions` release asset: release reads, no database row) goes in the same write. The run record and health report are the Job runtime's, counted in 'run records'",
       "kv_writes": 1
     },
     "shareholding": {

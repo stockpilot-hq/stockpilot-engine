@@ -585,11 +585,13 @@ export const StockNumbers = z.object({
 });
 export type StockNumbers = z.infer<typeof StockNumbers>;
 
-/** `stock.facts` (the fundamentals Job, weekly): what the company is: sector, industry, one sentence about it and the percent held by
- *  promoters and insiders. Each null when the source gave none; `as_of` and `stale` as in `numbers`. */
+/** `stock.facts` (the fundamentals Job): what the company is: sector, industry, one sentence about it and the percent held by
+ *  promoters and insiders. Each null when the source gave none; `as_of` and `stale` as in `numbers`. `kind` says whether the instrument is a
+ *  company or an ETF: the stock page leaves out the sections that are about a company (results, promoters, valuation, growth) for an ETF. */
 export const StockFacts = z.object({
   as_of: IsoDate,
   symbol: z.string().min(1),
+  kind: z.enum(["stock", "etf"]),
   sector: z.string().nullable(),
   industry: z.string().nullable(),
   about: z.string().nullable(),

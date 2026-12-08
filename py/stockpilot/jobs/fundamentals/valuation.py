@@ -1,7 +1,7 @@
-"""One stock's `valuation` section (#456): its price-to-earnings figure (Yahoo's, from the `fundamentals` table) against
+"""One stock's `valuation` section (#456): its price-to-earnings figure (the `fundamentals` table's) against
 - its own history: the same figure at each of its last (up to) 20 quarter ends, the unadjusted close on the quarter end over the basic EPS of the
   four quarters ending then (the `results` table), and
-- its sector: the middle figure of the other stocks in its Yahoo sector (five or more).
+- its sector: the middle figure of the other stocks in its sector (the master list's industry) (five or more).
 Each comparison is None when its source gave too little, and a stock with neither has no section. "Below" and "above" mean more than 15% under or over
 the middle figure. A history point needs four consecutive quarters on one basis (consolidated or standalone, never a mix) adding to a profit, a close
 within a week of the quarter end, and no split or bonus from the year before it until the last of those four quarters was filed (EPS filed before
