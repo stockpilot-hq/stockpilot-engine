@@ -331,8 +331,12 @@ def _shards(verdicts):
 
 
 def test_a_run_below_the_minimum_share_of_real_verdicts_fails_and_says_the_counts():
-    got = content_check.few_verdicts(_shards(["Buy"] * 3 + ["No view yet"] * 7))
-    assert got == ["Only 3 of 10 stocks (30%) have a real verdict, under the 50% a run needs: Buy 3, No view yet 7."]
+    got = content_check.few_verdicts(_shards(["Buy"] * 300 + ["No view yet"] * 700))
+    assert got == ["Only 300 of 1000 stocks (30%) have a real verdict, under the 50% a run needs: Buy 300, No view yet 700."]
+
+
+def test_a_small_panel_such_as_the_recordings_is_not_judged():
+    assert content_check.few_verdicts(_shards(["No view yet"] * 30)) == []
 
 
 def test_a_run_at_or_above_the_minimum_share_passes():
@@ -344,7 +348,7 @@ def test_a_run_with_no_calls_at_all_is_left_to_the_empty_screen_check():
 
 
 def test_the_verdict_share_is_checked_only_when_stock_call_ran(monkeypatch, tmp_path):
-    monkeypatch.setattr(content_check, "current_screens", lambda store: _shards(["No view yet"] * 4))
+    monkeypatch.setattr(content_check, "current_screens", lambda store: _shards(["No view yet"] * 1000))
     store = DirReleases(tmp_path)
     assert problems(store, "2026-12-03", {"rank"}) == []
-    assert problems(store, "2026-12-03", {"stock_call"}) == ["Only 0 of 4 stocks (0%) have a real verdict, under the 50% a run needs: No view yet 4."]
+    assert problems(store, "2026-12-03", {"stock_call"}) == ["Only 0 of 1000 stocks (0%) have a real verdict, under the 50% a run needs: No view yet 1000."]

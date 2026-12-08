@@ -70,12 +70,15 @@ def verdict_counts(screens: dict) -> dict[str, int]:
     return counts
 
 
+MIN_PANEL = 1000  # fewer stocks with a call than this and the share is not judged (recordings hold 30)
+
+
 def few_verdicts(screens: dict) -> list[str]:
     """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict: the forecast ran on too little (a missing index, a thin price file). No call at all is `empty_screens`'s to report."""
     counts = verdict_counts(screens)
     total = sum(counts.values())
     real = total - counts.get(NO_VIEW, 0)
-    if not total or real / total >= MIN_VERDICT_SHARE:
+    if total < MIN_PANEL or real / total >= MIN_VERDICT_SHARE:  # a recorded or young panel is too small for the share to mean anything
         return []
     kinds = ", ".join(f"{k} {n}" for k, n in sorted(counts.items()))
     return [f"Only {real} of {total} stocks ({real / total:.0%}) have a real verdict, under the {MIN_VERDICT_SHARE:.0%} a run needs: {kinds}."]
