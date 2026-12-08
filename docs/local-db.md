@@ -49,7 +49,9 @@ production database (the app reads `SQLITE_PATH`, not Cloudflare).
 ## Full size: about 8,000 stocks
 
 `SEED=full pnpm dev:local` seeds the same invented data, then grows the stock shard screens to about 8,000 stocks
-(`api/src/previewseed/full.ts`, names like `ZZAAB`), the size production has. Use it to see what a screen costs at real
+(`api/src/previewseed/full.ts`, names like `ZZAAB`), the size production has. The `today` and `watchlist` screens grow to about
+5,900 stocks (3 MB each, as on production) and the Ideas screen is seeded, so Today, Watchlist and Ideas draw as they do on a real day;
+the owner's lists are read narrowed (`/api/my/screen/:name`, under 500 KB). Use it to see what a screen costs at real
 scale. CI does the same in `api/src/budget.test.ts`.
 
 ## Parts, the run queue and the market calendar: gone

@@ -366,6 +366,54 @@ describe("stock pane", () => {
     expect(asked.some((u) => u.includes("/api/payload/stock/"))).toBe(false);
   });
 
+  it("a held stock the size rule trims shows Trim in its pane, with why, as its list row does (#541)", async () => {
+    const row = {
+      symbol: "DEMO",
+      isin: "INE000000000",
+      name: "Demo Ltd",
+      sector: null,
+      price: 100,
+      prev_close: 98,
+      price_on: "2026-11-27",
+      delivery_pct: null,
+      spark: [],
+      rank: null,
+      verdict: "Hold",
+      chance: 0.62,
+      stop_at: 80,
+      call_on: "2026-11-27",
+    };
+    serve({
+      ...stock({
+        head: HEAD,
+        chart: CHART,
+        call: { ...callPart({}).body, verdict: "Hold" },
+        calls: [line({ made_on: "2026-11-27" }), line({ made_on: "2026-11-20" })],
+      }),
+      "/api/my/screen/today": {
+        key: "today",
+        as_of: "2026-11-27",
+        built_at: "2026-11-27T16:00:00+05:30",
+        hash: "t".repeat(64),
+        body: { version: 1, sections: { stocks: { as_of: "2026-11-27", stocks: [row] } } },
+      },
+      "/api/owner-data": {
+        ...OWNER,
+        held: [{ symbol: "DEMO", isin: "INE000000000", quantity: 100 }],
+        held_as_of: "2026-11-27",
+      },
+      "/api/flags": { flags: OPEN },
+      "/api/portfolio/holdings": { holdings: [] },
+      "/api/portfolio/trades": { trades: [] },
+    });
+    show();
+    const call = await screen.findByTestId("stock-call");
+    await waitFor(() => expect(call.textContent).toContain("Trim"));
+    expect(call.textContent).not.toContain("Hold");
+    await waitFor(() => expect(screen.getByTestId("stock-head-verdict").textContent).toBe("Trim"));
+    expect(screen.getByTestId("stock-call-rule").textContent).toContain("of what you hold");
+  });
+
   it("says in one line that a priced stock has no results yet", async () => {
     serve({
       ...stock({ head: HEAD }),

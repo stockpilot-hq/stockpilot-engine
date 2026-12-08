@@ -10,7 +10,7 @@ import {
 } from "@stockpilot/contract";
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
-import { dayMove, pct, shortDay } from "../../format";
+import { pct, shortDay } from "../../format";
 import { Pane, useFlags } from "../../panekit";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
@@ -19,9 +19,8 @@ import { useOwnerData } from "../_kit/ownerData";
 import { Toast } from "../_kit/Toast";
 import type { Verdict } from "../_kit/types";
 import { useWatch, watch } from "../_kit/watch";
-import { fundRows, SORTS, type Sort, sortRows, watchedRows } from "./rows";
-import "./watchlist.css";
 import { meta } from "./meta";
+import { fundRows, SORTS, type Sort, sortRows, watchedRows } from "./rows";
 
 function Hidden({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
   const t = useWords();
@@ -154,32 +153,30 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
         groupOrder={["sell", "weak", "buy", "keep", "watch", "none"] satisfies (Verdict | "none")[]}
         empty={t("v3.watchEmpty")}
         tableCols={["sector", "delivery"]}
+        // Inside the row, on its second line; the day's move is already on the row's first line beside the price.
         rowExtra={(s) => {
-          const day = dayMove(s.price, s.prev);
           const quote =
             s.price === null ? null : (
-              <p className="k-note wl-quote" data-testid="wl-quote">
-                {day === null ? null : (
-                  <>
-                    {t("watchlist.today")} <b className={day >= 0 ? "up" : "dn"}>{pct(day)}</b>
-                    {" · "}
-                  </>
-                )}
-                {s.delivery == null
-                  ? null
-                  : `${t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1))} · `}
-                {s.rank == null ? null : `${t("watchlist.rank").replace("{n}", String(s.rank))} · `}
-                {shortDay(s.priceOn)}
-              </p>
+              <span className="wl-quote" data-testid="wl-quote">
+                {[
+                  s.delivery == null
+                    ? null
+                    : t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1)),
+                  s.rank == null ? null : t("watchlist.rank").replace("{n}", String(s.rank)),
+                  shortDay(s.priceOn),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
             );
           const addedOn = showAdded ? added.get(s.id) : undefined;
           if (!addedOn) return quote;
           return (
             <>
               {quote}
-              <p className="k-note wl-added" data-testid="wl-added">
+              <span className="wl-added" data-testid="wl-added">
                 {t("watchlist.added").replace("{day}", shortDay(addedOn))}
-              </p>
+              </span>
             </>
           );
         }}

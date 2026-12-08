@@ -1,24 +1,26 @@
 // Full-size seed (brief D11): about 8,000 stocks in the shard screens, the size production has, so the row budget test and
 // `SEED=full pnpm dev:local` see what a screen costs at real scale. Invented names only; run after `seedScreens`, which it
 // extends in place (the same run, more stocks in each shard).
-import type { StockShardScreen } from "@stockpilot/contract";
+import {
+  type StockListRow,
+  type StockShardScreen,
+  screenKey,
+  type TodayScreen,
+} from "@stockpilot/contract";
 import type { SqliteD1 } from "../../../adapters/src/core";
-import { type ShardStock, shardWrites } from "./shards";
+import {
+  FULL_LIST,
+  inventedEvents,
+  inventedName,
+  inventedRow,
+  listSymbol,
+  listWrites,
+} from "./lists";
+import { DEMO_RUN, type ShardStock, shardWrites } from "./shards";
 
 export const FULL_STOCKS = 8000;
 
 type D1 = Pick<SqliteD1, "raw">;
-
-/** A short made-up symbol that cannot be a real one: `ZZ` plus a base-26 counter. */
-export const fullSymbol = (i: number) => {
-  let n = i;
-  let s = "";
-  do {
-    s = String.fromCharCode(65 + (n % 26)) + s;
-    n = Math.floor(n / 26);
-  } while (n > 0);
-  return `ZZ${s.padStart(3, "A")}`;
-};
 
 /** The stocks the stored shard screens hold, as the seed wrote them. */
 function storedStocks(r: D1["raw"]): { stocks: ShardStock[]; day: string } {
@@ -63,23 +65,38 @@ export function seedFull(d1: D1, opts: { stocks?: number } = {}): { stocks: numb
   if (stocks.length === 0) throw new Error("seedFull runs after seedScreens");
   const have = stocks.length;
   for (let i = 0; i < Math.max(0, target - have); i++) {
-    const symbol = fullSymbol(i);
+    const symbol = listSymbol(i);
     stocks.push({
       symbol,
-      name: `Invented Company ${symbol}`,
+      name: inventedName(symbol),
       isin: `DEMO${String(have + i).padStart(8, "0")}`,
       close: 100 + (i % 900),
       prev_close: 100 + (i % 900) - 1,
       call: null,
     });
   }
+  // The list screens (Today, Watchlist) grow to a real day's size too: the demo companies' rows, then one invented row per invented stock.
+  const today = r
+    .prepare("select body from screen_store where key = ?")
+    .get(screenKey(DEMO_RUN, "today")) as { body: string } | undefined;
+  const companies: StockListRow[] = today
+    ? ((JSON.parse(today.body) as TodayScreen).body.sections.stocks?.stocks ?? [])
+    : [];
+  const listed = [...companies];
+  for (let i = 0; listed.length < Math.min(FULL_LIST, stocks.length); i++) {
+    const s = stocks[have + i] as ShardStock;
+    listed.push(inventedRow(i, day, s.isin));
+  }
   r.exec("begin");
   try {
-    r.exec("delete from screen_store");
+    r.exec("delete from screen_store where key like '%:stock-%'");
     const put = r.prepare(
       "insert into screen_store (key, body) values (?, ?) on conflict(key) do update set body = excluded.body",
     );
     for (const [key, body] of shardWrites(stocks, day)) put.run(key, body);
+    if (companies.length)
+      for (const [key, body] of listWrites(listed, day, inventedEvents(listed, 300, day)))
+        put.run(key, body);
     r.exec("commit");
   } catch (e) {
     r.exec("rollback");

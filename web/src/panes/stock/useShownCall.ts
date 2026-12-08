@@ -3,7 +3,7 @@
 // list in its cache already.
 import { ownerLens, shownCall } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { readScreenKept } from "../../panekit/readScreen";
+import { readScreenFor } from "../../panekit/readScreen";
 import { useOwnerData } from "../_kit/ownerData";
 
 type Shown = ReturnType<typeof shownCall>;
@@ -15,7 +15,7 @@ export function useShownCall(symbol: string): Shown | undefined {
   const held = owner ? ownerLens(owner).heldQuantity({ symbol, isin: null }) !== null : false;
   const list = useQuery({
     queryKey: ["pane", "screen", "today"],
-    queryFn: async () => ({ etag: null, data: await readScreenKept(qc, "today") }),
+    queryFn: async () => ({ etag: null, data: await readScreenFor(qc, "today") }),
     enabled: held,
     retry: false,
   }).data?.data.body.sections.stocks?.stocks;

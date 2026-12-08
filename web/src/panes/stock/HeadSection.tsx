@@ -83,11 +83,33 @@ function Role({ symbol, isin }: { symbol: string; isin: string }) {
   );
 }
 
+/** The call's word as the list row says it: a portfolio rule's word (Trim for size, Sell on a broken stop) wins. The rule is read only for a stock that has a call. */
+function Chip({ symbol, verdict }: { symbol: string; verdict: string }) {
+  const t = useWords();
+  const rule = useShownCall(symbol);
+  const v = verdictOf(rule?.why ? rule.word : verdict);
+  return (
+    <span className={`mk-verdict ${v ?? ""}`} data-testid="stock-head-verdict">
+      {v ? t(`stock.verdict.${v}`) : verdict}
+    </span>
+  );
+}
+
+function VerdictChip({ symbol, verdict }: { symbol: string; verdict: string | null }) {
+  const t = useWords();
+  return verdict ? (
+    <Chip symbol={symbol} verdict={verdict} />
+  ) : (
+    <span className="mk-verdict" data-testid="stock-head-verdict">
+      {t("stock.nv.title")}
+    </span>
+  );
+}
+
 function Head({ symbol }: { symbol: string }) {
   const t = useWords();
   const lang = getLang();
   const prices = usePrices();
-  const rule = useShownCall(symbol);
   return (
     <Section
       bare
@@ -105,9 +127,7 @@ function Head({ symbol }: { symbol: string }) {
               {t("stock.d.unknown")}
             </p>
           );
-        const said = e.call && e.call.verdict !== "No view yet";
-        // one word with the list row: a portfolio rule's word wins
-        const verdict = said ? verdictOf(rule?.why ? rule.word : e.call?.verdict) : null;
+        const call = e.call && e.call.verdict !== "No view yet" ? e.call : null;
         const line = callLine(e, lang, t("stock.nv.head"));
         const now = priceNow(h, symbol, prices);
         const day = dayMove(now.close, now.prev_close);
@@ -126,9 +146,7 @@ function Head({ symbol }: { symbol: string }) {
                 )}
               </div>
               <div className="sk-ph2">
-                <span className={`mk-verdict ${verdict ?? ""}`} data-testid="stock-head-verdict">
-                  {verdict ? t(`stock.verdict.${verdict}`) : t("stock.nv.title")}
-                </span>
+                <VerdictChip symbol={symbol} verdict={call?.verdict ?? null} />
                 {line ? (
                   <span className="sk-callsum" data-testid="stock-head-call" title={line}>
                     {line}

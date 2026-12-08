@@ -501,7 +501,7 @@
   --tint: var(--text-2);
   padding: 1px 8px;
   border-radius: var(--r-chip);
-  font-size: 0.6875rem;
+  font-size: var(--fs-note);
   font-weight: 700;
   color: var(--tint);
   background: color-mix(in oklab, var(--tint) 14%, var(--surface));
@@ -517,7 +517,7 @@
 }
 .mk-big {
   padding: 1px 8px;
-  font-size: 0.6875rem;
+  font-size: var(--fs-note);
   border-radius: var(--r-chip);
   background: var(--tonal);
   color: var(--on-tonal);

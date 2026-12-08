@@ -13,8 +13,8 @@
     "portfolio": 15
   },
   "screens": {
-    "today": ["auth", "feedback", "trades", "pointer", "screen", "owner_data"],
-    "watchlist": ["auth", "trades", "pointer", "screen", "owner_data"],
+    "today": ["auth", "feedback", "trades", "my_screen", "my_screen", "owner_data"],
+    "watchlist": ["auth", "trades", "my_screen", "owner_data"],
     "ideas": ["auth", "trades", "pointer", "screen", "owner_data"],
     "stock": ["auth", "trades", "pointer", "pointer", "screen", "owner_data"],
     "market": ["auth", "pointer", "screen", "owner_data", "pointer", "pointer"],
@@ -55,6 +55,13 @@
       "paths": ["/api/screen/:run/:name"],
       "probe": [],
       "_why": "#408: a screen is one KV read (D1 fallback: one row); the browser caches it as immutable, so a warm open reads nothing"
+    },
+    "my_screen": {
+      "_why": "#544: Today, Watchlist and the marks are read narrowed to the owner: the run pointer and the built screen (2 KV reads, or 2 rows on the D1 fallback) and the owner's small tables (the same reads as owner_data); Today opens it twice (its list and the What changed strip)",
+      "ceiling": 200,
+      "kv_reads": 2,
+      "paths": ["/api/my/screen/:name"],
+      "probe": ["/api/my/screen/today"]
     },
     "pointer": {
       "ceiling": 1,

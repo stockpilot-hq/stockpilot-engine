@@ -3,7 +3,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { PaneHttpError } from "./fetchPane";
-import { readScreen, readScreenKept } from "./readScreen";
+import { readScreen, readScreenFor, readScreenKept } from "./readScreen";
 
 const market = {
   key: "market",
@@ -71,5 +71,39 @@ describe("readScreen", () => {
   it("raises an HTTP error when the screen is not stored", async () => {
     const { fetcher } = fakeStore({ "/api/pointer/run": { run: "r7" } });
     await expect(readScreen("market", undefined, fetcher)).rejects.toBeInstanceOf(PaneHttpError);
+  });
+});
+
+describe("readScreenFor", () => {
+  const watchlist = {
+    key: "watchlist",
+    as_of: "2026-12-04",
+    built_at: "2026-12-04T20:00:00+05:30",
+    hash: "d".repeat(64),
+    body: { version: 1, sections: { stocks: { as_of: "2026-12-04", stocks: [] } } },
+  };
+
+  it("reads Today, Watchlist and the marks narrowed to the owner, in one request and no pointer", async () => {
+    const { asked, fetcher } = fakeStore({ "/api/my/screen/watchlist": watchlist });
+    const got = await readScreenFor(new QueryClient(), "watchlist", fetcher);
+    expect(got.key).toBe("watchlist");
+    expect(asked).toEqual(["/api/my/screen/watchlist"]);
+  });
+
+  it("asks again each time, since a star changes what the owner's list holds", async () => {
+    const { asked, fetcher } = fakeStore({ "/api/my/screen/watchlist": watchlist });
+    const client = new QueryClient();
+    await readScreenFor(client, "watchlist", fetcher);
+    await readScreenFor(client, "watchlist", fetcher);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("reads any other screen as built, kept for its run", async () => {
+    const { asked, fetcher } = fakeStore({
+      "/api/pointer/run": { run: "r7" },
+      "/api/screen/r7/market": market,
+    });
+    await readScreenFor(new QueryClient(), "market", fetcher);
+    expect(asked).toEqual(["/api/pointer/run", "/api/screen/r7/market"]);
   });
 });

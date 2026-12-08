@@ -62,6 +62,7 @@ export function ListPage({
   tableCols?: ("sector" | "delivery")[];
   empty: string;
   updated?: string;
+  /** A page's own quiet facts about a stock, drawn inside its row on the second line (phrasing content: spans, not paragraphs). */
   rowExtra?: (s: StockView) => ReactNode;
   /** True when the rows come from the API: the prototype note is not shown. */
   live?: boolean;
@@ -294,6 +295,7 @@ export function ListPage({
                       st={w.back.has(s.id) ? { ...s, back: true } : s}
                       active={!outside && cur?.id === s.id}
                       onClick={() => pick(s.id)}
+                      meta={rowExtra?.(s)}
                       reasons={
                         reasonsOf ? (
                           <span className="k-why">
@@ -322,7 +324,6 @@ export function ListPage({
                       }
                     />
                   )}
-                  {open && rowExtra?.(s)}
                 </div>
               );
             })}
