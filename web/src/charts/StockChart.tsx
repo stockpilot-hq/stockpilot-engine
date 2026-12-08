@@ -345,13 +345,22 @@ export function StockChart(props: {
       const left = chart.priceScale("left").width();
       const right = el.clientWidth;
       for (const d of showDots ? tradeDay : []) {
-        const x = chart.timeScale().timeToCoordinate(d.time as Time);
+        const at = chart.timeScale().timeToCoordinate(d.time as Time);
         const y = price.priceToCoordinate(closes.get(d.time) ?? 0);
-        if (x === null || y === null || x < left || (right > 0 && x > right)) continue;
+        if (at === null || y === null) continue;
+        const x = at + left; // the time scale starts to the right of the price axis
+        if (x < left || (right > 0 && x > right)) continue;
         next[d.time] = { x, y };
       }
       setPlaced(next);
       el.dataset.markers = String(Object.keys(next).length);
+    };
+    // The price scale fits itself to a new range a moment after the range changes, so the dots are placed now and again next frame.
+    let frame = 0;
+    const settle = () => {
+      place();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
     };
     let lines: ReturnType<ISeriesApi<"Area">["createPriceLine"]>[] = [];
 
@@ -392,7 +401,7 @@ export function StockChart(props: {
         );
       }
       showDots = L.trades;
-      place();
+      settle();
       // what a whole-app check reads: the layers on (the dots drawn are `data-markers`, set when they are placed)
       if (host.current) host.current.dataset.layers = LAYERS.filter((k) => L[k]).join(" ");
     };
@@ -439,13 +448,14 @@ export function StockChart(props: {
       setRange(null);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    chart.timeScale().subscribeVisibleLogicalRangeChange(place);
-    const resized = new ResizeObserver(place);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(settle);
+    const resized = new ResizeObserver(settle);
     resized.observe(el);
     return () => {
       el.removeEventListener("wheel", onWheel);
       resized.disconnect();
-      chart.timeScale().unsubscribeVisibleLogicalRangeChange(place);
+      cancelAnimationFrame(frame);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(settle);
       chart.remove();
       chartRef.current = null;
       apiRef.current = null;
@@ -470,6 +480,7 @@ export function StockChart(props: {
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      e.stopPropagation(); // this Esc closes the menu or the tooltip only, not the stock pane the page closes on Esc
       setMenu(false);
       setTip(null);
     };

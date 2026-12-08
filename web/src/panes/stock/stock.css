@@ -391,6 +391,11 @@
   .sk-tr {
     margin-left: 0;
   }
+  /* the layers button sits mid-row on a phone, so the menu opens to its right instead of past the left edge */
+  .sk-menu {
+    right: auto;
+    left: 0;
+  }
 }
 @media (max-width: 700px) {
   .sk-readout {

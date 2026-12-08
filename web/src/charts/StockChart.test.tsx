@@ -15,7 +15,7 @@ vi.mock("lightweight-charts", () => {
     removePriceLine() {},
     priceToCoordinate: (p: number) => 300 - p,
   });
-  const scale = { applyOptions() {}, width: () => 0 };
+  const scale = { applyOptions() {}, width: () => 40 };
   return {
     AreaSeries: "area",
     HistogramSeries: "hist",
@@ -89,9 +89,9 @@ describe("our trades on the price line", () => {
     for (const d of dots()) expect(d.textContent).toBe("");
   });
 
-  it("puts each dot on its day", () => {
+  it("puts each dot on its day, to the right of the price axis", () => {
     draw();
-    expect(dots().map((d) => d.style.left)).toEqual(["100px", "110px", "120px"]);
+    expect(dots().map((d) => d.style.left)).toEqual(["140px", "150px", "160px"]);
   });
 
   it("draws none when the layer is off or there are no trades", () => {
@@ -149,6 +149,17 @@ describe("the layers menu", () => {
     open();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("checkbox", { name: /buys and sells/i })).toBeNull();
+  });
+  it("Esc that closes it does not also close the stock pane behind it, but a later Esc reaches the page", () => {
+    draw();
+    const page = vi.fn();
+    window.addEventListener("keydown", page);
+    open();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(page).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(page).toHaveBeenCalledTimes(1);
+    window.removeEventListener("keydown", page);
   });
   it("the layers button still toggles it", () => {
     draw();
