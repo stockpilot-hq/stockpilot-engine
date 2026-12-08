@@ -266,7 +266,7 @@ describe("the numbers grid", () => {
     const val = await block("valuation");
     const miss = val.querySelectorAll(".kmiss");
     expect(miss).toHaveLength(1);
-    expect(miss[0]?.textContent).toMatch(/^Not in our data yet: .*Dividend yield/);
+    expect(miss[0]?.textContent).toMatch(/^No figure for this stock yet: .*Dividend yield/);
     expect(val.querySelectorAll(".kr")).toHaveLength(1);
   });
 
@@ -275,8 +275,25 @@ describe("the numbers grid", () => {
     for (const id of ["valuation", "growth", "trading"]) {
       const b = await block(id);
       expect(b.querySelectorAll(".kr")).toHaveLength(0);
-      expect(b.querySelector(".kmiss")?.textContent).toContain("Not in our data yet:");
+      expect(b.querySelector(".kmiss")?.textContent).toContain("No figure for this stock yet:");
     }
+  });
+
+  it("never names a figure we do not collect for any stock (beta, ROE, ROCE, 3-5 year growth, face value, pledged, fund holding)", async () => {
+    show({});
+    await block("trading");
+    const grid = document.querySelector("[data-testid=numbers-grid]")?.textContent ?? "";
+    for (const gone of [
+      "Beta",
+      "ROE",
+      "ROCE",
+      "3-5 years",
+      "Face value",
+      "Pledged",
+      "Fund holding",
+    ])
+      expect(grid).not.toContain(gone);
+    expect(grid).not.toContain("Not in our data yet");
   });
 
   it("hovering a row says in plain words what the number means", async () => {
@@ -301,7 +318,7 @@ describe("the numbers grid", () => {
     await block("valuation");
     expect(document.body.textContent).not.toMatch(/\bstock\.[a-zA-Z]/);
     expect(document.querySelector("[data-testid=numbers-grid]")?.textContent).not.toContain(
-      "Not in our data yet",
+      "No figure for this stock yet",
     );
   });
 });
@@ -484,7 +501,19 @@ describe("the header (RULES 19)", () => {
   it("has a second line with the call chip and the call in one sentence", async () => {
     show({ chart: bars(30), call: CALL });
     const chip = await screen.findByTestId("stock-head-verdict");
-    expect(chip.textContent).toBe("Hold");
+    expect(chip.textContent).toBe("No action"); // a Hold call on a stock we do not hold
+    expect(screen.getByTestId("stock-head-call").textContent).toBe(
+      "Our model gives it a 55 in 100 chance.",
+    );
+  });
+  it("says Hold for a Hold call on a stock we hold", async () => {
+    show({ chart: bars(30), call: CALL }, "en", HELD);
+    await screen.findByTestId("stock-role");
+    expect((await screen.findByTestId("stock-head-verdict")).textContent).toBe("Hold");
+  });
+  it("keeps the call sentence beside the chip", async () => {
+    show({ chart: bars(30), call: CALL });
+    await screen.findByTestId("stock-head-verdict");
     expect(screen.getByTestId("stock-head-call").textContent).toBe(
       "Our model gives it a 55 in 100 chance.",
     );
