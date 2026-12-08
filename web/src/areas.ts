@@ -6,6 +6,8 @@ export type Pane = {
   path: string;
   /** Words key in the area's words file for the rail label. */
   titleKey: string;
+  /** Runs before the route's code loads or renders; throws a redirect to send the visit elsewhere. */
+  beforeLoad?: () => void;
   Component: FunctionComponent;
 };
 
