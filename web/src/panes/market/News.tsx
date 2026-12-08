@@ -1,27 +1,31 @@
-// Market & News, the news part (L1): one card per stock we hold or watch with up to 3 two-line stories, then India and World as feeds.
-// "Strongest first" (default) or "Latest" orders every list; each list says which. Stories older than 2 trading days are in the Archive
-// tab. An empty section shows one short line and stays. Every 15 minutes in market hours the refresh writes the latest-news overlay;
-// the pane shows it when it is newer than the screen's own section, and its chip says when the list was last updated.
+// Market & News, the news part (L1) in the list-and-pane frame: the list holds one card per stock we hold or watch with up to 3 two-line
+// stories, then India and World as feeds; the pane shows the picked stock (the stock pane) or the picked story. "Strongest first" (default)
+// or "Latest" orders every list; each list says which. Stories older than 2 trading days are in the Archive tab. An empty section shows one
+// short line and stays. Every 15 minutes in market hours the refresh writes the latest-news overlay; the pane shows it when it is newer
+// than the screen's own section, and its chip says when the list was last updated.
 import {
   type MarketNews,
   type MarketPayload,
   NEWS_LATEST_OVERLAY,
   NewsLatest,
+  type NewsStory,
   type OwnerData,
   ownerLens,
   type StockListRow,
   type StoryStock,
 } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { dayMove, money, pct, shortDay } from "../../format";
 import { Pane, readScreenKept } from "../../panekit";
 import { useOverlay } from "../../panekit/overlay";
+import { ListAndPane, type Row, type RowContext } from "../../shell/ListAndPane";
 import { useWords } from "../../words";
 import { OwnerGate } from "../_kit/OwnerGate";
-import { StockLink } from "../_kit/StockLink";
 import { verdictOf } from "../_kit/stockbits";
-import { ArchiveList } from "./Archive";
+import { StockDetail } from "../stock/StockDetail";
+import "../stock/stock.css";
+import { type ArchiveDay, useArchive } from "./Archive";
 import {
   bigStoryId,
   feedStories,
@@ -31,6 +35,7 @@ import {
   stockCards,
 } from "./newsview";
 import { CardStoryRow, FeedStoryRow } from "./Story";
+import { StoryPane } from "./StoryPane";
 
 const NO_ROWS: StockListRow[] = [];
 /** A card shows this many stories, then "+N more". */
@@ -58,31 +63,43 @@ function useStockRows() {
   return { rows: q.data ?? NO_ROWS, pending: q.isPending };
 }
 
-function Section({
-  id,
-  title,
-  note,
-  children,
-}: {
-  id: string;
-  title: string;
-  note?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="mk-sec" data-testid={id}>
-      <h3>{title}</h3>
-      {note ? (
-        <p className="mk-order" data-testid={id === "yours" ? "order-note" : "feed-order"}>
-          {note}
-        </p>
-      ) : null}
-      {children}
-    </section>
-  );
-}
+type T = ReturnType<typeof useWords>;
 
-function Card({ c }: { c: StockCard }) {
+/** What the list holds: a stock's card, a story of India, World or the Archive, or one short line (a part with nothing in it, or still loading). */
+type Entry = Row &
+  (
+    | { kind: "card"; card: StockCard }
+    | {
+        kind: "story";
+        story: NewsStory;
+        region: "india" | "world";
+        ours: StoryStock[];
+        roleOf: (x: StoryStock) => "hold" | "watch";
+        big: boolean;
+      }
+    | { kind: "line"; text: string; testid?: string }
+  );
+
+const line = (
+  id: string,
+  group: string,
+  groupLabel: string,
+  text: string,
+  groupNote?: string,
+  testid?: string,
+): Entry => ({
+  id: `none:${id}`,
+  kind: "line",
+  bare: true,
+  inert: true,
+  group,
+  groupLabel,
+  groupNote,
+  text,
+  testid,
+});
+
+function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
   const t = useWords();
   const row = c.row;
   const move = row ? dayMove(row.price, row.prev_close) : null;
@@ -90,11 +107,12 @@ function Card({ c }: { c: StockCard }) {
   const shown = c.stories.slice(0, CARD_STORIES);
   const big = bigStoryId(c.stories.map((x) => x.story));
   return (
-    <li className={`mk-scard ${c.role}`} data-testid="stock-card">
-      <StockLink
-        symbol={c.symbol}
+    <div className={`mk-scard ${c.role}`} data-testid="stock-card">
+      <button
+        type="button"
         className="mk-shead"
-        label={t("mk.news.open").replace("{name}", c.name)}
+        aria-label={t("mk.news.open").replace("{name}", c.name)}
+        onClick={ctx.choose}
       >
         <b className="mk-sname" data-testid="stock-name">
           {c.name}
@@ -108,7 +126,7 @@ function Card({ c }: { c: StockCard }) {
         {move === null ? null : (
           <b className={`num mk-move ${move >= 0 ? "up" : "dn"}`}>{pct(move)}</b>
         )}
-      </StockLink>
+      </button>
       {shown.length ? (
         <ul className="mk-stories">
           {shown.map((x) => (
@@ -117,6 +135,7 @@ function Card({ c }: { c: StockCard }) {
               s={x.story}
               direction={x.direction}
               big={x.story.id === big}
+              onPick={ctx.choose}
             />
           ))}
         </ul>
@@ -128,111 +147,220 @@ function Card({ c }: { c: StockCard }) {
           {t("mk.news.more").replace("{n}", String(c.stories.length - CARD_STORIES))}
         </p>
       ) : null}
-    </li>
+    </div>
   );
 }
 
-function Feed({
-  region,
-  news,
-  owner,
-  order,
-}: {
-  region: "india" | "world";
-  news: MarketNews;
-  owner: OwnerData;
-  order: Order;
-}) {
+function EntryRow({ e, ctx }: { e: Entry; ctx: RowContext }) {
   const t = useWords();
-  const lens = ownerLens(owner);
-  const ranked = feedStories(news.stories, region, owner, news.sectors, order);
-  const big = bigStoryId(ranked.map((r) => r.story));
-  const regionWord = t(`mk.news.${region}`);
-  const isOurs = (x: StoryStock) => lens.heldQuantity(x) !== null || lens.isWatched(x);
-  return (
-    <Section id={`feed-${region}`} title={regionWord} note={t(`mk.news.order.${order}`)}>
-      {ranked.length === 0 ? (
-        <p className="mk-none">{t(`mk.news.none.${region}`)}</p>
-      ) : (
-        <ul className="mk-stories">
-          {ranked.map((r) => (
-            <FeedStoryRow
-              key={r.story.id}
-              s={r.story}
-              region={regionWord}
-              ours={r.story.stocks.filter(isOurs)}
-              roleOf={(x) => (lens.heldQuantity(x) !== null ? "hold" : "watch")}
-              big={r.story.id === big}
-            />
-          ))}
-        </ul>
-      )}
-    </Section>
-  );
-}
-
-function Today({ news, order }: { news: MarketNews; order: Order }) {
-  const t = useWords();
-  const { rows, pending } = useStockRows();
-  if (pending)
+  if (e.kind === "card") return <CardRow c={e.card} ctx={ctx} />;
+  if (e.kind === "line")
     return (
-      <p className="pane-state loading" data-testid="news-loading">
-        {t("panes.loading")}
+      <p className="mk-none mk-line" data-testid={e.testid}>
+        {e.text}
       </p>
     );
   return (
+    <ul className="mk-stories" data-feed={e.region}>
+      <FeedStoryRow
+        s={e.story}
+        region={t(`mk.news.${e.region}`)}
+        ours={e.ours}
+        roleOf={e.roleOf}
+        big={e.big}
+        onPick={ctx.choose}
+      />
+    </ul>
+  );
+}
+
+function EntryPane({ e }: { e: Entry }) {
+  if (e.kind === "card") return <StockDetail key={e.card.symbol} symbol={e.card.symbol} />;
+  if (e.kind === "story") return <StoryPane s={e.story} />;
+  return null;
+}
+
+/** The Today list: our stocks' cards, then India and World, each group with its order and, when empty, its one line. */
+function todayEntries(
+  news: MarketNews,
+  owner: OwnerData,
+  rows: readonly StockListRow[],
+  order: Order,
+  t: T,
+): Entry[] {
+  const fresh = news.as_of
+    ? news.stories.filter((s) => !isArchived(s, news.as_of as string))
+    : news.stories;
+  const note = t(`mk.news.order.${order}`);
+  const lens = ownerLens(owner);
+  const isOurs = (x: StoryStock) => lens.heldQuantity(x) !== null || lens.isWatched(x);
+  const roleOf = (x: StoryStock) =>
+    lens.heldQuantity(x) !== null ? ("hold" as const) : ("watch" as const);
+  const cards = stockCards(fresh, owner, rows, order);
+  const yours = t("mk.news.yours");
+  const out: Entry[] = cards.length
+    ? cards.map((card) => ({
+        id: card.symbol,
+        kind: "card" as const,
+        bare: true,
+        group: "yours",
+        groupLabel: yours,
+        groupNote: note,
+        card,
+      }))
+    : [line("yours", "yours", yours, t("mk.news.none.yours"), note)];
+  for (const region of ["india", "world"] as const) {
+    const label = t(`mk.news.${region}`);
+    const ranked = feedStories(fresh, region, owner, news.sectors, order);
+    const big = bigStoryId(ranked.map((r) => r.story));
+    if (ranked.length === 0)
+      out.push(line(region, region, label, t(`mk.news.none.${region}`), note));
+    for (const r of ranked)
+      out.push({
+        id: `story:${r.story.id}`,
+        kind: "story",
+        bare: true,
+        group: region,
+        groupLabel: label,
+        groupNote: note,
+        story: r.story,
+        region,
+        ours: r.story.stocks.filter(isOurs),
+        roleOf,
+        big: r.story.id === big,
+      });
+  }
+  return out;
+}
+
+/** The Archive list: one group per day, newest first. */
+function archiveEntries(a: { pending: boolean; days: ArchiveDay[] }, query: string, t: T): Entry[] {
+  const loading = t("panes.loading");
+  if (a.pending) return [line("archive", "a", "", loading, undefined, "archive-loading")];
+  if (!a.days.length)
+    return [
+      line(
+        "archive",
+        "a",
+        "",
+        t(query.trim() ? "mk.news.archive.noMatch" : "mk.news.archive.none"),
+        undefined,
+        "archive-empty",
+      ),
+    ];
+  return a.days.flatMap((d) =>
+    d.stories.map(
+      (story): Entry => ({
+        id: `story:${story.id}`,
+        kind: "story",
+        bare: true,
+        group: d.day,
+        groupLabel: `${shortDay(d.day)} ${d.day.slice(0, 4)}`,
+        groupNote: t(
+          d.stories.length === 1 ? "mk.news.archive.one" : "mk.news.archive.many",
+        ).replace("{n}", String(d.stories.length)),
+        story,
+        region: story.region === "world" ? "world" : "india",
+        ours: [],
+        roleOf: () => "watch",
+        big: false,
+      }),
+    ),
+  );
+}
+
+type Tab = "today" | "archive";
+
+function Workbench({
+  news,
+  tab,
+  order,
+  query,
+  top,
+}: {
+  news: MarketNews;
+  tab: Tab;
+  order: Order;
+  query: string;
+  top: ReactNode;
+}) {
+  const t = useWords();
+  const frame = (items: Entry[]) => (
+    <ListAndPane
+      items={items}
+      label={t("mk.news.title")}
+      top={top}
+      renderRow={(e, ctx) => <EntryRow e={e} ctx={ctx} />}
+      renderPane={(e) => <EntryPane e={e} />}
+    />
+  );
+  return tab === "archive" ? (
+    <ArchiveFrame asOf={news.as_of} query={query} frame={frame} />
+  ) : (
+    <TodayGate news={news} order={order} frame={frame} />
+  );
+}
+
+function ArchiveFrame({
+  asOf,
+  query,
+  frame,
+}: {
+  asOf: string | null;
+  query: string;
+  frame: (items: Entry[]) => ReactNode;
+}) {
+  const t = useWords();
+  const archive = useArchive(asOf, query);
+  return <>{frame(archiveEntries(archive, query, t))}</>;
+}
+
+function TodayGate({
+  news,
+  order,
+  frame,
+}: {
+  news: MarketNews;
+  order: Order;
+  frame: (items: Entry[]) => ReactNode;
+}) {
+  const t = useWords();
+  const { rows, pending } = useStockRows();
+  if (pending)
+    return frame([line("loading", "yours", "", t("panes.loading"), undefined, "news-loading")]);
+  return (
     <OwnerGate list={rows}>
-      {(owner) => <TodayBody news={news} order={order} owner={owner} rows={rows} />}
+      {(owner) => <TodayFrame news={news} owner={owner} rows={rows} order={order} frame={frame} />}
     </OwnerGate>
   );
 }
 
-function TodayBody({
+function TodayFrame({
   news,
-  order,
   owner,
   rows,
+  order,
+  frame,
 }: {
   news: MarketNews;
-  order: Order;
   owner: OwnerData;
   rows: readonly StockListRow[];
+  order: Order;
+  frame: (items: Entry[]) => ReactNode;
 }) {
   const t = useWords();
-  const fresh = useMemo(
-    () => ({
-      ...news,
-      stories: news.as_of
-        ? news.stories.filter((s) => !isArchived(s, news.as_of as string))
-        : news.stories,
-    }),
-    [news],
+  const items = useMemo(
+    () => todayEntries(news, owner, rows, order, t),
+    [news, owner, rows, order, t],
   );
-  const cards = stockCards(fresh.stories, owner, rows, order);
-  return (
-    <>
-      <Section id="yours" title={t("mk.news.yours")} note={t(`mk.news.order.${order}`)}>
-        {cards.length === 0 ? (
-          <p className="mk-none">{t("mk.news.none.yours")}</p>
-        ) : (
-          <ul className="mk-cards">
-            {cards.map((c) => (
-              <Card key={c.isin ?? c.symbol} c={c} />
-            ))}
-          </ul>
-        )}
-      </Section>
-      <Feed region="india" news={fresh} owner={owner} order={order} />
-      <Feed region="world" news={fresh} owner={owner} order={order} />
-    </>
-  );
+  return <>{frame(items)}</>;
 }
 
 const EMPTY: MarketNews = { as_of: null, ranked_at: "", stories: [], sectors: {} };
 
 function Body({ news }: { news: MarketNews | undefined }) {
   const t = useWords();
-  const [tab, setTab] = useState<"today" | "archive">("today");
+  const [tab, setTab] = useState<Tab>("today");
   const [order, setOrder] = useState<Order>("ranked");
   const [query, setQuery] = useState("");
   const seg = (on: boolean, label: string, pick: () => void) => (
@@ -240,7 +368,7 @@ function Body({ news }: { news: MarketNews | undefined }) {
       {label}
     </button>
   );
-  return (
+  const top = (
     <>
       <div className="mk-tools">
         <div className="mk-seg" role="toolbar" aria-label={t("mk.news.part")}>
@@ -264,22 +392,15 @@ function Body({ news }: { news: MarketNews | undefined }) {
         )}
       </div>
       {news?.as_of ? (
-        <p className="k-note" data-testid="news-asof">
+        <p className="k-note mk-asof" data-testid="news-asof">
           {t("mk.news.asOf").replace("{day}", `${shortDay(news.as_of)} ${news.as_of.slice(0, 4)}`)}
+          {tab === "archive" ? ` ${t("mk.news.archive.sub")}` : ""}
         </p>
       ) : null}
-      {tab === "today" ? (
-        <Today news={news ?? EMPTY} order={order} />
-      ) : (
-        <>
-          <p className="mk-order">{t("mk.news.archive.sub")}</p>
-          <ArchiveList asOf={news?.as_of ?? null} query={query} />
-        </>
-      )}
     </>
   );
+  return <Workbench news={news ?? EMPTY} tab={tab} order={order} query={query} top={top} />;
 }
-
 export function NewsSection() {
   const t = useWords();
   const latest = useOverlay(NEWS_LATEST_OVERLAY, NewsLatest);

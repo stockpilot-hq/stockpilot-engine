@@ -1,6 +1,6 @@
 // The market card (M-a): collapsed, two lines (four indices and India VIX; then breadth, FII and DII net, best and worst sector);
 // open, the full detail under a hairline. The whole head is the button. A part with no data says so in one short line.
-// Read from the market screen. Trend lines and 52-week counts are not collected, so they are not drawn.
+// Read from the market screen: the Jobs write each index's 30-day trend and the day's 52-week counts into it; a part without them is left out.
 import type {
   IndexLevel,
   MarketFlows,
@@ -19,6 +19,8 @@ import {
   flowsBiggestFirst,
   indicesBiggestFirst,
   sectorsBestFirst,
+  trendPoints,
+  trendTone,
   vixWord,
 } from "./marketview";
 
@@ -56,6 +58,33 @@ function Rs({ v }: { v: number }) {
   );
 }
 
+/** The 44 by 22 trend line of the last 30 days; nothing when the Jobs sent fewer than two closes. */
+function Trend({ closes, name }: { closes: readonly number[]; name: string }) {
+  const t = useWords();
+  const points = trendPoints(closes);
+  if (!points) return null;
+  return (
+    <svg
+      className="mk-trend"
+      data-testid="trend"
+      data-tone={trendTone(closes)}
+      viewBox="0 0 44 22"
+      width="44"
+      height="22"
+      role="img"
+      aria-label={t("mk.card.trend").replace("{name}", name)}
+    >
+      <polyline
+        points={points}
+        fill="none"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function Line1({ s }: { s: Sections }) {
   const t = useWords();
   const all = s.indices?.indices ?? [];
@@ -73,6 +102,7 @@ function Line1({ s }: { s: Sections }) {
               <span className={tone(c.level.change_pct)}>{pct(c.level.change_pct)}</span>
             )}
           </span>
+          <Trend closes={c.level.trend} name={c.short} />
         </div>
       ))}
       {vix?.close != null ? (
@@ -96,6 +126,7 @@ function Line2({ s }: { s: Sections }) {
   const total = b ? b.advances + b.declines + b.unchanged : 0;
   const today = s.flows?.days[0];
   const bw = bestWorst(s.sector?.sectors ?? []);
+  const w52 = s.indices?.week52;
   return (
     <>
       {b && total > 0 ? (
@@ -135,6 +166,16 @@ function Line2({ s }: { s: Sections }) {
             <span className="dn num">{pct(bw.worst.d1 ?? 0)}</span>
           </span>
         </>
+      ) : null}
+      {w52 ? (
+        <span className="mk-s" data-slot="week52">
+          <span className="mk-lab">{t("mk.card.w52")}</span>
+          <span className="num">
+            <span className="up">{t("mk.card.highs").replace("{n}", level(w52.highs))}</span>
+            {" / "}
+            <span className="dn">{t("mk.card.lows").replace("{n}", level(w52.lows))}</span>
+          </span>
+        </span>
       ) : null}
     </>
   );

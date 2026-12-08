@@ -9,6 +9,8 @@ import {
   flowsBiggestFirst,
   indicesBiggestFirst,
   sectorsBestFirst,
+  trendPoints,
+  trendTone,
   vixWord,
 } from "./marketview";
 
@@ -19,6 +21,7 @@ const ix = (name: string, change_pct: number | null, close: number | null = 100)
   pe: null,
   pb: null,
   div_yield: null,
+  trend: [],
 });
 const sec = (name: string, d1: number | null): SectorMood => ({
   name,
@@ -85,5 +88,20 @@ describe("stated orders", () => {
       dii: amt(900),
     } as MarketFlows["days"][number];
     expect(flowsBiggestFirst(day).map((f) => f.id)).toEqual(["dii", "fii"]);
+  });
+});
+
+describe("the card's 30-day trend line", () => {
+  it("draws the closes left to right in a 44 by 22 box, the lowest at the bottom, the highest at the top (2px margin)", () => {
+    expect(trendPoints([10, 20, 15])).toBe("0,20 22,2 44,11");
+  });
+  it("draws a flat month as a line through the middle, and nothing for fewer than two closes", () => {
+    expect(trendPoints([5, 5, 5])).toBe("0,11 22,11 44,11");
+    expect(trendPoints([5])).toBeNull();
+    expect(trendPoints([])).toBeNull();
+  });
+  it("is green when the month ended at or above where it began, red when below", () => {
+    expect(trendTone([10, 12, 10])).toBe("up");
+    expect(trendTone([10, 12, 9])).toBe("dn");
   });
 });

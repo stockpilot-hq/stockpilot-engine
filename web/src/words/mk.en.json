@@ -1,6 +1,5 @@
 {
   "title": "Market and news",
-  "sub": "Our stocks first, then India and the world. Each list says how it is ordered.",
   "idx.asOf": "Closing figures of {day}.",
   "idx.missing": "No index close yet for {days}. The numbers above are the last day we have.",
   "idx.title": "Indices",
@@ -63,7 +62,7 @@
   "news.none.world": "No world stories today.",
   "news.more": "+{n} more",
   "news.big": "Big story",
-  "news.open": "Open {name}",
+  "news.open": "Show {name}",
   "news.dir.good": "Good for it",
   "news.dir.bad": "Bad for it",
   "news.dir.mixed": "Mixed",
@@ -79,5 +78,12 @@
   "news.archive.noMatch": "No old story matches your search.",
   "news.archive.one": "{n} story",
   "news.archive.many": "{n} stories",
-  "news.archive.empty": "No news is kept for that day."
+  "news.archive.empty": "No news is kept for that day.",
+  "card.w52": "52-week",
+  "card.highs": "{n} highs",
+  "card.lows": "{n} lows",
+  "card.trend": "{name}: last 30 days",
+  "news.read": "Read the full story",
+  "news.sources": "{n} sources",
+  "news.noStock": "This story does not name a stock we follow."
 }

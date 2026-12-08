@@ -54,3 +54,27 @@ export function flowsBiggestFirst(
   ];
   return rows.sort((a, b) => Math.abs(b.amounts.net) - Math.abs(a.amounts.net));
 }
+
+const TREND_W = 44;
+const TREND_H = 22;
+const TREND_PAD = 2;
+
+/** The points of the card's trend line (a 44 by 22 box, 2px margin above and below): the closes left to right, the lowest at the bottom;
+ *  a flat month runs through the middle. Null for fewer than two closes (nothing to draw). */
+export function trendPoints(closes: readonly number[]): string | null {
+  if (closes.length < 2) return null;
+  const lo = Math.min(...closes);
+  const hi = Math.max(...closes);
+  const span = TREND_H - 2 * TREND_PAD;
+  return closes
+    .map((c, i) => {
+      const x = (i / (closes.length - 1)) * TREND_W;
+      const y = hi === lo ? TREND_H / 2 : TREND_PAD + (1 - (c - lo) / (hi - lo)) * span;
+      return `${Math.round(x * 100) / 100},${Math.round(y * 100) / 100}`;
+    })
+    .join(" ");
+}
+
+/** Green when the month ended at or above where it began. */
+export const trendTone = (closes: readonly number[]): "up" | "dn" =>
+  (closes[closes.length - 1] ?? 0) >= (closes[0] ?? 0) ? "up" : "dn";
