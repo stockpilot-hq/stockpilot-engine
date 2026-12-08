@@ -133,7 +133,9 @@ SOURCES = [Source("x1", symbol_urls=x1_urls, policy=NSE_POLICY, private=True, fi
            Source("xbrl", follow=xbrl_urls, policy=XBRL_POLICY)]
 
 COLUMNS = {"isin": "string", "symbol": "string", "period_end": "date", "basis": "string", "filed_on": "date", "source": "string", "version": "string",
-           "audited": "string", "revenue_cr": "float64", "profit_cr": "float64", "pbt_cr": "float64", "eps": "float64", "xbrl": "string", "known_from": "date"}
+           "audited": "string", "revenue_cr": "float64", "profit_cr": "float64", "pbt_cr": "float64", "eps": "float64", "xbrl": "string", "known_from": "date",
+           # what the `fundamentals` Job works a company's value out from (#535); a quarter filed before they were read holds none until its file is read again
+           "paid_up_cr": "float64", "face_value": "float64", "equity_cr": "float64", "borrowings_cr": "float64", "expenses_cr": "float64", "finance_costs_cr": "float64"}
 
 
 def transform(raw, tables):

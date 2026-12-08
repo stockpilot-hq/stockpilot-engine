@@ -216,3 +216,39 @@ def test_the_index_urls_carry_the_stock_and_the_window():
     [if1] = results.SOURCES[1].items(Window(START, END), ["TCS"])
     assert if1.url == ("https://www.nseindia.in/api/integrated-filing-results?index=equities&symbol=TCS"
                        "&from_date=03-12-2024&to_date=03-12-2026&period_ended=all")
+
+
+# ---- the figures a company's value is worked out from (#535): share count, book value, debt and costs, read off the same filing ----
+
+RELIANCE_XBRL = "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1750537_30102026093254_WEB.xml"  # the consolidated filing of the Sep 2026 quarter
+RELIANCE_Q1_XBRL = "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1695741_17072026075004_WEB.xml"  # the Jun 2026 quarter: no balance sheet
+
+
+def recorded(url):
+    from helpers import REAL
+    from stockpilot.platform.client import Request, replay_transport
+
+    return replay_transport(REAL)(Request(url)).body
+
+
+def test_a_filing_gives_share_capital_face_value_book_value_debt_and_costs_in_crore():
+    q = xbrl.read_quarter(recorded(RELIANCE_XBRL), "2026-09-30")
+    assert (q["paid_up_cr"], q["face_value"]) == (13533.0, 10.0)  # 1,353.3 crore shares of Rs 10
+    assert q["equity_cr"] == 944404.0  # equity of the owners of the parent, not the minorities' share
+    assert q["borrowings_cr"] == 384952.0  # long-term and short-term borrowings added
+    assert (q["expenses_cr"], q["finance_costs_cr"]) == (300041.0, 8481.0)
+
+
+def test_a_quarter_filed_without_a_balance_sheet_has_the_share_capital_and_no_book_value():
+    q = xbrl.read_quarter(recorded(RELIANCE_Q1_XBRL), "2026-06-30")
+    assert (q["paid_up_cr"], q["face_value"]) == (13533.0, 10.0)
+    assert q["equity_cr"] is None and q["borrowings_cr"] is None  # absent is None, never zero
+
+
+def test_the_results_table_keeps_those_figures_for_every_quarter(real_run):
+    store, _ = real_run
+    last = quarters(store, "RELIANCE")[-1]
+    assert str(last["period_end"]) == "2026-09-30"
+    assert (last["paid_up_cr"], last["face_value"], last["equity_cr"], last["borrowings_cr"]) == (13533.0, 10.0, 944404.0, 384952.0)
+    june = {str(q["period_end"]): q for q in quarters(store, "RELIANCE")}["2026-06-30"]
+    assert june["paid_up_cr"] == 13533.0 and june["equity_cr"] is None
