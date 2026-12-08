@@ -43,15 +43,17 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
         <h3>{t(`console.job.${j.job}`)}</h3>
         <span className="ad-jst">{t(`console.js.${state === "red" ? "failed" : state}`)}</span>
       </header>
-      <dl>
-        <div>
-          <dt>{t("console.last")}</dt>
-          <dd className="num">
-            {j.at ? stamp(j.at) : "–"}
-            {count ? <span className="k-note"> · {count}</span> : null}
-          </dd>
-        </div>
-      </dl>
+      {j.at ? (
+        <dl>
+          <div>
+            <dt>{t("console.last")}</dt>
+            <dd className="num">
+              {stamp(j.at)}
+              {count ? <span className="k-note"> · {count}</span> : null}
+            </dd>
+          </div>
+        </dl>
+      ) : null}
       {state === "never" ? (
         <p className="k-note" data-testid="job-starts">
           {t(`console.starts.${j.group}`)}

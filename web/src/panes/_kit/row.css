@@ -122,6 +122,9 @@
 .lchip.call.weak {
   --tint: var(--loss);
 }
+.lchip.call.trim {
+  --tint: var(--warn);
+}
 .lchip.call.watch {
   --tint: var(--warn);
 }

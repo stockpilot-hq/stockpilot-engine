@@ -43,7 +43,8 @@
   --v: var(--loss);
 }
 .r-weak,
-.v-weak {
+.v-weak,
+.v-trim {
   --v: var(--warn);
 }
 .r-buy,
@@ -124,27 +125,6 @@
   margin: 1px 0 0;
   font-size: var(--fs-body);
   color: var(--text-2);
-}
-.sk-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 16px;
-  border-radius: 19px;
-  border: 0;
-  box-shadow: inset 0 0 0 1px var(--line);
-  background: none;
-  color: var(--text);
-  font: 700 0.875rem var(--font);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.sk-btn.sk-tonal {
-  background: var(--tonal);
-  color: var(--on-tonal);
-  box-shadow: none;
 }
 .sk-btn:focus-visible,
 .sk-sg:focus-visible,
@@ -251,7 +231,6 @@
 }
 .sk-cv {
   position: relative;
-  height: 400px;
   min-width: 0;
   touch-action: pan-y;
   user-select: none;
@@ -374,19 +353,11 @@
   border-radius: 50%;
   border: 0;
 }
-@media (max-width: 1100px) {
-  .sk-cv {
-    height: 360px;
-  }
-}
 @media (max-width: 700px) {
   .sk-acts,
   .sk-sec {
     padding-left: var(--sp-4);
     padding-right: var(--sp-4);
-  }
-  .sk-cv {
-    height: 320px;
   }
   .sk-tr {
     margin-left: 0;
@@ -573,20 +544,6 @@
   color: var(--text-2);
 }
 
-/* Below the numbers: Our view and the other sections, two columns (one under 700px). */
-.sk-low {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-  gap: var(--sp-3);
-  align-items: start;
-}
-.sk-low > .sk-sec {
-  min-width: 0;
-  padding: var(--sp-4) var(--sp-5);
-  background: var(--surface);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-card);
-}
 .sk-noview {
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-chip);
@@ -639,7 +596,7 @@
   display: block;
   width: 100%;
   max-width: 24rem;
-  height: auto;
+  height: 40px;
   margin: var(--sp-2) 0;
   color: var(--text-2);
 }
@@ -722,7 +679,7 @@
 }
 .sk-ph2 {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--sp-2);
   margin-top: 6px;
   min-width: 0;
@@ -737,9 +694,12 @@
   font-size: var(--fs-body);
   line-height: 20px;
   font-weight: 500;
-  white-space: nowrap;
+  /* The call's reason wraps (up to two lines) rather than lose its end on a narrow pane. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .sk-ph .sk-pl {
   margin: 4px 0 0;
@@ -754,17 +714,13 @@
   font-size: var(--fs-cell);
 }
 
-/* Chart (RULES 21): 260px tall from 1200px, 240px otherwise; the paragraph under it is 14px muted. */
+/* Chart: its height follows the pane's width (about 2.2 to 1), from 240px to 360px, so it never looks stretched; the paragraph under it is
+   14px muted. */
 .sk-chart {
   gap: var(--sp-2);
 }
 .sk-cv {
-  height: 240px;
-}
-@media (min-width: 1200px) {
-  .sk-cv {
-    height: 260px;
-  }
+  height: clamp(240px, 42cqi, 360px);
 }
 .sk-say {
   margin: 0;
@@ -818,23 +774,23 @@
 }
 
 /* Two columns under the numbers (RULES 20); one under 640px of pane. Titles 15px/600, body 14px/20px, Our view's lead 16px/24px/600 (RULES 22). */
+/* The lower block: Our view, Results, News, Promoters, Filings flow down two columns (one under 640px), each section as tall as its
+   content, so a short section never leaves a gap beside a long one. */
 .sk-low {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 var(--sp-4);
-  border-top: 1px solid var(--line-2);
+  display: block;
+  columns: 2;
+  column-gap: var(--sp-5);
 }
 @container sk (max-width: 640px) {
   .sk-low {
-    grid-template-columns: minmax(0, 1fr);
+    columns: 1;
   }
+}
+.sk-low > * {
+  break-inside: avoid;
 }
 .sk-low > .sk-sec {
-  border-top: 0;
-}
-@container sk (max-width: 640px) {
-  .sk-low > .sk-sec + .sk-sec {
-    border-top: 1px solid var(--line-2);
-  }
+  border-top: 1px solid var(--line-2);
 }
 .sk-lead {
   margin: 0 0 var(--sp-1);

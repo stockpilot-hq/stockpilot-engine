@@ -140,7 +140,7 @@ function show(today: unknown, owner: unknown = mine, lang: "en" | "bn" = "en") {
 const PARTS = ["name", "symbol", "role", "call", "price", "move", "star"];
 
 describe("Today", () => {
-  it("draws the shared stock row and starts the pane level with the title (#545)", async () => {
+  it("draws the shared stock row and puts the title in the page head above the list and pane", async () => {
     show(base);
     await waitFor(() => expect(screen.getAllByTestId("stock-row").length).toBeGreaterThan(0));
     // #545: the one stock row, and the pane level with the title (it starts where the list column starts)
@@ -151,12 +151,12 @@ describe("Today", () => {
       expect(r.querySelectorAll(".lline").length).toBeLessThanOrEqual(1);
     }
     const frame = document.querySelector(".lp") as HTMLElement;
-    expect(frame.parentElement?.firstElementChild).toBe(frame);
     expect(frame.firstElementChild?.className).toContain("lp-list");
     expect(frame.lastElementChild?.className).toContain("lp-pane");
-    expect(screen.getByRole("heading", { level: 1 }).closest(".lp-list")).toBe(
-      frame.firstElementChild,
-    );
+    // the title is the page head right above the frame, never inside the list
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.closest(".lp")).toBeNull();
+    expect(h1.closest(".ph")?.nextElementSibling).toBe(frame);
   });
 
   it("draws the headline, the holdings date and the calls with their reasons, and nothing under the list and pane", async () => {
@@ -194,6 +194,14 @@ describe("Today", () => {
     await waitFor(() =>
       expect(fetched.includes(`/api/screen/r1/${stockScreenName("CCC")}`)).toBe(true),
     );
+  });
+
+  it("leaves out a filter chip that would show nothing, and keeps All", async () => {
+    show(base);
+    await waitFor(() => expect(screen.getAllByTestId("stock-row").length).toBeGreaterThan(0));
+    const chips = [...document.querySelectorAll(".k-chipbtn")].map((b) => b.textContent ?? "");
+    expect(chips[0]).toMatch(/^All\d+$/);
+    for (const c of chips) expect(c).not.toMatch(/\D0$/);
   });
 
   it("raises a stock whose two views disagree in its own group, marked, and leaves the headline alone", async () => {
@@ -347,8 +355,8 @@ describe("Today", () => {
       const chipOf = (name: string) =>
         screen.getByText(name).closest("li, tr, article, div")?.textContent ?? "";
       await waitFor(() => expect(screen.getByText("K1 Mills")).toBeTruthy());
-      expect(chipOf("K1 Mills")).toContain("Trim");
-      expect(chipOf("K2 Mills")).toContain("Hold");
+      expect(chipOf("K1 Mills")).toContain("Weak"); // the call's own Weak, not the size rule's Trim
+      expect(chipOf("K2 Mills")).toContain("Hold"); // held, so a Hold call reads Hold
     });
 
     it("speaks Bengali in the group names (the call words stay English)", async () => {

@@ -29,11 +29,11 @@ import "./today.css";
 import { meta } from "./meta";
 
 /** The groups in the order they show: what to sell first, then what to trim, then what to buy, then what to keep, then what
- * comes closest to a buy. A trim wears the "weak" chip, whose word is "Trim". Every group starts open; a fold the
+ * comes closest to a buy. A trim wears the "trim" chip. Every group starts open; a fold the
  * person makes is remembered in this browser. */
 const GROUPS = [
   { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell", chip: "sell" },
-  { id: "trim", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak", chip: "weak" },
+  { id: "trim", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak", chip: "trim" },
   { id: "buy", key: "today.secBuy", sentence: "today.secBuyP", cls: "r-buy", chip: "buy" },
   {
     id: "two_views",

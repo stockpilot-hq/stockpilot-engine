@@ -1,6 +1,6 @@
-// The one frame of every list screen (Today, Watchlist, Ideas, Market and News): the list column on the left, the stock pane on the right (30 / 70),
-// both starting at the top edge of the page. The list column holds the screen's own head (title, as-of lines, banners), which scrolls with it,
-// then its tools, which stay on top, then the rows. On a phone the list and the pane take turns. A `table` view takes the whole width.
+// The one frame of every list screen (Today, Watchlist, Ideas, Market and News): the list column on the left, the stock pane on the right,
+// under the screen's PageHead. The list column holds the screen's tools, which stay on top, then the rows. The split is set in shell.css
+// (`--lp-split`). On a phone the list and the pane take turns. A `table` view takes the whole width.
 // This is only the frame: what is chosen, and how the keys move it, is the screen's own (ListAndPane, ListPage).
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { useWords } from "../words";
@@ -9,7 +9,6 @@ export function ListFrame({
   label,
   open,
   onBack,
-  head,
   top,
   pane,
   view = "list",
@@ -20,8 +19,6 @@ export function ListFrame({
   label: string;
   open: "list" | "pane";
   onBack: () => void;
-  /** The screen's title, as-of lines and banners: first in the list column, scrolls away with it. */
-  head?: ReactNode;
   /** Sticks to the top of the list column under the head: toggles, filters, search. */
   top?: ReactNode;
   pane: ReactNode;
@@ -50,7 +47,6 @@ export function ListFrame({
   return (
     <div className="lp" data-open={open} data-view={view}>
       <nav className="lp-list" ref={list} aria-label={label}>
-        {head}
         {top ? (
           <div className="lp-top" ref={topRef}>
             {top}

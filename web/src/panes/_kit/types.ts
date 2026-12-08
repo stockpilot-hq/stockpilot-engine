@@ -2,7 +2,7 @@
 // (watchlist/rows.ts). Nothing here is sample data.
 import type { CallChange, ListModelView } from "@stockpilot/contract";
 import type { Crossing, Levels } from "../../panekit/crossing";
-export type Verdict = "sell" | "weak" | "buy" | "keep" | "watch";
+export type Verdict = "sell" | "trim" | "weak" | "buy" | "keep" | "watch";
 export type StockView = {
   id: string;
   name: string;

@@ -25,12 +25,10 @@ export function ListAndPane<T extends Row>(props: {
   renderRow: (item: T, ctx: RowContext) => ReactNode;
   renderPane: (item: T) => ReactNode;
   label: string;
-  /** First in the list column, scrolls away with it: the screen's title, as-of lines, banners. */
-  head?: ReactNode;
   /** Sticks to the top of the list column: toggles, search. */
   top?: ReactNode;
 }) {
-  const { items, renderRow, renderPane, label, head, top } = props;
+  const { items, renderRow, renderPane, label, top } = props;
   const [sel, setSel] = useState<string | null>(selFromUrl);
   const [open, setOpen] = useState(() => selFromUrl() !== null);
   const listRef = useRef<HTMLElement>(null);
@@ -99,7 +97,6 @@ export function ListAndPane<T extends Row>(props: {
       label={label}
       open={open ? "pane" : "list"}
       onBack={leave}
-      head={head}
       top={top}
       listRef={listRef}
       pane={current ? renderPane(current) : null}

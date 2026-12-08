@@ -59,6 +59,23 @@ it("draws the card header in the approved order: name, symbol, role, call, price
   expect(screen.getByText("+10.0%")).toBeTruthy();
 });
 
+it("says Hold only on a stock we hold; a stock we do not hold reads No action", () => {
+  show({ st: st({ verdict: "keep" }), relation: "hold" });
+  expect(screen.getByText("Hold")).toBeTruthy();
+  cleanup();
+  show({ st: st({ verdict: "keep" }), relation: "watch" });
+  expect(screen.getByText("No action")).toBeTruthy();
+  expect(screen.queryByText("Hold")).toBeNull();
+});
+
+it("says Weak for a weak call and Trim only for the portfolio rule's trim", () => {
+  show({ st: st({ verdict: "weak" }) });
+  expect(screen.getByText("Weak")).toBeTruthy();
+  cleanup();
+  show({ st: st({ verdict: "trim" }) });
+  expect(screen.getByText("Trim")).toBeTruthy();
+});
+
 it("says Watching or Idea for the other two roles", () => {
   show({ relation: "watch" });
   expect(screen.getByText("Watching")).toBeTruthy();

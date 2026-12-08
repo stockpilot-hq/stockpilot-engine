@@ -1,5 +1,5 @@
-// One list page shape for Today, Watchlist and Ideas, in the shared ListFrame: the list column holds the title, as-of lines, banners, chips, sort
-// and List / Table, then the rows (the one StockRow); the stock pane stands beside it from the top of the page.
+// One list page shape for Today, Watchlist and Ideas: the PageHead (title, as-of lines, banners, Print) above the shared ListFrame, whose list
+// column holds the chips, sort and List / Table, then the rows (the one StockRow); the stock pane stands beside it.
 
 import { ownerLens } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import { AsOfLine } from "../../panekit/asof";
 import { fill } from "../../panekit/freshness";
 import { usePrices } from "../../panekit/overlay";
 import { ListFrame } from "../../shell/ListFrame";
+import { PageHead } from "../../shell/PageHead";
 import { useWords } from "../../words";
 import { Detail } from "../stock";
 import { StockDetail } from "../stock/StockDetail";
@@ -200,18 +201,24 @@ export function ListPage({
   const bar = plain ? undefined : (
     <div className="k-bar">
       <div className="k-chips">
-        {chips.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            className="k-chipbtn"
-            aria-pressed={chip === c.id}
-            onClick={() => setChip(c.id)}
-          >
-            {c.label}
-            <span className="num">{c.id === "all" ? rows.length : rows.filter(c.test).length}</span>
-          </button>
-        ))}
+        {chips
+          .flatMap((c) => {
+            const n = c.id === "all" ? rows.length : rows.filter(c.test).length;
+            // A chip that would show nothing is left out, unless it is the one chosen.
+            return n === 0 && chip !== c.id ? [] : [{ c, n }];
+          })
+          .map(({ c, n }) => (
+            <button
+              key={c.id}
+              type="button"
+              className="k-chipbtn"
+              aria-pressed={chip === c.id}
+              onClick={() => setChip(c.id)}
+            >
+              {c.label}
+              <span className="num">{n}</span>
+            </button>
+          ))}
       </div>
       {sort ? (
         <label className="k-sort">
@@ -241,33 +248,33 @@ export function ListPage({
     </div>
   );
   const head = (
-    <header className="lp-head k-head">
-      <p className="k-eyebrow">{eyebrow}</p>
-      <div className="lp-title">
-        <h1>{title}</h1>
-      </div>
-      <div className="lp-asof">
-        <AsOfLine />
-        {sub ? <p className="k-note">{sub}</p> : null}
-        {updated ? <p className="k-note">{updated}</p> : null}
-        {note.liveAt ? (
-          <p className="k-note" data-testid="prices-live">
-            {t("_kit.pricesLive").replace("{time}", clock(note.liveAt).replace(" ", "\u00a0"))}
-          </p>
-        ) : null}
-        {note.closeOn ? (
-          <p className="k-note" data-testid="prices-close">
-            {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose").replace(
-              "{day}",
-              shortDay(note.closeOn),
-            )}
-          </p>
-        ) : null}
-      </div>
+    <PageHead
+      eyebrow={eyebrow}
+      title={title}
+      notes={
+        <>
+          <AsOfLine />
+          {sub ? <p className="k-note">{sub}</p> : null}
+          {updated ? <p className="k-note">{updated}</p> : null}
+          {note.liveAt ? (
+            <p className="k-note" data-testid="prices-live">
+              {t("_kit.pricesLive").replace("{time}", clock(note.liveAt).replace(" ", "\u00a0"))}
+            </p>
+          ) : null}
+          {note.closeOn ? (
+            <p className="k-note" data-testid="prices-close">
+              {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose").replace(
+                "{day}",
+                shortDay(note.closeOn),
+              )}
+            </p>
+          ) : null}
+        </>
+      }
+      actions={actions}
+    >
       {banners}
-      {bar}
-      {actions ? <div className="lp-actions">{actions}</div> : null}
-    </header>
+    </PageHead>
   );
   const pane = outside ? (
     <>
@@ -290,11 +297,12 @@ export function ListPage({
   );
   return (
     <section className={`lp-page${className ? ` ${className}` : ""}`}>
+      {head}
       <ListFrame
         label={title}
         open={full ? "pane" : "list"}
         onBack={() => setFull(false)}
-        head={head}
+        top={bar}
         pane={pane}
         view={vis.length > 0 && view === "table" ? "table" : "list"}
         listRef={listRef}
@@ -374,7 +382,7 @@ const SCREEN: Record<
 > = {
   verdict: {
     label: "v3.fVerdict",
-    opts: (["sell", "weak", "buy", "keep", "watch"] as const).map((v) => ({
+    opts: (["sell", "trim", "weak", "buy", "keep", "watch"] as const).map((v) => ({
       id: v,
       label: `stock.verdict.${v}`,
       test: (s: StockView) => s.verdict === v,

@@ -5,6 +5,7 @@ import type { Crossing } from "../../panekit/crossing";
 import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
 import { changeSeen } from "./changed";
+import { verdictKey } from "./stockbits";
 import "./row.css";
 import type { StockView } from "./types";
 import { useWatch, watch } from "./watch";
@@ -177,6 +178,7 @@ export function StockRow({
   active,
   onClick,
   line,
+  children,
 }: {
   st: StockView;
   relation: RowRole;
@@ -184,6 +186,8 @@ export function StockRow({
   onClick?: () => void;
   /** What this screen says about the stock, in one short line (it is clipped to one line). */
   line?: ReactNode;
+  /** More of the card under the header, outside the button (Market and News: the stock's stories). */
+  children?: ReactNode;
 }) {
   const t = useWords();
   const shown = st.change && !changeSeen(st.symbol, st.change) ? st.change : null;
@@ -225,7 +229,7 @@ export function StockRow({
               </span>
             ) : st.verdict ? (
               <span className={`lchip call ${st.verdict}`} data-part="call">
-                {t(`stock.verdict.${st.verdict}`)}
+                {t(verdictKey(st.verdict, relation === "hold"))}
               </span>
             ) : null}
           </span>
@@ -244,6 +248,7 @@ export function StockRow({
         </span>
         {line ? <span className="lline">{line}</span> : null}
       </button>
+      {children}
       <Star st={st} />
     </div>
   );

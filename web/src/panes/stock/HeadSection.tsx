@@ -9,7 +9,7 @@ import { priceNow, usePrices } from "../../panekit/overlay";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";
-import { verdictOf } from "../_kit/stockbits";
+import { verdictKey, verdictOf } from "../_kit/stockbits";
 import { CrossingDot, CrossingNote } from "../_kit/ui";
 import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
 import "../_kit/row.css"; // the role and call chips the list rows use
@@ -68,14 +68,19 @@ function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: s
   );
 }
 
-/** How the owner stands to the stock: holding, watching, or neither (an idea). Nothing until the owner's data is read. */
-function Role({ symbol, isin }: { symbol: string; isin: string }) {
-  const t = useWords();
+/** How the owner stands to the stock: holding, watching, or neither (an idea); null until the owner's data is read. */
+function useRole(symbol: string, isin: string): "hold" | "watch" | "idea" | null {
   const owner = useOwnerData().data;
   if (!owner) return null;
   const lens = ownerLens(owner);
   const ref = { symbol, isin };
-  const role = lens.heldQuantity(ref) !== null ? "hold" : lens.isWatched(ref) ? "watch" : "idea";
+  return lens.heldQuantity(ref) !== null ? "hold" : lens.isWatched(ref) ? "watch" : "idea";
+}
+
+function Role({ symbol, isin }: { symbol: string; isin: string }) {
+  const t = useWords();
+  const role = useRole(symbol, isin);
+  if (!role) return null;
   return (
     <span className={`lchip role ${role}`} data-testid="stock-role">
       {t(`_kit.role${role === "hold" ? "Hold" : role === "watch" ? "Watch" : "Idea"}`)}
@@ -84,21 +89,30 @@ function Role({ symbol, isin }: { symbol: string; isin: string }) {
 }
 
 /** The call's word as the list row says it: a portfolio rule's word (Trim for size, Sell on a broken stop) wins. The rule is read only for a stock that has a call. */
-function Chip({ symbol, verdict }: { symbol: string; verdict: string }) {
+function Chip({ symbol, isin, verdict }: { symbol: string; isin: string; verdict: string }) {
   const t = useWords();
   const rule = useShownCall(symbol);
+  const held = useRole(symbol, isin) === "hold";
   const v = verdictOf(rule?.why ? rule.word : verdict);
   return (
     <span className={`lchip call ${v ?? ""}`} data-testid="stock-head-verdict">
-      {v ? t(`stock.verdict.${v}`) : verdict}
+      {v ? t(verdictKey(v, held)) : verdict}
     </span>
   );
 }
 
-function VerdictChip({ symbol, verdict }: { symbol: string; verdict: string | null }) {
+function VerdictChip({
+  symbol,
+  isin,
+  verdict,
+}: {
+  symbol: string;
+  isin: string;
+  verdict: string | null;
+}) {
   const t = useWords();
   return verdict ? (
-    <Chip symbol={symbol} verdict={verdict} />
+    <Chip symbol={symbol} isin={isin} verdict={verdict} />
   ) : (
     <span className="lchip call" data-testid="stock-head-verdict">
       {t("stock.nv.title")}
@@ -146,7 +160,7 @@ function Head({ symbol }: { symbol: string }) {
                 )}
               </div>
               <div className="sk-ph2">
-                <VerdictChip symbol={symbol} verdict={call?.verdict ?? null} />
+                <VerdictChip symbol={symbol} isin={h.isin} verdict={call?.verdict ?? null} />
                 {line ? (
                   <span className="sk-callsum" data-testid="stock-head-call" title={line}>
                     {line}

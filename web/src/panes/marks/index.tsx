@@ -1,9 +1,11 @@
 // What changed: every stock whose call, chance, results, announcements or news moved at the last runs. What this person has not
 // opened comes first, each change one plain sentence; opening a stock, or "Mark all seen", clears it for this person only.
-import { type MarkChange, type MarksScreen, unseenMarks } from "@stockpilot/contract";
+import { type MarkChange, type MarksScreen, ownerLens, unseenMarks } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { Pane } from "../../panekit";
+import { PageHead } from "../../shell/PageHead";
 import { useWords } from "../../words";
+import { useOwnerData } from "../_kit/ownerData";
 import { StockLink } from "../_kit/StockLink";
 import { MarkLine } from "./MarkLine";
 import { byStock, useMarkSeen, useSeen } from "./useMarks";
@@ -13,6 +15,8 @@ import { meta } from "./meta";
 function Changes({ items }: { items: readonly MarkChange[] }) {
   const t = useWords();
   const seen = useSeen();
+  const owner = useOwnerData().data;
+  const lens = owner ? ownerLens(owner) : null;
   const mark = useMarkSeen();
   if (!seen) return <p className="pane-state loading">{t("panes.loading")}</p>;
   if (items.length === 0) return <p className="k-note">{t("marks.none")}</p>;
@@ -54,7 +58,10 @@ function Changes({ items }: { items: readonly MarkChange[] }) {
                 <ul>
                   {s.marks.map((m) => (
                     <li key={`${m.kind}-${m.run}-${m.to}`}>
-                      <MarkLine mark={m} />
+                      <MarkLine
+                        mark={m}
+                        held={lens?.heldQuantity({ symbol: s.symbol, isin: s.isin }) != null}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -71,11 +78,11 @@ export function MarksPane() {
   const t = useWords();
   return (
     <section className="mk-wrap">
-      <header className="k-head">
-        <p className="k-eyebrow">{t("marks.title")}</p>
-        <h1>{t("marks.headline")}</h1>
-        <p>{t("marks.intro")}</p>
-      </header>
+      <PageHead
+        eyebrow={t("marks.title")}
+        title={t("marks.headline")}
+        notes={<p>{t("marks.intro")}</p>}
+      />
       <Pane<MarksScreen>
         bare="titled"
         id="marks"
