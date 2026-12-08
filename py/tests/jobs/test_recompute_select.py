@@ -1,9 +1,10 @@
 """recompute's selector (#527, spec #510 phase C): trigger rules turn the day's state into the tracked stocks to recompute.
 Seam: `triggers.select(snapshot)`. Pure data in, picks out; C2 (#528) adds rules to `RULES`, not a second selector."""
+from dataclasses import replace
 from datetime import datetime
 
 from stockpilot.jobs.recompute import triggers
-from stockpilot.jobs.recompute.triggers import Quote, Snapshot
+from stockpilot.jobs.recompute.triggers import Moves, Quote, Snapshot
 
 DAY = "2026-12-08"
 
@@ -60,42 +61,43 @@ def at(hhmm):
 
 def test_a_story_or_filing_tagged_to_a_tracked_stock_after_the_last_recompute_picks_it():
     got = triggers.select(snap({"A": 100.0, "B": 100.0, "C": 100.0}, {"A", "B", "C"},
-                               extra={"news_at": {"A": at("11:00"), "B": at("11:00"), "Z": at("11:00")}, "last_at": {"B": at("11:30")}}))
+                               news_at={"A": at("11:00"), "B": at("11:00"), "Z": at("11:00")}, last_at={"B": at("11:30")}))
     assert [(p.isin, p.triggers) for p in got] == [("A", ("new story or filing",))]  # B's last recompute is later than its story; C has none; Z is untracked and unquoted
 
 
 def test_a_story_from_before_the_morning_forecast_is_not_news_to_the_call():
-    assert triggers.select(snap({"A": 100.0}, {"A"}, extra={"news_at": {"A": at("08:00")}})) == []
+    assert triggers.select(snap({"A": 100.0}, {"A"}, news_at={"A": at("08:00")})) == []
 
 
 def test_a_sharp_sector_move_picks_the_tracked_stocks_in_that_sector_only():
-    extra = {"sector_of": {"A": "Banks", "B": "Banks", "C": "IT"}, "sector_move": {"Banks": -0.03, "IT": 0.004}}
-    got = triggers.select(snap({"A": 100.0, "B": 100.0, "C": 100.0, "D": 100.0}, {"A", "C", "D"}, extra=extra))
+    moves = Moves(sector_of={"A": "Banks", "B": "Banks", "C": "IT"}, sector={"Banks": -0.03, "IT": 0.004})
+    got = triggers.select(snap({"A": 100.0, "B": 100.0, "C": 100.0, "D": 100.0}, {"A", "C", "D"}, moves=moves))
     assert [(p.isin, p.triggers) for p in got] == [("A", ("sector moved -3.0%",))]
 
 
 def test_a_sector_is_measured_from_where_a_stock_was_last_recomputed():
-    extra = {"sector_of": {"A": "Banks"}, "sector_move": {"Banks": 0.03}, "sector_seen": {"A": 0.02}}
-    assert triggers.select(snap({"A": 100.0}, {"A"}, extra=extra)) == []
-    assert [p.isin for p in triggers.select(snap({"A": 100.0}, {"A"}, extra=extra | {"sector_seen": {"A": 0.0}}))] == ["A"]
+    moves = Moves(sector_of={"A": "Banks"}, sector={"Banks": 0.03}, sector_seen={"A": 0.02})
+    assert triggers.select(snap({"A": 100.0}, {"A"}, moves=moves)) == []
+    assert [p.isin for p in triggers.select(snap({"A": 100.0}, {"A"}, moves=replace(moves, sector_seen={"A": 0.0})))] == ["A"]
 
 
 def test_a_sharp_nifty_move_picks_every_tracked_stock_once_per_further_move():
     quotes = {"A": 100.0, "B": 100.0, "C": 100.0}
-    got = triggers.select(snap(quotes, {"A", "B"}, extra={"nifty_move": -0.02}))
+    got = triggers.select(snap(quotes, {"A", "B"}, moves=Moves(nifty=-0.02)))
     assert [(p.isin, p.triggers) for p in got] == [("A", ("Nifty moved -2.0%",)), ("B", ("Nifty moved -2.0%",))]
-    again = triggers.select(snap(quotes, {"A", "B"}, extra={"nifty_move": -0.02, "nifty_seen": {"A": -0.019, "B": 0.0}}))
+    again = triggers.select(snap(quotes, {"A", "B"}, moves=Moves(nifty=-0.02, nifty_seen={"A": -0.019, "B": 0.0})))
     assert [p.isin for p in again] == ["B"]
-    assert triggers.select(snap(quotes, {"A", "B"}, extra={"nifty_move": 0.01})) == []
+    assert triggers.select(snap(quotes, {"A", "B"}, moves=Moves(nifty=0.01))) == []
 
 
 def test_a_calm_day_with_no_news_picks_nothing():
-    assert triggers.select(snap({"A": 100.5}, {"A"}, extra={"sector_of": {"A": "IT"}, "sector_move": {"IT": 0.01}, "nifty_move": 0.002, "news_at": {}})) == []
+    assert triggers.select(snap({"A": 100.5}, {"A"}, moves=Moves(sector_of={"A": "IT"}, sector={"IT": 0.01}, nifty=0.002))) == []
 
 
-def test_the_moves_are_medians_of_the_day_changes_and_need_enough_stocks():
+def test_the_moves_are_medians_of_the_day_changes_and_need_enough_stocks(monkeypatch):
     changes = {f"B{n}": -0.03 for n in range(5)} | {f"I{n}": 0.001 for n in range(4)} | {f"M{n}": 0.001 for n in range(6)} | {"X": 0.5}
     sector_of = {f"B{n}": "Banks" for n in range(5)} | {f"I{n}": "IT" for n in range(4)}
-    market, sectors = triggers.moves(changes, sector_of, min_market=10)
+    monkeypatch.setattr(triggers, "MIN_MARKET", 10)
+    market, sectors = triggers.moves(changes, sector_of)
     assert market == 0.001
     assert sectors == {"Banks": -0.03}  # IT has four stocks: too few to call a sector

@@ -29,6 +29,18 @@ def go(jobs, store, src, **kw):
     return run(jobs, releases=store, transport=src, **kw)
 
 
+def test_what_a_transform_says_about_its_rows_reaches_the_jobs_also_with_no_state_kept_between_them(store):
+    from types import SimpleNamespace
+
+    from stockpilot.platform.job import Extra, Job, Output, Rows
+
+    def job(n):
+        return Job.from_module("j", SimpleNamespace(SOURCES=(), transform=lambda raw: Rows([], info=n), OUTPUT=Output("t", ("k",), {"k": "string"}),
+                                                    also=lambda rows, raw, tables: Extra(notes={"seen": rows.info})))
+
+    assert [go([job(n)], store, FakeSource({}))[0].notes for n in (1, 2)] == [{"seen": 1}, {"seen": 2}]
+
+
 def test_good_run_publishes_a_model_table_and_reports_rows_time_coverage(store):
     [rep] = go([feed_job()], store, FakeSource(GOOD))
     assert rep.ok and rep.rows_written == 2 and rep.rows_read == 2

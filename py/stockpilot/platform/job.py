@@ -108,6 +108,14 @@ class Output:
     by_date: bool = False  # a record kept per day: one parquet file per date of its `date` column (ADR 0024), append-only: a row whose key is already in the day's file is never replaced
 
 
+class Rows(list):
+    """A transform's rows with what it says about them: `info` goes to the Job's `also` and to the report, so a Job keeps no state of its own between the two."""
+
+    def __init__(self, rows=(), info: object = None):
+        super().__init__(rows)
+        self.info = info
+
+
 @dataclass(frozen=True)
 class Extra:
     """What a Job adds beside its main table: more model tables and report notes."""

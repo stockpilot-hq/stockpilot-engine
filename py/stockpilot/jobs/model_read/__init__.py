@@ -10,20 +10,19 @@ A stock with no mechanical forecast today is not read. The holdings and watchlis
 (`tracked`); the public record marks them no differently from a top Idea (tier `daily`). A refused or failed answer keeps nothing; no model token (a local run, a pull request) asks
 nothing. A Job on the platform (ADR 0018); the model runs through the Worker's gate, with the owners' token (the protected `models` environment)."""
 import json
-import os
+from dataclasses import dataclass
 from datetime import date
 
 import pyarrow.compute as pc
 
-from stockpilot.io import Door
-from stockpilot.runtime.client import JobClient
 from stockpilot.jobs.analyse.brief import FACT_KEYS, build
 from stockpilot.jobs.news_tag import SEP
 from stockpilot.jobs.stock_chart import ACTION_COLUMNS, ActionIndex, COLUMNS as PRICE_COLUMNS, actions_of, adjustment, one_per_day
 from stockpilot.jobs.prices_nse import PRICED_SERIES
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
-from stockpilot.platform.job import Extra, Output, Section
+from stockpilot.platform.job import Extra, Output, Rows, Section
+from stockpilot.platform.tracked import tracked
 
 from . import triggers, two_views, view
 
@@ -52,21 +51,6 @@ OUTPUT = Output(table="model_views", key=("date", "isin"), columns=COLUMNS, by_d
 def asker():
     """`ask(text) -> text`: the model through the Worker's gate. A run with no Worker to ask asks nothing."""
     return model_client.gated_asker(view.KIND)
-
-
-TRACKED_PATH = "/api/ingest/tracked"
-
-
-def tracked(master: list[dict], door: Door | None = None) -> set[str] | None:
-    """ISINs of every holding and watched stock, from the Worker's signed read (symbols are placed through the master list). None where
-    there is no Worker to ask (a dry run, a local run): the owners' lists are then unknown, and only the top Ideas and the triggers pick."""
-    if door is None and not (os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY")):
-        return None
-    status, body = JobClient(door or Door.from_env()).post(TRACKED_PATH, method="GET")
-    if status >= 300:
-        raise RuntimeError(f"the tracked-stocks read answered {status}")
-    by_symbol = {m["nse_symbol"]: m["isin"] for m in master if m.get("nse_symbol") and not m.get("delisted_on")}
-    return set(body.get("isins", [])) | {by_symbol[s] for s in body.get("symbols", []) if s in by_symbol}
 
 
 def _tagged(tables) -> list[dict]:
@@ -110,7 +94,12 @@ def _brief(pick: triggers.Pick, day: str, forecast: dict, tables, stories: list[
                  name=master.get("name") or "")
 
 
-_selection = {"picks": 0, "known": False}  # what the last `transform` chose, for the summary line (`also`)
+@dataclass(frozen=True)
+class Selection:
+    """What `transform` chose, for the summary line (`also`): how many stocks are due, and whether the owners' lists were known."""
+
+    picks: int = 0
+    known: bool = False
 
 
 def _select(tables) -> tuple[str, list[dict], list[dict], list[triggers.Pick], bool]:
@@ -132,13 +121,13 @@ def _select(tables) -> tuple[str, list[dict], list[dict], list[triggers.Pick], b
 
 def transform(raw, tables):
     day, forecasts, stories, picks, known = _select(tables)
-    _selection.update(picks=len(picks), known=known)
+    chosen = Selection(len(picks), known)
     if not picks:
-        return []
+        return Rows(info=chosen)
     try:
         ask = asker()
     except NoModelToken:
-        return []
+        return Rows(info=chosen)
     today = {r["isin"]: r for r in forecasts if str(r["date"]) == day}
     actions = ActionIndex.of(tables["corporate_actions"].to_pylist())
     out = []
@@ -150,7 +139,7 @@ def transform(raw, tables):
             break
         if got:
             out.append({"date": date.fromisoformat(day), "isin": pick.isin, "symbol": pick.symbol, "tier": pick.tier, "triggers": ", ".join(pick.triggers), **got})
-    return out
+    return Rows(out, chosen)
 
 
 def _said(raw: str) -> list[dict]:
@@ -174,7 +163,8 @@ SECTIONS = (Section("stock", "view", _view, stock=True),)
 
 def also(rows, raw, tables):
     """The summary line: stocks read, or, where no read was made (no model token: a dry run, a pull request), how many a real run would read."""
-    would, lists = _selection["picks"], "" if _selection["known"] else "; holdings and watchlist not read here"
+    chosen: Selection = rows.info
+    would, lists = chosen.picks, "" if chosen.known else "; holdings and watchlist not read here"
     if not rows and would:
         return Extra(notes={"model_read": f"would read {would} stocks (no model token{lists})"})
     return Extra(notes={"model_read": f"{len(rows)} stocks read by the model of {would} due ({', '.join(sorted({r['tier'] for r in rows})) or 'none'}){lists}"})

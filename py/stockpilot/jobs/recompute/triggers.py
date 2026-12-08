@@ -16,7 +16,7 @@ MOVE = 0.02  # a move over this share since the last forecast picks a stock
 SECTOR_MOVE = 0.02  # a sector (the median day change of its stocks) that moved this far since a stock's last recompute picks the tracked stocks in it
 NIFTY_MOVE = 0.015  # the same for the market: the median day change of every quoted stock stands for the Nifty (the index tables are daily, so they cannot say what it did this hour)
 MIN_SECTOR = 5  # stocks a sector needs in the quotes before its move counts
-MIN_MARKET = 50
+MIN_MARKET = 50  # quoted stocks the market's move needs
 OPEN = "09:15"  # a story or filing before the open is already in the morning forecast
 CAP = 25  # stocks recomputed in one run: each is one KV write, so a wild day stays inside the day's budget (the quota guard still has the last word)
 
@@ -28,16 +28,27 @@ class Quote:
 
 
 @dataclass(frozen=True)
+class Moves:
+    """The sector and market day changes as they stand now, and as each stock saw them at its last recompute."""
+
+    sector_of: Mapping[str, str] = field(default_factory=dict)  # isin -> sector
+    sector: Mapping[str, float] = field(default_factory=dict)  # sector -> day change
+    sector_seen: Mapping[str, float] = field(default_factory=dict)  # isin -> its sector's change at its last recompute
+    nifty: float | None = None  # the market's day change
+    nifty_seen: Mapping[str, float] = field(default_factory=dict)  # isin -> the market's change at its last recompute
+
+
+@dataclass(frozen=True)
 class Snapshot:
     day: str  # the quotes' day (IST)
     tracked: frozenset[str]  # ISINs
     quotes: Mapping[str, Quote]  # isin -> the newest quote
     reference: Mapping[str, float]  # isin -> the price at its last forecast
     forecast_day: Mapping[str, str | None]  # isin -> the closing day its last morning forecast reads (None: it has none)
-    extra: Mapping[str, object] = field(default_factory=dict)  # the data the news and move rules read, each key optional:
-    #   news_at: isin -> datetime of its newest tagged story or filing; last_at: isin -> datetime of its last recompute today
-    #   sector_of: isin -> sector; sector_move: sector -> day change; sector_seen: isin -> that change at its last recompute
-    #   nifty_move: the market's day change; nifty_seen: isin -> that change at its last recompute
+    quoted_at: Mapping[str, str] = field(default_factory=dict)  # isin -> the time of its quote
+    news_at: Mapping[str, datetime] = field(default_factory=dict)  # isin -> its newest tagged story or filing today
+    last_at: Mapping[str, datetime] = field(default_factory=dict)  # isin -> its last recompute today
+    moves: Moves = Moves()
 
 
 Rule = Callable[[Snapshot], dict[str, str]]
@@ -61,14 +72,14 @@ def price_moved(snap: Snapshot) -> dict[str, str]:
     return {i: f"price moved {_move(snap, i) * 100:.1f}%" for i in snap.quotes if abs(_move(snap, i)) > MOVE}
 
 
-def moves(changes: Mapping[str, float], sector_of: Mapping[str, str], min_market: int | None = None) -> tuple[float | None, dict[str, float]]:
+def moves(changes: Mapping[str, float], sector_of: Mapping[str, str]) -> tuple[float | None, dict[str, float]]:
     """The market's and each sector's day change from the stocks' own (`isin -> close / prev_close - 1`): the median, so one wild stock moves neither.
-    A sector with fewer than `MIN_SECTOR` quoted stocks is left out, and the market is None below `min_market` stocks."""
+    A sector with fewer than `MIN_SECTOR` quoted stocks is left out, and the market is None below `MIN_MARKET` stocks."""
     by_sector: dict[str, list[float]] = {}
     for isin, change in changes.items():
         if sector_of.get(isin):
             by_sector.setdefault(sector_of[isin], []).append(change)
-    market = median(changes.values()) if len(changes) >= (MIN_MARKET if min_market is None else min_market) else None
+    market = median(changes.values()) if len(changes) >= MIN_MARKET else None
     return market, {s: median(v) for s, v in by_sector.items() if len(v) >= MIN_SECTOR}
 
 
@@ -79,19 +90,18 @@ def when(moment: datetime) -> datetime:
 def new_story(snap: Snapshot) -> dict[str, str]:
     """A story or filing tagged to a stock after the open and after the stock's last recompute today."""
     floor = datetime.fromisoformat(f"{snap.day}T{OPEN}:00+05:30")
-    last = snap.extra.get("last_at", {})
-    return {i: "new story or filing" for i, t in snap.extra.get("news_at", {}).items() if when(t) > max(floor, when(last[i]) if i in last else floor)}
+    return {i: "new story or filing" for i, t in snap.news_at.items() if when(t) > max(floor, when(snap.last_at[i]) if i in snap.last_at else floor)}
 
 
 def sector_moved(snap: Snapshot) -> dict[str, str]:
     """A stock whose sector's day change is more than 2% from what it was at the stock's last recompute."""
-    moved, seen = snap.extra.get("sector_move", {}), snap.extra.get("sector_seen", {})
-    return {i: f"sector moved {moved[s] * 100:.1f}%" for i, s in snap.extra.get("sector_of", {}).items() if s in moved and abs(moved[s] - seen.get(i, 0.0)) > SECTOR_MOVE}
+    m = snap.moves
+    return {i: f"sector moved {m.sector[s] * 100:.1f}%" for i, s in m.sector_of.items() if s in m.sector and abs(m.sector[s] - m.sector_seen.get(i, 0.0)) > SECTOR_MOVE}
 
 
 def nifty_moved(snap: Snapshot) -> dict[str, str]:
     """Every stock, when the market's day change is more than 1.5% from what it was at the stock's last recompute."""
-    now, seen = snap.extra.get("nifty_move"), snap.extra.get("nifty_seen", {})
+    now, seen = snap.moves.nifty, snap.moves.nifty_seen
     return {i: f"Nifty moved {now * 100:.1f}%" for i in snap.quotes if now is not None and abs(now - seen.get(i, 0.0)) > NIFTY_MOVE}
 
 

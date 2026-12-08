@@ -8,13 +8,14 @@ Tracked stocks (holdings and watched) come from the Worker's signed read, as `mo
 recomputes nothing. The Job's log is a count only: which stocks are tracked is private, so the summary never names one. The table `recompute` keeps, for
 each stock, the price and call of its last recompute, so the next run measures a move from there; a quiet quarter hour writes nothing."""
 import json
+from dataclasses import dataclass
 from datetime import date, datetime
 
 from stockpilot.jobs import stock_call
 from stockpilot.jobs.events import merge
-from stockpilot.jobs.model_read import tracked
-from stockpilot.platform.job import Extra, Output
+from stockpilot.platform.job import Extra, Output, Rows
 from stockpilot.platform.screens import call_overlay_name
+from stockpilot.platform.tracked import tracked
 
 from . import triggers
 
@@ -28,7 +29,13 @@ COLUMNS = {"isin": "string", "symbol": "string", "day": "date", "price": "float6
            "sector_move": "float64", "market_move": "float64"}  # the sector's and the market's day change when the stock was last recomputed: the next move is measured from there
 OUTPUT = Output(table="recompute", key=("isin",), columns=COLUMNS)
 
-_last = {"due": 0, "made": 0, "known": False}  # what the last `transform` did, for the summary line (`also`)
+@dataclass(frozen=True)
+class Done:
+    """What `transform` did, for the summary line (`also`): stocks due, stocks given a new call, and whether the owners' lists were known."""
+
+    due: int = 0
+    made: int = 0
+    known: bool = False
 
 
 def _snapshot(tables, owned: set[str]) -> triggers.Snapshot | None:
@@ -51,10 +58,10 @@ def _snapshot(tables, owned: set[str]) -> triggers.Snapshot | None:
         quotes={q["isin"]: triggers.Quote(q["symbol"], q["close"]) for q in now},
         reference={q["isin"]: done.get(q["isin"], q["prev_close"]) for q in now if done.get(q["isin"], q["prev_close"])},
         forecast_day=forecast_day,
-        extra={"at": {q["isin"]: q["at"] for q in now}, "news_at": _news_at(tables, day.isoformat()),
-               "last_at": {i: datetime.fromisoformat(r["at"]) for i, r in last.items()},
-               "sector_of": sector_of, "sector_move": sectors, "sector_seen": {i: r.get("sector_move") or 0.0 for i, r in last.items()},
-               "nifty_move": market, "nifty_seen": {i: r.get("market_move") or 0.0 for i, r in last.items()}})
+        quoted_at={q["isin"]: q["at"] for q in now}, news_at=_news_at(tables, day.isoformat()),
+        last_at={i: datetime.fromisoformat(r["at"]) for i, r in last.items()},
+        moves=triggers.Moves(sector_of=sector_of, sector=sectors, sector_seen={i: r.get("sector_move") or 0.0 for i, r in last.items()},
+                             nifty=market, nifty_seen={i: r.get("market_move") or 0.0 for i, r in last.items()}))
 
 
 def _news_at(tables, day: str) -> dict[str, datetime]:
@@ -77,28 +84,27 @@ def _news_at(tables, day: str) -> dict[str, datetime]:
 
 def transform(raw, tables):
     owned = tracked(tables["master"])
-    _last.update(due=0, made=0, known=owned is not None)
+    known = owned is not None
     snap = _snapshot(tables, owned) if owned else None
     picks = triggers.select(snap) if snap else []
-    _last["due"] = len(picks)
     if not picks:
-        return []
+        return Rows(info=Done(known=known))
     bodies = stock_call.calls_for(tables.model, [p.symbol for p in picks], live={p.symbol: p.price for p in picks}, day=snap.day)
     rows = []
     for p in picks:
         body = bodies.get(p.symbol)
         scored = bool(body) and body["verdict"] != "No view yet"  # a stock with no view keeps the morning's: only its price is remembered
-        rows.append({"isin": p.isin, "symbol": p.symbol, "day": date.fromisoformat(snap.day), "price": p.price, "at": snap.extra["at"][p.isin],
+        rows.append({"isin": p.isin, "symbol": p.symbol, "day": date.fromisoformat(snap.day), "price": p.price, "at": snap.quoted_at[p.isin],
                      "why": ", ".join(p.triggers), "call_json": json.dumps(body, ensure_ascii=False) if scored else "",
-                     "sector_move": snap.extra["sector_move"].get(snap.extra["sector_of"].get(p.isin), 0.0), "market_move": snap.extra["nifty_move"] or 0.0})
-    _last["made"] = sum(1 for r in rows if r["call_json"])
-    return rows
+                     "sector_move": snap.moves.sector.get(snap.moves.sector_of.get(p.isin), 0.0), "market_move": snap.moves.nifty or 0.0})
+    return Rows(rows, Done(len(picks), sum(1 for r in rows if r["call_json"]), known))
 
 
 def also(rows, raw, tables) -> Extra:
-    if not _last["known"]:
+    done: Done = rows.info
+    if not done.known:
         return Extra(notes={"recompute": "no recompute: the holdings and watchlist were not read here"})
-    return Extra(notes={"recompute": f"{_last['made']} stocks recomputed of {_last['due']} due"})
+    return Extra(notes={"recompute": f"{done.made} stocks recomputed of {done.due} due"})
 
 
 def overlays(model) -> dict[str, dict]:
