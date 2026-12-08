@@ -3,8 +3,10 @@
 // here is real: the names, prices, quantities and codes are all invented, and the codes are not ISINs.
 // Run after `seedPreview`; running it again replaces its own rows. `now` is the clock (the seed is the same each day).
 
+import type { StockListRow } from "@stockpilot/contract";
 import { istDay, istText } from "../app";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
+import { companyRow, ideasWrite, listWrites } from "./lists";
 import { type ShardStock, shardWrites } from "./shards";
 
 type D1 = {
@@ -292,6 +294,12 @@ export async function seedScreens(
   const out: unknown[] = [];
   // `large`: about 75 held and 40 watched, to see a list at the size of a real portfolio.
   const cos = opts.large ? [...COMPANIES, ...bulkCompanies(LARGE_EXTRA)] : COMPANIES;
+  // A watched stock with a name as long as the longest real ones, so a list row is seen with it (it also has a model read and every meta field).
+  if (opts.large && cos[61])
+    cos[61] = {
+      ...cos[61],
+      name: "Nimbus Integrated Telecom Infrastructure and Allied Services Holdings Limited",
+    };
   const held = opts.large
     ? [
         ...HELD,
@@ -319,8 +327,27 @@ export async function seedScreens(
     out.push(q(`delete from ${t}`));
   out.push(q("delete from news_impact where id like 'demo-%'"));
   const shardStocks: ShardStock[] = [];
+  const listRows: StockListRow[] = [];
   cos.forEach((c, k) => {
-    const tail = historyOf(c, k, days).slice(-2);
+    const hist = historyOf(c, k, days);
+    const tail = hist.slice(-2);
+    listRows.push(
+      companyRow(
+        {
+          symbol: c.symbol,
+          name: c.name,
+          isin: `DEMO${pad(k)}000000`,
+          sector: c.sector,
+          price: tail.at(-1)?.close ?? c.price,
+          prev_close: tail.at(-1)?.prev_close ?? null,
+          verdict: c.verdict,
+          chance: c.chance,
+          closes: hist.slice(-30).map((d) => d.close),
+        },
+        k,
+        last,
+      ),
+    );
     shardStocks.push({
       symbol: c.symbol,
       name: c.name,
@@ -516,7 +543,11 @@ export async function seedScreens(
 
   // The stocks' shard screens of one demo run, in the screen store's D1 fallback table.
   out.push(q("delete from screen_store"));
-  for (const [key, body] of shardWrites(shardStocks, last))
+  for (const [key, body] of [
+    ...shardWrites(shardStocks, last),
+    ...listWrites(listRows, last),
+    ideasWrite(listRows.slice(100), last),
+  ])
     out.push(
       q(
         "insert into screen_store (key, body) values (?, ?) on conflict(key) do update set body = excluded.body",

@@ -410,7 +410,7 @@ describe("stock pane", () => {
         call: { ...callPart({}).body, verdict: "Hold" },
         calls: [line({ made_on: "2026-11-27" }), line({ made_on: "2026-11-20" })],
       }),
-      "/api/screen/r1/today": {
+      "/api/my/screen/today": {
         key: "today",
         as_of: "2026-11-27",
         built_at: "2026-11-27T16:00:00+05:30",

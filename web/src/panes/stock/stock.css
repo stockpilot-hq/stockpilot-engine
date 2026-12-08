@@ -117,21 +117,104 @@
   background: var(--v);
   color: var(--on-verdict);
 }
+/* The list row, two lines (the approved card header): name, call chip, the model's read, price and day move; under it the code and the meta. */
 .lrow {
-  display: grid;
-  grid-template-columns: 58px minmax(0, 1fr) 54px 76px;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: 62px;
-  padding: 8px 12px 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px 10px 18px;
   border-bottom: 1px solid var(--line-2);
   cursor: pointer;
   box-shadow: inset 4px 0 0 var(--v);
   outline-offset: -2px;
 }
-.lrow .chip {
-  width: 58px;
-  padding: 0 4px;
+/* Each line is the words on the left (they wrap among themselves) and what is read at a glance on the right (it never wraps). */
+.lr1,
+.lr2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 12px;
+  min-width: 0;
+}
+.lwho,
+.lmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.lquote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.lr1 .chip {
+  height: 20px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: var(--fs-note);
+}
+.ln {
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.lpx {
+  font-size: var(--fs-body);
+  line-height: 20px;
+  font-weight: 600;
+}
+.lmv {
+  min-width: 3.4em;
+  text-align: right;
+  font-size: var(--fs-cell);
+  line-height: 20px;
+  font-weight: 600;
+}
+/* The model's read: one pill that never wraps inside itself. */
+.lmodel,
+.lmark {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--fs-note);
+  line-height: 18px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--c2);
+  color: var(--text-2);
+}
+.lmark {
+  background: color-mix(in srgb, var(--mark) 16%, var(--surface));
+  color: var(--mark-ink);
+  font-weight: 700;
+}
+.lr2 {
+  font-size: var(--fs-note);
+  line-height: 16px;
+  color: var(--text-2);
+}
+.lmeter {
+  white-space: nowrap;
+}
+.lmeter .sk-mt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+}
+.lmeter .sk-mtr {
+  width: 44px;
+}
+.lmeter .sk-mw {
+  font-size: var(--fs-note);
+}
+.lr2 .k-chg {
+  font-size: var(--fs-note);
 }
 .lrow:hover {
   background: var(--c1);
@@ -142,50 +225,10 @@
 .lrow:focus-visible {
   outline: 2px solid var(--primary);
 }
-.lm {
-  display: grid;
-  min-width: 0;
-}
-.lm b {
-  font-size: var(--fs-body);
-}
-.ls {
-  font-size: var(--fs-note);
-  color: var(--text-2);
-}
 .trunc {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.lspc svg.sp {
-  width: 54px;
-  height: 28px;
-  display: block;
-}
-svg.sp path.l {
-  fill: none;
-  stroke-width: 1.6;
-  stroke-linejoin: round;
-}
-svg.sp.up path.l {
-  stroke: var(--gain);
-}
-svg.sp.up path.a {
-  fill: color-mix(in srgb, var(--gain) 16%, transparent);
-}
-svg.sp.dn path.l {
-  stroke: var(--loss);
-}
-svg.sp.dn path.a {
-  fill: color-mix(in srgb, var(--loss) 16%, transparent);
-}
-.lr {
-  display: grid;
-  justify-items: end;
-  gap: 3px;
-  font-weight: 700;
-  font-size: var(--fs-cell);
 }
 .sk-mt {
   display: grid;
@@ -506,12 +549,6 @@ svg.sp.dn path.a {
     color: var(--primary);
     font: 700 0.9rem var(--font);
   }
-  .lspc {
-    display: none;
-  }
-  .lrow {
-    grid-template-columns: 58px minmax(0, 1fr) 76px;
-  }
   .sk-head {
     flex-direction: column;
     gap: 8px;
@@ -537,6 +574,16 @@ svg.sp.dn path.a {
     left: 8px;
     top: 4px;
     max-width: calc(100% - 16px);
+  }
+}
+/* On a phone the chance meter leaves the row (the stock page has it); the rest stays in two lines. */
+@media (max-width: 700px) {
+  .lmeter {
+    display: none;
+  }
+  .lr1,
+  .lr2 {
+    gap: 0 8px;
   }
 }
 .sk-list .lrow {

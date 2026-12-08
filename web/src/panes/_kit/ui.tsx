@@ -5,24 +5,8 @@ import type { Crossing } from "../../panekit/crossing";
 import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
 import { changeLine, changeSeen } from "./changed";
-import { sparkPath } from "./stockbits";
 import type { StockView } from "./types";
 import "./kit.css";
-
-export function Spark({ closes }: { closes: number[] }) {
-  const s = sparkPath(closes);
-  return (
-    <svg
-      className={`sp ${s.up ? "up" : "dn"}`}
-      viewBox="0 0 100 30"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <path className="a" d={s.area} />
-      <path className="l" d={s.line} vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
 
 export function Meter({ v }: { v: number }) {
   const t = useWords();
@@ -167,17 +151,23 @@ export function CrossingNote({ c }: { c: Crossing }) {
   );
 }
 
+/** One stock on a list, in two lines (the approved card header, prototypes/market-news): the name, the call chip, the model's read, then the price
+ *  and the day's move on the right; under it the code, sector and every meta line (what changed, back from snooze, the page's own `meta`) and the
+ *  chance meter. The name wraps rather than being cut, the model's read never wraps inside its own chip, and `meta` stays inside the row. */
 export function StockRow({
   st,
   active,
   onClick,
   reasons,
+  meta,
   star,
 }: {
   st: StockView;
   active?: boolean;
   onClick?: () => void;
   reasons?: ReactNode;
+  /** The page's own quiet facts for this stock (Watchlist: delivery, rank, date added), drawn on the second line. */
+  meta?: ReactNode;
   star?: ReactNode;
 }) {
   const t = useWords();
@@ -191,64 +181,77 @@ export function StockRow({
         aria-current={active ? "true" : undefined}
         onClick={onClick}
       >
-        {st.noCall ? (
-          <span className="chip v-watch" data-testid="rank-chip">
-            #{st.rank ?? "–"}
-          </span>
-        ) : st.verdict ? (
-          <VChip v={st.verdict} />
-        ) : null}
-        <span className="lm">
-          <b className="trunc">
-            {st.crossing ? <CrossingDot /> : null}
-            {shown ? (
-              <span
-                className="k-dot"
-                role="img"
-                aria-label={t("marks.mark.label")}
-                title={t("marks.mark.label")}
-                data-testid="change-mark"
-              />
+        <span className="lr1">
+          <span className="lwho">
+            <b className="ln">
+              {st.crossing ? <CrossingDot /> : null}
+              {shown ? (
+                <span
+                  className="k-dot"
+                  role="img"
+                  aria-label={t("marks.mark.label")}
+                  title={t("marks.mark.label")}
+                  data-testid="change-mark"
+                />
+              ) : null}
+              {st.name}
+            </b>
+            {st.noCall ? (
+              <span className="chip v-watch" data-testid="rank-chip">
+                #{st.rank ?? "–"}
+              </span>
+            ) : st.verdict ? (
+              <VChip v={st.verdict} />
             ) : null}
-            {st.name}
-          </b>
-          <span className="ls trunc">
-            {st.symbol}
-            {st.sector ? ` · ${st.sector}` : ""}
+            {st.model?.two_views ? (
+              <span className="lmark" data-testid="two-views-mark">
+                {t("_kit.twoViews")}
+              </span>
+            ) : null}
+            {st.model ? (
+              <span className="lmodel" data-testid="model-line">
+                {fill(t("_kit.modelLine"), {
+                  word: t(`stock.mv.call.${st.model.call}`),
+                  day: shortDay(st.model.on),
+                })}
+              </span>
+            ) : null}
           </span>
-          {shown || st.back || st.model || st.crossing ? (
-            <span className="k-why">
-              {st.crossing ? <CrossingNote c={st.crossing} /> : null}
-              {st.model?.two_views ? (
-                <span className="k-two" data-testid="two-views-mark">
-                  {t("_kit.twoViews")}
-                </span>
-              ) : null}
-              {st.model ? (
-                <span data-testid="model-line">
-                  {fill(t("_kit.modelLine"), {
-                    word: t(`stock.mv.call.${st.model.call}`),
-                    day: shortDay(st.model.on),
-                  })}
-                </span>
-              ) : null}
-              {shown ? <span className="k-chg">{changeLine(shown)}</span> : null}
-              {st.back ? <span data-testid="back-snooze">{t("marks.back")}</span> : null}
+          <span className="lquote">
+            <span className="lpx num">
+              {st.price === null ? (
+                <span className="k-note">{t("v3.noPrice")}</span>
+              ) : (
+                money(st.price)
+              )}
             </span>
-          ) : null}
-          {reasons}
+            <span className="lmv num">
+              <DayMove price={st.price} prev={st.prev} />
+            </span>
+          </span>
         </span>
-        <span className="lspc">{st.spark.length > 1 ? <Spark closes={st.spark} /> : null}</span>
-        <span className="lr num">
-          {st.price === null ? <span className="k-note">{t("v3.noPrice")}</span> : money(st.price)}
-          {st.noCall ? (
-            <DayMove price={st.price} prev={st.prev} />
-          ) : st.strength === null ? (
-            <span className="k-note">{t("stock.meter.none")}</span>
-          ) : (
-            <Meter v={st.strength} />
+        <span className="lr2">
+          <span className="lmeta">
+            <span className="ls">
+              {st.symbol}
+              {st.sector ? ` · ${st.sector}` : ""}
+            </span>
+            {st.crossing ? <CrossingNote c={st.crossing} /> : null}
+            {shown ? <span className="k-chg">{changeLine(shown)}</span> : null}
+            {st.back ? <span data-testid="back-snooze">{t("marks.back")}</span> : null}
+            {meta}
+          </span>
+          {st.noCall ? null : (
+            <span className="lmeter">
+              {st.strength === null ? (
+                <span className="k-note">{t("stock.meter.none")}</span>
+              ) : (
+                <Meter v={st.strength} />
+              )}
+            </span>
           )}
         </span>
+        {reasons}
       </button>
       {star}
     </div>

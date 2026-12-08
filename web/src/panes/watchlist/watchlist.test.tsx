@@ -199,8 +199,9 @@ describe("Watchlist pane", () => {
     await screen.findAllByText("aaa");
     const urls = fetchMock.mock.calls.map(([u]) => String(u));
     const count = (prefix: string) => urls.filter((u) => u.startsWith(prefix)).length;
-    // The stock pane beside the list reads its own shard; the tab itself reads its screen once.
-    expect([count("/api/screen/r1/watchlist"), count("/api/owner-data")]).toEqual([1, 1]);
+    // The stock pane beside the list reads its own shard; the tab itself reads its screen once, narrowed to the owner, with no pointer read.
+    expect([count("/api/my/screen/watchlist"), count("/api/owner-data")]).toEqual([1, 1]);
+    expect(count("/api/screen/")).toBe(1); // the stock pane's shard only
     expect(urls.filter((u) => /^\/api\/(today|watchlist)/.test(u))).toEqual([]);
   });
 
@@ -365,15 +366,17 @@ describe("price columns", () => {
     );
     expect(rows.map((r) => r.delivery)).toEqual([54.5, null, null]);
   });
-  it("shows the day move, the delivery share and the price day on each row", async () => {
+  it("shows the day move beside the price, and the delivery share and price day inside the row", async () => {
     mount([priced({})], watched);
     const quote = await screen.findByTestId("wl-quote");
-    expect(quote.textContent).toBe("Today +2.8% · Delivery 54.5% · 27 Nov");
+    expect(quote.textContent).toBe("Delivery 54.5% · 27 Nov");
+    const row = quote.closest(".lrow") as HTMLElement; // the meta is inside the row, not under it
+    expect(row.querySelector(".lmv")?.textContent).toBe("+2.8%");
   });
   it("shows only what we hold: no delivery share, no part of the line about it", async () => {
     mount([priced({ delivery_pct: null })], watched);
     const quote = await screen.findByTestId("wl-quote");
-    expect(quote.textContent).toBe("Today +2.8% · 27 Nov");
+    expect(quote.textContent).toBe("27 Nov");
   });
   it("shows no quote line for a watched stock the screen holds no price for", async () => {
     mount([], watched);

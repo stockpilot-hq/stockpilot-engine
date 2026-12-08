@@ -69,11 +69,9 @@
     overflow: visible;
   }
   .lrow {
-    min-height: 0;
-    padding-block: 2px;
+    padding-block: 4px;
   }
-  .lspc,
-  .lr .sk-mt {
+  .lmeter {
     display: none;
   }
   .td {

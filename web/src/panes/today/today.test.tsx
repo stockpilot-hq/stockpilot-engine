@@ -436,7 +436,8 @@ describe("Today", () => {
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeTruthy());
     const count = (prefix: string) => fetched.filter((u) => u.startsWith(prefix)).length;
     // The stock pane beside the list reads its own shard; the tab itself reads its screen once.
-    expect([count("/api/screen/r1/today"), count("/api/owner-data")]).toEqual([1, 1]);
+    expect([count("/api/my/screen/today"), count("/api/owner-data")]).toEqual([1, 1]);
+    expect(count("/api/screen/r1/today")).toBe(0); // the whole day's list is never downloaded
     const old = /^\/api\/(today|watchlist|payload\/(events|market|ideas))/;
     expect(fetched.filter((u) => old.test(u))).toEqual([]);
   });
