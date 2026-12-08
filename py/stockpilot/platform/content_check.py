@@ -4,10 +4,12 @@ Later tickets add their checks to `problems`."""
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import date, timedelta
 
 from stockpilot.jobs.prices_nse import STOCK_SERIES
 
+from .calls_history import NO_VIEW
 from .publish import ModelReader, table_years
 from .screens import _canonical, current_screens
 
@@ -24,7 +26,6 @@ YAHOO_TABLE = "prices_yahoo"  # (isin, date, adj_close): Yahoo's adjusted closes
 CROSS_TOLERANCE = 0.03  # how far Yahoo's adjusted close may sit from ours, both anchored on the newest day both hold
 CROSS_NAMED = 5  # stocks named in the cross-check's sentence
 MIN_VERDICT_SHARE = 0.5  # the share of stocks whose call is a real verdict (not "No view yet") below which a run fails: a stock too new to score is a few in a hundred, not half
-NO_VIEW = "No view yet"
 MIN_IDEAS = 20  # the Ideas screen's candidates before the client filter (the browser shows 20 to 30 once held stocks are out)
 
 
@@ -59,29 +60,51 @@ def few_ideas(screens: dict) -> list[str]:
     return [f"The Ideas list has {len(top)} candidates before the owner's held stocks come out, under the {MIN_IDEAS} it needs."]
 
 
+LIST_SCREENS = ("today", "watchlist")  # the screens that carry the public stock list (`stock_list`), whose rows hold the call word
+
+
+def _tally(verdicts) -> dict[str, int]:
+    """Verdict words counted: the one counter both the shards and the list screens use."""
+    return dict(Counter(verdicts))
+
+
 def verdict_counts(screens: dict) -> dict[str, int]:
     """The stock shards' calls counted by verdict word (`Buy`, `Watch`, ..., `No view yet`)."""
-    counts: dict[str, int] = {}
-    for name, screen in screens.items():
-        for entry in screen["body"].get("stocks", {}).values() if name.startswith("stock-") else ():
-            verdict = (entry.get("call") or {}).get("verdict")
-            if verdict:
-                counts[verdict] = counts.get(verdict, 0) + 1
-    return counts
+    calls = (
+        (entry.get("call") or {}).get("verdict")
+        for name, screen in screens.items() if name.startswith("stock-")
+        for entry in screen["body"].get("stocks", {}).values()
+    )
+    return _tally(v for v in calls if v)
+
+
+def list_verdict_counts(screens: dict) -> dict[str, int]:
+    """The list screens' rows counted by verdict word; a row with no call counts as `No view yet`. Each list screen holds the same stocks, so the
+    one with the most rows is counted, and a screen not built yet adds nothing."""
+    counted = (
+        _tally(r.get("verdict") or NO_VIEW for r in screens.get(name, {}).get("body", {}).get("sections", {}).get("stocks", {}).get("stocks", []))
+        for name in LIST_SCREENS
+    )
+    return max(counted, key=lambda c: sum(c.values()), default={})
 
 
 MIN_PANEL = 1000  # fewer stocks with a call than this and the share is not judged (recordings hold 30)
 
 
-def few_verdicts(screens: dict) -> list[str]:
-    """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict: the forecast ran on too little (a missing index, a thin price file). No call at all is `empty_screens`'s to report."""
-    counts = verdict_counts(screens)
+def _share(counts: dict[str, int], where: str) -> list[str]:
     total = sum(counts.values())
     real = total - counts.get(NO_VIEW, 0)
     if total < MIN_PANEL or real / total >= MIN_VERDICT_SHARE:  # a recorded or young panel is too small for the share to mean anything
         return []
     kinds = ", ".join(f"{k} {n}" for k, n in sorted(counts.items()))
-    return [f"Only {real} of {total} stocks ({real / total:.0%}) have a real verdict, under the {MIN_VERDICT_SHARE:.0%} a run needs: {kinds}."]
+    return [f"Only {real} of {total} stocks ({real / total:.0%}){where} have a real verdict, under the {MIN_VERDICT_SHARE:.0%} a run needs: {kinds}."]
+
+
+def few_verdicts(screens: dict) -> list[str]:
+    """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict, in the stock shards or on the list screens (the lists read the `calls`
+    history, the shards read the Job's own bodies, so a run can be right in one and wrong in the other): the forecast ran on too little (a missing index,
+    a thin price file). No call at all is `empty_screens`'s to report."""
+    return [*_share(verdict_counts(screens), ""), *_share(list_verdict_counts(screens), " on the lists")]
 
 
 def no_tagged_events(store, today: str) -> list[str]:

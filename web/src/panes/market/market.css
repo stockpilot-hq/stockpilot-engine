@@ -1,6 +1,36 @@
 /* Market and news: the market card (M-a) and the news list (L1). Tokens only. */
+/* RULES 3: the screen is as tall as the page (viewport under the top bar); the card keeps its own height and the workbench takes the rest,
+   so the list and the pane scroll on their own and nothing else has a fixed height. One column and one scroll from 760px down. */
 .mk {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--topbar) - 2 * var(--sp-5));
+  min-height: 0;
   overflow-x: clip;
+  overflow-y: auto; /* an open card leaves the workbench its minimum, the screen scrolls for the rest */
+}
+.mk > [data-pane="news"] {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mk .lp {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 360px;
+}
+@media (max-width: 760px) {
+  .mk {
+    height: auto;
+  }
+  .mk > [data-pane="news"],
+  .mk .lp {
+    flex: none;
+  }
+  .mk .lp {
+    min-height: 0;
+  }
 }
 .mk * {
   min-width: 0;
@@ -19,12 +49,13 @@
 
 /* the market card */
 .mk-card {
-  margin-bottom: var(--sp-4);
+  margin-bottom: var(--sp-3);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: calc(var(--r-card) * 2);
+  border-radius: 26px;
   box-shadow: 0 1px 3px var(--shadow);
   overflow: hidden;
+  flex: none;
 }
 .mk-head {
   display: flex;
@@ -57,6 +88,21 @@
 .mk-i {
   flex: 1 1 0;
   display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  column-gap: 10px;
+  align-items: center;
+}
+.mk-trend {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  flex: none;
+}
+.mk-trend polyline {
+  stroke: var(--gain);
+}
+.mk-trend[data-tone="dn"] polyline {
+  stroke: var(--loss);
 }
 .mk-nm {
   font-size: var(--fs-note);
@@ -67,6 +113,10 @@
 .mk-vl {
   font-size: var(--fs-cell);
   font-weight: 700;
+}
+.mk-i .mk-nm,
+.mk-i .mk-vl {
+  grid-column: 1;
 }
 .mk-vw {
   padding: 0 var(--sp-2);
@@ -119,6 +169,11 @@
   color: var(--on-tonal);
 }
 /* narrower screens drop items, never wrap */
+@media (max-width: 1180px) {
+  .mk-l2 [data-slot="week52"] {
+    display: none;
+  }
+}
 @media (max-width: 1040px) {
   .mk-l2 [data-slot="best"],
   .mk-l2 [data-slot="worst"],
@@ -225,7 +280,6 @@
   flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
-  margin-bottom: var(--sp-3);
 }
 .mk-seg {
   display: flex;
@@ -236,7 +290,7 @@
 }
 .mk-seg button {
   min-height: 32px;
-  padding: 0 var(--sp-3);
+  padding: 5px 12px;
   border: 0;
   border-radius: var(--r-chip);
   background: transparent;
@@ -259,97 +313,18 @@
   color: var(--text);
   font: inherit;
 }
-.mk-sec {
-  margin-top: var(--sp-4);
-}
-.mk-sec h3,
-.mk-archday h3 {
-  margin: 0 0 var(--sp-1);
-  font-size: var(--fs-section);
-}
-.mk-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
-  gap: var(--sp-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.mk-scard {
-  display: grid;
-  align-content: start;
-  background: var(--c1);
-  border: 1px solid var(--line-2);
-  border-left: 3px solid var(--hold);
-  border-radius: var(--r-card);
-}
-.mk-scard.watch {
-  border-left-color: var(--watch);
-}
-.mk-scard:focus-within {
-  background: var(--selected);
-}
-.mk-shead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-2);
-  padding: var(--sp-3) var(--sp-3) var(--sp-1);
-  color: var(--text);
-  text-decoration: none;
-  border-radius: var(--r-card);
-}
-.mk-shead:hover {
-  background: var(--c2);
-}
-.mk-sname {
-  font-size: var(--fs-section);
-}
-.mk-grow {
-  flex: 1 1 0;
-}
-.mk-role,
-.mk-verdict {
-  padding: 0 var(--sp-2);
-  border-radius: var(--r-chip);
-  font-size: var(--fs-note);
-  font-weight: 700;
-  background: var(--c3);
-}
-.mk-role.hold {
-  color: var(--hold);
-}
-.mk-role.watch {
-  color: var(--watch);
-}
-.mk-verdict.buy,
-.mk-verdict.keep {
-  color: var(--gain);
-}
-.mk-verdict.sell,
-.mk-verdict.weak {
-  color: var(--loss);
-}
-.mk-price {
-  font-size: var(--fs-body);
-}
-.mk-move {
-  font-size: var(--fs-cell);
-}
-.mk-cards .mk-none,
-.mk-more {
-  padding: 0 var(--sp-3) var(--sp-3);
-}
-.mk-more {
-  margin: 0;
-  font-size: var(--fs-note);
-  color: var(--text-2);
+.mk-line {
+  padding: var(--sp-2) var(--sp-4);
 }
 .mk-stories {
   margin: 0;
   padding: 0 var(--sp-3);
   list-style: none;
 }
+.mk-story {
+  border-top: 0;
+}
+
 .mk-story {
   display: flex;
   gap: var(--sp-2);
@@ -379,6 +354,12 @@
   gap: 2px;
 }
 .mk-title {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -404,19 +385,26 @@
   content: "· ";
 }
 .mk-dir {
+  --tint: var(--text-2);
+  padding: 1px 8px;
+  border-radius: var(--r-chip);
+  font-size: var(--fs-note);
   font-weight: 700;
+  color: var(--tint);
+  background: color-mix(in oklab, var(--tint) 14%, var(--surface));
 }
 .mk-dir.good {
-  color: var(--gain);
+  --tint: var(--gain);
 }
 .mk-dir.bad {
-  color: var(--loss);
+  --tint: var(--loss);
 }
-.mk-dir.mixed {
-  color: var(--warn);
+.mk-meta .mk-dir::before {
+  content: "";
 }
 .mk-big {
-  padding: 0 var(--sp-2);
+  padding: 1px 8px;
+  font-size: var(--fs-note);
   border-radius: var(--r-chip);
   background: var(--tonal);
   color: var(--on-tonal);
@@ -465,9 +453,41 @@
 .mk-chip.watch {
   color: var(--watch);
 }
-.mk-archday {
-  margin-top: var(--sp-4);
+
+/* the story pane */
+.mk-spane h2 {
+  margin: var(--sp-1) 0 var(--sp-2);
+  font-size: var(--fs-title);
+  line-height: 1.25;
 }
-.mk-archday .mk-stories {
+.mk-out {
+  font-weight: 700;
+}
+.mk-why {
+  margin: var(--sp-4) 0 0;
   padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-3);
+}
+.mk-why li {
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-2);
+}
+.mk-why p {
+  margin: var(--sp-1) 0 0;
+}
+
+/* a feed story is one row of the list: spaced, divided and, when picked, filled (RULES 10, 30) */
+.mk-stories[data-feed] {
+  margin: 0 var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--r-card);
+}
+.mk-stories[data-feed] .lp-bare + .lp-bare .mk-stories[data-feed] {
+  border-top: 1px solid var(--line-2);
+}
+.lp-bare[aria-current="true"] > .mk-stories {
+  background: var(--selected);
+  box-shadow: inset 3px 0 0 var(--primary);
 }

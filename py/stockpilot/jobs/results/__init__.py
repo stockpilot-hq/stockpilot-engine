@@ -2,8 +2,10 @@
 `results` section of every stock's payload (`section`): the newest quarters, their rise on a year earlier and the price-to-earnings
 figure. A stock with no filing gets no section.
 
-Two indexes name the filings: X1 `corporates-financial-results` (the old results index, every quarter since XBRL began, until
-Dec 2024) and the integrated filing `integrated-filing-results` (from 2025). For each quarter the filing to read is the
+Two indexes name the filings: X1 `corporates-financial-results` (the old results index, until Dec 2024) and the integrated filing
+`integrated-filing-results` (from 2025). The Job reaches back `HISTORY_DAYS` (six years and a bit: the oldest quarter anything reads is the
+twenty-fourth, for the valuation's own history), not to 2012. X1 is asked by date range for the whole market, a month a call (51 calls, a minute
+or two), not once a stock (2,600 calls at 1.1 s is 48 minutes); the integrated filing is still asked a stock at a time. For each quarter the filing to read is the
 consolidated one, else the newest (`filing_pick`, the rule the fixture recorder follows). The XBRL file of that filing (`xbrl`) gives
 revenue, profit after tax, profit before tax and basic EPS for the quarter; money is in crore (the files hold plain rupees).
 A quarter that both indexes name keeps the consolidated, then the newest, filing. A filing with no readable quarter is skipped, and a
@@ -33,9 +35,10 @@ from . import section, xbrl
 
 AFTER = ("prices_nse", "master")
 READS = ("master",)  # a filing is listed by symbol; the master list gives its stock's ISIN
-X1 = "https://www.nseindia.in/api/corporates-financial-results?index=equities&symbol={symbol}&period=Quarterly"
+X1 = "https://www.nseindia.in/api/corporates-financial-results?index=equities&period=Quarterly&from_date={start}&to_date={end}"  # the whole market, filed in the range
 IF = "https://www.nseindia.in/api/integrated-filing-results?index=equities&symbol={symbol}&from_date={start}&to_date={end}&period_ended=all"
 FIRST_DAY = "2012-01-01"  # XBRL results begin in 2012 (the report names the earliest quarter that answered)
+HISTORY_DAYS = 2250  # how far back from the run's end quarters are read: 20 quarter ends of valuation history, each over four quarters of EPS, and the year-ago quarter of the oldest
 X1_LAST_DAY = "2024-12-31"  # the old index stops at the December 2024 quarter; the integrated filing carries on from 2025
 LOOKBACK_DAYS = 730  # the integrated-filing index is asked for at least this far back from the run's end
 MAX_PAGES = 10
@@ -48,8 +51,16 @@ def _dmy(day: str) -> str:
     return datetime.fromisoformat(day).strftime("%d-%m-%Y")
 
 
-def x1_urls(symbol: str, window: Window):
-    yield Item(X1.format(symbol=quote(symbol, safe="")), window.end)
+def x1_urls(window: Window):
+    """One call a month of the old index, from `HISTORY_DAYS` before the run's end to the day the index stops, whatever the window's start: the
+    index is final, so once the pass completes the watermark passes `last_day` and no later run asks it again."""
+    end = date.fromisoformat(window.end)
+    last = min(end, date.fromisoformat(X1_LAST_DAY))
+    day = max(date.fromisoformat(FIRST_DAY), end - timedelta(days=HISTORY_DAYS))
+    while day <= last:
+        month_end = min(last, (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1))
+        yield Item(X1.format(start=_dmy(day.isoformat()), end=_dmy(month_end.isoformat())), month_end.isoformat())
+        day = month_end + timedelta(days=1)
 
 
 def if_urls(symbol: str, window: Window):
@@ -122,18 +133,23 @@ def _filings(fetched) -> list[dict]:
     return out
 
 
-def xbrl_urls(fetched, window: Window):
+def xbrl_urls(fetched, window: Window, symbols):
+    """The XBRL file of each filing of the stocks asked for: X1's answers hold every stock, so the batch's own are picked out."""
+    wanted = set(symbols)
     for f in _filings(fetched):
-        yield Item(f["xbrl"], f["period_end"])
+        if f["symbol"] in wanted:
+            yield Item(f["xbrl"], f["period_end"])
 
 
-SOURCES = [Source("x1", symbol_urls=x1_urls, policy=NSE_POLICY, private=True, first_day=FIRST_DAY, last_day=X1_LAST_DAY),
+SOURCES = [Source("x1", urls=x1_urls, policy=NSE_POLICY, private=True, first_day=FIRST_DAY, last_day=X1_LAST_DAY, held=True),
            Source("if", symbol_urls=if_urls, policy=NSE_POLICY, private=True, first_day=FIRST_DAY),
            Source("if_pages", follow=if_page_urls, policy=NSE_POLICY, private=True),
-           Source("xbrl", follow=xbrl_urls, policy=XBRL_POLICY)]
+           Source("xbrl", follow=xbrl_urls, policy=XBRL_POLICY, scoped=True)]
 
 COLUMNS = {"isin": "string", "symbol": "string", "period_end": "date", "basis": "string", "filed_on": "date", "source": "string", "version": "string",
-           "audited": "string", "revenue_cr": "float64", "profit_cr": "float64", "pbt_cr": "float64", "eps": "float64", "xbrl": "string", "known_from": "date"}
+           "audited": "string", "revenue_cr": "float64", "profit_cr": "float64", "pbt_cr": "float64", "eps": "float64", "xbrl": "string", "known_from": "date",
+           # what the `fundamentals` Job works a company's value out from (#535); a quarter filed before they were read holds none until its file is read again
+           "paid_up_cr": "float64", "face_value": "float64", "equity_cr": "float64", "borrowings_cr": "float64", "expenses_cr": "float64", "finance_costs_cr": "float64"}
 
 
 def transform(raw, tables):

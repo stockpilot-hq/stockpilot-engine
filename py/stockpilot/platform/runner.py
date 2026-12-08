@@ -215,14 +215,18 @@ def _batches(symbols: list[str], size: int | None, cursor: str | None) -> list[l
     return [left[i:i + size] for i in range(0, len(left), size)] or [[]]
 
 
-def _fetch(job: Job, ctx, f: _Fetch, rep: JobReport, symbols: list[str], end: str, wm: Watermarks):
+def _fetch(job: Job, ctx, f: _Fetch, rep: JobReport, symbols: list[str], end: str, wm: Watermarks, held: dict | None = None):
     """One pass of every source of `job` over `symbols`: the raw files by source, how many were planned and got, and how far each source
-    is complete (None when its first file was refused: the watermark must not move)."""
+    is complete (None when its first file was refused: the watermark must not move). `held` keeps the answers of the sources that ask for the whole
+    market (`Source.held`) from the run's first batch to its later ones."""
     legs, workers = ctx["legs"], ctx["workers"]
     raw: dict[str, list[Raw]] = {}
     planned = got = 0
     through: dict[str, str | None] = {}
     for name, source in job.sources.items():
+        if held is not None and name in held:
+            raw[name], through[name] = held[name]
+            continue
         window = _window(source, name, ctx["start"], end, wm, _history_from(job, source, ctx["store"], end))
         items = source.items(window, symbols, raw)
         outcomes: list[_Outcome] = []
@@ -255,6 +259,8 @@ def _fetch(job: Job, ctx, f: _Fetch, rep: JobReport, symbols: list[str], end: st
         if day and source.fills_today and day >= end:
             day = (date.fromisoformat(end) - timedelta(days=1)).isoformat()
         through[name] = day or None
+        if held is not None and source.held:
+            held[name] = (raw[name], through[name])
     return raw, planned, got, through
 
 
@@ -275,6 +281,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         advance: dict[str, str] = {}
         blocked: set[str] = set()  # a source one batch could not complete: its watermark waits
         longest = 0.0
+        held: dict | None = {} if any(s.held for s in job.sources.values()) and not ctx["leg"] else None
         budget = ctx["budget"] * BUDGET_USE if ctx["budget"] and job.symbol_batch else None
         batched = bool(job.symbol_batch) and not ctx["leg"]
 
@@ -289,7 +296,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                 left = sum(len(b) for b in batches[number:])
                 rep.notes["stocks"] = f"{len(symbols) - left} of {len(symbols)} done in the time; the rest continue next run"
                 break
-            raw, p, g, through = _fetch(job, ctx, f, rep, batch, end, wm)
+            raw, p, g, through = _fetch(job, ctx, f, rep, batch, end, wm, held)
             planned, got = planned + p, got + g
             for name, day in through.items():
                 if day is None:

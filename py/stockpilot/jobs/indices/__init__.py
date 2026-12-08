@@ -5,6 +5,8 @@ import csv
 import io
 from datetime import date, datetime, timedelta
 
+import pyarrow.compute as pc
+
 from stockpilot.platform.job import Item, Output, Policy, Section, Source, Window
 
 ARCHIVES = "https://nsearchives.nseindia.in"
@@ -62,8 +64,42 @@ def _one_row_per_index(rows, raw):
 OUTPUT = Output(table="index_levels", key=("date", "index"), columns=COLUMNS, by_year=True, invariants=(_ordered, _one_row_per_index))
 
 
-def build_section(levels: list[dict], prices: list[dict]) -> dict:
-    """The `market.indices` section: the newest day's indices, that day's breadth, and the recent days that have prices but no index close."""
+TREND_DAYS = 30  # the card's trend line: the closes of the last 30 calendar days
+TREND_INDICES = ("nifty 50", "nifty bank", "nifty it", "nifty smallcap 100", "india vix")  # the five the card draws; the other indices carry no trend
+WEEK_52 = 364  # 52 weeks, in days
+
+
+def week52_counts(prices: list[dict], as_of: str) -> dict | None:
+    """How many EQ stocks made their highest high (`highs`) or lowest low (`lows`) of the last 52 weeks on `as_of`. A stock counts only when
+    its prices reach back a full 52 weeks (a newly listed one is at its extreme by being new); None when no stock does."""
+    since = (date.fromisoformat(as_of) - timedelta(days=WEEK_52)).isoformat()
+    by_stock: dict[str, list[dict]] = {}
+    for r in prices:
+        if r["series"] == "EQ" and str(r["date"]) <= as_of:
+            by_stock.setdefault(r["isin"], []).append(r)
+    counts, counted = {"highs": 0, "lows": 0}, 0
+    for rows in by_stock.values():
+        if min(str(r["date"]) for r in rows) > since:
+            continue
+        today = next((r for r in rows if str(r["date"]) == as_of), None)
+        year = [r for r in rows if str(r["date"]) >= since]
+        highs, lows = [r["high"] for r in year if r["high"] is not None], [r["low"] for r in year if r["low"] is not None]
+        counted += 1
+        if today and today["high"] is not None and today["high"] >= max(highs):
+            counts["highs"] += 1
+        if today and today["low"] is not None and today["low"] <= min(lows):
+            counts["lows"] += 1
+    return counts if counted else None
+
+
+def _trend(levels: list[dict], name: str, as_of: str) -> list[float]:
+    since = (date.fromisoformat(as_of) - timedelta(days=TREND_DAYS)).isoformat()
+    return [round(r["close"], 2) for r in sorted(levels, key=lambda r: str(r["date"])) if r["index"] == name and since <= str(r["date"]) <= as_of and r["close"] is not None]
+
+
+def build_section(levels: list[dict], prices: list[dict], year_prices: list[dict] | None = None) -> dict:
+    """The `market.indices` section: the newest day's indices (the card's five with their 30-day trend), that day's breadth, the 52-week
+    highs and lows of that day (from `year_prices`, a year of EQ highs and lows; null without them) and the recent days that have prices but no index close."""
     days = sorted({str(r["date"]) for r in levels})
     as_of = days[-1] if days else None
     latest = [r for r in levels if str(r["date"]) == as_of]
@@ -72,8 +108,9 @@ def build_section(levels: list[dict], prices: list[dict]) -> dict:
                "unchanged": sum(r["close"] == r["prev_close"] for r in eq)}
     have, priced = set(days), {str(r["date"]) for r in prices}
     missing = sorted(d for d in priced if d not in have and (as_of is None or d > as_of or d >= (date.fromisoformat(as_of) - timedelta(days=RECENT_DAYS)).isoformat()))
-    return {"as_of": as_of, "missing_days": missing, "breadth": breadth,
-            "indices": [{k: r[k] for k in ("close", "change_pct", "pe", "pb", "div_yield")} | {"name": r["index"]} for r in sorted(latest, key=lambda r: r["index"])]}
+    rows = [{k: r[k] for k in ("close", "change_pct", "pe", "pb", "div_yield")} | {"name": r["index"]}
+            | {"trend": _trend(levels, r["index"], as_of) if r["index"].lower() in TREND_INDICES else []} for r in sorted(latest, key=lambda r: r["index"])]
+    return {"as_of": as_of, "missing_days": missing, "breadth": breadth, "week52": week52_counts(year_prices, as_of) if year_prices and as_of else None, "indices": rows}
 
 
 SECTION_DAYS = 120  # the sector mood reads three months back and a stale-close allowance; the sections read no more of the year files
@@ -86,11 +123,20 @@ def _recent_levels(model) -> list[dict]:
     return model.rows("index_levels", list(COLUMNS), since)
 
 
+def _year_prices(model, since: str | None) -> list[dict]:
+    """A year of EQ highs and lows for the 52-week counts, read once per run (the Job computes them; the Worker never does)."""
+    if since is None:
+        return []
+    table = model.table("prices_raw", ["date", "isin", "series", "high", "low"], since)
+    return table.filter(pc.equal(table["series"], "EQ")).to_pylist()
+
+
 def _section(_, model):
     levels = _recent_levels(model)
     days = sorted({str(r["date"]) for r in levels})
     since = (date.fromisoformat(days[-1]) - timedelta(days=RECENT_DAYS)).isoformat() if days else None
-    return build_section(levels, model.rows("prices_raw", ["date", "series", "close", "prev_close"], since))
+    year = (date.fromisoformat(days[-1]) - timedelta(days=WEEK_52 + 7)).isoformat() if days else None  # a week of slack so the first day of the 52 weeks has its history
+    return build_section(levels, model.rows("prices_raw", ["date", "series", "close", "prev_close"], since), _year_prices(model, year))
 
 
 SECTORS = ("Nifty Auto", "Nifty Bank", "Nifty Financial Services", "Nifty FMCG", "Nifty IT", "Nifty Media", "Nifty Metal", "Nifty Pharma",

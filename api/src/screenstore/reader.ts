@@ -31,6 +31,28 @@ export async function readScreen<N extends ScreenName>(
   return screen.success ? (screen.data as ScreenOf<N>) : null;
 }
 
+/** The newest run's screen as stored, parsed and given only a frame check, not its schema: for the owner's narrowed read, which a Worker answers within
+ * its CPU limit (checking 5,900 rows costs more than narrowing them). A Job's publish checks the shape before it writes (`content_check`). */
+export async function readStoredScreen<N extends ScreenName>(
+  ctx: Pick<Ctx, "env" | "d1">,
+  name: N,
+): Promise<ScreenOf<N> | null> {
+  const store = screenStoreOf(ctx);
+  const pointer = await currentPointer(store);
+  if (pointer === null) return null;
+  const body = await store.get(screenKey(screenRun(pointer, name), name));
+  const screen = body === null ? undefined : parseJson(body);
+  return hasScreenFrame(screen, name) ? (screen as ScreenOf<N>) : null;
+}
+
+/** The cheap check of a screen's frame (its key and a sections object), enough for a reader that narrows it to take its parts by name;
+ * the rows inside are the Job's publish check's and the client's. */
+function hasScreenFrame(screen: unknown, name: string): boolean {
+  if (typeof screen !== "object" || screen === null) return false;
+  const { key, body } = screen as { key?: unknown; body?: { sections?: unknown } | null };
+  return key === name && typeof body?.sections === "object" && body.sections !== null;
+}
+
 /** The entries of these stocks in their shard screens (`stock-NN`) of the newest run, by symbol: one pointer read, then one read
  * per shard the stocks hash into. A stock no shard holds, or a shard that is not stored, is left out. */
 export async function readStockEntries(

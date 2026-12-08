@@ -5,6 +5,7 @@ import {
   type OwnerData,
   type RankedStory,
   rankNews,
+  ruleCalls,
   type StockListRow,
   type StoryStock,
 } from "@stockpilot/contract";
@@ -45,6 +46,8 @@ export type StockCard = {
   name: string;
   role: "hold" | "watch";
   row: StockListRow | null;
+  /** The portfolio rule's call word for the stock (Sell, Trim, Buy) where one acts on it: the word its pane shows. */
+  rule?: { word: string };
   /** Every story that names the stock, in the order the toggle asks for. */
   stories: CardStory[];
 };
@@ -59,6 +62,7 @@ export function stockCards(
 ): StockCard[] {
   const byIsin = new Map(rows.map((r) => [r.isin, r]));
   const bySymbol = new Map(rows.map((r) => [r.symbol, r]));
+  const rules = ruleCalls(rows, owner);
   const own = new Map<string, StockCard>();
   const add = (
     symbol: string,
@@ -75,6 +79,7 @@ export function stockCards(
       name: row?.name ?? saved ?? symbol,
       role,
       row,
+      rule: row ? rules.get(row.symbol) : undefined,
       stories: [],
     });
   };

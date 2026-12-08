@@ -56,6 +56,8 @@ export const TodayCall = z.object({
   symbol: z.string().min(1),
   name: z.string().min(1),
   action: TodayAction,
+  /** The call's own word (Buy, Hold, Weak, ...); null with none. The row shows the action's word where it is a call, else this one. */
+  verdict: z.string().nullable().optional(),
   /** Chance of beating the Nifty, 0..1; null with no view. */
   chance: num,
   /** True when the account holds it. */

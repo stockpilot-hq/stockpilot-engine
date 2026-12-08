@@ -1,108 +1,105 @@
-"""fundamentals: Yahoo's per-stock numbers and profile (source Y1, `v10/finance/quoteSummary`, one call per stock) -> model table
-`fundamentals`, one row per stock and field with the source and the day it was read. The weekly group, never the morning one (#436).
-Paced as the spike decided (docs/research/yahoo-from-github-runners.md): one call a second, one crumb a run, stop at the first 429.
-A stock the source fails on keeps its last values, marked stale. A run that misses more than half the stocks fails loudly.
-Always a full sweep: the missing-share rule and the stale marking measure against every listed stock, so a run restricted to a few symbols
-would fail falsely or mark the rest stale. Run it whole (`run.yml jobs=fundamentals`), never with `symbols` or `legs`."""
-import json
-import re
-from urllib.parse import quote, unquote
+"""fundamentals: each listed stock's company figures, worked out from what the engine already holds -> model table `fundamentals`, one row per stock
+and figure with its source and the day it stands for (#535). No outside call: Yahoo answers HTTP 429 to GitHub runners, so the figures come from the
+exchange filings (`results`: earnings, revenue, profit, share capital, book value, debt, costs), the day's close and the year's highs and lows
+(`prices_raw`), the splits and dividends (`corporate_actions`), the promoter holding (`shareholding`) and the master list's industry. The arithmetic
+is `figures.compute`; the sources and what each costs are in docs/research/company-figures-from-filings.md.
 
-from stockpilot.jobs.stock_chart import actions_by_isin, one_per_day, stocks_by_isin
-from stockpilot.platform.job import Item, Output, Section, Source, Window
-from stockpilot.sources.yahoo import HOST, POLICY, signin
+Derived data, rebuilt whole on every run (`cumulative=False`): a figure that stops being computable (a loss takes the price-to-earnings away) goes,
+it is not kept as a stale value. Runs in the `results` group, after `results`, so the figures follow each new filing. A stock with no filing yet
+has the figures its prices give (the 52-week range) and no more. The run summary prints the share of listed stocks with each figure."""
+from collections import defaultdict
+from datetime import date
 
-from . import valuation
+from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjustment, one_per_day, stocks_by_isin
+from stockpilot.platform.job import Extra, Output, Section
 
-MODULES = "assetProfile,summaryDetail,defaultKeyStatistics,price,financialData"
-MAX_MISSING = 0.5  # share of the listed stocks that may be missing before the run fails
-SOURCE = "yahoo"
+from . import figures, valuation
 
-
-def summary_urls(symbol: str, window: Window):
-    yield Item(f"{HOST}/v10/finance/quoteSummary/{quote(symbol, safe='')}.NS?modules={MODULES}", window.end)
-
-
-SOURCES = [Source("y1", symbol_urls=summary_urls, policy=POLICY, signin=signin)]
-READS = ("master", "fundamentals")
-
-# field -> (module, key, scale). A fraction Yahoo gives (0.52) is stored as a percent (52).
-NUMBERS = {
-    "market_cap": ("price", "marketCap", 1), "pe": ("summaryDetail", "trailingPE", 1), "pb": ("defaultKeyStatistics", "priceToBook", 1),
-    "eps": ("defaultKeyStatistics", "trailingEps", 1), "beta": ("defaultKeyStatistics", "beta", 1), "dividend": ("summaryDetail", "dividendRate", 1),
-    "week52_low": ("summaryDetail", "fiftyTwoWeekLow", 1), "week52_high": ("summaryDetail", "fiftyTwoWeekHigh", 1),
-    "insider_pct": ("defaultKeyStatistics", "heldPercentInsiders", 100), "profit_margin": ("financialData", "profitMargins", 100),
-    "operating_margin": ("financialData", "operatingMargins", 100), "debt_to_equity": ("financialData", "debtToEquity", 1),
-}
-TEXTS = {"sector": ("assetProfile", "sector"), "industry": ("assetProfile", "industry"), "profile": ("assetProfile", "longBusinessSummary")}
+SOURCE = "filings"
+AFTER = ("results", "prices_nse", "master", "shareholding", "corporate_actions")
+SOURCES: list = []
+READS = ("master", "shareholding")
+ARROW_READS = {"results": ("isin", "symbol", "period_end", "basis", "filed_on", "revenue_cr", "profit_cr", "eps", "paid_up_cr", "face_value", "equity_cr",
+                           "borrowings_cr", "expenses_cr", "finance_costs_cr")}
+NUMBER_FIELDS = ("market_cap", "pe", "eps", "pb", "book_value", "profit_margin", "operating_margin", "debt_to_equity", "dividend", "dividend_yield", "week52_low", "week52_high", "insider_pct")
+TEXT_FIELDS = ("sector",)
+KINDS = ("stock", "etf")  # an ETF gets the 52-week range and a `kind` row, so the stock page can leave out the sections that are about a company
 
 COLUMNS = {"isin": "string", "symbol": "string", "field": "string", "number": "float64", "text": "string", "source": "string", "as_of": "date", "stale": "int64"}
-OUTPUT = Output(table="fundamentals", key=("isin", "field"), columns=COLUMNS)
+OUTPUT = Output(table="fundamentals", key=("isin", "field"), columns=COLUMNS, cumulative=False)
 
 
-def _raw(value):
-    return value.get("raw") if isinstance(value, dict) else value
+def _listed(master: list[dict], kinds: tuple[str, ...] = ("stock",)) -> dict[str, str]:
+    """{isin: NSE symbol} of every instrument of these kinds still listed."""
+    return {r["isin"]: r["nse_symbol"] for r in master if r["kind"] in kinds and r["nse_symbol"] and r["delisted_on"] is None}
 
 
-def _fields(body: bytes) -> dict[str, tuple[float | None, str | None]]:
-    """{field: (number, text)} for what one quoteSummary answer holds; {} for an error answer or a stock Yahoo does not know."""
-    try:
-        result = (json.loads(body).get("quoteSummary") or {}).get("result")
-    except ValueError:
-        return {}
-    if not result:
-        return {}
-    mods = result[0]
-    out: dict[str, tuple[float | None, str | None]] = {}
-    for name, (mod, key, scale) in NUMBERS.items():
-        v = _raw((mods.get(mod) or {}).get(key))
-        if isinstance(v, (int, float)) and not isinstance(v, bool):
-            out[name] = (v * scale if scale != 1 else float(v), None)
-    for name, (mod, key) in TEXTS.items():
-        v = (mods.get(mod) or {}).get(key)
-        if isinstance(v, str) and v.strip():
-            out[name] = (None, v.strip())
+def _latest_promoter(rows: list[dict]) -> dict[str, tuple[float, date]]:
+    out: dict[str, tuple[float, date]] = {}
+    for r in sorted(rows, key=lambda r: str(r["period_end"])):
+        out[r["isin"]] = (r["promoter_pct"], r["filed_on"])
     return out
 
 
-def _symbol(url: str) -> str:
-    return unquote(re.search(r"quoteSummary/(.+?)\.NS\?", url).group(1))
+def _quarters(results: list[dict], listed: dict[str, str]) -> dict[str, list[dict]]:
+    """{isin: its filed quarters}. A stock whose ISIN changed (a face-value split) filed its older quarters under the old ISIN, so a stock gets the
+    rows under its ISIN and under its symbol; where both hold a quarter the current ISIN's wins, then the later filing."""
+    by_isin: dict[str, list[dict]] = defaultdict(list)
+    by_symbol: dict[str, list[dict]] = defaultdict(list)
+    for r in results:
+        by_isin[r["isin"]].append(r)
+        by_symbol[r["symbol"]].append(r)
+    out: dict[str, list[dict]] = {}
+    for isin, symbol in listed.items():
+        best: dict[str, tuple[tuple, dict]] = {}
+        for r in [*by_isin.get(isin, ()), *by_symbol.get(symbol, ())]:
+            rank = (r["isin"] == isin, str(r["filed_on"]))
+            if str(r["period_end"]) not in best or rank > best[str(r["period_end"])][0]:
+                best[str(r["period_end"])] = (rank, r)
+        if best:
+            out[isin] = [r for _, r in best.values()]
+    return out
 
 
 def transform(raw, tables):
-    previous = {(r["isin"], r["field"]): r for r in tables["fundamentals"]}
-    listed = {r["nse_symbol"]: r["isin"] for r in tables["master"] if r["kind"] == "stock" and r["nse_symbol"] and r["delisted_on"] is None}
+    listed = _listed(tables["master"], KINDS)
+    kind_of = {r["isin"]: r["kind"] for r in tables["master"]}
+    quarters = _quarters(tables["results"].to_pylist(), listed)
+    promoters = _latest_promoter(tables["shareholding"])
+    industry = {r["isin"]: r["industry"] for r in tables["master"] if r.get("industry")}
+    actions = actions_by_isin(tables.model)
+    priced = {isin: (symbol, rows) for isin, symbol, rows in stocks_by_isin(tables.model) if isin in listed}
     rows: list[dict] = []
-    got: set[tuple[str, str]] = set()
-    answered: set[str] = set()
-    for f in raw.get("y1", []):
-        symbol, fields = _symbol(f.url), _fields(f.body)
-        if fields and symbol in listed:
-            answered.add(symbol)
-        for name, (number, text) in fields.items() if symbol in listed else ():
-            got.add((listed[symbol], name))
-            rows.append({"isin": listed[symbol], "symbol": symbol, "field": name, "number": number, "text": text, "source": SOURCE, "as_of": f.day, "stale": 0})
-    missing = len(set(listed) - answered)
-    if listed and missing / len(listed) > MAX_MISSING:
-        raise RuntimeError(f"fundamentals: {missing} of {len(listed)} listed stocks missing from {SOURCE}, over the limit of {MAX_MISSING:.0%}; the table is unchanged")
-    rows += [{**r, "stale": 1} for k, r in previous.items() if k not in got and not r["stale"]]  # the last value stays, marked stale
+    for isin, symbol in sorted(listed.items(), key=lambda kv: kv[1]):
+        days = one_per_day(priced[isin][1]) if isin in priced else []
+        acts = actions_of(priced[isin][1], actions) if isin in priced else []
+        got = figures.compute(
+            quarters.get(isin, []), days, adjustment(days, acts) if days else [],
+            [a["ex_date"] for a in acts if a["kind"] in ("split", "bonus")],
+            [(a["ex_date"], a["amount"]) for a in acts if a["kind"] == "dividend" and a.get("amount")],
+            promoters.get(isin), industry.get(isin))
+        if got and kind_of[isin] == "etf":
+            got = {name: fig for name, fig in got.items() if name.startswith("week52")}  # a fund has no earnings, balance sheet or promoters
+        if got:
+            got["kind"] = (None, kind_of[isin], max(as_of for _, _, as_of in got.values()))
+        rows += [{"isin": isin, "symbol": symbol, "field": name, "number": number, "text": text, "source": SOURCE, "as_of": as_of, "stale": 0}
+                 for name, (number, text, as_of) in got.items()]
     return rows
 
 
+def also(rows, raw, tables):
+    """The share of listed stocks that have each figure, in the run summary: where a figure is thin, the summary says so the day it is."""
+    stocks = _listed(tables["master"])
+    listed = len(stocks)
+    have: dict[str, set[str]] = defaultdict(set)
+    for r in rows:
+        if r["isin"] in stocks:
+            have[r["field"]].add(r["isin"])
+    share = {name: f"{100 * len(have[name]) / listed:.0f}%" for name in (*NUMBER_FIELDS, *TEXT_FIELDS)} if listed else {}
+    return Extra(notes={"stocks": f"{listed} listed", "share_with_figure": ", ".join(f"{n} {v}" for n, v in share.items()) or "no listed stocks"})
+
+
 CRORE = 1e7  # rupees
-ABOUT_MAX = 240  # characters of the one sentence about the company
-
-
-_ABBREVIATIONS = ("ltd", "inc", "co", "corp", "pvt", "plc", "no", "st", "mr", "dr")  # a full stop after these does not end a sentence
-
-
-def first_sentence(text: str, limit: int = ABOUT_MAX) -> str:
-    """The first sentence of a company profile, cut at a word with an ellipsis when it runs past `limit`. "Ltd." and "Inc." do not end it."""
-    end = next((m.start() for m in re.finditer(r"\. ", text) if not text[:m.start()].lower().endswith(tuple(f" {a}" for a in _ABBREVIATIONS))), -1)
-    sentence = text if end < 0 else text[:end + 1]
-    if len(sentence) <= limit:
-        return sentence.strip()
-    return sentence[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
 def _by_stock(model) -> dict[str, dict[str, dict]]:
@@ -118,23 +115,40 @@ def _dated(fields: dict[str, dict], names: tuple[str, ...]) -> tuple[str, bool]:
     return str(min(r["as_of"] for r in used)), any(r["stale"] for r in used)
 
 
+PRICE_FIGURES = ("market_cap", "week52_low", "week52_high", "pb", "dividend_yield")  # worked out on the last priced day
+FILING_FIGURES = ("profit_margin", "operating_margin", "debt_to_equity", "book_value")  # stand for the day of the filing they come from
+
+
 def numbers_of(fields: dict[str, dict], symbol: str) -> dict | None:
-    cap, low, high = (fields.get(n) for n in ("market_cap", "week52_low", "week52_high"))
-    week52 = {"low": low["number"], "high": high["number"]} if low and high else None
-    if not cap and not week52:
+    """The `numbers` section: the market value, the 52-week range and the ratios the numbers grid shows. `as_of` is the oldest price-day figure's
+    day, `filings_as_of` the oldest filing figure's; each ratio is null when the stock has none (a loss takes the price-to-earnings away, a stock with
+    no filing has no margins). Debt to equity is a ratio here (the table keeps it in percent)."""
+    num = lambda n: fields[n]["number"] if n in fields else None  # noqa: E731
+    priced = tuple(n for n in PRICE_FIGURES if n in fields)
+    filed = tuple(n for n in FILING_FIGURES if n in fields)
+    if not priced and not filed:
         return None
-    as_of, stale = _dated(fields, ("market_cap", "week52_low", "week52_high"))
-    return {"as_of": as_of, "symbol": symbol, "market_cap_cr": round(cap["number"] / CRORE, 1) if cap else None, "week52": week52, "stale": stale}
+    low, high = num("week52_low"), num("week52_high")
+    cap = num("market_cap")
+    de = num("debt_to_equity")
+    filings_as_of = _dated(fields, filed)[0] if filed else None
+    return {"as_of": _dated(fields, priced)[0] if priced else filings_as_of, "symbol": symbol,
+            "market_cap_cr": round(cap / CRORE, 1) if cap is not None else None,
+            "week52": {"low": low, "high": high} if low is not None and high is not None else None,
+            "pb": num("pb"), "book_value": num("book_value"), "profit_margin_pct": num("profit_margin"),
+            "operating_margin_pct": num("operating_margin"), "debt_to_equity": round(de / 100, 2) if de is not None else None,
+            "dividend_yield_pct": num("dividend_yield"), "filings_as_of": filings_as_of,
+            "stale": _dated(fields, (*priced, *filed))[1]}
 
 
 def facts_of(fields: dict[str, dict], symbol: str) -> dict | None:
-    names = ("sector", "industry", "profile", "insider_pct")
-    if not any(n in fields for n in names):
-        return None
-    as_of, stale = _dated(fields, names)
+    names = ("sector", "insider_pct")
     text = lambda n: (fields[n]["text"] if n in fields else None)  # noqa: E731
-    return {"as_of": as_of, "symbol": symbol, "sector": text("sector"), "industry": text("industry"),
-            "about": first_sentence(text("profile")) if text("profile") else None,
+    if not any(n in fields for n in names) and text("kind") != "etf":
+        return None  # a company with nothing to say about itself has no facts; an ETF's facts say what it is
+    as_of, stale = _dated(fields, (*names, "kind"))
+    return {"as_of": as_of, "symbol": symbol, "kind": text("kind") or "stock", "sector": text("sector"), "industry": text("industry"),
+            "about": None,  # no free, keyless source of a company profile that works from a runner (docs/research/company-figures-from-filings.md)
             "insiders_pct": fields["insider_pct"]["number"] if "insider_pct" in fields else None, "stale": stale}
 
 
@@ -146,7 +160,7 @@ def _section(build):
 
 
 def _valuation(model) -> dict[str, dict]:
-    """The `valuation` section: Yahoo's PE (and sector) of each stock against its own quarter-end history (`results`, `prices_raw`) and its
+    """The `valuation` section: the PE (and sector) of each stock against its own quarter-end history (`results`, `prices_raw`) and its
     sector's peers. A stock with neither comparison gets none."""
     rows = model.rows("fundamentals", ["isin", "symbol", "field", "number", "text", "as_of", "stale"])
     fields: dict[str, dict[str, dict]] = {}
@@ -166,6 +180,8 @@ def _valuation(model) -> dict[str, dict]:
     actions = actions_by_isin(model)
     out = {}
     for symbol, f in fields.items():
+        if "pe" not in f:  # no price-to-earnings figure (a loss, an ETF): nothing to compare
+            continue
         isin = isin_of[symbol]
         others = [pe for s, pe in peers.get(f["sector"]["text"] if "sector" in f else "", []) if s != symbol]
         as_of, stale = _dated(f, ("pe", "sector"))

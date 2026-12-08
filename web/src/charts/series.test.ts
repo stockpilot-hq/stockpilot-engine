@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { bandsOf, monthLabel, rangeStart, wheelZoom, withLatestClose } from "./series";
+import {
+  bandsOf,
+  monthLabel,
+  RANGES,
+  rangeStart,
+  tradeDays,
+  wheelZoom,
+  withLatestClose,
+} from "./series";
 
 describe("withLatestClose", () => {
   const bar = (time: string, close: number) => ({
@@ -43,12 +51,13 @@ describe("chart maths", () => {
     expect(wheelZoom({ ctrlKey: true, metaKey: false, deltaY: -100 })).toBeLessThan(1);
     expect(wheelZoom({ ctrlKey: false, metaKey: true, deltaY: 100 })).toBeGreaterThan(1);
   });
+  it("offers the approved ranges only: 1M, 6M, 1Y, 5Y (RULES 21)", () => {
+    expect(RANGES).toEqual(["1M", "6M", "1Y", "5Y"]);
+  });
   it("starts every range at the right day, never before listing", () => {
     expect(rangeStart("1Y", dates)).toBe("2025-11-27");
     expect(rangeStart("6M", dates)).toBe("2026-05-27");
     expect(rangeStart("1M", dates)).toBe("2026-11-26");
-    expect(rangeStart("3M", dates)).toBe("2026-11-26");
-    expect(rangeStart("All", dates)).toBe("2021-11-26");
     expect(rangeStart("5Y", dates)).toBe("2025-11-27"); // first date on or after 5 years back
   });
   it("widens the band with time and rejects a broken one", () => {
@@ -63,5 +72,33 @@ describe("chart maths", () => {
   it("labels months like v2", () => {
     expect(monthLabel("2025-12-03")).toBe("Dec ’25");
     expect(monthLabel("2026-01-02")).toBe("2026");
+  });
+});
+
+describe("tradeDays", () => {
+  const dates = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"];
+  const buy = (date: string, qty = 1) => ({ date, kind: "buy" as const, qty, price: 10 });
+  const sell = (date: string, qty = 1) => ({ date, kind: "sell" as const, qty, price: 10 });
+  it("is one dot per day however many trades the day had", () => {
+    const days = tradeDays([buy("2026-11-03"), buy("2026-11-03", 5), buy("2026-11-05")], dates);
+    expect(days.map((d) => [d.time, d.kind, d.trades.length])).toEqual([
+      ["2026-11-03", "buy", 2],
+      ["2026-11-05", "buy", 1],
+    ]);
+  });
+  it("is a split dot on a day with both a buy and a sell", () => {
+    const days = tradeDays([sell("2026-11-04"), buy("2026-11-04")], dates);
+    expect(days).toHaveLength(1);
+    expect(days[0]?.kind).toBe("both");
+  });
+  it("sits a trade on a closed day on the next day the market was open", () => {
+    expect(tradeDays([sell("2026-11-01")], dates)[0]?.time).toBe("2026-11-02");
+  });
+  it("draws no dot for a trade after the last day held", () => {
+    expect(tradeDays([buy("2026-11-09")], dates)).toEqual([]);
+  });
+  it("lists the days in time order", () => {
+    const days = tradeDays([buy("2026-11-05"), sell("2026-11-02")], dates);
+    expect(days.map((d) => d.time)).toEqual(["2026-11-02", "2026-11-05"]);
   });
 });

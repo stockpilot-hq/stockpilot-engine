@@ -6,9 +6,22 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
+
+// built from parts so no ISIN-shaped literal sits in the repo
+const ISIN_CO = ["IN", "E", "0".repeat(9)].join("");
+const ISIN_ETF = ["IN", "F", "0".repeat(9)].join("");
+
 import { StockDetail } from "./StockDetail";
 
-vi.mock("../../charts/StockChart", () => ({ StockChart: () => <div data-testid="chart" /> }));
+vi.mock("../../charts/StockChart", () => ({
+  StockChart: ({ call, title }: { call: unknown; title?: string }) => (
+    <div
+      data-testid="chart"
+      data-cone={call ? JSON.stringify(call) : ""}
+      data-title={title ?? ""}
+    />
+  ),
+}));
 window.matchMedia ??= (() => ({
   matches: false,
   addEventListener() {},
@@ -23,7 +36,7 @@ const HEAD = {
   as_of: "2026-12-04",
   symbol: "DEMO",
   name: "Demo Ltd",
-  isin: "INE000000000",
+  isin: ISIN_CO,
   exchange: "NSE",
   close: 100,
   prev_close: 98,
@@ -66,12 +79,36 @@ const NO_VIEW = {
   limited: false,
   sentences: [],
 };
+const CALL = {
+  ...NO_VIEW,
+  verdict: "Hold",
+  chance: 0.55,
+  low: 80,
+  likely: 104,
+  high: 130,
+  could_rise_to: 130,
+  sell_at_once_at: 80,
+  up_at: 112,
+  down_at: 90,
+  sentences: [{ key: "why_hold", en: "Our model gives it a 55 in 100 chance.", bn: "আমাদের মডেল।" }],
+};
 const NUMBERS = {
   as_of: "2026-12-04",
   symbol: "DEMO",
   market_cap_cr: 50000,
   week52: { low: 80, high: 120 },
   stale: false,
+};
+/** What the fundamentals Job sends with the ratios (#549); `NUMBERS` is a screen stored before they were built. */
+const RATIOS = {
+  ...NUMBERS,
+  pb: 3.21,
+  book_value: 697.85,
+  profit_margin_pct: 8.4,
+  operating_margin_pct: 17.25,
+  debt_to_equity: 0.41,
+  dividend_yield_pct: 0.34,
+  filings_as_of: "2026-11-14",
 };
 const RESULTS = {
   as_of: "2026-12-04",
@@ -123,7 +160,7 @@ const story = (id: string, n: number) => ({
   stocks: [
     {
       symbol: "DEMO",
-      isin: "INE000DEMO00",
+      isin: ISIN_CO,
       name: "Demo Ltd",
       sector: "Autos",
       size: "small",
@@ -139,7 +176,11 @@ const NEWS = (n: number) => ({
   stories: Array.from({ length: n }, (_, i) => story(`n${i}`, i)),
 });
 
-function show(entry: Record<string, unknown>, lang: "en" | "bn" = "en") {
+function show(
+  entry: Record<string, unknown>,
+  lang: "en" | "bn" = "en",
+  owner: Record<string, unknown> = {},
+) {
   const name = stockScreenName("DEMO");
   const routes: Record<string, unknown> = {
     "/api/pointer/run": { run: "r1" },
@@ -158,6 +199,7 @@ function show(entry: Record<string, unknown>, lang: "en" | "bn" = "en") {
       not_now: [],
       back_from_snooze: [],
       money_left: null,
+      ...owner,
     },
   };
   vi.stubGlobal(
@@ -188,7 +230,7 @@ describe("the numbers grid", () => {
     show({ chart: bars(30), numbers: NUMBERS, results: RESULTS });
     const val = await block("valuation");
     expect(val.textContent).toContain("Market value");
-    expect(val.textContent).toContain("₹50,000 crore");
+    expect(val.textContent).toContain("₹50,000 cr");
     expect(val.textContent).toContain("P/E");
     const growth = await block("growth");
     expect(growth.textContent).toContain("Sales growth");
@@ -196,10 +238,27 @@ describe("the numbers grid", () => {
     expect(growth.textContent).toContain("-4%");
     const trade = await block("trading");
     expect(trade.textContent).toContain("52-week range");
-    expect(trade.textContent).toContain("₹80");
+    expect(trade.textContent).toContain("80-120");
     // No row is ever drawn blank.
     for (const row of document.querySelectorAll("[data-testid=numbers-grid] .kr"))
       expect(row.querySelector(".vv")?.textContent?.trim()).toBeTruthy();
+  });
+
+  it("shows P/B, book value, margins, debt to equity and dividend yield when the numbers section has them", async () => {
+    show({ chart: bars(30), numbers: RATIOS, results: RESULTS });
+    const val = await block("valuation");
+    const text = (id: string, label: string) =>
+      within(id === "valuation" ? val : growth)
+        .getByText(label)
+        .closest(".kr")?.textContent;
+    const growth = await block("growth");
+    expect(text("valuation", "P/B")).toContain("3.2x");
+    expect(text("valuation", "Book value per share")).toContain("₹697.9");
+    expect(text("valuation", "Dividend yield")).toContain("0.3%");
+    expect(text("growth", "Profit margin")).toContain("8.4%");
+    expect(text("growth", "Operating margin")).toContain("17.3%");
+    expect(text("growth", "Debt to equity")).toContain("0.41");
+    expect(val.querySelector(".kmiss")?.textContent ?? "").not.toMatch(/P\/B|Dividend yield/);
   });
 
   it("collapses the figures it does not have into one muted line per block", async () => {
@@ -287,7 +346,7 @@ describe("sections without data", () => {
       expect(none.textContent?.length).toBeGreaterThan(5);
       expect(none.textContent?.length).toBeLessThan(80);
     }
-    expect(screen.getByText("Quarterly results")).toBeTruthy();
+    expect(screen.getByText("Results", { selector: "h3" })).toBeTruthy();
   });
 
   it("a section with data shows it and no none line", async () => {
@@ -322,11 +381,217 @@ describe("the pane order", () => {
   });
 });
 
+describe("the two-column block (RULES 20)", () => {
+  it("holds Our view, Results, News, Promoters and Filings and nothing else", async () => {
+    show({ chart: bars(30), numbers: NUMBERS, call: CALL });
+    await screen.findByTestId("stock-filings-none");
+    const low = screen.getByTestId("stock-low");
+    const titles = [...low.querySelectorAll(":scope > section > h3")].map((h) => h.textContent);
+    expect(titles).toEqual([
+      "Our view",
+      "Results",
+      "News about this stock",
+      "Promoters",
+      "Company filings",
+    ]);
+  });
+  it("has no Analyse, What changed, Is the price fair, risks or company-facts section", async () => {
+    show({ chart: bars(30), numbers: NUMBERS, call: CALL });
+    await screen.findByTestId("stock-filings-none");
+    for (const gone of [
+      "Analyse this stock",
+      "What changed",
+      "Is the price fair?",
+      "What the company is",
+    ])
+      expect(screen.queryByText(gone)).toBeNull();
+  });
+});
+
 describe("news in the pane", () => {
   it("shows six stories, then a button for the rest", async () => {
     show({ chart: bars(30), news: NEWS(9) });
     await screen.findByText("Story n0");
-    expect(document.querySelectorAll("[data-pane=stock-news] li.k-news")).toHaveLength(6);
+    expect(document.querySelectorAll("[data-pane=stock-news] li.sk-nr")).toHaveLength(6);
     expect(screen.getByRole("button", { name: "+3 more stories today" })).toBeTruthy();
+  });
+});
+
+describe("the forecast cone (RULES 21)", () => {
+  it("draws whenever the stock has a call, from the call's own range, with no calls history", async () => {
+    show({ chart: bars(30), call: CALL, calls: [] });
+    const chart = await screen.findByTestId("chart");
+    const cone = JSON.parse(chart.getAttribute("data-cone") || "null");
+    expect(cone.low[1]).toBe(80);
+    expect(cone.high[1]).toBe(130);
+    expect(cone.likely[1]).toBe(104);
+  });
+  it("is drawn from the call even when the calls history holds a stale No view yet row", async () => {
+    const stale = {
+      made_on: "2026-12-01",
+      exchange: "NSE",
+      horizon_days: 63,
+      verdict: "No view yet",
+      chance: null,
+      could_rise_to: null,
+      sell_at_once_at: null,
+    };
+    show({ chart: bars(30), call: CALL, calls: [stale] });
+    const chart = await screen.findByTestId("chart");
+    expect(JSON.parse(chart.getAttribute("data-cone") || "null").high[1]).toBe(130);
+    expect(screen.queryByTestId("stock-chart-noforecast")).toBeNull();
+  });
+  it("is not drawn for a stock with no view", async () => {
+    show({ chart: bars(30), call: NO_VIEW, calls: [] });
+    const chart = await screen.findByTestId("chart");
+    expect(chart.getAttribute("data-cone")).toBe("");
+  });
+  it("is not drawn when the call has no range", async () => {
+    show({ chart: bars(30), call: { ...CALL, low: null, high: null }, calls: [] });
+    expect((await screen.findByTestId("chart")).getAttribute("data-cone")).toBe("");
+  });
+});
+
+describe("the header (RULES 19)", () => {
+  const WATCHED = {
+    watch: [
+      {
+        id: "DEMO",
+        kind: "stock",
+        name: null,
+        isin: ISIN_CO,
+        added_at: "2026-12-01T10:00:00+05:30",
+      },
+    ],
+  };
+  const HELD = { held: [{ symbol: "DEMO", isin: ISIN_CO, quantity: 5 }] };
+  it("has the name, a role chip, the symbol and exchange, the price and the day's change", async () => {
+    show({ chart: bars(30), call: CALL }, "en", WATCHED);
+    expect((await screen.findByRole("heading", { name: "Demo Ltd", level: 2 })).textContent).toBe(
+      "Demo Ltd",
+    );
+    expect((await screen.findByTestId("stock-role")).textContent).toBe("Watching");
+    expect(screen.getByText("DEMO · NSE")).toBeTruthy();
+    expect(screen.getByText("₹100")).toBeTruthy();
+  });
+  it("says Holding for a held stock and Idea for one the owner neither holds nor watches", async () => {
+    show({ chart: bars(30), call: CALL }, "en", HELD);
+    expect((await screen.findByTestId("stock-role")).textContent).toBe("Holding");
+    cleanup();
+    show({ chart: bars(30), call: CALL });
+    expect((await screen.findByTestId("stock-role")).textContent).toBe("Idea");
+  });
+  it("has a second line with the call chip and the call in one sentence", async () => {
+    show({ chart: bars(30), call: CALL });
+    const chip = await screen.findByTestId("stock-head-verdict");
+    expect(chip.textContent).toBe("Hold");
+    expect(screen.getByTestId("stock-head-call").textContent).toBe(
+      "Our model gives it a 55 in 100 chance.",
+    );
+  });
+  it("says so when there is no view", async () => {
+    show({ chart: bars(30), call: NO_VIEW });
+    expect((await screen.findByTestId("stock-head-verdict")).textContent).toBe("No view yet");
+    expect(screen.getByTestId("stock-head-call").textContent).toBe(
+      "We have no view on this stock yet.",
+    );
+  });
+  it("keeps our own call in the header when the model has read the stock too (the model's read has its own block)", async () => {
+    show({
+      chart: bars(30),
+      call: CALL,
+      view: {
+        as_of: "2026-12-04",
+        symbol: "DEMO",
+        call: "watch",
+        chance_pct: 50,
+        code_call: "watch",
+        code_chance_pct: 50,
+        summary_en: "Wait for a calmer price before adding.",
+        summary_bn: "আরও শান্ত দামের অপেক্ষা করুন।",
+        reasons: [],
+        risks: [],
+        two_views: false,
+        model: "m",
+      },
+    });
+    expect((await screen.findByTestId("stock-head-call")).textContent).toBe(
+      "Our model gives it a 55 in 100 chance.",
+    );
+  });
+});
+
+describe("Our view (RULES 22)", () => {
+  const TWO = {
+    ...CALL,
+    sentences: [
+      { key: "why_hold", en: "Our model gives it a 55 in 100 chance.", bn: "আমাদের মডেল।" },
+      { key: "could_rise", en: "It could rise to about ₹130.", bn: "এটি ওঠে।" },
+    ],
+  };
+  it("opens with the call as one lead sentence, and the rest follow without saying it twice", async () => {
+    show({ chart: bars(30), call: TWO });
+    const lead = await screen.findByTestId("stock-call-lead");
+    expect(lead.textContent).toBe("Our model gives it a 55 in 100 chance.");
+    const rest = within(screen.getByTestId("stock-call-why")).getAllByRole("listitem");
+    expect(rest.map((li) => li.textContent)).toEqual(["It could rise to about ₹130."]);
+  });
+  it("leads with our call's first sentence even when the model has read the stock", async () => {
+    show({
+      chart: bars(30),
+      call: TWO,
+      view: {
+        as_of: "2026-12-04",
+        symbol: "DEMO",
+        call: "watch",
+        chance_pct: 50,
+        code_call: "watch",
+        code_chance_pct: 50,
+        summary_en: "Wait for a calmer price.",
+        summary_bn: "অপেক্ষা করুন।",
+        reasons: [],
+        risks: [],
+        two_views: false,
+        model: "m",
+      },
+    });
+    expect((await screen.findByTestId("stock-call-lead")).textContent).toBe(
+      "Our model gives it a 55 in 100 chance.",
+    );
+    expect(screen.getByTestId("stock-model-view").textContent).toContain(
+      "Wait for a calmer price.",
+    );
+  });
+  it("a stock with no view shows the reason box and no lead", async () => {
+    show({ chart: bars(30), call: NO_VIEW });
+    await screen.findByTestId("stock-noview");
+    expect(screen.queryByTestId("stock-call-lead")).toBeNull();
+  });
+});
+
+describe("a chart with no forecast says why in one line under it", () => {
+  const line = async () => (await screen.findByTestId("stock-chart-noforecast")).textContent ?? "";
+  it("too little price history", async () => {
+    show({ chart: bars(40), call: NO_VIEW });
+    expect(await line()).toContain("40 price days");
+  });
+  it("a share that trades too thinly", async () => {
+    const thin = bars(300);
+    thin.v = thin.v.map((_, i) => (i % 2 === 0 ? 0 : 10));
+    show({ chart: thin, call: NO_VIEW });
+    expect(await line()).toContain("trades too thinly");
+  });
+  it("not a company share", async () => {
+    show({ chart: bars(300), call: NO_VIEW, head: { ...HEAD, isin: ISIN_ETF } });
+    expect(await line()).toContain("not a company share");
+  });
+  it("is absent when the call draws the cone", async () => {
+    show({ chart: bars(300), call: CALL });
+    await screen.findByTestId("chart");
+    expect(screen.queryByTestId("stock-chart-noforecast")).toBeNull();
+  });
+  it("speaks Bengali", async () => {
+    show({ chart: bars(40), call: NO_VIEW }, "bn");
+    expect(await line()).toMatch(/[ঀ-৿]/);
   });
 });

@@ -8,6 +8,9 @@ export const symbolFromUrl = () =>
 /** The phone width, where a stock opens full screen (the same break as stock.css). */
 export const isPhone = () => window.matchMedia?.("(max-width: 700px)").matches ?? false;
 
+/** The width under which a list screen shows the list or the pane, not both (the shell frame's break). */
+export const isNarrow = () => window.matchMedia?.("(max-width: 760px)").matches ?? false;
+
 /** The symbol in the address, kept current when search or a link moves it without a page load. */
 export function useUrlStock(): string {
   const [symbol, setSymbol] = useState(symbolFromUrl);

@@ -6,15 +6,14 @@
 # none the quote refresh already did: it reads the same `recompute` table). It reads the tracked list through the signed door, so it needs the two STOCKPILOT_ variables below. Counts only in its log.
 # Haiku tags only the stories not yet tagged, at most 40 a run (4 calls: `NEWS_TAG_LIMIT`), so at most 96 calls a day from here.
 # It waits in the shared `model-writes` lock (ADR 0021) and never cancels a run: a refresh still pending when the next starts is replaced by it. It never reads production (no curl, no status or check call).
+# Started by the Worker's cron in market hours (api/src/cron.ts, #549), never by a GitHub `schedule:` (it hardly fires); by hand it runs the same way.
 # GitHub Actions minutes are free for a public repository: about 4 minutes a run, about 100 a day.
 name: news
 on:
-  schedule:
-    - cron: "*/15 4-9 * * 1-5"   # 09:30 to 15:15 IST, Monday to Friday
   workflow_dispatch:
     inputs:
       scheduled:
-        description: The time the Worker's cron meant this run to start (ISO, set by the cron; empty by hand or from GitHub's schedule). The run summary prints it beside the start time.
+        description: The time the Worker's cron meant this run to start (ISO, set by the cron; empty by hand). The run summary prints it beside the start time.
         default: ""
 permissions:
   contents: write

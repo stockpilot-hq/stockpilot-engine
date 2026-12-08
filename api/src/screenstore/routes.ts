@@ -2,8 +2,10 @@
 // year. The run pointer is tiny, `no-cache` with an ETag, so a warm open is a 304; an overlay is one bundle at its own pointer, cached 30 s. Owner data
 // (watchlist, holdings) never enters a shared screen: `/api/owner-data` is its own small call and the client filters.
 import {
+  isOwnerScreen,
   isPointerKey,
   isScreenKey,
+  narrowScreen,
   overlayPointerKey,
   RUN_POINTER_KEY,
   screenKey,
@@ -12,6 +14,7 @@ import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
 import { personOf } from "../auth/lib";
 import { readOwner } from "./owner";
+import { readStoredScreen } from "./reader";
 import { screenStoreOf } from "./store";
 
 // What a Job may write: a screen at its run address, the run pointer, an overlay pointer.
@@ -75,6 +78,21 @@ export function screenStoreApp(ctx: Ctx) {
     if (body === null) return c.json({ error: "not found" }, 404);
     return new Response(body, {
       headers: { "content-type": JSON_TYPE, "cache-control": IMMUTABLE },
+    });
+  });
+
+  // A screen narrowed to this owner (Today, Watchlist, marks): the built screen holds every stock the price day priced; this answer holds the
+  // ones this person holds, watches or hid, a few dozen rows, not 5,900. The Worker filters; it composes no public data (ADR 0020).
+  app.get("/api/my/screen/:name", ctx.guard.person, async (c) => {
+    const name = c.req.param("name");
+    if (!isOwnerScreen(name)) return c.json({ error: "not found" }, 404);
+    const [screen, owner] = await Promise.all([
+      readStoredScreen(ctx, name),
+      readOwner(ctx, personOf(c)),
+    ]);
+    if (screen === null) return c.json({ error: "not published yet" }, 404);
+    return c.json(narrowScreen(name, screen, owner), 200, {
+      "cache-control": "private, no-cache",
     });
   });
 

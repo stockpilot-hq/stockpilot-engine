@@ -1,40 +1,51 @@
 import { describe, expect, it } from "vitest";
 import bn from "../words/stock.bn.json";
 import en from "../words/stock.en.json";
-import { LAYERS, layersAvailable } from "./StockChart";
+import { DEFAULT_LAYERS, LAYERS, layersAvailable } from "./StockChart";
 import {
   addDays,
   bandsOf,
-  callFromViews,
+  callFromCall,
   type Ohlc,
   rebased,
   rollingRange,
   viewRange,
 } from "./series";
 
-describe("forecast from published calls", () => {
-  const row = (h: number, lo: number | null, hi: number | null) => ({
-    horizon_days: h,
-    sell_at_once_at: lo,
-    could_rise_to: hi,
+describe("forecast from the stock's call", () => {
+  const call = (low: number | null, likely: number | null, high: number | null) => ({
+    low,
+    likely,
+    high,
   });
-  it("builds a band that starts at the last close, widens and ends at the three-month horizon", () => {
-    const c = callFromViews([row(63, 90, 120), row(126, 80, 140)], 100);
+  it("builds a band that starts at the last close, widens and ends at the call's three-month range", () => {
+    const c = callFromCall(call(90, 104, 120), 100);
     expect(c).not.toBeNull();
     const b = bandsOf(c, "2026-11-27", 100);
     const end = b?.points[b.points.length - 1];
     expect(end?.lo80).toBeCloseTo(90, 0);
+    expect(end?.mid).toBeCloseTo(104, 0);
     expect(end?.hi80).toBeCloseTo(120, 0);
-    expect((end?.time ?? "9") <= "2027-02-26").toBe(true); // 91 days out: the six-month extrapolation is gone
+    expect((end?.time ?? "9") <= "2027-02-26").toBe(true); // 91 days out
     expect(b?.points.length).toBeLessThan(70);
   });
-  it("needs only the three-month row", () => {
-    expect(callFromViews([row(63, 90, 120)], 100)).not.toBeNull();
+  it("takes the middle of the range when the call gives no likely price", () => {
+    const b = bandsOf(callFromCall(call(90, null, 120), 100), "2026-11-27", 100);
+    expect(b?.points[b.points.length - 1]?.mid).toBeCloseTo(105, 0);
   });
-  it("draws nothing when the horizon or a level is missing", () => {
-    expect(callFromViews([row(126, 80, 140)], 100)).toBeNull();
-    expect(callFromViews([row(63, 90, null)], 100)).toBeNull();
-    expect(callFromViews([row(63, 130, 120)], 100)).toBeNull();
+  it("keeps a likely price that sits outside the range inside it", () => {
+    expect(bandsOf(callFromCall(call(90, 130, 120), 100), "2026-11-27", 100)).not.toBeNull();
+  });
+  it("draws nothing when a level is missing or the range is upside down", () => {
+    expect(callFromCall(call(90, 100, null), 100)).toBeNull();
+    expect(callFromCall(call(null, 100, 120), 100)).toBeNull();
+    expect(callFromCall(call(130, 100, 120), 100)).toBeNull();
+  });
+});
+
+describe("what the chart opens with", () => {
+  it("shows the price and the forecast, not the averages or the volume (RULES 21)", () => {
+    expect(DEFAULT_LAYERS).toMatchObject({ vol: false, avg: false, band: true, levels: true });
   });
 });
 

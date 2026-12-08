@@ -134,6 +134,27 @@ it("opens with one screen request and the owner call, and never reads the old pa
   expect(urls.filter((u) => u.startsWith("/api/payload/ideas"))).toEqual([]);
 });
 
+const PARTS = ["name", "symbol", "role", "call", "price", "move", "star"];
+
+it("draws the shared stock row and starts the pane level with the title (#545)", async () => {
+  mount(payload(ranking));
+  await screen.findAllByTestId("stock-row");
+  // #545: the one stock row, and the pane level with the title (it starts where the list column starts)
+  for (const r of screen.getAllByTestId("stock-row")) {
+    expect([...r.querySelectorAll("[data-part]")].map((e) => e.getAttribute("data-part"))).toEqual(
+      PARTS,
+    );
+    expect(r.querySelectorAll(".lline").length).toBeLessThanOrEqual(1);
+  }
+  const frame = document.querySelector(".lp") as HTMLElement;
+  expect(frame.parentElement?.firstElementChild).toBe(frame);
+  expect(frame.firstElementChild?.className).toContain("lp-list");
+  expect(frame.lastElementChild?.className).toContain("lp-pane");
+  expect(screen.getByRole("heading", { level: 1 }).closest(".lp-list")).toBe(
+    frame.firstElementChild,
+  );
+});
+
 it("lists the best stocks by rank with their sentence, the funnel line and the price day", async () => {
   mount(payload(ranking));
   expect(await screen.findByText(/3 of 30 stocks ranked; the rest trade too thinly/)).toBeTruthy();

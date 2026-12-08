@@ -2,7 +2,7 @@
 // (`marks_seen` in the owner-data call). Opening a stock, or "mark all seen", records the newest run seen and refreshes the owner data.
 import { type MarkChange, type MarksSeen, newestRun, unseenMarks } from "@stockpilot/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { readScreenKept } from "../../panekit/readScreen";
+import { readScreenFor } from "../../panekit/readScreen";
 import { OWNER_KEY, useOwnerData } from "../_kit/ownerData";
 
 export type MarkStock = { isin: string; symbol: string; name: string; marks: MarkChange[] };
@@ -32,7 +32,7 @@ export function useUnseenMarks(): MarkChange[] | null {
   const seen = useSeen();
   const screen = useQuery({
     queryKey: ["marks-changes"],
-    queryFn: async () => (await readScreenKept(qc, "marks")).body.sections.changes.items,
+    queryFn: async () => (await readScreenFor(qc, "marks")).body.sections.changes.items,
     retry: false,
   });
   return seen && screen.data ? unseenMarks(screen.data, seen) : null;

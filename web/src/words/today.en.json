@@ -1,7 +1,6 @@
 {
   "title": "Today",
   "heading": "What should we do today?",
-  "market": "How the market looks",
   "holdings": "Stocks held",
   "empty": "Nothing needs doing in the stocks you hold or watch.",
   "callsFrom": "Calls are from {day}.",
@@ -14,23 +13,10 @@
   "secKeepP": "Keep: stocks you hold where nothing says to sell. Leave them be.",
   "secClosest": "Closest to a buy",
   "secClosestP": "Not yours yet, and not a buy today: the five that come closest. Watch these.",
-  "ev.title": "Filings on stocks you hold or watch",
-  "ev.asOf": "Filings up to {day}.",
-  "ev.open": "Open the filing",
-  "ev.more": "Show {n} more",
-  "ev.kind.results": "Results",
-  "ev.kind.board_meeting": "Board meeting",
-  "ev.kind.orders": "Orders",
-  "ev.kind.management": "Management change",
-  "ev.kind.analyst_meet": "Analyst meet",
-  "ev.kind.dividend": "Dividend",
-  "ev.kind.buy_back": "Buy-back",
   "secBuy": "Buy",
   "secBuyP": "Stocks you hold or watch that our model likes most, while there is money left this month.",
   "secTwo": "Two views",
   "secTwoP": "Our model and our numbers disagree on these. Read both before you act.",
   "holdingsAsOf": "Holdings as of {day}.",
-  "noHoldings": "No holdings yet: nothing has been synced from Zerodha.",
-  "marketAsOf": "As of {day}.",
-  "news.title": "In the news"
+  "noHoldings": "No holdings yet: nothing has been synced from Zerodha."
 }

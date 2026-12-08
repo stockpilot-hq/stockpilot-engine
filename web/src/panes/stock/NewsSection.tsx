@@ -4,34 +4,35 @@ import type { NewsStory } from "@stockpilot/contract";
 import { useState } from "react";
 import { plainText, shortDay, stamp } from "../../format";
 import { Bannered } from "../../panekit";
+import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
-import { Sec } from "../_kit/ui";
-import { ImpactLine } from "../market/ImpactLine";
-import { Section } from "./Section";
+import "../market/market.css"; // the meta line and direction chips the list rows use
+import { Section, Titled } from "./Section";
 
 /** Stories shown before the button (the approved pane shows six). */
 const SHOWN = 6;
 
+/** The pane's fuller row (RULES 25): the headline, a meta line (source, time, which way it moves this stock), then why it matters, 2 lines at most. */
 function Story({ n, symbol }: { n: NewsStory; symbol: string }) {
+  const t = useWords();
+  const lang = getLang();
+  const mine = n.stocks.find((x) => x.symbol === symbol);
+  const why = mine ? (lang === "bn" ? mine.why_bn : mine.why_en) : "";
   return (
-    <li className="k-news">
-      <span>
-        <a href={n.link} target="_blank" rel="noreferrer noopener">
-          <b>{plainText(n.title)}</b>
-        </a>
-        <span className="k-note">
-          {" "}
-          {n.source} · {stamp(n.published_at)}
-        </span>
-        {n.stocks
-          .filter((x) => x.symbol === symbol)
-          .map((x) => (
-            <span key={x.symbol} className="k-note k-newsimpact">
-              <br />
-              <ImpactLine x={x} named={false} />
-            </span>
-          ))}
-      </span>
+    <li className="sk-nr">
+      <a className="sk-nt" href={n.link} target="_blank" rel="noreferrer noopener">
+        {plainText(n.title)}
+      </a>
+      <p className="mk-meta">
+        <span>{n.source}</span>
+        <span>{stamp(n.published_at)}</span>
+        {mine ? (
+          <span className={`mk-dir ${mine.direction}`} data-testid="news-impact">
+            {t(`mk.news.dir.${mine.direction}`)}
+          </span>
+        ) : null}
+      </p>
+      {why ? <p className="sk-nw">{why}</p> : null}
     </li>
   );
 }
@@ -43,7 +44,7 @@ function Stories({ stories, symbol }: { stories: NewsStory[]; symbol: string }) 
   const older = stories.length - shown.length;
   return (
     <>
-      <ul className="k-ul k-newslist">
+      <ul className="sk-nl">
         {shown.map((n) => (
           <Story key={n.id} n={n} symbol={symbol} />
         ))}
@@ -60,7 +61,7 @@ function Stories({ stories, symbol }: { stories: NewsStory[]; symbol: string }) 
 function News({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
-    <Sec icon="news" title={t("stock.newsL")}>
+    <Titled title={t("stock.newsH")}>
       <Section
         bare
         id="stock-news"
@@ -89,7 +90,7 @@ function News({ symbol }: { symbol: string }) {
           );
         }}
       </Section>
-    </Sec>
+    </Titled>
   );
 }
 

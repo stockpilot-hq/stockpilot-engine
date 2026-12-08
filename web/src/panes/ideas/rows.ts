@@ -23,7 +23,6 @@ export function ideaRows(r: IdeasRanking, owner: OwnerData): StockView[] {
       price: c.close,
       prev: c.day === null ? null : c.close / (1 + c.day / 100),
       priceOn: r.as_of,
-      spark: [],
     }),
   );
 }

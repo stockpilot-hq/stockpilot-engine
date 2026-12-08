@@ -1,6 +1,6 @@
 """Workflow-triggers gate: every workflow except ci.yml starts only by workflow_dispatch (measure.yml, #415, is held tighter: see _measure_problems; v3.2, #297: Jobs start by hand only until launch, so
 no workflow carries a `schedule`, except morning.yml, v3.3 #384: the 07:40 IST run of Today's Jobs, one schedule plus workflow_dispatch, `contents: write` only, main only,
-and news.yml, v4.1 #446: the 15-minute news refresh in market hours, one schedule plus workflow_dispatch, `contents: write` only, the shared `model-writes` lock, writing overlays through the signed door and never calling run.yml, and quotes.yml, v4.1 #449: the 15-minute live prices, built the same way and needing no model token). No other push, pull_request or other event may start one.
+and, since #549, news.yml (v4.1 #446, the 15-minute news refresh) and quotes.yml (v4.1 #449, the live prices) carry no schedule at all: the Worker's cron dispatches them in market hours; each is workflow_dispatch only, `contents: write` only, holds the shared `model-writes` lock, writes overlays through the signed door and never calls run.yml; quotes needs no model token). No other push, pull_request or other event may start one.
 
 A workflow that ever runs on a `schedule` (or a reusable workflow it calls) never reads production: no `curl`/`wget`, no call to
 the smoke, status or check tools, and no `/api/status` or `/api/checks` route (the Cloudflare read budget).
@@ -26,10 +26,8 @@ EXEMPT = {"ci.yml"}
 MORNING = {"morning.yml"}  # v3.3 #384: the one timer, 07:40 IST: runs the Jobs Today needs and sends their payloads through the ingest door; owner-approved
 MORNING_CRON = "10 2 * * *"  # 07:40 IST
 REUSABLE = {"_job.yml"}  # a reusable workflow starts nothing by itself (none exists now)
-NEWS = {"news.yml"}  # v4.1 #446: the 15-minute news refresh in market hours; owner-approved 6 Dec
-NEWS_CRON = "*/15 4-9 * * 1-5"  # 09:30 to 15:15 IST, Monday to Friday: 24 runs a day
-QUOTES = {"quotes.yml"}  # v4.1 #449: the live prices every 15 minutes in market hours, five minutes after the news refresh starts
-QUOTES_CRON = "5,20,35,50 4-9 * * 1-5"  # 09:35 to 15:20 IST, Monday to Friday: 24 runs a day
+NEWS = {"news.yml"}  # v4.1 #446: the news refresh, every 15 minutes in market hours; dispatched by the Worker cron since #549 (api/src/cron.ts), no GitHub schedule
+QUOTES = {"quotes.yml"}  # v4.1 #449: the live prices, every 15 minutes in market hours, five minutes after the news refresh; dispatched by the Worker cron since #549
 MAIN_GUARD = "refs/heads/main"
 MODEL_LOCK = {"group": "model-writes", "cancel-in-progress": False}  # ADR 0021: the one lock for every workflow that writes the `model` release
 NOT_WRITING = ("--leg", "--plan", "--ensure-releases")  # a platform command with one of these never writes the model release
@@ -76,7 +74,7 @@ def _permission_problems(name, doc, docs):
 
 def _schedule_problems(name, doc):
     if name in MANUAL or name in EXEMPT or name in REUSABLE or name in MORNING or name in NEWS or name in QUOTES:
-        return [f"{name}: a manual workflow has a schedule; Jobs start by hand only (#297), delete its `schedule`"] if _crons(doc) and name in MANUAL else []
+        return [f"{name}: a manual workflow has a schedule; Jobs start by hand only (#297), delete its `schedule`"] if _crons(doc) and (name in MANUAL or name in NEWS or name in QUOTES) else []
     return [f"{name}: not classified; add it to MANUAL in tools/gates/workflow_triggers.py"]
 
 
@@ -108,20 +106,27 @@ def _morning_problems(name, doc, text):
     return _timer_problems(name, doc, text, MORNING_CRON, "07:40 IST")
 
 
-def _refresh_problems(name, doc, text, cron, when, what):
-    """A 15-minute refresh in market hours: its one schedule, no other workflow's stages (its lock is checked with every writer's)."""
-    out = _timer_problems(name, doc, text, cron, when)
+def _refresh_problems(name, doc, text, what):
+    """A 15-minute refresh in market hours, started by the Worker's cron (#549): no GitHub schedule, `contents: write` only, no Cloudflare name, no other workflow's stages (its lock is checked with every writer's)."""
+    out = []
+    if _crons(doc):
+        out.append(f"{name}: has a `schedule`; the Worker's cron dispatches it (api/src/cron.ts), GitHub's own schedule hardly fires (#549)")
+    if doc.get("permissions") != {"contents": "write"}:
+        out.append(f"{name}: top-level `permissions:` must be exactly `contents: write`")
+    hit = MORNING_FORBIDDEN.search(text)
+    if hit:
+        out.append(f"{name}: names a Cloudflare secret or address ({hit.group(0)!r}); a refresh writes only through the signed ingest door")
     if _calls(doc):
         out.append(f"{name}: calls {sorted(_calls(doc))}; {what} does not use another workflow's stages (run.yml)")
     return out
 
 
 def _news_problems(name, doc, text):
-    return _refresh_problems(name, doc, text, NEWS_CRON, "every 15 minutes, 09:30 to 15:15 IST, Monday to Friday", "the news refresh")
+    return _refresh_problems(name, doc, text, "the news refresh")
 
 
 def _quotes_problems(name, doc, text):
-    out = _refresh_problems(name, doc, text, QUOTES_CRON, "every 15 minutes, 09:35 to 15:20 IST, Monday to Friday", "the live prices run")
+    out = _refresh_problems(name, doc, text, "the live prices run")
     if any("models" in str(_env_name(job)) for job in (doc.get("jobs") or {}).values() if isinstance(job, dict)):
         out.append(f"{name}: uses the models environment; the live prices need no model token")
     return out
@@ -234,12 +239,12 @@ def check(files):
             allowed = "schedule and workflow_dispatch"
             problems.extend(_morning_problems(name, doc, text))
         elif name in NEWS:
-            ok = got == {"schedule", "workflow_dispatch"}
-            allowed = "schedule and workflow_dispatch"
+            ok = got == {"workflow_dispatch"}
+            allowed = "workflow_dispatch"
             problems.extend(_news_problems(name, doc, text))
         elif name in QUOTES:
-            ok = got == {"schedule", "workflow_dispatch"}
-            allowed = "schedule and workflow_dispatch"
+            ok = got == {"workflow_dispatch"}
+            allowed = "workflow_dispatch"
             problems.extend(_quotes_problems(name, doc, text))
         elif name in DEPLOY:
             ok = got == {"workflow_run", "workflow_dispatch"}

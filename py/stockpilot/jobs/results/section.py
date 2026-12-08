@@ -70,7 +70,7 @@ def _quarter_sentences(q: dict) -> list[dict]:
     return out
 
 
-def _four_in_a_row(rows: list[dict]) -> list[dict] | None:
+def four_in_a_row(rows: list[dict]) -> list[dict] | None:
     """The newest four quarters when they are consecutive and share the newest one's basis; None otherwise. `rows` is newest first."""
     four = rows[:4]
     if len(four) < 4 or any(r["basis"] != four[0]["basis"] or r["eps"] is None for r in four):
@@ -80,7 +80,7 @@ def _four_in_a_row(rows: list[dict]) -> list[dict] | None:
 
 
 def _valuation(rows: list[dict], close: float, price_on: str) -> tuple[dict | None, list[dict]]:
-    four = _four_in_a_row(rows)
+    four = four_in_a_row(rows)
     if four is None:
         return None, []
     eps = round(sum(r["eps"] for r in four), 2)

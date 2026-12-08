@@ -29,18 +29,7 @@ describe("banner flags", () => {
       isBannered({ ...open, [bannerKey("portfolio", "tax")]: false }, "portfolio", "tax"),
     ).toBe(false);
     for (const parked of ["holding", "similar"]) expect(isBannered({}, "stock", parked)).toBe(true);
-    for (const live of [
-      "head",
-      "chart",
-      "call",
-      "results",
-      "news",
-      "changed",
-      "numbers",
-      "risks",
-      "facts",
-      "filings",
-    ])
+    for (const live of ["head", "chart", "call", "results", "news", "numbers", "filings"])
       expect(isBannered({}, "stock", live)).toBe(false);
   });
   it("Feedback and Marks are live pages, and the Watchlist's added band is no longer parked", () => {

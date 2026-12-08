@@ -113,3 +113,46 @@ def test_a_whole_pass_in_batches_asks_for_each_file_once_and_holds_a_batch_at_a_
     assert rep.ok, rep.error
     assert len(src.calls) == 12  # six indexes and six files, none twice: the work does not grow with the number of batches
     assert rep.rows_written == 6 and rep.coverage == 1.0
+
+
+# ---- a whole-market source in a batched Job (#536): one call per date range for the whole pass, not one per batch ----
+
+def whole_market(window):
+    yield Item("https://all.test/q1", window.end)
+    yield Item("https://all.test/q2", window.end)
+
+
+def scoped_links(fetched, window, symbols):
+    """Names the files of the stocks of this batch only, out of answers that hold every stock."""
+    for raw in fetched["all"]:
+        for symbol, link in json.loads(raw.body).items():
+            if symbol in symbols:
+                yield Item(link, DAY)
+
+
+def whole_job(batch=2):
+    def transform(raw):
+        return [{"url": f.url, "n": len(f.body)} for f in raw["file"]]
+
+    return Job("whole", {"all": Source("all", urls=whole_market, held=True), "pick": Source("pick", symbol_urls=index_url),
+                         "file": Source("file", follow=scoped_links, scoped=True)}, transform,
+               Output(table="whole_t", key=("url",), columns={"url": "string", "n": "int64"}), symbol_batch=batch)
+
+
+def whole_script():
+    out = script()
+    half = {s: f"https://f.test/{s}" for s in SYMBOLS}
+    out["https://all.test/q1"] = [ok(json.dumps({s: half[s] for s in SYMBOLS[:3]}).encode())]
+    out["https://all.test/q2"] = [ok(json.dumps({s: half[s] for s in SYMBOLS[3:]} | {"OTHER": "https://f.test/OTHER"}).encode())]
+    out["https://f.test/OTHER"] = [ok(b"x")]
+    return out
+
+
+def test_a_whole_market_source_is_asked_once_for_all_batches_and_each_batch_reads_only_its_own_stocks(store):
+    src, clock = FakeSource(whole_script()), Clock(1)
+    [rep] = go(store, [whole_job()], src, clock)
+    assert rep.ok, rep.error
+    assert urls(src, "all.test") == ["https://all.test/q1", "https://all.test/q2"]  # three batches, two calls in all
+    assert urls(src, "f.test") == [f"https://f.test/{s}" for s in SYMBOLS]  # the files of the stocks asked for; OTHER's is never fetched
+    assert len(read_table(store, "whole_t")) == 6
+    assert rep.coverage == 1.0

@@ -39,3 +39,21 @@ def test_a_reader_asks_only_for_the_days_it_needs(tmp_path):
     publish_table(s, OUT, [row("2026-12-03"), row("2026-12-04"), row("2026-12-05")])
     assert ModelReader(s).days("said", since="2026-12-04") == ["2026-12-04", "2026-12-05"]
     assert [r["date"].isoformat() for r in read_table(s, "said", since="2026-12-05")] == ["2026-12-05"]
+
+
+PLACEHOLDER = Output(table="said", key=("date", "who"), columns={"date": "date", "who": "string", "what": "string"}, by_date=True, unmade=lambda r: r["what"] == "nothing")
+
+
+def test_a_placeholder_row_is_replaced_by_a_later_real_one(tmp_path):
+    s = DirReleases(tmp_path)
+    publish_table(s, PLACEHOLDER, [row("2026-12-03", "A", "nothing"), row("2026-12-03", "B", "nothing")])
+    publish_table(s, PLACEHOLDER, [row("2026-12-03", "A", "real"), row("2026-12-03", "B", "nothing")])
+    assert {r["who"]: r["what"] for r in read_table(s, "said")} == {"A": "real", "B": "nothing"}
+
+
+def test_a_real_row_is_never_replaced_by_a_rerun_even_by_a_placeholder(tmp_path):
+    s = DirReleases(tmp_path)
+    publish_table(s, PLACEHOLDER, [row("2026-12-03", "A", "real")])
+    publish_table(s, PLACEHOLDER, [row("2026-12-03", "A", "nothing")])
+    publish_table(s, PLACEHOLDER, [row("2026-12-03", "A", "other real")])
+    assert {r["who"]: r["what"] for r in read_table(s, "said")} == {"A": "real"}

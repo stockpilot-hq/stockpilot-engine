@@ -1,49 +1,4 @@
 /* Stock screen, after v2's approved look, on the new tokens. */
-.sk-lp {
-  display: grid;
-  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
-  gap: var(--sp-4);
-  align-items: start;
-}
-.sk-list,
-.sk-pane {
-  background: var(--surface);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-card);
-}
-.sk-list {
-  max-height: calc(100dvh - var(--topbar) - 2 * var(--sp-5));
-  overflow-y: auto;
-  position: sticky;
-  top: calc(var(--topbar) + var(--sp-5));
-}
-.sk-pane {
-  min-width: 0;
-  overflow: clip;
-}
-.sk-back {
-  display: none;
-}
-.sk-qf {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin: var(--sp-3);
-  padding: 0 var(--sp-3);
-  height: 40px;
-  border-radius: var(--r-chip);
-  background: var(--c2);
-  color: var(--text-2);
-}
-.sk-qf input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--text);
-  outline: none;
-}
 .lgh {
   position: sticky;
   top: 0;
@@ -117,135 +72,15 @@
   background: var(--v);
   color: var(--on-verdict);
 }
-.lrow {
-  display: grid;
-  grid-template-columns: 58px minmax(0, 1fr) 54px 76px;
-  gap: var(--sp-2);
-  align-items: center;
-  min-height: 62px;
-  padding: 8px 12px 8px 14px;
-  border-bottom: 1px solid var(--line-2);
-  cursor: pointer;
-  box-shadow: inset 4px 0 0 var(--v);
-  outline-offset: -2px;
-}
-.lrow .chip {
-  width: 58px;
-  padding: 0 4px;
-}
-.lrow:hover {
-  background: var(--c1);
-}
-.lrow[aria-current="true"] {
-  background: var(--selected);
-}
-.lrow:focus-visible {
-  outline: 2px solid var(--primary);
-}
-.lm {
-  display: grid;
-  min-width: 0;
-}
-.lm b {
-  font-size: var(--fs-body);
-}
-.ls {
-  font-size: var(--fs-note);
-  color: var(--text-2);
-}
+/* The list row, two lines (the approved card header): name, call chip, the model's read, price and day move; under it the code and the meta. */
+/* Each line is the words on the left (they wrap among themselves) and what is read at a glance on the right (it never wraps). */
+/* The model's read: one pill that never wraps inside itself. */
 .trunc {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lspc svg.sp {
-  width: 54px;
-  height: 28px;
-  display: block;
-}
-svg.sp path.l {
-  fill: none;
-  stroke-width: 1.6;
-  stroke-linejoin: round;
-}
-svg.sp.up path.l {
-  stroke: var(--gain);
-}
-svg.sp.up path.a {
-  fill: color-mix(in srgb, var(--gain) 16%, transparent);
-}
-svg.sp.dn path.l {
-  stroke: var(--loss);
-}
-svg.sp.dn path.a {
-  fill: color-mix(in srgb, var(--loss) 16%, transparent);
-}
-.lr {
-  display: grid;
-  justify-items: end;
-  gap: 3px;
-  font-weight: 700;
-  font-size: var(--fs-cell);
-}
-.sk-mt {
-  display: grid;
-  justify-items: end;
-  gap: 2px;
-  width: 100%;
-}
-.sk-mtr {
-  position: relative;
-  width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in oklab, var(--loss) 70%, var(--c3)),
-    var(--c3) 50%,
-    color-mix(in oklab, var(--gain) 70%, var(--c3))
-  );
-}
-.sk-mtr i {
-  position: absolute;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  margin: -5px 0 0 -5px;
-  border-radius: 50%;
-  background: var(--text);
-  box-shadow: 0 0 0 2px var(--surface);
-}
-.sk-mw {
-  font-size: var(--fs-note);
-  font-weight: 600;
-  color: var(--text-2);
-}
 /* detail */
-.sk-head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  align-items: flex-start;
-  padding: var(--sp-5) var(--sp-5) var(--sp-3);
-}
-.sk-hl h2 {
-  margin: 6px 0 2px;
-  font-size: 1.75rem;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
-  font-weight: 800;
-  overflow-wrap: anywhere;
-}
-.sk-hr {
-  text-align: right;
-  flex: none;
-}
-.sk-hr .px {
-  margin: 0;
-  font-size: 2.125rem;
-  font-weight: 800;
-  line-height: 1.1;
-}
 .sk-pl {
   margin: 2px 0 0;
   font-size: var(--fs-body);
@@ -436,6 +271,71 @@ svg.sp.dn path.a {
 .sk-readout:empty {
   display: none;
 }
+/* Our trades: one small dot per trade day on the price line (a roomy tap target around it), and a tooltip with a line per trade. */
+.sk-dot {
+  position: absolute;
+  z-index: 4;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.sk-dot i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--gain);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+.sk-dot[data-kind="sell"] i {
+  background: var(--loss);
+}
+.sk-dot[data-kind="both"] i {
+  background: linear-gradient(90deg, var(--gain) 50%, var(--loss) 50%);
+}
+.sk-dot:hover i,
+.sk-dot:focus-visible i {
+  transform: scale(1.5);
+}
+.sk-tip {
+  position: absolute;
+  z-index: 6;
+  width: max-content;
+  left: clamp(min(11rem, 50%), var(--x), max(calc(100% - 11rem), 50%));
+  max-width: min(22rem, calc(100% - 2rem));
+  transform: translate(-50%, 1rem);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 10px 28px var(--shadow);
+  font-size: var(--fs-note);
+  pointer-events: none;
+}
+.sk-tip[data-below="off"] {
+  transform: translate(-50%, calc(-100% - 1rem));
+}
+.sk-tip ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.375rem;
+}
+.sk-tip li {
+  font-weight: 600;
+}
+.sk-tip li.up {
+  color: var(--gain);
+}
+.sk-tip li.dn {
+  color: var(--loss);
+}
 .sk-legend {
   border: 0;
   padding: 0;
@@ -480,46 +380,6 @@ svg.sp.dn path.a {
   }
 }
 @media (max-width: 700px) {
-  .sk-lp {
-    display: block;
-  }
-  .sk-list {
-    position: static;
-    max-height: none;
-    overflow: visible;
-  }
-  .sk-pane {
-    display: none;
-  }
-  .sk-lp[data-full="pane"] .sk-list {
-    display: none;
-  }
-  .sk-lp[data-full="pane"] .sk-pane {
-    display: block;
-  }
-  .sk-back {
-    display: inline-flex;
-    margin: var(--sp-3);
-    padding: 8px 12px;
-    border: 0;
-    background: none;
-    color: var(--primary);
-    font: 700 0.9rem var(--font);
-  }
-  .lspc {
-    display: none;
-  }
-  .lrow {
-    grid-template-columns: 58px minmax(0, 1fr) 76px;
-  }
-  .sk-head {
-    flex-direction: column;
-    gap: 8px;
-    padding: var(--sp-4) var(--sp-4) var(--sp-2);
-  }
-  .sk-hr {
-    text-align: left;
-  }
   .sk-acts,
   .sk-sec {
     padding-left: var(--sp-4);
@@ -531,6 +391,11 @@ svg.sp.dn path.a {
   .sk-tr {
     margin-left: 0;
   }
+  /* the layers button sits mid-row on a phone, so the menu opens to its right instead of past the left edge */
+  .sk-menu {
+    right: auto;
+    left: 0;
+  }
 }
 @media (max-width: 700px) {
   .sk-readout {
@@ -539,29 +404,8 @@ svg.sp.dn path.a {
     max-width: calc(100% - 16px);
   }
 }
-.sk-list .lrow {
-  width: 100%;
-  text-align: left;
-  border: 0;
-  border-bottom: 1px solid var(--line-2);
-  border-radius: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-}
-.sk-list .lrow:hover {
-  background: var(--c1);
-}
-.sk-list .lrow[aria-current="true"] {
-  background: var(--selected);
-}
 
 /* The pane is a stack of separate cards, each with its own heading. */
-.sk-pane {
-  background: transparent;
-  border: 0;
-  overflow: visible;
-}
 .sk {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -633,22 +477,6 @@ svg.sp.dn path.a {
 }
 
 /* Key numbers and facts: figures in a grid that is two or three across on a desktop and one on a phone. */
-.sk-nums {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--sp-4);
-  margin: var(--sp-3) 0;
-}
-.sk-num dt {
-  color: var(--text-2);
-  font-size: var(--fs-note);
-}
-.sk-num dd {
-  margin: 0;
-}
-.sk-num .note {
-  margin: 0;
-}
 
 /* The numbers grid (N2): three blocks side by side, one under 700px. Rows are 26px: label, range bar, right-aligned value. */
 .nk3 {
@@ -823,4 +651,262 @@ svg.sp.dn path.a {
   padding: 0;
   list-style: none;
   font-size: var(--fs-note);
+}
+
+/* ===== The approved pane (N2, RULES 19-23): one flat surface, hairlines between its parts. Widths are the pane's own, not the screen's:
+   the app's side rail takes room the prototype's pane does not lose, so "one column under 700px" is read off the pane. ===== */
+.sk {
+  display: block;
+  container: sk / inline-size;
+}
+.sk-top {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+.sk > .sk-sec,
+.sk-low > .sk-sec {
+  border: 0;
+  border-top: 1px solid var(--line-2);
+  border-radius: 0;
+  background: none;
+  padding: var(--sp-3) 0;
+  gap: var(--sp-1);
+  overflow: visible;
+}
+.sk-sec > h3,
+.sk-ct {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-section);
+  line-height: 20px;
+  font-weight: 600;
+}
+.sk-ct {
+  margin: 0 var(--sp-2) 0 0;
+}
+
+/* Header (RULES 19): name 20px/700, role chip, symbol, price 24px/700 and change on the right; then the verdict chip and the call, one line. */
+.sk-ph {
+  padding: 0 0 var(--sp-2);
+}
+.sk-ph1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.sk-ph h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.sk-sx {
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.sk-sp {
+  flex: 1 1 0;
+}
+.sk-price {
+  font-size: 1.5rem;
+  line-height: 28px;
+  font-weight: 700;
+}
+.sk-pmv {
+  font-size: var(--fs-cell);
+  font-weight: 600;
+}
+.sk-ph2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: 6px;
+  min-width: 0;
+}
+.sk-ph2 .lchip.call {
+  font-size: var(--fs-cell);
+  padding: 2px 12px;
+}
+.sk-callsum {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--fs-body);
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sk-ph .sk-pl {
+  margin: 4px 0 0;
+  font-size: var(--fs-note);
+}
+.sk-acts {
+  padding: 0 0 var(--sp-2);
+}
+.sk-acts .sk-btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: var(--fs-cell);
+}
+
+/* Chart (RULES 21): 260px tall from 1200px, 240px otherwise; the paragraph under it is 14px muted. */
+.sk-chart {
+  gap: var(--sp-2);
+}
+.sk-cv {
+  height: 240px;
+}
+@media (min-width: 1200px) {
+  .sk-cv {
+    height: 260px;
+  }
+}
+.sk-say {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 20px;
+  color: var(--text-2);
+}
+
+/* Numbers (RULES 23): three columns, 26px rows; a label that does not fit wraps to two lines, it is never cut off. */
+.nk3 {
+  gap: var(--sp-1) var(--sp-4);
+}
+@container sk (max-width: 640px) {
+  .nk3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kb h4 {
+  margin: 0 0 2px;
+  padding: 2px 0 5px;
+  border-bottom: 1px solid var(--line);
+  font-variant: small-caps;
+  text-transform: lowercase;
+  letter-spacing: 0.07em;
+  font-size: var(--fs-cell);
+  font-weight: 700;
+  color: var(--text-2);
+}
+.kr {
+  grid-template-columns: minmax(0, 1fr) 36px auto;
+  gap: 6px;
+  height: 26px;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-cell);
+}
+.kr .lb {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  line-height: 13px;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.kr .vv {
+  font-weight: 600;
+}
+.kmiss {
+  line-height: 17px;
+}
+
+/* Two columns under the numbers (RULES 20); one under 640px of pane. Titles 15px/600, body 14px/20px, Our view's lead 16px/24px/600 (RULES 22). */
+.sk-low {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--sp-4);
+  border-top: 1px solid var(--line-2);
+}
+@container sk (max-width: 640px) {
+  .sk-low {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sk-low > .sk-sec {
+  border-top: 0;
+}
+@container sk (max-width: 640px) {
+  .sk-low > .sk-sec + .sk-sec {
+    border-top: 1px solid var(--line-2);
+  }
+}
+.sk-lead {
+  margin: 0 0 var(--sp-1);
+  font-size: 1rem;
+  line-height: 24px;
+  font-weight: 600;
+}
+.k-call p,
+.k-call .k-ul,
+.sk-low .pane-state,
+.sk-noview p {
+  font-size: var(--fs-body);
+  line-height: 20px;
+}
+.k-call > p {
+  margin: var(--sp-1) 0 0;
+}
+.k-call .note,
+.k-call .k-note {
+  font-size: var(--fs-note);
+  line-height: 16px;
+}
+
+/* News in the pane (RULES 25): headline, meta line, then why it matters in 2 lines at most. */
+.sk-nl {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sk-nr {
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--line-2);
+}
+.sk-nr:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.sk-nt {
+  font-size: var(--fs-body);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+.sk-nt:hover {
+  text-decoration: underline;
+}
+.sk-nr .mk-meta {
+  margin-top: 2px;
+  line-height: 16px;
+}
+.sk-nw {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin: 4px 0 0;
+  font-size: var(--fs-cell);
+  line-height: 18px;
+  color: var(--text-2);
+}
+
+/* No view (RULES 26): a warm box with the reason, a rail on the left. */
+.sk-noview {
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
+  box-shadow: inset 4px 0 0 var(--warn);
+}
+.sk-acts .sk-btn {
+  padding: 0 10px;
+  font-size: var(--fs-note);
+  font-weight: 600;
 }

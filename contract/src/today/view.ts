@@ -96,6 +96,7 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     symbol: s.symbol,
     name: s.name,
     action,
+    verdict: s.verdict ?? null,
     chance,
     held: lens.heldQuantity(s) !== null,
     price: s.price,
@@ -135,6 +136,39 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     two_views: twoViews,
     line: made.line,
   };
+}
+
+const ACTION_WORD = { sell: "Sell", trim: "Trim", buy: "Buy" } as const;
+
+/** The one call word of a stock, wherever it appears (a Today row, a list row, its pane, "What changed"): the portfolio rule's word when a rule
+ * acts on it (`action` is sell, trim or buy: Sell on a broken stop, Trim for size, Buy), else the call's own word (null with no call). */
+export function callWord(
+  action: TodayCall["action"] | TodayListed["action"] | null | undefined,
+  verdict: string | null | undefined,
+): string | null {
+  if (action === "sell" || action === "trim" || action === "buy") return ACTION_WORD[action];
+  return verdict && verdict !== "No view yet" ? verdict : null;
+}
+
+/** `callWord` for one symbol of a list, with the rule's why: what the stock's pane shows. */
+export function shownCall(
+  list: readonly StockListRow[],
+  owner: OwnerData,
+  symbol: string,
+): { word: string | null; why: TodayCall["why"] | null } {
+  const acted = ruleCalls(list, owner).get(symbol);
+  if (acted) return acted;
+  return { word: callWord(null, list.find((s) => s.symbol === symbol)?.verdict), why: null };
+}
+
+/** The stocks a portfolio rule acts on (Sell, Trim, Buy), by symbol, with the rule's word and why: what `shownCall` reads, made once for a whole list. */
+export function ruleCalls(list: readonly StockListRow[], owner: OwnerData) {
+  return new Map(
+    todayCalls(list, owner).calls.map((c) => [
+      c.symbol,
+      { word: callWord(c.action, null) as string, why: c.why },
+    ]),
+  );
 }
 
 /** The filings that touch a held or watched stock, in the order the screen gives them (newest first). */

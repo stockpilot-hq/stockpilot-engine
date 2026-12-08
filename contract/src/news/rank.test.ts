@@ -1,12 +1,12 @@
 // News ranking, the browser's half (#445): closeness (holding 4, watchlist 3, sector 2) joined to what the Job published on each story
-// (weight, agreement, fade), the three sections of Market & News, and Today's "In the news". Pure: stories and the owner's data in,
+// (weight, agreement, fade), the three sections of Market & News. Pure: stories and the owner's data in,
 // order out. The Job's half is py/tests/jobs/test_news_rank.py.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MarketNews, type NewsStory, type StoryStock } from "../payload/payload";
 import type { OwnerData } from "../screens/screens";
-import { inTheNews, newsSections, rankNews } from "./rank";
+import { newsSections, rankNews } from "./rank";
 
 const owner = (over: Partial<OwnerData> = {}): OwnerData => ({
   watch: [],
@@ -189,37 +189,6 @@ describe("Market & News sections", () => {
   });
 });
 
-describe("Today, in the news", () => {
-  it("lists the held and watched stocks that have a story, best story first, at most 12", () => {
-    const symbols = Array.from({ length: 15 }, (_, i) => `S${String(i).padStart(2, "0")}`);
-    const stories = symbols.map((s, i) =>
-      story(`n${i}`, { weight: 1, source_count: i + 1, stocks: [stock(s)] }),
-    );
-    const rows = inTheNews(news(stories), holds(...symbols));
-    expect(rows).toHaveLength(12);
-    expect(rows.map((r) => r.symbol)).toEqual(symbols.slice(3).reverse());
-  });
-
-  it("shows each stock once, with its best story, and a holding before a watched stock of the same story", () => {
-    const stories = [
-      story("small", { weight: 1, stocks: [stock("AAA")] }),
-      story("big", { weight: 3, stocks: [stock("AAA"), stock("BBB")] }),
-    ];
-    const rows = inTheNews(news(stories), both(["AAA"], ["BBB"]));
-    expect(rows.map((r) => [r.symbol, r.closeness, r.story.id])).toEqual([
-      ["AAA", "holding", "big"],
-      ["BBB", "watchlist", "big"],
-    ]);
-    expect(rows[0]?.stock.direction).toBe("good");
-  });
-
-  it("holds no stock the owner neither holds nor watches, and no sector-only story", () => {
-    const stories = [story("a", { stocks: [stock("ZZZ")] }), story("b", { sector: "Banks" })];
-    expect(inTheNews(news(stories, { Banks: ["AAA"] }), holds("AAA"))).toEqual([]);
-    expect(inTheNews(undefined, holds("AAA"))).toEqual([]);
-  });
-});
-
 describe("on a recorded run of the news_tag Job", () => {
   // The numbers are what the Job published on the recorded events (kinds, agreement, fade, sectors, regions); names, links and
   // reasons are replaced by placeholders. 28 stories: 12 name stocks, 6 are world stories, 10 are Indian stories naming none.
@@ -268,11 +237,5 @@ describe("on a recorded run of the news_tag Job", () => {
     const off = rankNews([story], owner(), {})[0]?.score as number;
     const on = rankNews([story], owner({ held: [holding(ourStock)] }), {})[0]?.score as number;
     expect(on / off).toBeCloseTo(4);
-  });
-
-  it("lists in the news only the stocks we hold or watch", () => {
-    const rows = inTheNews(recorded, mine);
-    expect(rows.map((r) => r.symbol)).toEqual([ourStock.symbol]);
-    expect(rows[0]?.closeness).toBe("holding");
   });
 });

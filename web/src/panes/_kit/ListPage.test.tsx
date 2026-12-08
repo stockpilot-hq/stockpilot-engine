@@ -39,7 +39,6 @@ const stock = (n: number, over: Partial<StockView> = {}): StockView => ({
   price: 100 + n,
   prev: 100 + n,
   priceOn: "2026-12-03",
-  spark: [],
   ...over,
 });
 
@@ -77,7 +76,7 @@ function mount(rows: StockView[], extra: Record<string, unknown> = {}) {
 const list = () => screen.getByRole("navigation", { name: "Test list" });
 const current = () => within(list()).getAllByRole("button", { current: true });
 const press = (key: string) => fireEvent.keyDown(window, { key });
-const page = () => document.querySelector(".sk-lp")?.getAttribute("data-full");
+const page = () => document.querySelector(".lp")?.getAttribute("data-open");
 
 it("selects the top row on open", async () => {
   mount([stock(1), stock(2), stock(3)]);

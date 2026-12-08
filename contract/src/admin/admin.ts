@@ -53,28 +53,6 @@ export const AdminOverview = z.object({
 });
 export type AdminOverview = z.infer<typeof AdminOverview>;
 
-/** An ask's GitHub ticket as the Admin board shows it: title, open or closed, its pull request and the checks on it. */
-export const AdminTicket = z.object({
-  ticket: z.number().int().positive(),
-  title: z.string(),
-  state: z.enum(["open", "closed"]),
-  pr: z
-    .object({
-      number: z.number().int().positive(),
-      url: z.string(),
-      state: z.enum(["open", "merged", "closed"]),
-      checks: z.enum(["passing", "failing", "pending", "none"]),
-    })
-    .nullable(),
-});
-export type AdminTicket = z.infer<typeof AdminTicket>;
-export const AdminTickets = z.object({
-  tickets: z.array(AdminTicket),
-  /** False when GitHub could not be asked (no bot key, or an error): the board shows only the ticket number. */
-  available: z.boolean(),
-});
-export type AdminTickets = z.infer<typeof AdminTickets>;
-
 /** One day's use of a free-tier quota. */
 export const LimitMeter = z.object({ used: z.number(), limit: z.number() });
 /**

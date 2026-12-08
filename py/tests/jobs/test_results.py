@@ -7,7 +7,7 @@ import io
 
 import pyarrow.parquet as pq
 import pytest
-from helpers import REAL_ENV
+from helpers import REAL_ENV, real_transport
 from stockpilot.jobs import master, prices_nse, results
 from stockpilot.jobs.results import section, xbrl
 from stockpilot.platform import Job, run
@@ -157,8 +157,15 @@ START, END = "2024-12-03", "2026-12-03"
 def run_results(tmp_path_factory):
     store = DirReleases(tmp_path_factory.mktemp("results"))
     mods = dict(prices_nse=prices_nse, master=master, results=results)  # the section reads the prices the Job runs after
-    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=START, end=END, symbols=SYMBOLS, sleep=lambda s: None)
+    asked: list[str] = []
+
+    def counting(req):
+        asked.append(req.url)
+        return real_transport()(req)
+
+    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env={}, start=START, end=END, symbols=SYMBOLS, sleep=lambda s: None, transport=counting)
     rep = next(r for r in reports if r.name == "results")
+    rep.asked = asked
     rows = pq.read_table(io.BytesIO(store.get("model", "results.parquet"))).to_pylist()
     return store, rep, {(r["symbol"], r["period_end"].isoformat()): r for r in rows}, rows
 
@@ -169,15 +176,15 @@ def test_every_quarter_the_indexes_name_becomes_one_row_per_stock_and_period(run
     assert len(rows) == rep.rows_written == len(by)  # one row per stock and period
     for symbol in SYMBOLS:
         periods = sorted(p for s, p in by if s == symbol)
-        assert periods[0] <= "2019-03-31" and periods[-1] == "2026-09-30", symbol  # the old index reaches back, the integrated filing to the newest quarter
+        assert periods[0] <= "2020-12-31" and periods[-1] == "2026-09-30", symbol  # the old index reaches back six years, the integrated filing to the newest quarter
     assert rep.coverage == 1.0
 
 
 def test_an_old_index_bank_filing_reads_income_profit_and_eps_in_crore(run_results):
     _, _, by, _ = run_results
-    q = by[("HDFCBANK", "2019-06-30")]
-    assert (q["revenue_cr"], q["profit_cr"], q["pbt_cr"], q["eps"]) == (34324.45, 5690.8, 8834.83, 20.8)
-    assert q["basis"] == "consolidated" and q["filed_on"].isoformat() == "2019-09-09"  # the index's broadcast day of that filing
+    q = by[("HDFCBANK", "2021-06-30")]
+    assert (q["revenue_cr"], q["profit_cr"], q["pbt_cr"], q["eps"]) == (38933.63, 7940.28, 10641.91, 14.4)  # read off the recorded filing
+    assert q["basis"] == "consolidated" and q["filed_on"].isoformat() == "2021-07-19"  # the index's broadcast day of that filing
 
 
 def test_a_quarter_filed_with_the_annual_figures_reads_the_quarter_not_the_year(run_results):
@@ -194,7 +201,7 @@ def test_an_integrated_filing_reads_the_same_way(run_results):
 
 def test_the_report_names_the_earliest_quarter_each_source_gave(run_results):
     _, rep, _, _ = run_results
-    assert set(rep.earliest) == {"x1", "if", "if_pages", "xbrl"} and rep.earliest["xbrl"] <= "2019-06-30"
+    assert set(rep.earliest) == {"x1", "if", "if_pages", "xbrl"} and rep.earliest["xbrl"] <= "2020-12-31"
     assert "earliest day:" in render([rep])
 
 
@@ -210,9 +217,64 @@ def test_a_filing_with_no_quarter_context_is_skipped_not_a_failure():
     assert xbrl.read_quarter(b"not xml", "2025-06-30") is None
 
 
-def test_the_index_urls_carry_the_stock_and_the_window():
-    [x1] = results.SOURCES[0].items(Window(START, END), ["M&M"])
-    assert x1.url == "https://www.nseindia.in/api/corporates-financial-results?index=equities&symbol=M%26M&period=Quarterly"
+def test_the_old_index_is_asked_by_date_range_for_the_whole_market_not_once_a_stock():
+    urls = [i.url for i in results.SOURCES[0].items(Window(START, END), ["M&M", "TCS"])]
+    assert urls[0] == ("https://www.nseindia.in/api/corporates-financial-results?index=equities&period=Quarterly"
+                       "&from_date=05-10-2020&to_date=31-10-2020")  # six years and a bit back from the run's end, month by month
+    assert urls[-1].endswith("from_date=01-12-2024&to_date=31-12-2024")  # and no further than the index goes
+    assert len(urls) == 51 and not any("symbol=" in u for u in urls)  # 51 calls for every stock, against one a stock
+    assert results.SOURCES[0].held  # a batched run asks them once, not once a batch
+
+
+def test_the_integrated_filing_index_is_still_asked_a_stock_at_a_time():
     [if1] = results.SOURCES[1].items(Window(START, END), ["TCS"])
     assert if1.url == ("https://www.nseindia.in/api/integrated-filing-results?index=equities&symbol=TCS"
                        "&from_date=03-12-2024&to_date=03-12-2026&period_ended=all")
+
+
+def test_a_run_asks_the_old_index_51_times_in_all_and_never_by_stock(run_results):
+    _, rep, _, _ = run_results
+    x1 = [u for u in rep.asked if "corporates-financial-results" in u]
+    assert len(x1) == 51 and not any("symbol=" in u for u in x1)
+
+
+def test_the_xbrl_files_fetched_are_those_of_the_stocks_asked_for(run_results):
+    _, rep, by, _ = run_results
+    assert {s for s, _ in by} == set(SYMBOLS)  # the range answers hold 30 stocks; only these five's files were read
+    assert len([u for u in rep.asked if "corporate/xbrl" in u]) <= len(by) + 5
+
+
+# ---- the figures a company's value is worked out from (#535): share count, book value, debt and costs, read off the same filing ----
+
+RELIANCE_XBRL = "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1750537_30102026093254_WEB.xml"  # the consolidated filing of the Sep 2026 quarter
+RELIANCE_Q1_XBRL = "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1695741_17072026075004_WEB.xml"  # the Jun 2026 quarter: no balance sheet
+
+
+def recorded(url):
+    from helpers import REAL
+    from stockpilot.platform.client import Request, replay_transport
+
+    return replay_transport(REAL)(Request(url)).body
+
+
+def test_a_filing_gives_share_capital_face_value_book_value_debt_and_costs_in_crore():
+    q = xbrl.read_quarter(recorded(RELIANCE_XBRL), "2026-09-30")
+    assert (q["paid_up_cr"], q["face_value"]) == (13533.0, 10.0)  # 1,353.3 crore shares of Rs 10
+    assert q["equity_cr"] == 944404.0  # equity of the owners of the parent, not the minorities' share
+    assert q["borrowings_cr"] == 384952.0  # long-term and short-term borrowings added
+    assert (q["expenses_cr"], q["finance_costs_cr"]) == (300041.0, 8481.0)
+
+
+def test_a_quarter_filed_without_a_balance_sheet_has_the_share_capital_and_no_book_value():
+    q = xbrl.read_quarter(recorded(RELIANCE_Q1_XBRL), "2026-06-30")
+    assert (q["paid_up_cr"], q["face_value"]) == (13533.0, 10.0)
+    assert q["equity_cr"] is None and q["borrowings_cr"] is None  # absent is None, never zero
+
+
+def test_the_results_table_keeps_those_figures_for_every_quarter(real_run):
+    store, _ = real_run
+    last = quarters(store, "RELIANCE")[-1]
+    assert str(last["period_end"]) == "2026-09-30"
+    assert (last["paid_up_cr"], last["face_value"], last["equity_cr"], last["borrowings_cr"]) == (13533.0, 10.0, 944404.0, 384952.0)
+    june = {str(q["period_end"]): q for q in quarters(store, "RELIANCE")}["2026-06-30"]
+    assert june["paid_up_cr"] == 13533.0 and june["equity_cr"] is None

@@ -1,5 +1,6 @@
 # The results run (v4 #518): dispatched by the Worker's cron (17:00 IST (11:30 UTC, after the 15:30 close) daily in a results season, Saturday otherwise; `api/src/cron.ts` is the one schedule), never by a GitHub `schedule:`.
-# It runs the `results` group of config/jobs.json and sends its payloads through the signed ingest door (its filings are the owner's private data: the run prints counts only). By hand it takes no input.
+# It runs the `results` group of config/jobs.json (the `results` Job, then `fundamentals`, which works the company figures out from its filings, #535) and sends its payloads through the signed ingest door (its filings are the owner's private data: the run prints counts only). By hand it takes no input.
+# The first pass over every stock is about 3 hours (#536: the old index by date range, the integrated filing a stock at a time at 1.1 s, about 60,000 XBRL files at 0.1 s), so the boxes below fit one pass in one or two runs; the Job saves its progress per batch of 50 stocks and a run out of time resumes after the last. A steady-state run is far shorter. A long run holds the `model-writes` lock the whole time: dispatch the first pass after the close, never before the morning run.
 # One platform run, built like morning.yml: the shared `model-writes` lock (ADR 0021), never cancelling. It needs no model token (no `models`
 # environment) and never reads production (no curl, no status or check call).
 name: results
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   results:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 215
     if: github.ref == 'refs/heads/main'
     env:
       GITHUB_TOKEN: ${{ github.token }}
@@ -34,8 +35,8 @@ jobs:
           cache-dependency-glob: py/uv.lock
       - run: uv sync --frozen --project py
       - uses: ./.github/actions/contract
-      # The time boxes as in the morning run: a Job past 60 minutes is failed as timed out and the rest go on; the run past 90 dumps every stack and exits non-zero.
+      # The time boxes: a Job past 190 minutes is failed as timed out and the rest go on; the run past 200 dumps every stack and exits non-zero.
       - name: Run the Jobs
         shell: bash
-        timeout-minutes: 100
-        run: uv run --frozen --project py python -m stockpilot.platform --scheduled "${SCHEDULED}" --jobs "${JOBS}" --job-minutes 60 --run-minutes 90 | tee -a "$GITHUB_STEP_SUMMARY"
+        timeout-minutes: 210
+        run: uv run --frozen --project py python -m stockpilot.platform --scheduled "${SCHEDULED}" --jobs "${JOBS}" --job-minutes 190 --run-minutes 200 | tee -a "$GITHUB_STEP_SUMMARY"

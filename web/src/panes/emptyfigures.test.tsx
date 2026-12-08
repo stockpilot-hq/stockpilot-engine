@@ -113,7 +113,6 @@ describe("list table", () => {
     price: null,
     prev: null,
     priceOn: null,
-    spark: [],
     ...o,
   });
   it("names why chance, price, today's move and sector are empty", () => {
@@ -217,13 +216,10 @@ describe("stock pane", () => {
       ],
     },
   };
-  it("the call levels say why a figure is empty", async () => {
+  it("a call with no levels leaves no dash where a figure is empty", async () => {
     serve(routes);
     view(<StockDetail symbol="demo" />);
-    const levels = await screen.findByText("It could rise to");
-    expect(bare(levels.parentElement?.querySelector("dd") as HTMLElement)).toBe(
-      "not available yet",
-    );
+    await screen.findByTestId("stock-call");
     expect(document.body.textContent).not.toContain("—");
   });
   it("Bengali has every new word", async () => {

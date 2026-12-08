@@ -10,7 +10,7 @@ import {
 } from "@stockpilot/contract";
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
-import { dayMove, pct, shortDay } from "../../format";
+import { pct, shortDay } from "../../format";
 import { Pane, useFlags } from "../../panekit";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";
@@ -19,9 +19,8 @@ import { useOwnerData } from "../_kit/ownerData";
 import { Toast } from "../_kit/Toast";
 import type { Verdict } from "../_kit/types";
 import { useWatch, watch } from "../_kit/watch";
-import { fundRows, SORTS, type Sort, sortRows, watchedRows } from "./rows";
-import "./watchlist.css";
 import { meta } from "./meta";
+import { fundRows, SORTS, type Sort, sortRows, watchedRows } from "./rows";
 
 function Hidden({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
   const t = useWords();
@@ -154,34 +153,20 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
         groupOrder={["sell", "weak", "buy", "keep", "watch", "none"] satisfies (Verdict | "none")[]}
         empty={t("v3.watchEmpty")}
         tableCols={["sector", "delivery"]}
-        rowExtra={(s) => {
-          const day = dayMove(s.price, s.prev);
-          const quote =
-            s.price === null ? null : (
-              <p className="k-note wl-quote" data-testid="wl-quote">
-                {day === null ? null : (
-                  <>
-                    {t("watchlist.today")} <b className={day >= 0 ? "up" : "dn"}>{pct(day)}</b>
-                    {" · "}
-                  </>
-                )}
-                {s.delivery == null
-                  ? null
-                  : `${t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1))} · `}
-                {s.rank == null ? null : `${t("watchlist.rank").replace("{n}", String(s.rank))} · `}
-                {shortDay(s.priceOn)}
-              </p>
-            );
+        // The one line under a row: delivery and rank, then the day added when the owner has switched that on (the price day is in the page's
+        // own "Prices are the close of ..." line).
+        lineOf={(s) => {
           const addedOn = showAdded ? added.get(s.id) : undefined;
-          if (!addedOn) return quote;
-          return (
-            <>
-              {quote}
-              <p className="k-note wl-added" data-testid="wl-added">
-                {t("watchlist.added").replace("{day}", shortDay(addedOn))}
-              </p>
-            </>
-          );
+          const parts = [
+            s.price === null || s.delivery == null
+              ? null
+              : t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1)),
+            s.price === null || s.rank == null
+              ? null
+              : t("watchlist.rank").replace("{n}", String(s.rank)),
+            addedOn ? t("watchlist.added").replace("{day}", shortDay(addedOn)) : null,
+          ].filter(Boolean);
+          return parts.length ? <span data-testid="wl-quote">{parts.join(" \u00b7 ")}</span> : null;
         }}
       />
       <Funds owner={owner} />

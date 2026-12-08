@@ -30,16 +30,6 @@ const HEAD = {
   prev_close: 98,
   delivery_pct: null,
 };
-const VALUATION = {
-  as_of: "2026-12-07",
-  symbol: "DEMO",
-  pe: 24,
-  own: { median: 15, years: 4.7, points: 20 },
-  sector: { name: "Industrials", median: 12, peers: 40 },
-  vs_own: "above",
-  vs_sector: "above",
-  stale: false,
-};
 const PROMOTERS = {
   as_of: "2026-09-30",
   symbol: "DEMO",
@@ -94,50 +84,6 @@ function show(entry: Record<string, unknown>, lang: "en" | "bn" = "en") {
   );
 }
 
-describe("valuation card", () => {
-  it("says in plain words where the price stands against its own past and its sector", async () => {
-    show({ valuation: VALUATION });
-    const text = (await screen.findByTestId("stock-valuation")).textContent ?? "";
-    expect(text).toContain("24 times a year's profit");
-    expect(text).toContain(
-      "Dearer than usual for this company: over the past 5 years it has sat around 15 times.",
-    );
-    expect(text).toContain(
-      "Dearer than most Industrials companies, where the middle is 12 times (40 others compared).",
-    );
-    expect(text).toContain("7 Dec 2026");
-  });
-
-  it("leaves out the comparison its source did not answer", async () => {
-    show({ valuation: { ...VALUATION, own: null, vs_own: null, vs_sector: "below" } });
-    await screen.findByTestId("stock-valuation");
-    expect(screen.queryByTestId("stock-valuation-own")).toBeNull();
-    expect(screen.getByTestId("stock-valuation-sector").textContent).toContain("Cheaper than most");
-  });
-
-  it("says in one line that the stock has no valuation", async () => {
-    show({});
-    await screen.findByText("Demo Ltd");
-    await screen.findByText("Demo Ltd");
-    expect(await screen.findByTestId("stock-valuation-none")).toBeTruthy();
-    expect(screen.getByText("Is the price fair?")).toBeTruthy();
-  });
-
-  it("an older read says so", async () => {
-    show({ valuation: { ...VALUATION, stale: true, as_of: "2026-11-30" } });
-    expect((await screen.findByTestId("stock-valuation")).textContent).toContain(
-      "Last read 30 Nov 2026",
-    );
-  });
-
-  it("speaks Bengali as well, with no English sentence left over", async () => {
-    show({ valuation: VALUATION }, "bn");
-    const text = (await screen.findByTestId("stock-valuation")).textContent ?? "";
-    expect(text).toContain("স্বাভাবিকের চেয়ে দামি");
-    expect(text).not.toContain("Dearer");
-  });
-});
-
 describe("promoter holding card", () => {
   it("shows the newest share, the change on the quarter before, and each quarter", async () => {
     show({ promoters: PROMOTERS });
@@ -161,7 +107,7 @@ describe("promoter holding card", () => {
     show({});
     await screen.findByText("Demo Ltd");
     expect(await screen.findByTestId("stock-promoters-none")).toBeTruthy();
-    expect(screen.getByText("Promoter holding", { selector: "h3" })).toBeTruthy();
+    expect(screen.getByText("Promoters", { selector: "h3" })).toBeTruthy();
   });
 
   it("speaks Bengali as well", async () => {
@@ -177,5 +123,61 @@ describe("the step line", () => {
     expect(stepPoints([50, 52])).toBe("0.0,52.0 240.0,52.0 240.0,4.0");
     expect(stepPoints([50, 50])).toBe("0.0,28.0 240.0,28.0 240.0,28.0");
     expect(stepPoints([])).toBe("");
+  });
+});
+
+describe("an ETF is not a company (#549)", () => {
+  const ETF_FACTS = {
+    as_of: "2026-12-04",
+    symbol: "DEMO",
+    kind: "etf",
+    sector: null,
+    industry: null,
+    about: null,
+    insiders_pct: null,
+    stale: false,
+  };
+  const NUMBERS = {
+    as_of: "2026-12-04",
+    symbol: "DEMO",
+    market_cap_cr: null,
+    week52: { low: 80, high: 120 },
+    stale: false,
+  };
+
+  it("hides the results and promoters sections, title and all, rather than showing them empty", async () => {
+    show({ facts: ETF_FACTS, numbers: NUMBERS });
+    await screen.findByTestId("numbers-grid");
+    await screen.findByText("Demo Ltd");
+    expect(screen.queryByText("Results", { selector: "h3" })).toBeNull();
+    expect(screen.queryByText("Promoters", { selector: "h3" })).toBeNull();
+    expect(screen.queryByTestId("stock-results-none")).toBeNull();
+    expect(screen.queryByTestId("stock-promoters-none")).toBeNull();
+  });
+
+  it("keeps the trading block of the numbers and drops the valuation and growth blocks", async () => {
+    show({ facts: ETF_FACTS, numbers: NUMBERS });
+    await screen.findByTestId("numbers-grid");
+    expect(screen.getByTestId("numbers-trading").textContent).toContain("80-120");
+    expect(screen.queryByTestId("numbers-valuation")).toBeNull();
+    expect(screen.queryByTestId("numbers-growth")).toBeNull();
+    expect(document.body.textContent).not.toContain("Promoter");
+  });
+
+  it("leaves the sections that are not about a company alone", async () => {
+    show({ facts: ETF_FACTS, numbers: NUMBERS });
+    expect(await screen.findByTestId("stock-news-none")).toBeTruthy();
+    expect(await screen.findByTestId("stock-filings-none")).toBeTruthy();
+  });
+
+  it("a company, or a stock whose facts are not built yet, keeps every section and its empty line", async () => {
+    show({ facts: { ...ETF_FACTS, kind: "stock", sector: "Autos" } });
+    expect(await screen.findByTestId("stock-results-none")).toBeTruthy();
+    expect(await screen.findByTestId("stock-promoters-none")).toBeTruthy();
+    expect(screen.getByTestId("numbers-valuation")).toBeTruthy();
+    cleanup();
+    show({});
+    expect(await screen.findByTestId("stock-results-none")).toBeTruthy();
+    expect(screen.getByTestId("numbers-growth")).toBeTruthy();
   });
 });

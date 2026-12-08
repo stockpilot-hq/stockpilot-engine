@@ -80,7 +80,7 @@ async function full(base, browser, [size, width, height]) {
   const rows = await page.$$(".lrow");
   check(rows.length >= 5, tag("today lists stocks"));
   check(
-    (await page.textContent(".sk-list")).includes("Aranya Textiles"),
+    (await page.textContent(".lp-list")).includes("Aranya Textiles"),
     tag("today shows a name"),
   );
   check(/₹\d/.test(await page.textContent(".lrow")), tag("today shows a price"));
@@ -101,15 +101,15 @@ async function full(base, browser, [size, width, height]) {
   }
   // A star on Today is saved and is still on after a reload (stars load without opening Watchlist).
   await at("/today");
-  const star = page.locator(".k-lrowwrap .k-star").first();
+  const star = page.locator(".srow .k-star").first();
   const was = await star.getAttribute("aria-pressed");
   await star.click();
   await page.waitForTimeout(400);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(300);
-  const now = await page.locator(".k-lrowwrap .k-star").first().getAttribute("aria-pressed");
+  const now = await page.locator(".srow .k-star").first().getAttribute("aria-pressed");
   check(now !== was, tag("today star survives a reload"));
-  await page.locator(".k-lrowwrap .k-star").first().click();
+  await page.locator(".srow .k-star").first().click();
   await page.waitForTimeout(300);
 
   // Stock pane: name, price, holding, watch star and hide both work.
@@ -169,14 +169,13 @@ async function full(base, browser, [size, width, height]) {
   const rowCount = await page.locator(".lrow").count();
   check(rowCount >= 3, tag("watchlist has rows"));
   check(/₹\d/.test(await page.textContent(".lrow")), tag("watchlist row shows a price"));
-  check((await page.locator(".lrow svg.sp").count()) > 0, tag("watchlist rows draw a small chart"));
   await sound(page, tag("watchlist"));
   for (let i = 0; i < rowCount; i++) {
     await at("/watchlist");
     await page.locator(".lrow").nth(i).click();
     await page.waitForTimeout(250);
     check(
-      (await page.locator(".sk-pane h2").first().textContent()).length > 0,
+      (await page.locator(".lp-pane h2").first().textContent()).length > 0,
       tag(`watchlist row ${i} opens the pane`),
     );
   }
@@ -191,7 +190,7 @@ async function full(base, browser, [size, width, height]) {
   );
   await page.locator(".k-table tbody tr button").first().click();
   await page.waitForTimeout(250);
-  check((await page.locator(".sk-pane h2").count()) > 0, tag("watchlist table row opens the pane"));
+  check((await page.locator(".lp-pane h2").count()) > 0, tag("watchlist table row opens the pane"));
 
   // Holdings: names, links, tabs.
   await at("/portfolio");

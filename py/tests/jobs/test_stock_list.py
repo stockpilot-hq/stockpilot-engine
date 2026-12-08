@@ -154,3 +154,34 @@ def test_a_row_carries_the_levels_that_change_its_view_from_the_same_forecast(bu
         assert (row["up_at"], row["down_at"]) == (round(close[row["isin"]] * 1.05, 2), round(close[row["isin"]] * 0.9, 2))
     for row in bodies["today"]["stocks"]:
         assert (row["up_at"], row["down_at"]) == (None, None)
+
+
+def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_shards_after_a_rerun(monkeypatch, tmp_path):
+    """#541: the 7 Dec calls file was first written while the index held one day. The rerun's real calls replace those rows, so a list row, its
+    stock shard and the pane's call history say one word; and a real call is never replaced by a later run."""
+    from helpers import REAL_END, REAL_ENV, REAL_START
+
+    from stockpilot.jobs import events, indices, master, prices_nse, rank, stock_call, stock_chart
+    from stockpilot.jobs.stock_call import method
+    from stockpilot.platform import Job, run
+    from stockpilot.platform.releases import DirReleases
+    from stockpilot.platform.screens import stock_screens
+
+    store = DirReleases(tmp_path)
+    mods = dict(prices_nse=prices_nse, master=master, indices=indices, events=events, stock_chart=stock_chart, stock_call=stock_call, rank=rank, stock_list=stock_list)
+
+    def go():
+        reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END)
+        assert all(r.ok for r in reports), [r.error for r in reports if not r.ok]
+        return rows_of(stock_list.build([], ModelReader(store)))
+
+    assert {r["verdict"] for r in go().values()} == {"No view yet"}  # the day's file is first written with no view
+    monkeypatch.setattr(stock_call, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
+    real = go()
+    assert "No view yet" not in {r["verdict"] for r in real.values()}
+    shards = {s: e for screen in stock_screens(store).values() for s, e in screen["body"]["stocks"].items()}
+    for symbol, row in real.items():
+        assert shards[symbol]["call"]["verdict"] == row["verdict"]
+        assert shards[symbol]["calls"][0]["verdict"] == row["verdict"]  # the pane's "What changed" reads this history
+    monkeypatch.undo()  # a later run that holds no view again
+    assert {s: r["verdict"] for s, r in go().items()} == {s: r["verdict"] for s, r in real.items()}

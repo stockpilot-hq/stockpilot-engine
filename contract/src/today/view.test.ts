@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { type EventRow, listChange, type StockListRow, type TodayScreen } from "../payload/payload";
 import type { OwnerData } from "../screens/screens";
-import { ourEvents, ownerLens, todayCalls, todayView } from "./view";
+import { callWord, ourEvents, ownerLens, shownCall, todayCalls, todayView } from "./view";
 
 const stock = (symbol: string, isin: string, over: Partial<StockListRow> = {}): StockListRow => ({
   symbol,
@@ -111,6 +111,42 @@ describe("Today's calls from the screen and the owner's data", () => {
     });
     expect(calls[0]?.why[0]?.en).toContain("at or below our stop");
     expect(line.kind).toBe("act");
+  });
+
+  it("shows one call word for a stock: the portfolio rule's word where one overrides the call, with why, else the call's own", () => {
+    expect(shownCall(list, mine(), "AAA")).toMatchObject({
+      word: "Sell",
+      why: [{ en: expect.stringContaining("at or below our stop") }],
+    });
+    expect(shownCall(list, mine(), "BBB")).toMatchObject({
+      word: "Trim",
+      why: [{ en: expect.stringContaining("of what you hold") }],
+    });
+    expect(shownCall(list, mine(), "CCC")).toMatchObject({ word: "Buy" });
+    expect(shownCall(list, mine(), "DDD")).toEqual({ word: "Buy", why: null }); // not picked: the call's own word
+    expect(shownCall(list, mine(), "ZZZ")).toEqual({ word: null, why: null });
+    expect(shownCall([stock("EEE", "INE000E00005", { verdict: null })], mine(), "EEE")).toEqual({
+      word: null,
+      why: null,
+    });
+  });
+
+  it("says the same word on a Today row as in the stock's pane, for every kind of row (#541)", () => {
+    const all = [
+      ...list,
+      stock("FFF", "INE000F00006", { verdict: "Watch", chance: 0.5 }),
+      stock("GGG", "INE000G00007", { verdict: "No view yet", chance: null }),
+    ];
+    const o = mine({ watch: [star("CCC", "INE000C00003"), star("FFF", "INE000F00006")] });
+    const t = todayCalls(all, o);
+    const rows = [...t.calls, ...t.keeps, ...t.closest, ...t.two_views];
+    expect(rows.length).toBeGreaterThanOrEqual(4);
+    for (const r of rows)
+      expect(callWord(r.action, r.verdict)).toBe(shownCall(all, o, r.symbol).word);
+    expect(callWord("trim", "Hold")).toBe("Trim");
+    expect(callWord("keep", "Hold")).toBe("Hold");
+    expect(callWord("closest", "No view yet")).toBeNull();
+    expect(callWord(null, null)).toBeNull();
   });
 
   it("leaves out a stock that is hidden for a while, and a Buy when no money is left", () => {
@@ -228,6 +264,7 @@ describe("what Today says for one owner", () => {
           as_of: "2026-12-03",
           missing_days: [],
           breadth: { advances: 1, declines: 1, unchanged: 0 },
+          week52: null,
           indices: [
             {
               name: "Nifty 50",
@@ -236,6 +273,7 @@ describe("what Today says for one owner", () => {
               pe: null,
               pb: null,
               div_yield: null,
+              trend: [],
             },
           ],
         },

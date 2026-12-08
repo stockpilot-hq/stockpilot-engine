@@ -219,7 +219,7 @@ _Avoid_: as-of data, snapshot
 _Avoid_: connector, scraper
 
 **Fundamentals**:
-A stock's valuation, margins, debt, 52-week range, sector, industry and profile from Yahoo, one row per stock and field with its source and the day read (the `fundamentals` table, weekly group). A field the source stops giving stays, marked stale.
+A stock's market value, earnings per share, price-to-earnings, price-to-book, margins, debt, 52-week range, trailing dividend, promoter share and sector, worked out from the filings, prices, corporate actions and shareholding the engine already holds, one row per stock and figure with its source and the day it stands for (the `fundamentals` table, results group). Derived data, rebuilt whole each run: a figure that cannot be worked out is absent, never kept stale. An ETF has its 52-week range and a `kind` row only.
 _Avoid_: financials, key stats
 
 **Raw layer**:
