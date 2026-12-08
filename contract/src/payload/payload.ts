@@ -26,6 +26,8 @@ export const IndexLevel = z.object({
   pe: z.number().nullable(),
   pb: z.number().nullable(),
   div_yield: z.number().nullable(),
+  /** The closes of the last 30 days, oldest first, for the market card's trend line; empty for an index the card does not draw. */
+  trend: z.array(z.number()).default([]),
 });
 export type IndexLevel = z.infer<typeof IndexLevel>;
 
@@ -38,6 +40,11 @@ export const MarketIndices = z.object({
     declines: z.number().int().min(0),
     unchanged: z.number().int().min(0),
   }),
+  /** How many stocks made their highest high or lowest low of the last 52 weeks on `as_of`; null when no stock has a year of prices. */
+  week52: z
+    .object({ highs: z.number().int().min(0), lows: z.number().int().min(0) })
+    .nullable()
+    .default(null),
   indices: z.array(IndexLevel),
 });
 export type MarketIndices = z.infer<typeof MarketIndices>;

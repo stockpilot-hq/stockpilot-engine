@@ -21,17 +21,12 @@ function Meta({ s, direction, big }: { s: NewsStory; direction: Direction | null
   );
 }
 
-function Title({ s }: { s: NewsStory }) {
+/** The headline is the control that picks the row (the pane then shows the stock, or the story with its link out). */
+function Title({ s, onPick }: { s: NewsStory; onPick: () => void }) {
   return (
-    <a
-      className="mk-title"
-      data-testid="story-title"
-      href={s.link}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
+    <button type="button" className="mk-title" data-testid="story-title" onClick={onPick}>
       {plainText(s.title)}
-    </a>
+    </button>
   );
 }
 
@@ -40,16 +35,18 @@ export function CardStoryRow({
   s,
   direction,
   big,
+  onPick,
 }: {
   s: NewsStory;
   direction: Direction;
   big: boolean;
+  onPick: () => void;
 }) {
   return (
     <li className="mk-story">
       <i className={`mk-dot ${direction}`} aria-hidden="true" />
       <div className="mk-sbody">
-        <Title s={s} />
+        <Title s={s} onPick={onPick} />
         <Meta s={s} direction={direction} big={big} />
       </div>
     </li>
@@ -63,12 +60,14 @@ export function FeedStoryRow({
   ours = [],
   roleOf,
   big = false,
+  onPick,
 }: {
   s: NewsStory;
   region: string;
   ours?: StoryStock[];
   roleOf?: (x: StoryStock) => "hold" | "watch";
   big?: boolean;
+  onPick: () => void;
 }) {
   const t = useWords();
   const topic = s.sector ?? t(`mk.news.kind.${s.kind}`);
@@ -80,7 +79,7 @@ export function FeedStoryRow({
       </span>
       <div className="mk-sbody">
         <p className="mk-label">{`${region} · ${topic}`}</p>
-        <Title s={s} />
+        <Title s={s} onPick={onPick} />
         <Meta s={s} direction={direction} big={big} />
         {ours.length ? (
           <p className="mk-chips">

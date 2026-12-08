@@ -1,5 +1,5 @@
-// Market & news: the collapsible market card, then the news list. Every list states its order, and a section with no data
-// shows one short line instead of disappearing.
+// Market & news (RULES 1-3): the collapsible market card under the top bar, then the workbench: the news list (32%) and the stock or story
+// pane (68%), each scrolling on its own. Every list states its order, and a section with no data shows one short line instead of disappearing.
 import type { Pane as PaneDef } from "../../areas";
 import { useWords } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";
@@ -13,11 +13,7 @@ function MarketScreen() {
   useOwnerData(); // starts beside the screen read; the news list shares its answer
   return (
     <section className="mk">
-      <header className="k-head">
-        <p className="k-eyebrow">{t("market.market")}</p>
-        <h1>{t("mk.title")}</h1>
-        <p>{t("mk.sub")}</p>
-      </header>
+      <h1 className="sr">{t("mk.title")}</h1>
       <MarketCard />
       <NewsSection />
     </section>

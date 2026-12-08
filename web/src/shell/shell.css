@@ -254,31 +254,60 @@ ul {
   outline: none;
 }
 
-/* list and pane */
+/* list and pane: 32% / 68%, each column scrolls on its own (RULES 2-4). The height is the page's: a screen that sits under a card
+   gives .lp the rest of its own height; on its own it takes the viewport under the top bar. */
 .lp {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: var(--sp-5);
-  align-items: start;
+  --lp-split: minmax(0, 32fr) minmax(0, 68fr); /* RULES 2; the stock-list tickets change the split here and nowhere else */
+  grid-template-columns: var(--lp-split);
+  gap: var(--sp-4);
+  height: calc(100dvh - var(--topbar) - 2 * var(--sp-5));
+  min-height: 0;
+  overflow-x: clip;
 }
-.lp-list {
-  max-height: calc(100dvh - var(--topbar) - 2 * var(--sp-5));
+.lp-list,
+.lp-pane {
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: clip;
   background: var(--surface);
   border: 1px solid var(--line-2);
   border-radius: var(--r-card);
+  scrollbar-gutter: stable;
+}
+.lp-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line-2);
 }
 .lp-group {
   position: sticky;
-  top: 0;
+  top: var(--lp-top-h, 0px);
   z-index: 1;
-  padding: var(--sp-2) var(--sp-4);
-  background: var(--c2);
-  font-size: var(--fs-note);
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-4) var(--sp-1);
+  background: var(--surface);
+  font-size: 1rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--text);
+}
+.lp-gnote {
+  font-size: var(--fs-note);
+  font-weight: 400;
   color: var(--text-2);
+}
+.lp-bare,
+.lp-line {
+  min-width: 0;
+}
+.lp-bare:focus-visible {
+  outline-offset: -3px;
 }
 .lp-row {
   display: flex;
@@ -328,13 +357,7 @@ ul {
   flex: none;
 }
 .lp-pane {
-  position: sticky;
-  top: calc(var(--topbar) + var(--sp-5));
-  background: var(--surface);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-card);
   padding: var(--sp-5);
-  min-width: 0;
 }
 .lp-back {
   display: none;
@@ -508,23 +531,29 @@ ul {
   .page {
     padding: var(--sp-4);
   }
+}
+
+@media (max-width: 760px) {
   .lp {
     display: block;
+    height: auto;
   }
-  .lp-list {
-    max-height: none;
+  .lp-list,
+  .lp-pane {
     overflow: visible;
+    scrollbar-gutter: auto;
   }
+  .lp-pane {
+    padding: var(--sp-4);
+  }
+  /* one scroll for the page: tools and group heads scroll with it instead of covering it */
+  .lp-top,
   .lp-group {
-    top: 0;
+    position: static;
   }
   .lp[data-open="list"] .lp-pane,
   .lp[data-open="pane"] .lp-list {
     display: none;
-  }
-  .lp-pane {
-    position: static;
-    padding: var(--sp-4);
   }
   .lp-back {
     display: inline-flex;
