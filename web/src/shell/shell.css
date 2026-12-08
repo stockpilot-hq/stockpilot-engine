@@ -258,7 +258,8 @@ ul {
    gives .lp the rest of its own height; on its own it takes the viewport under the top bar. */
 .lp {
   display: grid;
-  grid-template-columns: minmax(0, 32fr) minmax(0, 68fr);
+  --lp-split: minmax(0, 32fr) minmax(0, 68fr); /* RULES 2; the stock-list tickets change the split here and nowhere else */
+  grid-template-columns: var(--lp-split);
   gap: var(--sp-4);
   height: calc(100dvh - var(--topbar) - 2 * var(--sp-5));
   min-height: 0;
@@ -290,18 +291,16 @@ ul {
   display: flex;
   align-items: baseline;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
-  background: var(--c2);
-  font-size: var(--fs-note);
+  padding: var(--sp-4) var(--sp-4) var(--sp-1);
+  background: var(--surface);
+  font-size: 1rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-2);
+  color: var(--text);
 }
 .lp-gnote {
+  font-size: var(--fs-note);
   font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
+  color: var(--text-2);
 }
 .lp-bare,
 .lp-line {

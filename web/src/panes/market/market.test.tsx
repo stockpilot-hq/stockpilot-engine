@@ -278,7 +278,7 @@ describe("market card: trend lines and 52-week counts (RULES 7)", () => {
     const view = show({ ...sections, news: news([]) });
     await screen.findByTestId("card-line2");
     expect(screen.getByTestId("card-line2").textContent).toContain("52-week");
-    expect(screen.getByTestId("card-line2").textContent).toContain("highs 12 / lows 3");
+    expect(screen.getByTestId("card-line2").textContent).toContain("12 highs / 3 lows");
     view.unmount();
     show({ ...sections, indices: { ...sections.indices, week52: null }, news: news([]) });
     await screen.findByTestId("card-line2");
@@ -321,7 +321,7 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     await screen.findAllByTestId("stock-card");
     expect(names()).toEqual(["AAA Works Limited", "BBB Works Limited", "CCC Works Limited"]);
     const a = cards()[0] as HTMLElement;
-    expect(a.textContent).toContain("Held");
+    expect(a.textContent).toContain("Holding");
     expect(a.textContent).toContain("Buy");
     expect(a.textContent).toContain("+10.0%");
     expect(cards()[1]?.textContent).toContain("Watching");

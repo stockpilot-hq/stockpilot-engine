@@ -391,12 +391,6 @@ function Body({ news }: { news: MarketNews | undefined }) {
           />
         )}
       </div>
-      {news?.as_of ? (
-        <p className="k-note mk-asof" data-testid="news-asof">
-          {t("mk.news.asOf").replace("{day}", `${shortDay(news.as_of)} ${news.as_of.slice(0, 4)}`)}
-          {tab === "archive" ? ` ${t("mk.news.archive.sub")}` : ""}
-        </p>
-      ) : null}
     </>
   );
   return <Workbench news={news ?? EMPTY} tab={tab} order={order} query={query} top={top} />;

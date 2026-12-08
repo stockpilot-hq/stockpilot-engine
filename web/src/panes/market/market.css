@@ -88,8 +88,9 @@
 .mk-i {
   flex: 1 1 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: var(--sp-2);
+  grid-template-columns: auto auto;
+  justify-content: start;
+  column-gap: 10px;
   align-items: center;
 }
 .mk-trend {
@@ -280,9 +281,6 @@
   gap: var(--sp-2);
   align-items: center;
 }
-.mk-asof {
-  margin: var(--sp-1) 0 0;
-}
 .mk-seg {
   display: flex;
   gap: 2px;
@@ -292,7 +290,7 @@
 }
 .mk-seg button {
   min-height: 32px;
-  padding: 0 var(--sp-3);
+  padding: 5px 12px;
   border: 0;
   border-radius: var(--r-chip);
   background: transparent;
@@ -357,41 +355,67 @@
 .mk-sname {
   max-width: 100%;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--fs-section);
 }
 .mk-grow {
-  flex: 1 1 0;
+  flex: 1 0 0;
 }
 .mk-role,
 .mk-verdict {
-  padding: 0 var(--sp-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
   border-radius: var(--r-chip);
   font-size: var(--fs-note);
-  font-weight: 700;
-  background: var(--c3);
+  font-weight: 600;
+  line-height: 18px;
+  flex: none;
+  --tint: var(--text-2);
+  color: var(--tint);
+  background: color-mix(in oklab, var(--tint) 14%, var(--surface));
+}
+.mk-role::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .mk-role.hold {
-  color: var(--hold);
+  --tint: var(--hold);
 }
 .mk-role.watch {
-  color: var(--watch);
+  --tint: var(--watch);
 }
-.mk-verdict.buy,
-.mk-verdict.keep {
-  color: var(--gain);
+.mk-verdict {
+  font-weight: 700;
+}
+.mk-verdict.buy {
+  --tint: var(--gain);
 }
 .mk-verdict.sell,
 .mk-verdict.weak {
-  color: var(--loss);
+  --tint: var(--loss);
+}
+.mk-verdict.watch {
+  --tint: var(--warn);
+}
+.mk-verdict.keep {
+  --tint: var(--text-2);
+}
+.mk-price,
+.mk-move {
+  flex: none;
 }
 .mk-price {
   font-size: var(--fs-body);
+  font-weight: 600;
 }
 .mk-move {
   font-size: var(--fs-cell);
+  font-weight: 600;
 }
 .mk-scard .mk-none,
 .mk-more {
@@ -471,19 +495,26 @@
   content: "· ";
 }
 .mk-dir {
+  --tint: var(--text-2);
+  padding: 1px 8px;
+  border-radius: var(--r-chip);
+  font-size: 11px;
   font-weight: 700;
+  color: var(--tint);
+  background: color-mix(in oklab, var(--tint) 14%, var(--surface));
 }
 .mk-dir.good {
-  color: var(--gain);
+  --tint: var(--gain);
 }
 .mk-dir.bad {
-  color: var(--loss);
+  --tint: var(--loss);
 }
-.mk-dir.mixed {
-  color: var(--warn);
+.mk-meta .mk-dir::before {
+  content: "";
 }
 .mk-big {
-  padding: 0 var(--sp-2);
+  padding: 1px 8px;
+  font-size: 11px;
   border-radius: var(--r-chip);
   background: var(--tonal);
   color: var(--on-tonal);
