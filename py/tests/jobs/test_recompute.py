@@ -10,7 +10,8 @@ import pytest
 from helpers import REAL_END, REAL_ENV, REAL_START
 
 from stockpilot.io.schemas import check
-from stockpilot.jobs import indices, master, prices_nse, quotes, recompute, stock_call
+from stockpilot.jobs import events, indices, master, news_tag, prices_nse, quotes, recompute, stock_call
+from stockpilot.jobs.recompute import triggers
 from stockpilot.jobs.stock_call import method
 from stockpilot.platform import Job, run
 from stockpilot.platform.publish import publish_table, read_table
@@ -75,6 +76,56 @@ def test_only_the_tracked_stocks_that_moved_get_their_own_overlay(world):
         check("overlay.call", body)
         assert body["as_of"] == LIVE_DAY and body["at"] == AT
     assert sink.puts[f"pointer:overlay:call.{who['A']}"]["symbol"] == who["A"]
+
+
+def _event(n, isins, filing="", at_="2026-12-04T11:45:00+05:30"):
+    return {"id": f"e{n}", "title": f"headline {n}", "url": "https://example.com/x", "text_ref": "", "source": "x", "sources": "x", "isins": isins, "keys": "",
+            "published_at": at_, "known_from": date.fromisoformat(LIVE_DAY), "type": "", "filing_kind": filing, "summary": "", "thumbnail": "",
+            "source_kind": "filing" if filing else "wire", "region": "india"}
+
+
+def _tag(n, isin, tagged="2026-12-04T11:50:00+05:30"):
+    tags = [{"isin": isin, "direction": "good", "size": "small", "why_en": "x", "why_bn": "অ"}]
+    return {"id": f"e{n}", "tagged_at": tagged, "tags": json.dumps(tags, ensure_ascii=False), "sector": ""}
+
+
+def test_a_new_tagged_story_or_filing_recomputes_only_its_tracked_stock(world):
+    store, who = world
+    isin = {r["nse_symbol"]: r["isin"] for r in read_table(store, "master") if r["nse_symbol"]}
+    publish_table(store, events.OUTPUT, [_event(1, isin[who["D"]]), _event(2, isin[who["B"]]), _event(3, isin[who["C"]], filing="results")], known_from=LIVE_DAY)
+    publish_table(store, news_tag.OUTPUT, [_tag(1, isin[who["D"]]), _tag(2, isin[who["B"]])], known_from=LIVE_DAY)
+    sink = Sink()
+    assert refresh(store, sink).ok
+    assert set(sink.puts) == {f"pointer:overlay:call.{who[k]}" for k in "ACD"}  # D on its story (it did not move), A and C on price; B is not tracked
+    again = Sink()
+    assert refresh(store, again).ok and again.puts == {}  # the story is now behind D's recompute
+
+
+def test_a_sharp_nifty_move_recomputes_every_tracked_stock_that_has_not_seen_it(world, monkeypatch):
+    store, who = world
+    monkeypatch.setattr(triggers, "MIN_MARKET", 3)
+    rows = [{**r, "close": round(r["prev_close"] * 0.981, 2)} for r in read_table(store, "quotes")]  # every stock down 1.9%: none over 2% alone, the market over 1.5%
+    publish_table(store, quotes.OUTPUT, rows, known_from=LIVE_DAY)
+    sink = Sink()
+    assert refresh(store, sink).ok
+    assert set(sink.puts) == {f"pointer:overlay:call.{who[k]}" for k in "ACD"}
+    again = Sink()
+    assert refresh(store, again).ok and again.puts == {}  # recorded: the same move is not recomputed on again
+
+
+def test_a_sharp_sector_move_recomputes_the_tracked_stocks_of_that_sector(world, monkeypatch):
+    store, who = world
+    monkeypatch.setattr(triggers, "MIN_SECTOR", 3)
+    monkeypatch.setattr(triggers, "SECTOR_MOVE", 0.01)
+    monkeypatch.setattr(triggers, "NIFTY_MOVE", 0.5)  # the market rule is left out: only the sector rule can pick here
+    quoted = {r["isin"] for r in read_table(store, "quotes")}
+    stocks = [{**r, "industry": "Test sector", "known_from": date.fromisoformat(LIVE_DAY)} for r in read_table(store, "master") if r["isin"] in quoted]
+    publish_table(store, master.OUTPUT, stocks, known_from=LIVE_DAY)  # all six quoted stocks in one sector, which falls 1.9%: under the 2% price rule, over the lowered sector rule
+    publish_table(store, quotes.OUTPUT, [{**r, "close": round(r["prev_close"] * 0.981, 2)} for r in read_table(store, "quotes")], known_from=LIVE_DAY)
+    sink = Sink()
+    assert refresh(store, sink).ok
+    assert set(sink.puts) == {f"pointer:overlay:call.{who[k]}" for k in "ACD"}  # the tracked three, not B
+    assert {r["why"] for r in read_table(store, "recompute")} == {"sector moved -1.9%"}
 
 
 def test_a_stock_is_not_recomputed_again_until_it_moves_again(world):
