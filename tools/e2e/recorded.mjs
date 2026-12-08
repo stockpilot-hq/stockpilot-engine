@@ -38,6 +38,8 @@ const SIZES = [
   ["400px", 400, 800],
 ];
 
+const started = Date.now();
+const BUDGET_MS = 5 * 60_000; // the CI job stops at 8 min and spends the first minutes on the build
 const failures = [];
 const check = (ok, what) => {
   if (!ok) failures.push(what);
@@ -45,19 +47,33 @@ const check = (ok, what) => {
 };
 
 async function startApp(dir) {
+  const base = `http://127.0.0.1:${PORT}`;
+  // a stray app already on the port would answer for ours and the run would read its data: stop instead
+  if (
+    await fetch(`${base}/api/ping`).then(
+      () => true,
+      () => false,
+    )
+  )
+    throw new Error(`something already answers on port ${PORT}; stop it or set PORT`);
   const child = spawn("npx", ["tsx", "api/src/previewseed/local.ts"], {
     cwd: root,
     env: { ...process.env, PORT: String(PORT), SEED: "none", SQLITE_PATH: join(dir, "app.db") },
     stdio: "ignore",
+    detached: true, // its own process group: npx starts the app two processes down, and stopping must take them all
   });
-  const base = `http://127.0.0.1:${PORT}`;
+  const stop = () => {
+    try {
+      process.kill(-child.pid);
+    } catch {}
+  };
   for (let i = 0; i < 120; i++) {
     try {
-      if ((await fetch(`${base}/api/ping`)).status < 500) return { base, stop: () => child.kill() };
+      if ((await fetch(`${base}/api/ping`)).status < 500) return { base, stop };
     } catch {}
     await new Promise((r) => setTimeout(r, 500));
   }
-  child.kill();
+  stop();
   throw new Error("the local app did not start");
 }
 
@@ -285,8 +301,10 @@ async function openSection(browser, base, c, [size, width, height], lang) {
       await target.scrollIntoViewIfNeeded();
       const box = await target.boundingBox();
       if (box) {
-        await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
-        await page.mouse.move(box.x + box.width * 0.45, box.y + box.height / 2, { steps: 4 });
+        // near the top edge: the trade dots sit on the price line, and a dot under the mouse takes the hover from the chart
+        const top = box.y + Math.min(12, box.height / 4);
+        await page.mouse.move(box.x + box.width * 0.4, top);
+        await page.mouse.move(box.x + box.width * 0.45, top, { steps: 4 });
       }
       await page.waitForTimeout(300);
     }
@@ -415,7 +433,17 @@ async function main() {
       await seedWatchlist(app.base, spec.watchlist ?? []);
       for (const c of read("checks.json").checks)
         for (const size of SIZES)
-          for (const lang of ["en", "bn"]) await openSection(browser, app.base, c, size, lang);
+          for (const lang of ["en", "bn"]) {
+            // each wait is finite, but a screen that fails every case still adds up: say so instead of being cancelled by CI's job timeout
+            if (Date.now() - started > BUDGET_MS) {
+              check(
+                false,
+                `out of time (${BUDGET_MS / 60000} min) before ${c.screen}.${c.section}`,
+              );
+              throw new Error("the checks ran out of time");
+            }
+            await openSection(browser, app.base, c, size, lang);
+          }
       await warmOpen(browser, app.base);
     }
   } finally {
