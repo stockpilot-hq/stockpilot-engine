@@ -3,7 +3,8 @@ writes, it asks the guard whether today's writes plus the planned ones would pas
 run is not a failure: nothing is written or remembered as sent, so the next run tries again in full.
 
 `KvUsage` is the port: `writes_today()`. Adapters: `CloudflareKvUsage` (the GraphQL analytics, the same `kvOperationsAdaptiveGroups` look
-`tools/measure/measure.mjs` takes) and `FakeKvUsage` (the test fixture)."""
+`tools/measure/measure.mjs` takes, for a runner that holds the analytics token), `DoorKvUsage` (the Worker's signed `/api/ingest/kv-usage`, which
+reads the same analytics: what a workflow has, since it holds the door key and no analytics token) and `FakeKvUsage` (the test fixture)."""
 from __future__ import annotations
 
 import json
@@ -56,6 +57,23 @@ class CloudflareKvUsage:
         if not accounts:
             raise RuntimeError("analytics returned no account")
         return sum(g["sum"]["requests"] for g in accounts[0].get("kv") or [] if g["dimensions"]["actionType"] == "write")
+
+
+class DoorKvUsage:
+    """Today's KV writes as the Worker reports them over the signed door (`GET /api/ingest/kv-usage` -> {"writes": n})."""
+
+    PATH = "/api/ingest/kv-usage"
+
+    def __init__(self, door):
+        self.door = door
+
+    def writes_today(self) -> int:
+        from stockpilot.runtime.client import JobClient
+
+        status, body = JobClient(self.door).post(self.PATH, method="GET")
+        if status >= 300 or not isinstance(body.get("writes"), int):
+            raise RuntimeError(f"the Worker's KV usage read answered {status}: {body.get('error') or 'no count'}")
+        return body["writes"]
 
 
 @dataclass(frozen=True)

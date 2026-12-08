@@ -9,7 +9,8 @@ import pytest
 from helpers import REAL_END, REAL_ENV, REAL_START
 from stockpilot.platform import __main__ as entry
 from stockpilot.platform.job import Job, Output, Section
-from stockpilot.platform.quota import CloudflareKvUsage, FakeKvUsage, QuotaGuard
+from stockpilot.io import Door
+from stockpilot.platform.quota import CloudflareKvUsage, DoorKvUsage, FakeKvUsage, QuotaGuard
 from stockpilot.platform.releases import DirReleases
 from stockpilot.platform.screens import publish, publish_overlays, publish_screens
 
@@ -117,11 +118,56 @@ def test_the_cloudflare_adapter_raises_when_analytics_returns_no_account():
 def test_the_guard_comes_from_the_analytics_token_and_account_and_is_absent_without_them(monkeypatch):
     monkeypatch.delenv("CF_ANALYTICS_TOKEN", raising=False)
     monkeypatch.delenv("CF_ACCOUNT_ID", raising=False)
+    monkeypatch.delenv("STOCKPILOT_API_URL", raising=False)
+    monkeypatch.delenv("STOCKPILOT_INGEST_KEY", raising=False)
     assert entry._env_quota() is None
     monkeypatch.setenv("CF_ANALYTICS_TOKEN", "tok")
     assert entry._env_quota() is None
     monkeypatch.setenv("CF_ACCOUNT_ID", "acct")
     assert isinstance(entry._env_quota().usage, CloudflareKvUsage)
+
+
+def fake_worker(answer):
+    """A Door whose Worker answers `answer(status/body)`; `asked` records (method, url, signature present)."""
+    asked = []
+
+    def transport(method, url, headers, body):
+        asked.append((method, url, "x-signature" in headers))
+        return answer
+
+    return Door("https://w.invalid", "k" * 40, transport), asked
+
+
+def test_the_door_adapter_reads_todays_kv_writes_from_the_workers_signed_route():
+    door, asked = fake_worker((200, {"writes": 412}))
+    assert DoorKvUsage(door).writes_today() == 412
+    assert asked == [("GET", "https://w.invalid/api/ingest/kv-usage", True)]
+
+
+def test_the_door_adapter_raises_when_the_worker_cannot_read_usage():
+    door, _ = fake_worker((503, {"error": "analytics token not set"}))
+    with pytest.raises(RuntimeError, match="503"):
+        DoorKvUsage(door).writes_today()
+
+
+def test_a_worker_that_cannot_read_usage_leaves_the_publish_going_and_says_so(tmp_path):
+    door, _ = fake_worker((503, {"error": "analytics token not set"}))
+    g = QuotaGuard(DoorKvUsage(door), now=lambda: SEVEN_PM_UTC)
+    sink = Sink()
+    assert publish_screens(kept(tmp_path), sink, "r1", quota=g) is True
+    assert "usage unreadable" in g.summary()
+
+
+def test_without_the_analytics_token_the_guard_asks_the_worker_through_the_door_key(monkeypatch):
+    for k in ("CF_ANALYTICS_TOKEN", "CF_ACCOUNT_ID", "STOCKPILOT_API_URL", "STOCKPILOT_INGEST_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    assert entry._env_quota() is None
+    monkeypatch.setenv("STOCKPILOT_API_URL", "https://w.invalid")
+    monkeypatch.setenv("STOCKPILOT_INGEST_KEY", "k" * 40)
+    assert isinstance(entry._env_quota().usage, DoorKvUsage)
+    monkeypatch.setenv("CF_ANALYTICS_TOKEN", "tok")
+    monkeypatch.setenv("CF_ACCOUNT_ID", "acct")
+    assert isinstance(entry._env_quota().usage, CloudflareKvUsage)  # the direct read wins when both are there
 
 
 def test_a_held_run_is_green_and_its_summary_says_held_and_when_the_quota_resets(real_run, tmp_path, monkeypatch, capsys):

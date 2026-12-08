@@ -3,6 +3,7 @@
 import { INGEST_TABLES, IngestRequest } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
+import { readCloudflareUsage } from "../monitor/usage";
 import { replaceUnlessSame } from "../writes/unchanged";
 
 /** Rows a batch changed: D1 reports `meta.changes` per statement. */
@@ -17,7 +18,7 @@ function json(raw: string): unknown {
   }
 }
 
-export default function routes(ctx: Ctx) {
+export default function routes(ctx: Ctx, analytics?: typeof fetch) {
   const app = new Hono();
 
   app.post("/api/ingest", ctx.guard.ingest, async (c) => {
@@ -76,6 +77,18 @@ export default function routes(ctx: Ctx) {
     const symbols = [...new Set(rows.results.map((r) => r.symbol))].sort();
     const isins = [...new Set(rows.results.flatMap((r) => (r.isin ? [r.isin] : [])))].sort();
     return c.json({ symbols, isins });
+  });
+
+  // Today's KV writes (UTC day so far), for the Jobs' quota guard (#515): the Worker holds the analytics token, the runners do not.
+  app.get("/api/ingest/kv-usage", ctx.guard.ingest, async (c) => {
+    const now = ctx.now();
+    const midnight = new Date(Math.floor(now.getTime() / 86_400_000) * 86_400_000);
+    try {
+      const usage = await readCloudflareUsage(ctx.env as never, now, analytics, midnight);
+      return c.json({ writes: usage.kvWrites });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 503);
+    }
   });
 
   return app;

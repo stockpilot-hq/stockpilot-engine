@@ -14,7 +14,7 @@ from stockpilot.model import client as model_client
 from . import Job, content_check, registry, run
 from .fanout import parse_leg
 from .model_store import DryStore, SharedFolder
-from .quota import CloudflareKvUsage, QuotaGuard
+from .quota import CloudflareKvUsage, DoorKvUsage, QuotaGuard
 from .releases import DirReleases, GithubReleases
 from .report import render, timing_line, usage_line
 from .runner import plan_tags
@@ -64,9 +64,14 @@ def _told(report) -> None:
 
 
 def _env_quota() -> QuotaGuard | None:
-    """The guard over Cloudflare's analytics when the read-only analytics token and account are in the environment, else None (no check)."""
+    """The guard over Cloudflare's analytics: read directly when the read-only analytics token and account are in the environment, else through
+    the Worker's signed route when the door key is (what the workflows hold), else None (no check)."""
     token, account = os.environ.get("CF_ANALYTICS_TOKEN"), os.environ.get("CF_ACCOUNT_ID")
-    return QuotaGuard(CloudflareKvUsage(token, account)) if token and account else None
+    if token and account:
+        return QuotaGuard(CloudflareKvUsage(token, account))
+    if os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY"):
+        return QuotaGuard(DoorKvUsage(Door.from_env()))
+    return None
 
 
 def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None = None) -> int:
