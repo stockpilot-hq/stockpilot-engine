@@ -134,10 +134,17 @@ def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None
         from .screens import DoorSink
 
         sink = DoorSink(JobClient(door), f"platform-{ist_now():%Y%m%d%H%M%S}")
+    checked = sink is not None and on_platform and not a.refresh  # a run that publishes screens is checked on what it is about to publish; a refresh publishes none
+    content: list[str] = []
+
+    def gate() -> list[str]:
+        content[:] = content_check.problems(store, a.end or ist_now().date().isoformat(), set(names)) if checked else []
+        return content
+
     ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None)
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
-                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh, quota=quota)
+                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh, quota=quota, gate=gate)
     if not a.leg:
         print(timing_line(a.scheduled, started_at))
     print(render(reports))
@@ -150,8 +157,6 @@ def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None
         print(usage_line(getattr(sink, "writes", 0), model_client.calls_made() - calls_before, time.monotonic() - started, dry=a.dry))
         if a.dry:
             print("dry run: nothing was published (no release, no KV, no D1 write)")
-    checked = sink is not None and on_platform and not a.refresh  # a run that publishes screens is checked on what it left; a refresh leaves none
-    content = content_check.problems(store, a.end or ist_now().date().isoformat(), set(names)) if checked else []
     for problem in content:
         print(f"content check: {problem}", file=sys.stderr, flush=True)
     return 0 if ran_ok and all(r.ok for r in reports) and not content else 1

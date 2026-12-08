@@ -344,12 +344,15 @@ def run(
     progress: Callable[[JobReport], None] | None = None,
     refresh: bool = False,
     quota=None,
+    gate: Callable[[], list[str]] | None = None,
 ) -> list[JobReport]:
     """Run Jobs in dependency order. A failing Job never skips an unrelated one. A Job still running after `job_seconds` is failed as
     timed out (so one stuck call cannot starve the Jobs after it); `progress` is told of each Job as it ends. With STOCKPILOT_REPLAY=<dir> every
     request answers from recordings and a missing one fails the Job. `refresh` is the 15-minute news refresh between runs (#446):
     it fetches again what is already kept for today, keeps no raw file, and sends only the overlays that changed (no screen, no run pointer).
-    `quota` (a `QuotaGuard`, #515) holds the publish when today's KV writes plus the planned ones would pass 90% of the day's limit."""
+    `quota` (a `QuotaGuard`, #515) holds the publish when today's KV writes plus the planned ones would pass 90% of the day's limit.
+    `gate` is the content check (spec #510): it runs once the screens are built and before any KV write, and a screen publish that it
+    returns problems for writes nothing, so the last good data stays live. The caller reports the problems it returns."""
     env = os.environ if env is None else env
     if env.get("STOCKPILOT_REPLAY"):
         transport, sleep = replay_transport(env["STOCKPILOT_REPLAY"]), (lambda _s: None)  # recordings never need cooling down
@@ -367,9 +370,10 @@ def run(
     if not leg:
         _save_state(releases, wm, http)
         builders = [j.overlays for j in jobs if j.overlays]
+        blocked = bool(gate and payload_sink is not None and not refresh and gate())
         if payload_sink is not None and refresh:  # a refresh: its bundles only
             publish_overlays(releases, payload_sink, builders, quota)
-        elif payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs):
+        elif payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs) and not blocked:
             publish_screens(releases, payload_sink, payload_sink.run_id, builders, quota)
     out = [reports[j.name] for j in jobs]
     if door is not None and not leg:

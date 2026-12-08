@@ -70,7 +70,9 @@ def test_a_run_without_stock_call_prints_no_verdict_line(remote, tmp_path, monke
 def test_a_dry_run_fails_when_a_content_check_fails(remote, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(content_check, "problems", lambda *a: ["The movers screen was published empty."])
     assert dry(remote, tmp_path, monkeypatch) == 1
-    assert "content check: The movers screen was published empty." in capsys.readouterr().err
+    streams = capsys.readouterr()
+    assert "content check: The movers screen was published empty." in streams.err
+    assert "KV writes 0" in streams.out  # the check ran before the publish: nothing would have been written
 
 
 def test_run_yml_takes_a_dry_input_that_defaults_false_and_a_dry_run_skips_the_raw_releases_and_the_legs():
