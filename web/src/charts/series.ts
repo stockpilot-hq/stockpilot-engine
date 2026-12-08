@@ -236,3 +236,25 @@ export function rebased(bars: Ohlc[], index: (number | null)[], from: number): P
   }
   return out;
 }
+
+/** One of our buys or sells of the stock; `price` is null when the broker's record gave none. */
+export type ChartTrade = { date: string; kind: "buy" | "sell"; qty: number; price: number | null };
+/** The trades of one day the chart has: one dot, green for buys, red for sells, split when the day had both. */
+export type TradeDay = { time: string; kind: "buy" | "sell" | "both"; trades: ChartTrade[] };
+
+/** The dots for our trades: one per day held. A trade on a day the market was shut sits on the next day it was open; one after the last
+ * day held has no day to sit on and draws nothing. */
+export function tradeDays(trades: ChartTrade[], dates: string[]): TradeDay[] {
+  const by = new Map<string, ChartTrade[]>();
+  for (const tr of trades) {
+    const time = dates.find((d) => d >= tr.date);
+    if (time) by.set(time, [...(by.get(time) ?? []), tr]);
+  }
+  return [...by.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([time, list]) => {
+      const buys = list.some((x) => x.kind === "buy");
+      const sells = list.some((x) => x.kind === "sell");
+      return { time, kind: buys && sells ? "both" : buys ? "buy" : "sell", trades: list };
+    });
+}

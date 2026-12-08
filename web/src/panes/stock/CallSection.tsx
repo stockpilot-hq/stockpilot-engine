@@ -2,11 +2,11 @@
 import type { StockCall, StockEntry } from "@stockpilot/contract";
 import { money, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
-import { fill } from "../../panekit/freshness";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { verdictOf } from "../_kit/stockbits";
 import { ModelBody, TwoViewsMark } from "./ModelView";
+import { noForecastReason } from "./noForecast";
 import { atClose, Section, Titled } from "./Section";
 import { useShownCall } from "./useShownCall";
 
@@ -69,17 +69,10 @@ function CallBody({ c }: { c: StockCall }) {
   );
 }
 
-/** A year of closes is what the forecast needs; a stock with fewer days says how many it has. */
-const YEAR_DAYS = 250;
-
-/** Why a stock has no view: the call's own first sentence, else how thin the price history is, else that no run has made one. */
+/** Why a stock has no view: the call's own first sentence, else the reason the data gives (`noForecastReason`). */
 export function noViewReason(e: StockEntry | undefined, t: (k: string) => string): string {
   const said = e?.call?.sentences[0];
-  if (said) return said[getLang()] || said.en;
-  const days = e?.chart?.c.length ?? 0;
-  return days > 0 && days < YEAR_DAYS
-    ? fill(t("stock.nv.days"), { n: String(days) })
-    : t("stock.d.noCall");
+  return said ? said[getLang()] || said.en : noForecastReason(e, t);
 }
 
 /** The box a stock with no view shows in place of the call: the plain words and the reason. */

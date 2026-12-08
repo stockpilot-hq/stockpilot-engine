@@ -5,23 +5,23 @@ import {
   ColorType,
   CrosshairMode,
   createChart,
-  createSeriesMarkers,
   HistogramSeries,
   type IChartApi,
   type ISeriesApi,
   LineSeries,
   LineStyle,
   type MouseEventParams,
-  type SeriesMarker,
   type Time,
 } from "lightweight-charts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { shortDay } from "../format";
 import { useWords } from "../words";
 import { bandPrimitive } from "./bandPrimitive";
 import {
   addDays,
   bandsOf,
   type Call,
+  type ChartTrade,
   HORIZON_DAYS,
   holdsAYear,
   monthLabel,
@@ -31,6 +31,7 @@ import {
   rangeStart,
   rebased,
   rollingRange,
+  tradeDays,
   viewRange,
   wheelZoom,
 } from "./series";
@@ -95,7 +96,7 @@ export function layersAvailable(
   };
   return LAYERS.filter((k) => on[k]);
 }
-export type ChartTrade = { date: string; kind: "buy" | "sell"; qty: number };
+export type { ChartTrade };
 const NO_EXTRAS: ChartExtras = {};
 /** What a stock opens with (RULES 21): the price and our forecast; the averages and the volume are one tap away in the layers menu. */
 export const DEFAULT_LAYERS: Record<Layer, boolean> = {
@@ -158,7 +159,17 @@ export function StockChart(props: {
   );
   const [theme, setTheme] = useState(0);
   const [readout, setReadout] = useState("");
-  const [trade, setTrade] = useState<{ kind: string; text: string }[]>([]);
+  const lyr = useRef<HTMLSpanElement>(null);
+  const [placed, setPlaced] = useState<Record<string, { x: number; y: number }>>({});
+  const [tip, setTip] = useState<{ time: string; pinned: boolean } | null>(null);
+  const tradeDay = useMemo(
+    () =>
+      tradeDays(
+        trades,
+        bars.map((b) => b.time),
+      ),
+    [trades, bars],
+  );
   const apiRef = useRef<{
     apply: (l: Record<Layer, boolean>) => void;
     setRange: (r: RangeId | null) => void;
@@ -326,7 +337,22 @@ export function StockChart(props: {
     const prim = bandPrimitive(() => state);
     price.attachPrimitive(prim);
     const dates = bars.map((b) => b.time);
-    const markers = createSeriesMarkers(price, []);
+    let showDots = layers.trades;
+    const closes = new Map(bars.map((b) => [b.time, b.close]));
+    // Where each trade day's dot sits: on the price line at that day, from the chart's own scales.
+    const place = () => {
+      const next: Record<string, { x: number; y: number }> = {};
+      const left = chart.priceScale("left").width();
+      const right = el.clientWidth;
+      for (const d of showDots ? tradeDay : []) {
+        const x = chart.timeScale().timeToCoordinate(d.time as Time);
+        const y = price.priceToCoordinate(closes.get(d.time) ?? 0);
+        if (x === null || y === null || x < left || (right > 0 && x > right)) continue;
+        next[d.time] = { x, y };
+      }
+      setPlaced(next);
+      el.dataset.markers = String(Object.keys(next).length);
+    };
     let lines: ReturnType<ISeriesApi<"Area">["createPriceLine"]>[] = [];
 
     const apply = (L: Record<Layer, boolean>) => {
@@ -365,39 +391,10 @@ export function StockChart(props: {
           }),
         );
       }
-      const mk: SeriesMarker<Time>[] = L.trades
-        ? trades.flatMap((tr): SeriesMarker<Time>[] => {
-            const time = dates.find((d) => d >= tr.date);
-            if (!time) return [];
-            return tr.kind === "buy"
-              ? [
-                  {
-                    time,
-                    position: "belowBar" as const,
-                    shape: "arrowUp" as const,
-                    color: c.gain,
-                    text: `+${tr.qty}`,
-                    size: 1.5,
-                  },
-                ]
-              : [
-                  {
-                    time,
-                    position: "aboveBar" as const,
-                    shape: "arrowDown" as const,
-                    color: c.loss,
-                    text: `−${tr.qty}`,
-                    size: 1.5,
-                  },
-                ];
-          })
-        : [];
-      markers.setMarkers(mk);
-      if (host.current) {
-        // what a whole-app check reads: the layers on and the dots drawn
-        host.current.dataset.layers = LAYERS.filter((k) => L[k]).join(" ");
-        host.current.dataset.markers = String(mk.length);
-      }
+      showDots = L.trades;
+      place();
+      // what a whole-app check reads: the layers on (the dots drawn are `data-markers`, set when they are placed)
+      if (host.current) host.current.dataset.layers = LAYERS.filter((k) => L[k]).join(" ");
     };
     const setR = (r: RangeId | null) => {
       if (!r) return;
@@ -422,13 +419,6 @@ export function StockChart(props: {
       const tm = p.time ? String(p.time) : null;
       const b = tm ? bars.find((x) => x.time === tm) : undefined;
       if (b) {
-        const mine = trades.filter((x) => dates.find((d) => d >= x.date) === b.time);
-        setTrade(
-          mine.map((x) => ({
-            kind: x.kind,
-            text: `${x.kind === "buy" ? t("stock.bought") : t("stock.sold")} ${x.qty} × ${inr(b.close)} = ${inr(x.qty * b.close)}`,
-          })),
-        );
         setReadout(
           `${b.time}  ${t("stock.open")} ${inr(b.open)} · ${t("stock.high")} ${inr(b.high)} · ${t("stock.low")} ${inr(b.low)} · ${t("stock.close")} ${inr(b.close)}`,
         );
@@ -449,13 +439,18 @@ export function StockChart(props: {
       setRange(null);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
+    chart.timeScale().subscribeVisibleLogicalRangeChange(place);
+    const resized = new ResizeObserver(place);
+    resized.observe(el);
     return () => {
       el.removeEventListener("wheel", onWheel);
+      resized.disconnect();
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(place);
       chart.remove();
       chartRef.current = null;
       apiRef.current = null;
     };
-  }, [bars, call, trades, extras, levels, theme, t, langKey]);
+  }, [bars, call, tradeDay, extras, levels, theme, t, langKey]);
 
   useEffect(() => {
     apiRef.current?.apply(layers);
@@ -464,6 +459,27 @@ export function StockChart(props: {
   useEffect(() => {
     if (range) apiRef.current?.setRange(range);
   }, [range]);
+
+  // The layers menu and an open trade tooltip close on a press outside them and on Esc.
+  useEffect(() => {
+    if (!menu && !tip) return;
+    const out = (e: PointerEvent) => {
+      const at = e.target as Element;
+      if (menu && !lyr.current?.contains(at)) setMenu(false);
+      if (tip && !at.closest?.(".sk-dot, .sk-tip")) setTip(null);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenu(false);
+      setTip(null);
+    };
+    document.addEventListener("pointerdown", out);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", out);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menu, tip]);
 
   useEffect(() => {
     if (!full) return;
@@ -482,6 +498,9 @@ export function StockChart(props: {
     setRange(null);
   }, []);
   const last = bars[bars.length - 1];
+  const tipDay = tip ? tradeDay.find((d) => d.time === tip.time) : undefined;
+  const tipAt = tip ? placed[tip.time] : undefined;
+  const closeOf = (time: string) => bars.find((b) => b.time === time)?.close ?? 0;
   return (
     <div className="sk-chart" data-full={full ? "on" : "off"}>
       <div className="sk-tools">
@@ -518,7 +537,7 @@ export function StockChart(props: {
           </button>
         </span>
         <span className="sk-tr">
-          <span className="sk-lyr">
+          <span className="sk-lyr" ref={lyr}>
             <button
               type="button"
               className="sk-ib"
@@ -576,14 +595,50 @@ export function StockChart(props: {
         <div className="sk-cv" ref={host} data-testid="chart" />
         <div className="sk-readout" aria-live="off">
           {readout}
-          {readout &&
-            trade.map((x) => (
-              <b key={x.text} className={x.kind === "buy" ? "up" : "dn"}>
-                {" · "}
-                {x.text}
-              </b>
-            ))}
         </div>
+        {tradeDay.map((d) => {
+          const at = placed[d.time];
+          return at ? (
+            <button
+              key={d.time}
+              type="button"
+              className="sk-dot"
+              data-testid="trade-dot"
+              data-kind={d.kind}
+              aria-label={`${shortDay(d.time)}: ${d.trades.length}`}
+              style={{ left: `${at.x}px`, top: `${at.y}px` }}
+              onMouseEnter={() => setTip((o) => (o?.pinned ? o : { time: d.time, pinned: false }))}
+              onMouseLeave={() => setTip((o) => (o?.pinned ? o : null))}
+              onClick={() =>
+                setTip((o) =>
+                  o?.pinned && o.time === d.time ? null : { time: d.time, pinned: true },
+                )
+              }
+            >
+              <i />
+            </button>
+          ) : null;
+        })}
+        {tipDay && tipAt ? (
+          <div
+            role="tooltip"
+            className="sk-tip"
+            data-below={tipAt.y < 150 ? "on" : "off"}
+            style={{ "--x": `${tipAt.x}px`, top: `${tipAt.y}px` } as React.CSSProperties}
+          >
+            <ul>
+              {tipDay.trades.map((x, i) => {
+                const price = x.price ?? closeOf(tipDay.time);
+                return (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a day's trades have no id on the chart and never reorder
+                  <li key={i} className={x.kind === "buy" ? "up" : "dn"}>
+                    {`${shortDay(x.date)} ${x.date.slice(0, 4)} · ${x.kind === "buy" ? t("stock.bought") : t("stock.sold")} ${x.qty} × ${inr(price)} = ${inr(x.qty * price)}`}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
       </div>
       <div className="sk-legend">
         <span>
