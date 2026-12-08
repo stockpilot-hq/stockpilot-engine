@@ -197,34 +197,6 @@ export function ListPage({
     return lineOf?.(s);
   };
   let last = "";
-  const head = (
-    <header className="lp-head k-head">
-      <p className="k-eyebrow">{eyebrow}</p>
-      <div className="lp-title">
-        <h1>{title}</h1>
-        {actions}
-      </div>
-      <div className="lp-asof">
-        <AsOfLine />
-        {sub ? <p className="k-note">{sub}</p> : null}
-        {updated ? <p className="k-note">{updated}</p> : null}
-        {note.liveAt ? (
-          <p className="k-note" data-testid="prices-live">
-            {t("_kit.pricesLive").replace("{time}", clock(note.liveAt).replace(" ", "\u00a0"))}
-          </p>
-        ) : null}
-        {note.closeOn ? (
-          <p className="k-note" data-testid="prices-close">
-            {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose").replace(
-              "{day}",
-              shortDay(note.closeOn),
-            )}
-          </p>
-        ) : null}
-      </div>
-      {banners}
-    </header>
-  );
   const bar = plain ? undefined : (
     <div className="k-bar">
       <div className="k-chips">
@@ -268,6 +240,35 @@ export function ListPage({
       />
     </div>
   );
+  const head = (
+    <header className="lp-head k-head">
+      <p className="k-eyebrow">{eyebrow}</p>
+      <div className="lp-title">
+        <h1>{title}</h1>
+      </div>
+      <div className="lp-asof">
+        <AsOfLine />
+        {sub ? <p className="k-note">{sub}</p> : null}
+        {updated ? <p className="k-note">{updated}</p> : null}
+        {note.liveAt ? (
+          <p className="k-note" data-testid="prices-live">
+            {t("_kit.pricesLive").replace("{time}", clock(note.liveAt).replace(" ", "\u00a0"))}
+          </p>
+        ) : null}
+        {note.closeOn ? (
+          <p className="k-note" data-testid="prices-close">
+            {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose").replace(
+              "{day}",
+              shortDay(note.closeOn),
+            )}
+          </p>
+        ) : null}
+      </div>
+      {banners}
+      {bar}
+      {actions ? <div className="lp-actions">{actions}</div> : null}
+    </header>
+  );
   const pane = outside ? (
     <>
       <p className="k-note sk-outside" data-testid="not-in-list">
@@ -294,7 +295,6 @@ export function ListPage({
         open={full ? "pane" : "list"}
         onBack={() => setFull(false)}
         head={head}
-        top={bar}
         pane={pane}
         view={vis.length > 0 && view === "table" ? "table" : "list"}
         listRef={listRef}

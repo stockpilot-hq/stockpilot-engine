@@ -153,7 +153,8 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
         groupOrder={["sell", "weak", "buy", "keep", "watch", "none"] satisfies (Verdict | "none")[]}
         empty={t("v3.watchEmpty")}
         tableCols={["sector", "delivery"]}
-        // The one line under a row: delivery, rank and the day of the price, then the day added when the owner has switched that on.
+        // The one line under a row: delivery and rank, then the day added when the owner has switched that on (the price day is in the page's
+        // own "Prices are the close of ..." line).
         lineOf={(s) => {
           const addedOn = showAdded ? added.get(s.id) : undefined;
           const parts = [
@@ -163,7 +164,6 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
             s.price === null || s.rank == null
               ? null
               : t("watchlist.rank").replace("{n}", String(s.rank)),
-            s.price === null ? null : shortDay(s.priceOn),
             addedOn ? t("watchlist.added").replace("{day}", shortDay(addedOn)) : null,
           ].filter(Boolean);
           return parts.length ? <span data-testid="wl-quote">{parts.join(" \u00b7 ")}</span> : null;

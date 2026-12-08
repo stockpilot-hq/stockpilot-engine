@@ -254,7 +254,7 @@ ul {
   outline: none;
 }
 
-/* list and pane: 30% / 70 (#545, over RULES 2's 32 / 68), each column scrolls on its own (RULES 3-4). The height is the page's: a screen that sits under a card
+/* list and pane: 30% / 70 (over RULES 2's 32 / 68), each column scrolls on its own (RULES 3-4). The height is the page's: a screen that sits under a card
    gives .lp the rest of its own height; on its own it takes the viewport under the top bar. */
 .lp {
   display: grid;
@@ -370,8 +370,11 @@ ul {
   border-radius: var(--r-chip);
   flex: none;
 }
+/* the pane is the stock's own stack of cards (or a story): no second card around it */
 .lp-pane {
-  padding: var(--sp-5);
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
 .lp-back {
   display: none;
@@ -556,9 +559,6 @@ ul {
   .lp-pane {
     overflow: visible;
     scrollbar-gutter: auto;
-  }
-  .lp-pane {
-    padding: var(--sp-4);
   }
   /* one scroll for the page: tools and group heads scroll with it instead of covering it */
   .lp-top,

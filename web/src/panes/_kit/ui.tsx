@@ -197,46 +197,49 @@ export function StockRow({
         onClick={onClick}
       >
         <span className="lr1">
-          <b className="ln" data-part="name">
-            {st.crossing ? <CrossingDot /> : null}
-            {shown ? (
-              <span
-                className="k-dot"
-                role="img"
-                aria-label={t("marks.mark.label")}
-                title={t("marks.mark.label")}
-                data-testid="change-mark"
-              />
+          <span className="lwho">
+            <b className="ln" data-part="name">
+              {st.crossing ? <CrossingDot /> : null}
+              {shown ? (
+                <span
+                  className="k-dot"
+                  role="img"
+                  aria-label={t("marks.mark.label")}
+                  title={t("marks.mark.label")}
+                  data-testid="change-mark"
+                />
+              ) : null}
+              {st.name}
+            </b>
+            <span className="lsym" data-part="symbol">
+              {st.symbol}
+            </span>
+            <span className={`lchip role ${relation}`} data-part="role">
+              {t(
+                `_kit.role${relation === "hold" ? "Hold" : relation === "watch" ? "Watch" : "Idea"}`,
+              )}
+            </span>
+            {st.noCall ? (
+              <span className="lchip call watch" data-part="call" data-testid="rank-chip">
+                #{st.rank ?? "–"}
+              </span>
+            ) : st.verdict ? (
+              <span className={`lchip call ${st.verdict}`} data-part="call">
+                {t(`stock.verdict.${st.verdict}`)}
+              </span>
             ) : null}
-            {st.name}
-          </b>
-          <span className="lsym" data-part="symbol">
-            {st.symbol}
           </span>
-          <span className={`lchip role ${relation}`} data-part="role">
-            {t(
-              `_kit.role${relation === "hold" ? "Hold" : relation === "watch" ? "Watch" : "Idea"}`,
-            )}
-          </span>
-          {st.noCall ? (
-            <span className="lchip call watch" data-part="call" data-testid="rank-chip">
-              #{st.rank ?? "–"}
+          <span className="lquote">
+            <span className="lpx num" data-part="price">
+              {st.price === null ? (
+                <span className="k-note">{t("v3.noPrice")}</span>
+              ) : (
+                money(st.price)
+              )}
             </span>
-          ) : st.verdict ? (
-            <span className={`lchip call ${st.verdict}`} data-part="call">
-              {t(`stock.verdict.${st.verdict}`)}
+            <span className="lmv num" data-part="move">
+              <DayMove price={st.price} prev={st.prev} />
             </span>
-          ) : null}
-          <span className="lgrow" />
-          <span className="lpx num" data-part="price">
-            {st.price === null ? (
-              <span className="k-note">{t("v3.noPrice")}</span>
-            ) : (
-              money(st.price)
-            )}
-          </span>
-          <span className="lmv num" data-part="move">
-            <DayMove price={st.price} prev={st.prev} />
           </span>
         </span>
         {line ? <span className="lline">{line}</span> : null}

@@ -31,12 +31,6 @@
 .td-bar .k-input {
   max-width: 22rem;
 }
-.td-gp {
-  margin: 0;
-  padding: var(--sp-2) var(--sp-3) var(--sp-1);
-  font-size: var(--fs-note);
-  color: var(--text-2);
-}
 .td-empty {
   padding: var(--sp-4);
 }

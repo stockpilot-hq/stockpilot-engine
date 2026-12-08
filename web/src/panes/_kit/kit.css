@@ -24,42 +24,6 @@
   font-size: var(--fs-section);
   max-width: 70ch;
 }
-/* The head of a list screen sits in the list column (ListFrame): the title, the as-of lines and the banners, compact. */
-.lp-head.k-head {
-  margin: 0;
-  padding: var(--sp-4) var(--sp-4) var(--sp-2);
-}
-.lp-head h1 {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--fs-section);
-  line-height: 1.3;
-  font-weight: 800;
-  overflow-wrap: anywhere;
-}
-.lp-title {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  margin-top: var(--sp-1);
-}
-.lp-asof {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--sp-2);
-  margin-top: var(--sp-1);
-}
-.lp-asof p {
-  font-size: var(--fs-note);
-}
-.lp-head > p.k-note {
-  margin-top: var(--sp-1);
-}
-.lp-head .td-calls,
-.lp-head .mk-strip {
-  margin: var(--sp-2) 0 0;
-}
 .k-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1240,4 +1204,81 @@ a[href^="/stock?s="] {
 }
 a[href^="/stock?s="]:hover b {
   text-decoration: underline;
+}
+
+/* The head of a list screen sits in the list column (ListFrame): the title, the as-of lines and the banners, compact. */
+.lp-head.k-head {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-4) var(--sp-2);
+}
+.lp-head h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-section);
+  line-height: 1.3;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.lp-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+.lp-asof {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+  margin-top: var(--sp-1);
+}
+.lp-asof p {
+  font-size: var(--fs-note);
+}
+.td-gp {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.lp-head p.k-note {
+  max-width: none;
+  font-size: var(--fs-note);
+}
+.lp-head > p.k-note {
+  margin-top: var(--sp-1);
+}
+.lp-head .td-calls,
+.lp-head .mk-strip {
+  margin: var(--sp-2) 0 0;
+}
+.lp-head .k-bar {
+  margin: var(--sp-3) 0 0;
+  gap: var(--sp-2);
+}
+.lp-head .k-chips {
+  gap: var(--sp-1) var(--sp-2);
+}
+.lp-head .k-chipbtn {
+  min-height: 28px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-cell);
+}
+.lp-actions {
+  margin-top: var(--sp-2);
+}
+.lp-head .k-seg button {
+  min-height: 28px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-cell);
+}
+.lp-head .td-print {
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-cell);
+  white-space: nowrap;
+}
+.lp-head .td-calls {
+  padding: 6px var(--sp-3);
+  font-size: var(--fs-note);
 }

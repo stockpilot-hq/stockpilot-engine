@@ -363,7 +363,7 @@ describe("date added", () => {
   it("is shown by default, at the end of the row's one line", async () => {
     mount([stock("AAA", { verdict: "Buy", chance: 0.62 })], watched);
     const line = await screen.findByTestId("wl-quote");
-    expect(line.textContent).toBe("27 Nov · Added 1 Nov");
+    expect(line.textContent).toBe("Added 1 Nov");
     expect(document.querySelectorAll(".lline")).toHaveLength(1);
   });
   it("is hidden when the owner switches the section off", async () => {
@@ -371,7 +371,7 @@ describe("date added", () => {
       "banner.watchlist.added": true,
     });
     expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
-    await waitFor(() => expect(screen.getByTestId("wl-quote").textContent).toBe("27 Nov"));
+    await waitFor(() => expect(screen.queryByTestId("wl-quote")).toBeNull());
   });
 });
 
@@ -391,17 +391,17 @@ describe("price columns", () => {
     );
     expect(rows.map((r) => r.delivery)).toEqual([54.5, null, null]);
   });
-  it("shows the day move beside the price, and the delivery share and price day inside the row", async () => {
+  it("shows the day move beside the price, and the delivery share inside the row", async () => {
     mount([priced({})], watched, noDate);
     const quote = await screen.findByTestId("wl-quote");
-    await waitFor(() => expect(quote.textContent).toBe("Delivery 54.5% · 27 Nov"));
+    await waitFor(() => expect(quote.textContent).toBe("Delivery 54.5%"));
     const row = quote.closest(".lrow") as HTMLElement; // the meta is inside the row, not under it
     expect(row.querySelector(".lmv")?.textContent).toBe("+2.8%");
   });
   it("shows only what we hold: no delivery share, no part of the line about it", async () => {
-    mount([priced({ delivery_pct: null })], watched, noDate);
+    mount([priced({ delivery_pct: null, rank: 12 })], watched, noDate);
     const quote = await screen.findByTestId("wl-quote");
-    await waitFor(() => expect(quote.textContent).toBe("27 Nov"));
+    await waitFor(() => expect(quote.textContent).toBe("Rank 12"));
   });
   it("shows no quote line for a watched stock the screen holds no price for", async () => {
     mount([], watched, noDate);

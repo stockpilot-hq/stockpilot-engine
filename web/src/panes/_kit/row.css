@@ -30,7 +30,7 @@
   gap: 2px;
   width: 100%;
   min-width: 0;
-  padding: var(--sp-3) 48px var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) 44px var(--sp-2) var(--sp-4);
   border: 0;
   border-radius: 18px;
   background: transparent;
@@ -46,14 +46,26 @@
 .lrow:focus-visible {
   outline: 2px solid var(--primary);
 }
-/* the header: the name first (it wraps among its own words), the chips after it, the price and the day's move pushed right; a narrow
-   column wraps the chips and the quote under the name, it never cuts the name */
+/* the header: on the left the name (it wraps among its own words) with the chips under or after it, on the right the price over the day's
+   move; a narrow column never cuts the name, it wraps it */
 .lr1 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 var(--sp-3);
+  min-width: 0;
+}
+.lwho {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px var(--sp-2);
   min-width: 0;
+}
+.lquote {
+  display: grid;
+  justify-items: end;
+  gap: 0;
 }
 .lr1 .ln {
   min-width: 0;
@@ -69,15 +81,12 @@
   line-height: 18px;
   color: var(--text-2);
 }
-.lgrow {
-  flex: 1 0 0;
-}
 .lchip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex: none;
-  padding: 2px 10px;
+  padding: 2px var(--sp-2);
   border-radius: var(--r-chip);
   font-size: var(--fs-note);
   font-weight: 600;
@@ -130,7 +139,6 @@
   font-size: var(--fs-body);
 }
 .lmv {
-  min-width: 3.4em;
   text-align: right;
   font-size: var(--fs-cell);
 }
