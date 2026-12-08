@@ -113,6 +113,22 @@ describe("stock cards", () => {
     expect(latest.map((c) => c.symbol)).toEqual(["AAA", "BBB"]);
     expect(latest[0]?.stories.map((s) => s.story.id)).toEqual(["new", "low"]);
   });
+  it("carries the portfolio rule's call word for a held stock the rule acts on, as its pane shows it (#541)", () => {
+    const held = {
+      ...owner,
+      held: [{ symbol: "AAA", isin: "INE000AAA000", quantity: 100 }],
+      watch: [watched("BBB")],
+    } as unknown as OwnerData;
+    const called = [
+      { ...row("AAA"), verdict: "Hold" as const, chance: 0.5 },
+      { ...row("BBB"), verdict: "Hold" as const, chance: 0.5 },
+    ];
+    const cards = stockCards(stories, held, called, "ranked");
+    expect(cards.map((c) => [c.symbol, c.rule?.word])).toEqual([
+      ["BBB", undefined],
+      ["AAA", "Trim"],
+    ]);
+  });
   it("carries the direction the story has for that stock", () => {
     const c = stockCards(stories, owner, rows, "ranked").find((x) => x.symbol === "BBB");
     expect(c?.stories[0]?.direction).toBe("bad");

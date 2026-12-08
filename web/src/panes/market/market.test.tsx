@@ -323,7 +323,7 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     expect(names()).toEqual(["AAA Works Limited", "BBB Works Limited", "CCC Works Limited"]);
     const a = cards()[0] as HTMLElement;
     expect(a.textContent).toContain("Holding");
-    expect(a.textContent).toContain("Buy");
+    expect(a.textContent).toContain("Trim"); // the call is Buy, but the one stock held is over the size cap: the word its pane shows (#541)
     expect(a.textContent).toContain("+10.0%");
     expect(cards()[1]?.textContent).toContain("Watching");
   });
@@ -399,6 +399,16 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     await screen.findAllByTestId("stock-row");
     const a = names();
     expect(a).toContain("AAA");
+  });
+
+  it("reads its stocks from the owner's narrowed list, never the full public watchlist screen (#544)", async () => {
+    show({ ...sections, news: news(stories) });
+    await screen.findAllByTestId("stock-row");
+    const asked = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) =>
+      String(c[0]),
+    );
+    expect(asked).toContain("/api/my/screen/watchlist");
+    expect(asked.filter((u) => /\/api\/screen\/[^/]+\/watchlist/.test(u))).toEqual([]);
   });
 });
 

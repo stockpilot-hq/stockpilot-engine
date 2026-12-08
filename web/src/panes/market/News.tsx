@@ -17,8 +17,9 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 import { plainText, shortDay } from "../../format";
-import { Pane, readScreenKept } from "../../panekit";
+import { Pane } from "../../panekit";
 import { useOverlay } from "../../panekit/overlay";
+import { readScreenFor } from "../../panekit/readScreen";
 import { ListAndPane, type Row, type RowContext } from "../../shell/ListAndPane";
 import { useWords } from "../../words";
 import { OwnerGate } from "../_kit/OwnerGate";
@@ -51,13 +52,14 @@ export function newerNews(
   return Date.parse(overlay.ranked_at) >= Date.parse(screen.ranked_at) ? overlay : screen;
 }
 
-/** The public stock list the cards take their price, day move and call from; a failed read leaves the cards without them. */
+/** The stock list the cards take their price, day move and call from: the owner's narrowed Watchlist (the stocks held, watched or hidden, not the
+ *  full public screen of every stock), which also holds every held stock the portfolio rule needs. A failed read leaves the cards without them. */
 function useStockRows() {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["market-stock-rows"],
     queryFn: async () =>
-      (await readScreenKept(qc, "watchlist")).body.sections.stocks?.stocks ?? NO_ROWS,
+      (await readScreenFor(qc, "watchlist")).body.sections.stocks?.stocks ?? NO_ROWS,
     retry: false,
   });
   return { rows: q.data ?? NO_ROWS, pending: q.isPending };
@@ -106,7 +108,7 @@ function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
   const top = c.stories[0];
   return (
     <StockRow
-      st={c.row ? rowOf(c.row) : bareView(c.symbol, c.name)}
+      st={c.row ? rowOf(c.row, c.rule) : bareView(c.symbol, c.name)}
       relation={c.role}
       active={ctx.selected}
       onClick={ctx.choose}

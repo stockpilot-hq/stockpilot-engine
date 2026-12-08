@@ -3,6 +3,7 @@
 // holdings date, the calls grouped Sell, Trim and Buy with why each is there, and the stock pane on the right. Nothing sits under
 // the list and pane: the market and the news are on Market and News, the filings in the stock pane.
 import {
+  callWord,
   type StockListRow,
   type TodayAction,
   type TodayCall,
@@ -67,11 +68,8 @@ const viewOf = (c: TodayCall | TodayListed): StockView => ({
   symbol: c.symbol,
   sector: "",
   exchange: "NSE",
-  // One word with the stock's pane: a Sell, Trim or Buy is the portfolio rule's word; any other row wears the call's own word, and only a
-  // row whose stock has none falls back to its group's.
-  verdict: ["sell", "trim", "buy"].includes(c.action)
-    ? chipOf(c.action)
-    : (verdictOf(c.verdict) ?? chipOf(c.action)),
+  // One word with the stock's pane (`callWord`); only a row whose stock has none falls back to its group's.
+  verdict: verdictOf(callWord(c.action, c.verdict)) ?? chipOf(c.action),
   strength: c.chance === null ? null : Math.round(c.chance * 100),
   price: c.price,
   prev: c.prev_close,

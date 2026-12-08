@@ -2,7 +2,6 @@
 import { type OwnerData, ruleCalls, type StockListRow, stockIndex } from "@stockpilot/contract";
 import { dayMove } from "../../format";
 import { bareView, rowOf } from "../_kit/rowof";
-import { verdictOf } from "../_kit/stockbits";
 import type { StockView } from "../_kit/types";
 
 /** The watched stocks, in the order they were saved (the page sorts them: `sortRows`). `added` is the day each was added, by row id. */
@@ -14,10 +13,8 @@ export function watchedRows(list: readonly StockListRow[], owner: OwnerData) {
     .filter((w) => w.kind === "stock")
     .map((w) => {
       const s = stocks.find({ symbol: w.id, isin: w.isin });
-      const base = s ? rowOf(s) : bareView(w.id, w.name ?? w.id);
       // One word with the stock's pane: where a portfolio rule acts on a held stock, its word is the row's.
-      const rule = s ? rules.get(s.symbol) : undefined;
-      const row = rule ? { ...base, verdict: verdictOf(rule.word) } : base;
+      const row = s ? rowOf(s, rules.get(s.symbol)) : bareView(w.id, w.name ?? w.id);
       added.set(row.id, w.added_at.slice(0, 10));
       return row;
     });

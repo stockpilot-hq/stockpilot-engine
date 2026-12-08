@@ -1,5 +1,5 @@
-// Market & news (RULES 1-3): the collapsible market card under the top bar, then the workbench: the news list (32%) and the stock or story
-// pane (68%), each scrolling on its own. Every list states its order, and a section with no data shows one short line instead of disappearing.
+// Market & news (RULES 1-3): the collapsible market card under the top bar, then the workbench in the shared list frame (`ListFrame`, 30 / 70): the
+// news list and the stock or story pane, each scrolling on its own. Every list states its order, and a section with no data shows one short line instead of disappearing.
 import type { Pane as PaneDef } from "../../areas";
 import { useWords } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";

@@ -140,8 +140,17 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
 
 const ACTION_WORD = { sell: "Sell", trim: "Trim", buy: "Buy" } as const;
 
-/** The one call word a stock shows in its list row, its pane and its "What changed": the word of the portfolio rule when one acts on it
- * (Sell on a broken stop, Trim for size, Buy), with why, else the call's own word (null with no call). Every screen reads it here. */
+/** The one call word of a stock, wherever it appears (a Today row, a list row, its pane, "What changed"): the portfolio rule's word when a rule
+ * acts on it (`action` is sell, trim or buy: Sell on a broken stop, Trim for size, Buy), else the call's own word (null with no call). */
+export function callWord(
+  action: TodayCall["action"] | TodayListed["action"] | null | undefined,
+  verdict: string | null | undefined,
+): string | null {
+  if (action === "sell" || action === "trim" || action === "buy") return ACTION_WORD[action];
+  return verdict && verdict !== "No view yet" ? verdict : null;
+}
+
+/** `callWord` for one symbol of a list, with the rule's why: what the stock's pane shows. */
 export function shownCall(
   list: readonly StockListRow[],
   owner: OwnerData,
@@ -149,8 +158,7 @@ export function shownCall(
 ): { word: string | null; why: TodayCall["why"] | null } {
   const acted = ruleCalls(list, owner).get(symbol);
   if (acted) return acted;
-  const own = list.find((s) => s.symbol === symbol)?.verdict ?? null;
-  return { word: own === "No view yet" ? null : own, why: null };
+  return { word: callWord(null, list.find((s) => s.symbol === symbol)?.verdict), why: null };
 }
 
 /** The stocks a portfolio rule acts on (Sell, Trim, Buy), by symbol, with the rule's word and why: what `shownCall` reads, made once for a whole list. */
@@ -158,7 +166,7 @@ export function ruleCalls(list: readonly StockListRow[], owner: OwnerData) {
   return new Map(
     todayCalls(list, owner).calls.map((c) => [
       c.symbol,
-      { word: ACTION_WORD[c.action] as string, why: c.why },
+      { word: callWord(c.action, null) as string, why: c.why },
     ]),
   );
 }
