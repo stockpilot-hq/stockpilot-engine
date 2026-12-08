@@ -137,7 +137,28 @@ function show(today: unknown, owner: unknown = mine, lang: "en" | "bn" = "en") {
   );
 }
 
+const PARTS = ["name", "symbol", "role", "call", "price", "move", "star"];
+
 describe("Today", () => {
+  it("draws the shared stock row and starts the pane level with the title (#545)", async () => {
+    show(base);
+    await waitFor(() => expect(screen.getAllByTestId("stock-row").length).toBeGreaterThan(0));
+    // #545: the one stock row, and the pane level with the title (it starts where the list column starts)
+    for (const r of screen.getAllByTestId("stock-row")) {
+      expect(
+        [...r.querySelectorAll("[data-part]")].map((e) => e.getAttribute("data-part")),
+      ).toEqual(PARTS);
+      expect(r.querySelectorAll(".lline").length).toBeLessThanOrEqual(1);
+    }
+    const frame = document.querySelector(".lp") as HTMLElement;
+    expect(frame.parentElement?.firstElementChild).toBe(frame);
+    expect(frame.firstElementChild?.className).toContain("lp-list");
+    expect(frame.lastElementChild?.className).toContain("lp-pane");
+    expect(screen.getByRole("heading", { level: 1 }).closest(".lp-list")).toBe(
+      frame.firstElementChild,
+    );
+  });
+
   it("draws the headline, the holdings date, the calls with their reasons, the market line and the filings", async () => {
     show(base);
     await waitFor(() =>
@@ -201,7 +222,12 @@ describe("Today", () => {
     expect(document.body.textContent).toContain(
       "Our model says buy (66 in 100); our numbers say Weak.",
     );
-    expect(screen.getAllByTestId("two-views-mark")).toHaveLength(1);
+    // the one line under the row says it, in plain words: no pill, no second line
+    const lines = [...document.querySelectorAll(".lline")].map((e) => e.textContent ?? "");
+    expect(lines.filter((l) => l.startsWith("Two views"))).toHaveLength(1);
+    expect(document.querySelectorAll('[data-testid="stock-row"] .lline')).toHaveLength(
+      document.querySelectorAll(".lline").length,
+    );
   });
 
   describe("in the news", () => {

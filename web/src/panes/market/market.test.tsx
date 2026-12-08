@@ -188,8 +188,10 @@ function show(
   );
 }
 
-const cards = () => screen.getAllByTestId("stock-card");
-const names = () => cards().map((c) => within(c).getByTestId("stock-name").textContent);
+const cards = () => screen.getAllByTestId("stock-row");
+const nameOf = (c: Element) => c.querySelector("[data-part=name]")?.textContent;
+const names = () => cards().map(nameOf);
+const lineOf = (c: Element) => c.querySelector(".lline")?.textContent ?? null;
 const headlines = (el: HTMLElement) =>
   [...el.querySelectorAll("[data-testid=story-title]")].map((h) => h.textContent);
 
@@ -286,10 +288,9 @@ describe("market card: trend lines and 52-week counts (RULES 7)", () => {
   });
 });
 
-const headerOf = (c: HTMLElement) => within(c).getByRole("button", { name: /Show .* Works/ });
+const headerOf = (c: HTMLElement) => c.querySelector("button.lrow") as HTMLElement;
 const selected = () => document.querySelector('[aria-current="true"]');
-const selectedName = () =>
-  selected()?.querySelector("[data-testid=stock-name]")?.textContent ?? null;
+const selectedName = () => selected()?.querySelector("[data-part=name]")?.textContent ?? null;
 const feed = (region: "india" | "world") =>
   [...document.querySelectorAll(`[data-feed="${region}"]`)] as HTMLElement[];
 const feedHeadlines = (region: "india" | "world") => feed(region).flatMap(headlines);
@@ -309,7 +310,7 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
 
   it("puts the list and a pane side by side, and the first card is selected with its stock in the pane", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     expect(document.querySelector(".lp .lp-list")).toBeTruthy();
     expect(document.querySelector(".lp .lp-pane [data-testid=stock-detail]")).toBeTruthy();
     expect(selectedName()).toBe("AAA Works Limited");
@@ -318,7 +319,7 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
 
   it("one card per stock, strongest top story first, with price, role, verdict and day move", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     expect(names()).toEqual(["AAA Works Limited", "BBB Works Limited", "CCC Works Limited"]);
     const a = cards()[0] as HTMLElement;
     expect(a.textContent).toContain("Holding");
@@ -327,25 +328,40 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     expect(cards()[1]?.textContent).toContain("Watching");
   });
 
-  it("up to 3 stories then '+N more'; a stock with none says so", async () => {
+  it("is the shared stock row: the same header parts as Today, Watchlist and Ideas, and one line under it (#545)", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
-    const a = cards()[0] as HTMLElement;
-    expect(headlines(a)).toEqual(["Story a1", "Story a2", "Story a3"]);
-    expect(a.textContent).toContain("+1 more");
-    expect(cards()[2]?.textContent).toContain("No news about this stock today.");
+    await screen.findAllByTestId("stock-row");
+    for (const c of cards()) {
+      expect(
+        [...c.querySelectorAll("[data-part]")].map((e) => e.getAttribute("data-part")),
+      ).toEqual(["name", "symbol", "role", "call", "price", "move", "star"]);
+      expect(c.querySelectorAll(".lline")).toHaveLength(1);
+    }
+    expect(document.querySelector(".mk-scard, .mk-shead")).toBeNull();
   });
 
-  it("tags the first story 'Big story' only when it has the top weight", async () => {
+  it("says in its one line the top story and how many more there are; a stock with none says so", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
-    expect(within(cards()[0] as HTMLElement).getAllByText("Big story")).toHaveLength(1);
-    expect(within(cards()[1] as HTMLElement).queryByText("Big story")).toBeNull();
+    await screen.findAllByTestId("stock-row");
+    expect(lineOf(cards()[0] as Element)).toBe("Story a1+3 more");
+    expect(lineOf(cards()[1] as Element)).toBe("Story b1");
+    expect(lineOf(cards()[2] as Element)).toBe("No news about this stock today.");
+  });
+
+  it("tags the first feed story 'Big story' only when it has the top weight; a stock row has no tag", async () => {
+    show({
+      ...sections,
+      news: news([...stories, story("i1", { weight: 3 }), story("i2", { weight: 1 })]),
+    });
+    await screen.findAllByTestId("stock-row");
+    expect(within(feed("india")[0] as HTMLElement).getAllByText("Big story")).toHaveLength(1);
+    expect(within(feed("india")[1] as HTMLElement).queryByText("Big story")).toBeNull();
+    expect(within(cards()[0] as HTMLElement).queryByText("Big story")).toBeNull();
   });
 
   it("clicking a card header selects that card and puts its stock in the pane", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     fireEvent.click(headerOf(cards()[1] as HTMLElement));
     expect(selectedName()).toBe("BBB Works Limited");
     expect(document.querySelector(".lp")?.getAttribute("data-open")).toBe("pane");
@@ -354,14 +370,14 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
 
   it("clicking a headline inside a card keeps that card the selected one (RULES 30)", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     fireEvent.click(within(cards()[1] as HTMLElement).getByText("Story b1"));
     expect(selectedName()).toBe("BBB Works Limited");
   });
 
   it("arrow keys move down and up through the cards (RULES 31)", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     fireEvent.keyDown(window, { key: "ArrowDown" });
     expect(selectedName()).toBe("BBB Works Limited");
     fireEvent.keyDown(window, { key: "ArrowUp" });
@@ -370,17 +386,17 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
 
   it("Latest orders cards and stories by time", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     expect(screen.getAllByText("Sorted by: strongest story first.").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Latest" }));
     expect(screen.getAllByText("Sorted by: newest story first.").length).toBeGreaterThan(0);
     expect(names()).toEqual(["BBB Works Limited", "AAA Works Limited", "CCC Works Limited"]);
-    expect(headlines(cards()[1] as HTMLElement)).toEqual(["Story a1", "Story a2", "Story a3"]);
+    expect(lineOf(cards()[1] as Element)).toBe("Story a1+3 more");
   });
 
   it("keeps a stock we hold when the watchlist screen has no row for it", async () => {
     show({ ...sections, news: news(stories) }, { rows: [row("BBB")] });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     const a = names();
     expect(a).toContain("AAA");
   });
@@ -394,7 +410,7 @@ describe("India and World feeds", () => {
   ];
   it("lists each region ranked after the cards, with chips only for stocks of ours", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     expect(feedHeadlines("india")).toEqual(["Story i1", "Story i2"]);
     const chips = screen.getAllByTestId("story-chip");
     expect(chips.map((c) => c.textContent)).toEqual(["AAA Works Limited"]);
@@ -403,13 +419,13 @@ describe("India and World feeds", () => {
   });
   it("Latest lists the feed newest first", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     fireEvent.click(screen.getByRole("button", { name: "Latest" }));
     expect(feedHeadlines("india")).toEqual(["Story i2", "Story i1"]);
   });
   it("selecting a headline in a feed clears the card selection and shows the story in the pane (RULES 30)", async () => {
     show({ ...sections, news: news(stories) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     expect(selectedName()).toBe("AAA Works Limited");
     fireEvent.click(within(feed("india")[1] as HTMLElement).getByText("Story i2"));
     expect(selectedName()).toBeNull();
@@ -456,13 +472,13 @@ describe("Archive", () => {
 
   it("keeps a story older than 2 trading days out of Today", async () => {
     show({ ...sections, news: news([story("fresh"), old]) }, { overlays });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     expect(feedHeadlines("india")).toEqual(["Story fresh"]);
   });
 
   it("lists archived days newest first with their date, and searches them", async () => {
     show({ ...sections, news: news([story("fresh")]) }, { overlays });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(screen.getAllByTestId("story-title")).toHaveLength(2));
     const days = [...document.querySelectorAll(".lp-group")];
@@ -481,7 +497,7 @@ describe("Archive", () => {
 
   it("opens an archived story in the pane", async () => {
     show({ ...sections, news: news([story("fresh")]) }, { overlays });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(screen.getAllByTestId("story-title")).toHaveLength(2));
     fireEvent.click(screen.getByText("Oil slips"));
@@ -490,7 +506,7 @@ describe("Archive", () => {
 
   it("says so when the archive holds nothing", async () => {
     show({ ...sections, news: news([story("fresh")]) });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect((await screen.findByTestId("archive-empty")).textContent).toBe(
       "No stories in the archive yet.",
@@ -501,7 +517,7 @@ describe("Archive", () => {
 describe("Bengali", () => {
   it("speaks Bengali on the card, the toggle and the sections", async () => {
     show({ ...sections, news: news([story("a1", { stocks: [tag("AAA")] })]) }, { lang: "bn" });
-    await screen.findAllByTestId("stock-card");
+    await screen.findAllByTestId("stock-row");
     expect(screen.getByRole("button", { name: "সর্বশেষ" })).toBeTruthy();
     expect(screen.getByTestId("card-line2").textContent).toContain("নিট");
     expect(screen.getByText("আজ বিশ্বের কোনো খবর নেই।")).toBeTruthy();

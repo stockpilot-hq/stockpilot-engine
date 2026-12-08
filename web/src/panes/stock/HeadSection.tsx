@@ -12,7 +12,7 @@ import { useOwnerData } from "../_kit/ownerData";
 import { verdictOf } from "../_kit/stockbits";
 import { CrossingDot, CrossingNote } from "../_kit/ui";
 import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
-import "../market/market.css"; // the role and verdict chips the list cards use
+import "../_kit/row.css"; // the role and call chips the list rows use
 import { callLine } from "./callLine";
 import { atClose, Section } from "./Section";
 import { useShownCall } from "./useShownCall";
@@ -77,8 +77,8 @@ function Role({ symbol, isin }: { symbol: string; isin: string }) {
   const ref = { symbol, isin };
   const role = lens.heldQuantity(ref) !== null ? "hold" : lens.isWatched(ref) ? "watch" : "idea";
   return (
-    <span className={`mk-role ${role}`} data-testid="stock-role">
-      {t(`mk.news.role.${role}`)}
+    <span className={`lchip role ${role}`} data-testid="stock-role">
+      {t(`_kit.role${role === "hold" ? "Hold" : role === "watch" ? "Watch" : "Idea"}`)}
     </span>
   );
 }
@@ -89,7 +89,7 @@ function Chip({ symbol, verdict }: { symbol: string; verdict: string }) {
   const rule = useShownCall(symbol);
   const v = verdictOf(rule?.why ? rule.word : verdict);
   return (
-    <span className={`mk-verdict ${v ?? ""}`} data-testid="stock-head-verdict">
+    <span className={`lchip call ${v ?? ""}`} data-testid="stock-head-verdict">
       {v ? t(`stock.verdict.${v}`) : verdict}
     </span>
   );
@@ -100,7 +100,7 @@ function VerdictChip({ symbol, verdict }: { symbol: string; verdict: string | nu
   return verdict ? (
     <Chip symbol={symbol} verdict={verdict} />
   ) : (
-    <span className="mk-verdict" data-testid="stock-head-verdict">
+    <span className="lchip call" data-testid="stock-head-verdict">
       {t("stock.nv.title")}
     </span>
   );

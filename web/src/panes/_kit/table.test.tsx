@@ -1,10 +1,10 @@
-// A stock with no forecast draws no meter and says "No view yet", never "Weak"; a real chance still draws its meter.
+// A stock with no forecast says "No view yet" in the Table, with no verdict chip. (A list row draws no meter at all: see stockrow.test.)
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
 import type { StockView } from "./types";
-import { StockRow, StockTable } from "./ui";
+import { StockTable } from "./ui";
 
 afterEach(cleanup);
 
@@ -19,7 +19,6 @@ const view = (over: Partial<StockView> = {}): StockView => ({
   price: 100,
   prev: 99,
   priceOn: "2026-12-04",
-  spark: [],
   ...over,
 });
 
@@ -31,16 +30,10 @@ const draw = (lang: "en" | "bn", ui: React.ReactNode) => {
   return render(<WordsProvider value={words}>{ui}</WordsProvider>);
 };
 
-for (const [lang, none, weak] of [
-  ["en", "No view yet", "Weak"],
-  ["bn", "এখনও মতামত নেই", "দুর্বল"],
+for (const [lang, none] of [
+  ["en", "No view yet"],
+  ["bn", "এখনও মতামত নেই"],
 ] as const) {
-  it(`row with no chance: no meter, "${none}" (${lang})`, () => {
-    const { container } = draw(lang, <StockRow st={view({ verdict: null, strength: null })} />);
-    expect(container.querySelector(".sk-mt")).toBeNull();
-    expect(screen.getByText(none)).toBeTruthy();
-    expect(screen.queryByText(weak)).toBeNull();
-  });
   it(`table with no chance: "${none}", no verdict chip (${lang})`, () => {
     const { container } = draw(
       lang,
@@ -50,9 +43,3 @@ for (const [lang, none, weak] of [
     expect(screen.getByText(none)).toBeTruthy();
   });
 }
-
-it("row with a low chance still draws a Weak meter", () => {
-  const { container } = draw("en", <StockRow st={view({ strength: 20 })} />);
-  expect(container.querySelector(".sk-mt")).not.toBeNull();
-  expect(screen.getByText("Weak")).toBeTruthy();
-});

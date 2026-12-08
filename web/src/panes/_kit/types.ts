@@ -27,8 +27,6 @@ export type StockView = {
   crossing?: Crossing | null;
   /** The share of the price day's volume taken for delivery (percent); null when we hold none. */
   delivery?: number | null;
-  /** The last month's closes, oldest first, for the row's small chart; empty when none. */
-  spark: number[];
   /** What moved since the call before (R29); the row shows an amber dot and the change in numbers. */
   change?: CallChange | null;
   /** The model's newest read, dated, beside the mechanical call (ticket 459): the row says it, and marks "Two views" when the two disagree. */

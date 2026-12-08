@@ -153,32 +153,20 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
         groupOrder={["sell", "weak", "buy", "keep", "watch", "none"] satisfies (Verdict | "none")[]}
         empty={t("v3.watchEmpty")}
         tableCols={["sector", "delivery"]}
-        // Inside the row, on its second line; the day's move is already on the row's first line beside the price.
-        rowExtra={(s) => {
-          const quote =
-            s.price === null ? null : (
-              <span className="wl-quote" data-testid="wl-quote">
-                {[
-                  s.delivery == null
-                    ? null
-                    : t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1)),
-                  s.rank == null ? null : t("watchlist.rank").replace("{n}", String(s.rank)),
-                  shortDay(s.priceOn),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            );
+        // The one line under a row: delivery and rank, then the day added when the owner has switched that on (the price day is in the page's
+        // own "Prices are the close of ..." line).
+        lineOf={(s) => {
           const addedOn = showAdded ? added.get(s.id) : undefined;
-          if (!addedOn) return quote;
-          return (
-            <>
-              {quote}
-              <span className="wl-added" data-testid="wl-added">
-                {t("watchlist.added").replace("{day}", shortDay(addedOn))}
-              </span>
-            </>
-          );
+          const parts = [
+            s.price === null || s.delivery == null
+              ? null
+              : t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1)),
+            s.price === null || s.rank == null
+              ? null
+              : t("watchlist.rank").replace("{n}", String(s.rank)),
+            addedOn ? t("watchlist.added").replace("{day}", shortDay(addedOn)) : null,
+          ].filter(Boolean);
+          return parts.length ? <span data-testid="wl-quote">{parts.join(" \u00b7 ")}</span> : null;
         }}
       />
       <Funds owner={owner} />

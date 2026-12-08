@@ -31,12 +31,6 @@
 .td-bar .k-input {
   max-width: 22rem;
 }
-.td-gp {
-  margin: 0;
-  padding: var(--sp-2) var(--sp-3) var(--sp-1);
-  font-size: var(--fs-note);
-  color: var(--text-2);
-}
 .td-empty {
   padding: var(--sp-4);
 }
@@ -53,26 +47,23 @@
   nav[aria-label],
   .td-print,
   .k-bar,
-  .sk-pane,
+  .lp-pane,
+  .lp-top,
   .k-sample,
   .k-toast,
   .k-star {
     display: none !important;
   }
-  .sk-lp {
-    display: block;
-  }
-  .sk-list {
+  /* the list is a nav too, and it is what prints: the rows, whole */
+  nav.lp-list[aria-label] {
+    display: block !important;
     position: static;
-    max-height: none;
-    border: 0;
     overflow: visible;
+    border: 0;
   }
-  .lrow {
-    padding-block: 4px;
-  }
-  .lmeter {
-    display: none;
+  .lp {
+    display: block;
+    height: auto;
   }
   .td {
     gap: var(--sp-2);

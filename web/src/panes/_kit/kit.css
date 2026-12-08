@@ -192,10 +192,6 @@
   font-weight: 700;
   font-size: var(--fs-note);
 }
-/* a changed row glows amber once when it first shows, then rests with its dot */
-.lrow.is-changed {
-  animation: k-glow 2.4s var(--ease) 0.2s both;
-}
 @keyframes k-glow {
   0% {
     background: color-mix(in srgb, var(--mark) 22%, var(--surface));
@@ -217,9 +213,6 @@
   margin: 0;
   color: var(--text-2);
   font-size: var(--fs-note);
-}
-.k-lrowwrap {
-  position: relative;
 }
 .k-star {
   width: 36px;
@@ -935,10 +928,6 @@
     grid-template-columns: 6rem minmax(0, 1fr) 3.5rem;
   }
 }
-/* Room for the star; `.k-lrowwrap` keeps this ahead of the row's own padding in stock.css. */
-.k-lrowwrap .lrow {
-  padding-right: 48px;
-}
 .k-analyse {
   margin: var(--sp-3) 0;
   display: grid;
@@ -1184,9 +1173,6 @@
   animation: k-up 0.36s var(--ease) both;
   animation-delay: calc(var(--i, 0) * 40ms);
 }
-.sk-list {
-  animation: k-up 0.32s var(--ease) both;
-}
 .k-lift {
   transition:
     transform 0.18s var(--ease),
@@ -1200,8 +1186,6 @@
 @media (prefers-reduced-motion: reduce) {
   .k-up,
   .k-dot,
-  .lrow.is-changed,
-  .sk-list .k-lrowwrap,
   .k-lift {
     animation: none !important;
     transition: none !important;
@@ -1212,15 +1196,6 @@
 .k-band .k-link {
   margin-left: auto;
 }
-.k-lrowwrap .k-star {
-  position: absolute;
-  right: var(--sp-2);
-  top: 50%;
-  transform: translateY(-50%);
-}
-.k-lrowwrap .k-star:active {
-  transform: translateY(-50%) scale(0.85);
-}
 
 /* A link to a stock's page reads as its name, not as a web link. */
 a[href^="/stock?s="] {
@@ -1229,4 +1204,81 @@ a[href^="/stock?s="] {
 }
 a[href^="/stock?s="]:hover b {
   text-decoration: underline;
+}
+
+/* The head of a list screen sits in the list column (ListFrame): the title, the as-of lines and the banners, compact. */
+.lp-head.k-head {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-4) var(--sp-2);
+}
+.lp-head h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-section);
+  line-height: 1.3;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.lp-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+.lp-asof {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+  margin-top: var(--sp-1);
+}
+.lp-asof p {
+  font-size: var(--fs-note);
+}
+.td-gp {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.lp-head p.k-note {
+  max-width: none;
+  font-size: var(--fs-note);
+}
+.lp-head > p.k-note {
+  margin-top: var(--sp-1);
+}
+.lp-head .td-calls,
+.lp-head .mk-strip {
+  margin: var(--sp-2) 0 0;
+}
+.lp-head .k-bar {
+  margin: var(--sp-3) 0 0;
+  gap: var(--sp-2);
+}
+.lp-head .k-chips {
+  gap: var(--sp-1) var(--sp-2);
+}
+.lp-head .k-chipbtn {
+  min-height: 28px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-cell);
+}
+.lp-actions {
+  margin-top: var(--sp-2);
+}
+.lp-head .k-seg button {
+  min-height: 28px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-cell);
+}
+.lp-head .td-print {
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-cell);
+  white-space: nowrap;
+}
+.lp-head .td-calls {
+  padding: 6px var(--sp-3);
+  font-size: var(--fs-note);
 }

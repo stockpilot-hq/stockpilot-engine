@@ -166,7 +166,34 @@ const order = () =>
 const pickSort = (id: string) =>
   fireEvent.change(screen.getByLabelText("Sort"), { target: { value: id } });
 
+const PARTS = ["name", "symbol", "role", "call", "price", "move", "star"];
+
 describe("Watchlist pane", () => {
+  it("draws the shared stock row and starts the pane level with the title (#545)", async () => {
+    mount(
+      [
+        stock("AAA", { verdict: "Buy", chance: 0.62 }),
+        stock("BBB", { verdict: "Weak", chance: 0.3 }),
+      ],
+      owner({ watch: [star("AAA"), star("BBB")] }),
+    );
+    await screen.findAllByTestId("stock-row");
+    // #545: the one stock row, and the pane level with the title (it starts where the list column starts)
+    for (const r of screen.getAllByTestId("stock-row")) {
+      expect(
+        [...r.querySelectorAll("[data-part]")].map((e) => e.getAttribute("data-part")),
+      ).toEqual(PARTS);
+      expect(r.querySelectorAll(".lline").length).toBeLessThanOrEqual(1);
+    }
+    const frame = document.querySelector(".lp") as HTMLElement;
+    expect(frame.parentElement?.firstElementChild).toBe(frame);
+    expect(frame.firstElementChild?.className).toContain("lp-list");
+    expect(frame.lastElementChild?.className).toContain("lp-pane");
+    expect(screen.getByRole("heading", { level: 1 }).closest(".lp-list")).toBe(
+      frame.firstElementChild,
+    );
+  });
+
   it("says so when nothing is watched", async () => {
     mount([stock("AAA")]);
     expect(await screen.findByText(/Nothing on the watchlist yet/)).toBeTruthy();
@@ -217,7 +244,7 @@ describe("Watchlist pane", () => {
     expect(screen.queryByText(/Rank null/)).toBeNull();
   });
 
-  it("shows the model's dated read on a row, and the two views mark only where it disagrees (#459)", async () => {
+  it("draws no model pill and no meter on a row: the model's read is in the stock's pane (#545)", async () => {
     const model = (call: string, two_views: boolean) => ({
       on: "2026-11-26",
       call,
@@ -233,11 +260,7 @@ describe("Watchlist pane", () => {
       owner({ watch: [star("AAA"), star("BBB"), star("CCC")] }),
     );
     await screen.findAllByText("aaa");
-    expect(screen.getAllByTestId("two-views-mark")).toHaveLength(1);
-    expect(screen.getAllByTestId("model-line").map((e) => e.textContent)).toEqual([
-      "Model: Buy, 26 Nov",
-      "Model: Avoid, 26 Nov",
-    ]);
+    expect(document.querySelector(".lmodel, .lmark, .lmeter, [data-testid=model-line]")).toBeNull();
   });
 
   it("removing a star deletes it through the API", async () => {
@@ -322,7 +345,7 @@ describe("a stock named in the address (search keeps the tab)", () => {
     two();
     await screen.findAllByText("bbb");
     await waitFor(() =>
-      expect(document.querySelector(".sk-lp")?.getAttribute("data-full")).toBe("pane"),
+      expect(document.querySelector(".lp")?.getAttribute("data-open")).toBe("pane"),
     );
   });
   it("keeps the list in front on a wider screen", async () => {
@@ -331,23 +354,24 @@ describe("a stock named in the address (search keeps the tab)", () => {
     two();
     await screen.findAllByText("bbb");
     await waitFor(() => expect(document.querySelector('.lrow[aria-current="true"]')).toBeTruthy());
-    expect(document.querySelector(".sk-lp")?.getAttribute("data-full")).toBe("list");
+    expect(document.querySelector(".lp")?.getAttribute("data-open")).toBe("list");
   });
 });
 
 describe("date added", () => {
   const watched = owner({ watch: [star("AAA")] });
-  it("is shown by default", async () => {
+  it("is shown by default, at the end of the row's one line", async () => {
     mount([stock("AAA", { verdict: "Buy", chance: 0.62 })], watched);
-    const line = await screen.findByTestId("wl-added");
+    const line = await screen.findByTestId("wl-quote");
     expect(line.textContent).toBe("Added 1 Nov");
+    expect(document.querySelectorAll(".lline")).toHaveLength(1);
   });
   it("is hidden when the owner switches the section off", async () => {
     mount([stock("AAA", { verdict: "Buy", chance: 0.62 })], watched, {
       "banner.watchlist.added": true,
     });
     expect((await screen.findAllByText("aaa")).length).toBeGreaterThan(0);
-    await waitFor(() => expect(screen.queryByTestId("wl-added")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("wl-quote")).toBeNull());
   });
 });
 
@@ -355,6 +379,7 @@ describe("price columns", () => {
   const watched = owner({ watch: [star("AAA")] });
   const priced = (over: Over) =>
     stock("AAA", { verdict: "Buy", chance: 0.62, delivery_pct: 54.5, ...over });
+  const noDate = { "banner.watchlist.added": true }; // the date added has its own tests above
   it("maps the delivery share into the row, empty when we hold none", () => {
     const { rows } = watchedRows(
       [
@@ -366,22 +391,22 @@ describe("price columns", () => {
     );
     expect(rows.map((r) => r.delivery)).toEqual([54.5, null, null]);
   });
-  it("shows the day move beside the price, and the delivery share and price day inside the row", async () => {
-    mount([priced({})], watched);
+  it("shows the day move beside the price, and the delivery share inside the row", async () => {
+    mount([priced({})], watched, noDate);
     const quote = await screen.findByTestId("wl-quote");
-    expect(quote.textContent).toBe("Delivery 54.5% · 27 Nov");
+    await waitFor(() => expect(quote.textContent).toBe("Delivery 54.5%"));
     const row = quote.closest(".lrow") as HTMLElement; // the meta is inside the row, not under it
     expect(row.querySelector(".lmv")?.textContent).toBe("+2.8%");
   });
   it("shows only what we hold: no delivery share, no part of the line about it", async () => {
-    mount([priced({ delivery_pct: null })], watched);
+    mount([priced({ delivery_pct: null, rank: 12 })], watched, noDate);
     const quote = await screen.findByTestId("wl-quote");
-    expect(quote.textContent).toBe("27 Nov");
+    await waitFor(() => expect(quote.textContent).toBe("Rank 12"));
   });
   it("shows no quote line for a watched stock the screen holds no price for", async () => {
-    mount([], watched);
+    mount([], watched, noDate);
     expect((await screen.findAllByText("AAA")).length).toBeGreaterThan(0);
-    expect(screen.queryByTestId("wl-quote")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("wl-quote")).toBeNull());
   });
 });
 
