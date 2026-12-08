@@ -95,6 +95,20 @@ def test_the_numbers_and_facts_sections_carry_the_value_and_the_range(after_run)
     assert facts.build(ModelReader(store))["RELIANCE"]["sector"]
 
 
+def test_the_numbers_section_carries_the_ratios_the_grid_shows(after_run):
+    store, _ = after_run
+    numbers, _, _ = fundamentals.SECTIONS
+    f = figures(store, "RELIANCE")
+    n = numbers.build(ModelReader(store))["RELIANCE"]
+    assert n["pb"] == pytest.approx(f["pb"]["number"])
+    assert n["profit_margin_pct"] == pytest.approx(f["profit_margin"]["number"])
+    assert n["operating_margin_pct"] == pytest.approx(f["operating_margin"]["number"])
+    assert n["debt_to_equity"] == pytest.approx(f["debt_to_equity"]["number"] / 100, abs=0.005)  # a ratio: under 1 is comfortable
+    assert n["book_value"] == pytest.approx(944404e7 / 1353.3e7, abs=0.01)  # the same filing the P/B test reads
+    assert n["dividend_yield_pct"] == (f["dividend_yield"]["number"] if "dividend_yield" in f else None)
+    assert n["filings_as_of"] <= n["as_of"]  # the filing figures stand for the day of the filing, the price ones for the price day
+
+
 def test_the_run_summary_prints_the_share_of_listed_stocks_with_each_figure(after_run):
     _, rep = after_run
     text = render([rep])

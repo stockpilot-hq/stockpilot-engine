@@ -47,6 +47,29 @@ describe("the section registry (ADR 0026 C1)", () => {
     expect(before.week52).toBeNull();
     expect(before.indices[0]?.trend).toEqual([]);
   });
+  it("stock.numbers carries the ratios (#549) and still reads a body stored before them", () => {
+    const base = {
+      as_of: "2026-12-03",
+      symbol: "AAA",
+      market_cap_cr: 5000,
+      week52: { low: 80, high: 120 },
+      stale: false,
+    };
+    const section = PAYLOAD_SECTIONS["stock.numbers"];
+    const before = section.parse(base) as Record<string, unknown>;
+    expect(before.pb ?? null).toBeNull();
+    const now = section.parse({
+      ...base,
+      pb: 3.2,
+      book_value: 50,
+      profit_margin_pct: 8.4,
+      operating_margin_pct: 17.3,
+      debt_to_equity: 0.41,
+      dividend_yield_pct: null,
+      filings_as_of: "2026-11-14",
+    }) as Record<string, unknown>;
+    expect(now).toMatchObject({ pb: 3.2, debt_to_equity: 0.41, dividend_yield_pct: null });
+  });
   it("names only payloads the contract knows", () => {
     for (const k of Object.keys(PAYLOAD_SECTIONS)) {
       const key = k.split(".")[0];

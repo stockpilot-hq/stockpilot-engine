@@ -62,8 +62,11 @@ def compute(quarters: list[dict], days: list[dict], factors: list[float], split_
     if (row := _newest(quarters, "paid_up_cr", "face_value")) and (shares := _shares(row)) and close and not after(row["period_end"]):
         out["market_cap"] = (round(close * shares, 0), None, today)
     if (row := _newest(quarters, "paid_up_cr", "face_value", "equity_cr")) and (shares := _shares(row)) and row["equity_cr"] > 0:
-        if close and not after(row["period_end"]):
-            out["pb"] = (round(close / (row["equity_cr"] * CRORE / shares), 2), None, today)
+        if not after(row["period_end"]):  # the shares counted are today's
+            book = row["equity_cr"] * CRORE / shares
+            out["book_value"] = (round(book, 2), None, _day(row["filed_on"]))
+            if close:
+                out["pb"] = (round(close / book, 2), None, today)
     if (row := _newest(quarters, "equity_cr", "borrowings_cr")) and row["equity_cr"] > 0:
         out["debt_to_equity"] = (round(row["borrowings_cr"] / row["equity_cr"] * 100, 1), None, _day(row["filed_on"]))
 
@@ -76,6 +79,8 @@ def compute(quarters: list[dict], days: list[dict], factors: list[float], split_
         paid = [cash for ex, cash in dividends if today - YEAR < _day(ex) <= today]
         if paid:
             out["dividend"] = (round(sum(paid), 2), None, today)
+            if close and not after(today - YEAR):  # a split in the year puts the dividends and the close on different share counts
+                out["dividend_yield"] = (round(sum(paid) / close * 100, 2), None, today)
     if promoter:
         out["insider_pct"] = (promoter[0], None, _day(promoter[1]))
     if sector and (today or newest_quarters):

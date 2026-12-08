@@ -35,6 +35,9 @@ const MIN_VOLUME_DAYS = 10;
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
 /** A price as plain Indian-grouped digits, no sign or space: the range value stays short so its label keeps its room. */
 const plain = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+/** A ratio or percent to one place with its unit; null when the section has none (or is a screen stored before it was built). */
+const ratio = (v: number | null | undefined, unit: "x" | "%"): string | null =>
+  v == null ? null : `${v.toFixed(1)}${unit}`;
 const signed = (v: number) => `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(0)}%`;
 
 /** Shares today against the mean of the 20 days before: null with too few days or no volume. */
@@ -109,6 +112,8 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
   const own = (v: number | null | undefined): Bar | null =>
     v == null ? null : { min: 0, max: 100, value: v, zone: [40, 75] };
   const latest = p?.quarters[p.quarters.length - 1];
+  /** The day a figure from the filings stands for (the Job dates it by the filing, apart from the price-day figures). */
+  const filing = { on: n?.filings_as_of ?? undefined, stale: n?.stale };
 
   const trading = block("trading", t("stock.g.trading"), [
     spec("range", n?.week52 ? `${plain(n.week52.low)}-${plain(n.week52.high)}` : null, {
@@ -168,20 +173,20 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
       spec("eps", res?.valuation ? money(res.valuation.eps_ttm, 1) : null, {
         on: res?.valuation?.price_on,
       }),
-      spec("pb", null),
-      spec("bv", null),
-      spec("dy", null),
+      spec("pb", ratio(n?.pb, "x"), { on: n?.as_of, stale: n?.stale }),
+      spec("bv", n?.book_value == null ? null : money(n.book_value), filing),
+      spec("dy", ratio(n?.dividend_yield_pct, "%"), { on: n?.as_of, stale: n?.stale }),
     ]),
     block("growth", t("stock.g.growth"), [
       spec("salesQ", growth(q?.revenue_yoy), { bar: gbar(q?.revenue_yoy), on: q?.filed_on }),
       spec("profitQ", growth(q?.profit_yoy), { bar: gbar(q?.profit_yoy), on: q?.filed_on }),
-      spec("pm", null),
-      spec("om", null),
+      spec("pm", ratio(n?.profit_margin_pct, "%"), filing),
+      spec("om", ratio(n?.operating_margin_pct, "%"), filing),
       spec("roe", null),
       spec("roce", null),
       spec("sales35", null),
       spec("profit35", null),
-      spec("de", null),
+      spec("de", n?.debt_to_equity == null ? null : n.debt_to_equity.toFixed(2), filing),
       spec("fv", null),
     ]),
     trading,

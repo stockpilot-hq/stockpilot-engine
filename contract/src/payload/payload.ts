@@ -574,13 +574,23 @@ export const StockResults = z.object({
 export type StockResults = z.infer<typeof StockResults>;
 
 /** `stock.numbers` (the fundamentals Job, weekly): the market value in rupees crore and the 52-week low and high, each null when the
- *  source gave none. `as_of` is the day the oldest of these figures was read; `stale` when any was kept from an earlier read. A stock
- *  with neither figure has no numbers section. */
+ *  source gave none, and the ratios below. `as_of` is the day the oldest of the price figures was read; `stale` when any was kept from an earlier
+ *  read. A stock with none of its figures has no numbers section. */
 export const StockNumbers = z.object({
   as_of: IsoDate,
   symbol: z.string().min(1),
   market_cap_cr: z.number().nullable(),
   week52: z.object({ low: z.number(), high: z.number() }).nullable(),
+  /** The ratios from the filings and the last close (#549), each absent in a screen stored before they were built and null when the stock has none: price
+   *  over book value, book value per share in rupees, profit and operating margin in percent, debt over equity as a ratio, the year's dividend in percent of the price.
+   *  `filings_as_of` is the day of the oldest filing among them (the margins, debt and book value); `as_of` stays the price day of the rest. */
+  pb: z.number().nullable().optional(),
+  book_value: z.number().nullable().optional(),
+  profit_margin_pct: z.number().nullable().optional(),
+  operating_margin_pct: z.number().nullable().optional(),
+  debt_to_equity: z.number().nullable().optional(),
+  dividend_yield_pct: z.number().nullable().optional(),
+  filings_as_of: IsoDate.nullable().optional(),
   stale: z.boolean(),
 });
 export type StockNumbers = z.infer<typeof StockNumbers>;

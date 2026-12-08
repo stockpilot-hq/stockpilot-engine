@@ -54,6 +54,12 @@ def test_book_value_per_share_is_equity_over_shares_and_pb_the_close_over_it():
     assert number(go(), "pb") == 4.0  # equity 5,000 crore / 100 crore shares = Rs 50 a share; 200 / 50
 
 
+def test_book_value_per_share_stands_without_a_close_and_is_left_out_after_a_later_split():
+    assert number(go(), "book_value") == 50.0  # 5,000 crore over 100 crore shares
+    assert number(go(day_rows=[]), "book_value") == 50.0
+    assert "book_value" not in go(splits=[date(2026, 11, 1)])  # the shares counted are not today's
+
+
 def test_debt_to_equity_is_borrowings_over_equity_in_percent():
     assert number(go(), "debt_to_equity") == 40.0  # 2,000 / 5,000
 
@@ -132,6 +138,13 @@ def test_the_range_needs_a_month_of_prices():
 def test_the_trailing_dividend_is_the_cash_per_share_of_the_last_year():
     out = go(dividends=[(date(2026, 8, 1), 3.0), (date(2026, 2, 1), 2.5), (date(2025, 6, 1), 9.0)])
     assert number(out, "dividend") == 5.5  # the June 2025 one is more than a year old
+
+
+def test_the_dividend_yield_is_the_trailing_dividend_over_the_close_in_percent():
+    out = go(dividends=[(date(2026, 8, 1), 3.0), (date(2026, 2, 1), 2.5)])
+    assert number(out, "dividend_yield") == 2.75  # 5.5 / 200
+    assert "dividend_yield" not in go()
+    assert "dividend_yield" not in go(dividends=[(date(2026, 8, 1), 3.0)], splits=[date(2026, 3, 1)])  # a split in the year: the shares differ
 
 
 def test_promoter_holding_is_the_insider_share_and_the_industry_is_the_sector():

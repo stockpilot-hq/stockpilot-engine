@@ -21,7 +21,7 @@ SOURCES: list = []
 READS = ("master", "shareholding")
 ARROW_READS = {"results": ("isin", "symbol", "period_end", "basis", "filed_on", "revenue_cr", "profit_cr", "eps", "paid_up_cr", "face_value", "equity_cr",
                            "borrowings_cr", "expenses_cr", "finance_costs_cr")}
-NUMBER_FIELDS = ("market_cap", "pe", "eps", "pb", "profit_margin", "operating_margin", "debt_to_equity", "dividend", "week52_low", "week52_high", "insider_pct")
+NUMBER_FIELDS = ("market_cap", "pe", "eps", "pb", "book_value", "profit_margin", "operating_margin", "debt_to_equity", "dividend", "dividend_yield", "week52_low", "week52_high", "insider_pct")
 TEXT_FIELDS = ("sector",)
 KINDS = ("stock", "etf")  # an ETF gets the 52-week range and a `kind` row, so the stock page can leave out the sections that are about a company
 
@@ -115,13 +115,30 @@ def _dated(fields: dict[str, dict], names: tuple[str, ...]) -> tuple[str, bool]:
     return str(min(r["as_of"] for r in used)), any(r["stale"] for r in used)
 
 
+PRICE_FIGURES = ("market_cap", "week52_low", "week52_high", "pb", "dividend_yield")  # worked out on the last priced day
+FILING_FIGURES = ("profit_margin", "operating_margin", "debt_to_equity", "book_value")  # stand for the day of the filing they come from
+
+
 def numbers_of(fields: dict[str, dict], symbol: str) -> dict | None:
-    cap, low, high = (fields.get(n) for n in ("market_cap", "week52_low", "week52_high"))
-    week52 = {"low": low["number"], "high": high["number"]} if low and high else None
-    if not cap and not week52:
+    """The `numbers` section: the market value, the 52-week range and the ratios the numbers grid shows. `as_of` is the oldest price-day figure's
+    day, `filings_as_of` the oldest filing figure's; each ratio is null when the stock has none (a loss takes the price-to-earnings away, a stock with
+    no filing has no margins). Debt to equity is a ratio here (the table keeps it in percent)."""
+    num = lambda n: fields[n]["number"] if n in fields else None  # noqa: E731
+    priced = tuple(n for n in PRICE_FIGURES if n in fields)
+    filed = tuple(n for n in FILING_FIGURES if n in fields)
+    if not priced and not filed:
         return None
-    as_of, stale = _dated(fields, ("market_cap", "week52_low", "week52_high"))
-    return {"as_of": as_of, "symbol": symbol, "market_cap_cr": round(cap["number"] / CRORE, 1) if cap else None, "week52": week52, "stale": stale}
+    low, high = num("week52_low"), num("week52_high")
+    cap = num("market_cap")
+    de = num("debt_to_equity")
+    filings_as_of = _dated(fields, filed)[0] if filed else None
+    return {"as_of": _dated(fields, priced)[0] if priced else filings_as_of, "symbol": symbol,
+            "market_cap_cr": round(cap / CRORE, 1) if cap is not None else None,
+            "week52": {"low": low, "high": high} if low is not None and high is not None else None,
+            "pb": num("pb"), "book_value": num("book_value"), "profit_margin_pct": num("profit_margin"),
+            "operating_margin_pct": num("operating_margin"), "debt_to_equity": round(de / 100, 2) if de is not None else None,
+            "dividend_yield_pct": num("dividend_yield"), "filings_as_of": filings_as_of,
+            "stale": _dated(fields, (*priced, *filed))[1]}
 
 
 def facts_of(fields: dict[str, dict], symbol: str) -> dict | None:

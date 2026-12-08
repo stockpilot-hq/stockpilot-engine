@@ -94,6 +94,17 @@ const NUMBERS = {
   week52: { low: 80, high: 120 },
   stale: false,
 };
+/** What the fundamentals Job sends with the ratios (#549); `NUMBERS` is a screen stored before they were built. */
+const RATIOS = {
+  ...NUMBERS,
+  pb: 3.21,
+  book_value: 697.85,
+  profit_margin_pct: 8.4,
+  operating_margin_pct: 17.25,
+  debt_to_equity: 0.41,
+  dividend_yield_pct: 0.34,
+  filings_as_of: "2026-11-14",
+};
 const RESULTS = {
   as_of: "2026-12-04",
   symbol: "DEMO",
@@ -226,6 +237,23 @@ describe("the numbers grid", () => {
     // No row is ever drawn blank.
     for (const row of document.querySelectorAll("[data-testid=numbers-grid] .kr"))
       expect(row.querySelector(".vv")?.textContent?.trim()).toBeTruthy();
+  });
+
+  it("shows P/B, book value, margins, debt to equity and dividend yield when the numbers section has them", async () => {
+    show({ chart: bars(30), numbers: RATIOS, results: RESULTS });
+    const val = await block("valuation");
+    const text = (id: string, label: string) =>
+      within(id === "valuation" ? val : growth)
+        .getByText(label)
+        .closest(".kr")?.textContent;
+    const growth = await block("growth");
+    expect(text("valuation", "P/B")).toContain("3.2x");
+    expect(text("valuation", "Book value per share")).toContain("₹697.9");
+    expect(text("valuation", "Dividend yield")).toContain("0.3%");
+    expect(text("growth", "Profit margin")).toContain("8.4%");
+    expect(text("growth", "Operating margin")).toContain("17.3%");
+    expect(text("growth", "Debt to equity")).toContain("0.41");
+    expect(val.querySelector(".kmiss")?.textContent ?? "").not.toMatch(/P\/B|Dividend yield/);
   });
 
   it("collapses the figures it does not have into one muted line per block", async () => {
