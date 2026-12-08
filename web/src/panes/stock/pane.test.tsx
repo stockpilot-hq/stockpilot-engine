@@ -6,9 +6,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
+
 // built from parts so no ISIN-shaped literal sits in the repo
 const ISIN_CO = ["IN", "E", "0".repeat(9)].join("");
 const ISIN_ETF = ["IN", "F", "0".repeat(9)].join("");
+
 import { StockDetail } from "./StockDetail";
 
 vi.mock("../../charts/StockChart", () => ({
