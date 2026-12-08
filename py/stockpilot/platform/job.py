@@ -106,6 +106,7 @@ class Output:
     revisable: bool = False  # append-only with `known_from` (ADR 0012, 0024): `key` is the row's identity, a revision appends a row, a reader may ask "as of" a day
     by_year: bool = False  # a long table: one parquet file per year of its `date` column (ADR 0024); a run rewrites only the years it adds rows to
     by_date: bool = False  # a record kept per day: one parquet file per date of its `date` column (ADR 0024), append-only: a row whose key is already in the day's file is never replaced
+    unmade: Callable[[dict], bool] | None = None  # by_date only: a row this says is not yet a record (a call that says "No view yet" made none); a later row for its key that is not one replaces it
 
 
 class Rows(list):

@@ -23,6 +23,7 @@ import { todayLine } from "../_kit/hooks";
 import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
+import { verdictOf } from "../_kit/stockbits";
 import type { StockView, Verdict } from "../_kit/types";
 import { ChangedStrip } from "../marks/Strip";
 import { EventsSection } from "./Events";
@@ -73,7 +74,11 @@ const viewOf = (c: TodayCall | TodayListed): StockView => ({
   symbol: c.symbol,
   sector: "",
   exchange: "NSE",
-  verdict: chipOf(c.action),
+  // One word with the stock's pane: a Sell, Trim or Buy is the portfolio rule's word; any other row wears the call's own word, and only a
+  // row whose stock has none falls back to its group's.
+  verdict: ["sell", "trim", "buy"].includes(c.action)
+    ? chipOf(c.action)
+    : (verdictOf(c.verdict) ?? chipOf(c.action)),
   strength: c.chance === null ? null : Math.round(c.chance * 100),
   price: c.price,
   prev: c.prev_close,

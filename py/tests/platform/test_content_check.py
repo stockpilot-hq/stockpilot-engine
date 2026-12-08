@@ -335,6 +335,28 @@ def test_a_run_below_the_minimum_share_of_real_verdicts_fails_and_says_the_count
     assert got == ["Only 300 of 1000 stocks (30%) have a real verdict, under the 50% a run needs: Buy 300, No view yet 700."]
 
 
+def _lists(verdicts):
+    """The Today and Watchlist screens, each holding the one stock list with the given verdicts (None: a stock with no call row)."""
+    rows = [{"symbol": f"S{i}", "verdict": v} for i, v in enumerate(verdicts)]
+    return {k: {"body": {"sections": {"stocks": {"as_of": "2026-12-08", "stocks": rows}}}} for k in ("today", "watchlist")}
+
+
+def test_a_run_whose_lists_are_all_no_view_yet_fails_though_its_shards_hold_real_calls():
+    screens = {**_shards(["Hold"] * 1000), **_lists(["No view yet"] * 1000)}
+    got = content_check.few_verdicts(screens)
+    assert got == ["Only 0 of 1000 stocks (0%) on the lists have a real verdict, under the 50% a run needs: No view yet 1000."]
+
+
+def test_a_stock_list_row_with_no_call_counts_as_no_view_yet():
+    got = content_check.few_verdicts(_lists([None] * 1000))
+    assert got == ["Only 0 of 1000 stocks (0%) on the lists have a real verdict, under the 50% a run needs: No view yet 1000."]
+
+
+def test_lists_with_real_verdicts_pass_and_a_small_list_is_not_judged():
+    assert content_check.few_verdicts({**_shards(["Hold"] * 1000), **_lists(["Hold", "Weak"] * 500)}) == []
+    assert content_check.few_verdicts(_lists(["No view yet"] * 30)) == []
+
+
 def test_a_small_panel_such_as_the_recordings_is_not_judged():
     assert content_check.few_verdicts(_shards(["No view yet"] * 30)) == []
 

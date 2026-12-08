@@ -223,7 +223,16 @@ const stock = (entry: Record<string, unknown>, symbol = "DEMO") =>
 /** Requests no route answered (they get a 404). A test that expects no error on screen asserts this is empty:
  * otherwise it passes only while the 404 has not arrived yet. */
 let unanswered: string[] = [];
-function serve(routes: Record<string, unknown>) {
+const OWNER = {
+  watch: [],
+  held: [],
+  held_as_of: null,
+  not_now: [],
+  back_from_snooze: [],
+  money_left: null,
+};
+function serve(given: Record<string, unknown>) {
+  const routes = { "/api/owner-data": OWNER, ...given };
   unanswered = [];
   vi.stubGlobal(
     "fetch",
@@ -375,6 +384,56 @@ describe("stock pane", () => {
     const changed = (await screen.findByTestId("stock-changed")).textContent ?? "";
     expect(changed).toContain("Compared with the call of 20 Nov");
     expect(changed).toContain("Call moved from Hold to Buy");
+  });
+
+  it("a held stock the size rule trims shows Trim in its pane and in what changed, with why, as its list row does (#541)", async () => {
+    const row = {
+      symbol: "DEMO",
+      isin: "INE000000000",
+      name: "Demo Ltd",
+      sector: null,
+      price: 100,
+      prev_close: 98,
+      price_on: "2026-11-27",
+      delivery_pct: null,
+      spark: [],
+      rank: null,
+      verdict: "Hold",
+      chance: 0.62,
+      stop_at: 80,
+      call_on: "2026-11-27",
+    };
+    serve({
+      ...stock({
+        head: HEAD,
+        chart: CHART,
+        call: { ...callPart({}).body, verdict: "Hold" },
+        calls: [line({ made_on: "2026-11-27" }), line({ made_on: "2026-11-20" })],
+      }),
+      "/api/screen/r1/today": {
+        key: "today",
+        as_of: "2026-11-27",
+        built_at: "2026-11-27T16:00:00+05:30",
+        hash: "t".repeat(64),
+        body: { version: 1, sections: { stocks: { as_of: "2026-11-27", stocks: [row] } } },
+      },
+      "/api/owner-data": {
+        ...OWNER,
+        held: [{ symbol: "DEMO", isin: "INE000000000", quantity: 100 }],
+        held_as_of: "2026-11-27",
+      },
+      "/api/flags": { flags: OPEN },
+      "/api/portfolio/holdings": { holdings: [] },
+      "/api/portfolio/trades": { trades: [] },
+    });
+    show();
+    const call = await screen.findByTestId("stock-call");
+    await waitFor(() => expect(call.textContent).toContain("Trim"));
+    expect(call.textContent).not.toContain("Hold");
+    expect(screen.getByTestId("stock-call-rule").textContent).toContain("of what you hold");
+    expect((await screen.findByTestId("stock-changed")).textContent).toContain(
+      "Call unchanged: Trim, 62%",
+    );
   });
 
   it("says in one line that a priced stock has no results yet", async () => {

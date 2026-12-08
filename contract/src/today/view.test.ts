@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { type EventRow, listChange, type StockListRow, type TodayScreen } from "../payload/payload";
 import type { OwnerData } from "../screens/screens";
-import { ourEvents, ownerLens, todayCalls, todayView } from "./view";
+import { ourEvents, ownerLens, shownCall, todayCalls, todayView } from "./view";
 
 const stock = (symbol: string, isin: string, over: Partial<StockListRow> = {}): StockListRow => ({
   symbol,
@@ -111,6 +111,24 @@ describe("Today's calls from the screen and the owner's data", () => {
     });
     expect(calls[0]?.why[0]?.en).toContain("at or below our stop");
     expect(line.kind).toBe("act");
+  });
+
+  it("shows one call word for a stock: the portfolio rule's word where one overrides the call, with why, else the call's own", () => {
+    expect(shownCall(list, mine(), "AAA")).toMatchObject({
+      word: "Sell",
+      why: [{ en: expect.stringContaining("at or below our stop") }],
+    });
+    expect(shownCall(list, mine(), "BBB")).toMatchObject({
+      word: "Trim",
+      why: [{ en: expect.stringContaining("of what you hold") }],
+    });
+    expect(shownCall(list, mine(), "CCC")).toMatchObject({ word: "Buy" });
+    expect(shownCall(list, mine(), "DDD")).toEqual({ word: "Buy", why: null }); // not picked: the call's own word
+    expect(shownCall(list, mine(), "ZZZ")).toEqual({ word: null, why: null });
+    expect(shownCall([stock("EEE", "INE000E00005", { verdict: null })], mine(), "EEE")).toEqual({
+      word: null,
+      why: null,
+    });
   });
 
   it("leaves out a stock that is hidden for a while, and a Buy when no money is left", () => {

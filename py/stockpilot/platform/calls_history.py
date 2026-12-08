@@ -1,7 +1,8 @@
 """The calls history (ADR 0024): what `stock_call` and `rank` said each day, and how it scored, kept as model tables with one parquet
 file per date (`calls.<date>.parquet`, `call_scores.<date>.parquet`). It replaces the D1 `calls` and `call_scores` tables.
 
-A call is a record (ADR 0011): a day's file only gains rows and a row already there is never replaced. `scorecard` is the reader the
+A call is a record (ADR 0011): a day's file only gains rows and a call already there is never replaced. A "No view yet" row is no call
+made, so a later real call for the same key replaces it. `scorecard` is the reader the
 scorecard uses: every past forecast, newest first, with its score once one exists. `import_d1` is the one-step copy of the old D1
 tables into the history (`python -m stockpilot.platform.calls_history import-d1 <d1 sqlite file> [--local DIR]`); run it before the
 migration that drops them."""
@@ -18,11 +19,11 @@ from .aliases import alias_table, isin_on
 from .job import Output
 from .publish import ModelReader, publish_table, read_table
 
+NO_VIEW = "No view yet"  # the verdict of a stock the forecast had too little for: no call was made
 MODEL_VERSION = "stock_call-1"  # D1 rows keep the version they were made with
 
 CALLS = Output(
-    table="calls", key=("date", "isin", "symbol", "exchange", "kind", "horizon_days"), by_date=True,
-    columns={"date": "date", "isin": "string", "symbol": "string", "exchange": "string", "kind": "string", "horizon_days": "int64",
+    table="calls", key=("date", "isin", "symbol", "exchange", "kind", "horizon_days"), by_date=True, unmade=lambda r: r["verdict"] == NO_VIEW,    columns={"date": "date", "isin": "string", "symbol": "string", "exchange": "string", "kind": "string", "horizon_days": "int64",
              "verdict": "string", "chance": "float64", "base_cases": "int64", "base_rate": "float64", "sell_line": "float64",
              "buy_line": "float64", "could_rise_to": "float64", "would_buy_at": "float64", "sell_at_once_at": "float64",
              "limited": "int64", "sentences_json": "string", "similar_n": "int64", "similar_beat": "int64", "model_version": "string",

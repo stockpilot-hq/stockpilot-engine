@@ -77,6 +77,22 @@ describe("rows", () => {
       ["BBB", null, null],
     ]);
   });
+  it("gives a held stock the size rule trims the word Trim, the word its pane shows, whatever the call says (#541)", () => {
+    const { rows } = watchedRows(
+      [
+        stock("AAA", { verdict: "Hold", chance: 0.5 }),
+        stock("BBB", { verdict: "Hold", chance: 0.5 }),
+      ],
+      owner({
+        watch: [star("AAA"), star("BBB")],
+        held: [{ symbol: "AAA", isin: "INE000AAA000", quantity: 100 }],
+      }) as never,
+    );
+    expect(rows.map((r) => [r.id, r.verdict])).toEqual([
+      ["AAA", "weak"],
+      ["BBB", "keep"],
+    ]);
+  });
   it("carries the levels that change our view into the row, for the live price to be compared with", () => {
     const { rows } = watchedRows(
       [stock("AAA", { verdict: "Buy", chance: 0.6, up_at: 120, down_at: 90 }), stock("BBB", {})],

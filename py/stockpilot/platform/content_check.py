@@ -59,6 +59,9 @@ def few_ideas(screens: dict) -> list[str]:
     return [f"The Ideas list has {len(top)} candidates before the owner's held stocks come out, under the {MIN_IDEAS} it needs."]
 
 
+LIST_SCREENS = ("today", "watchlist")  # the screens that carry the public stock list (`stock_list`), whose rows hold the call word
+
+
 def verdict_counts(screens: dict) -> dict[str, int]:
     """The stock shards' calls counted by verdict word (`Buy`, `Watch`, ..., `No view yet`)."""
     counts: dict[str, int] = {}
@@ -70,18 +73,38 @@ def verdict_counts(screens: dict) -> dict[str, int]:
     return counts
 
 
+def list_verdict_counts(screens: dict) -> dict[str, int]:
+    """The list screens' rows counted by verdict word; a row with no call counts as `No view yet`. Each list screen holds the same stocks, so the
+    one with the most rows is counted, and a screen not built yet adds nothing."""
+    best: dict[str, int] = {}
+    for name in LIST_SCREENS:
+        rows = screens.get(name, {}).get("body", {}).get("sections", {}).get("stocks", {}).get("stocks", [])
+        counts: dict[str, int] = {}
+        for r in rows:
+            verdict = r.get("verdict") or NO_VIEW
+            counts[verdict] = counts.get(verdict, 0) + 1
+        if sum(counts.values()) > sum(best.values()):
+            best = counts
+    return best
+
+
 MIN_PANEL = 1000  # fewer stocks with a call than this and the share is not judged (recordings hold 30)
 
 
-def few_verdicts(screens: dict) -> list[str]:
-    """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict: the forecast ran on too little (a missing index, a thin price file). No call at all is `empty_screens`'s to report."""
-    counts = verdict_counts(screens)
+def _share(counts: dict[str, int], where: str) -> list[str]:
     total = sum(counts.values())
     real = total - counts.get(NO_VIEW, 0)
     if total < MIN_PANEL or real / total >= MIN_VERDICT_SHARE:  # a recorded or young panel is too small for the share to mean anything
         return []
     kinds = ", ".join(f"{k} {n}" for k, n in sorted(counts.items()))
-    return [f"Only {real} of {total} stocks ({real / total:.0%}) have a real verdict, under the {MIN_VERDICT_SHARE:.0%} a run needs: {kinds}."]
+    return [f"Only {real} of {total} stocks ({real / total:.0%}){where} have a real verdict, under the {MIN_VERDICT_SHARE:.0%} a run needs: {kinds}."]
+
+
+def few_verdicts(screens: dict) -> list[str]:
+    """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict, in the stock shards or on the list screens (the lists read the `calls`
+    history, the shards read the Job's own bodies, so a run can be right in one and wrong in the other): the forecast ran on too little (a missing index,
+    a thin price file). No call at all is `empty_screens`'s to report."""
+    return [*_share(verdict_counts(screens), ""), *_share(list_verdict_counts(screens), " on the lists")]
 
 
 def no_tagged_events(store, today: str) -> list[str]:

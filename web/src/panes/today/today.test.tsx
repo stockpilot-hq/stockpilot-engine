@@ -399,6 +399,29 @@ describe("Today", () => {
       expect(screen.getByText("K6 Mills")).toBeTruthy();
     });
 
+    it("a quiet held stock shows its own call word in its row, as its pane does, not its group's word (#541)", async () => {
+      show(
+        screenOf({
+          stocks: {
+            as_of: "2026-11-27",
+            stocks: keepers.map((k) =>
+              k === "K1"
+                ? row(k, { price: 100, verdict: "Weak", chance: 0.3 })
+                : row(k, { price: 100 }),
+            ),
+          },
+        }),
+        owner,
+      );
+      await waitFor(() => expect(heads().length).toBe(1));
+      fireEvent.click(head(/Keep/));
+      const chipOf = (name: string) =>
+        screen.getByText(name).closest("li, tr, article, div")?.textContent ?? "";
+      await waitFor(() => expect(screen.getByText("K1 Mills")).toBeTruthy());
+      expect(chipOf("K1 Mills")).toContain("Trim");
+      expect(chipOf("K2 Mills")).toContain("Hold");
+    });
+
     it("speaks Bengali in the group names (the call words stay English)", async () => {
       show(many, owner, "bn");
       await waitFor(() => expect(heads().length).toBe(4));

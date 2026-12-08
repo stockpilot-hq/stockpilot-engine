@@ -9,6 +9,7 @@ import { verdictOf } from "../_kit/stockbits";
 import { Sec } from "../_kit/ui";
 import { ModelBody, TwoViewsMark } from "./ModelView";
 import { atClose, Section } from "./Section";
+import { useShownCall } from "./useShownCall";
 
 /** The two levels of the call: the edges of its price range. */
 function Levels({ c }: { c: StockCall }) {
@@ -35,7 +36,8 @@ function Levels({ c }: { c: StockCall }) {
 function CallBody({ c }: { c: StockCall }) {
   const t = useWords();
   const lang = getLang();
-  const v = verdictOf(c.verdict);
+  const rule = useShownCall(c.symbol);
+  const v = verdictOf(rule?.why ? rule.word : c.verdict); // one word with the list row: a portfolio rule's word wins, with why below
   const scored = v !== null && c.chance !== null;
   return (
     <div className="k-call" data-testid="stock-call">
@@ -51,6 +53,9 @@ function CallBody({ c }: { c: StockCall }) {
             </span>
           ) : null}
         </p>
+      ) : null}
+      {rule?.why ? (
+        <p data-testid="stock-call-rule">{rule.why.map((w) => w[lang] || w.en).join(" ")}</p>
       ) : null}
       {c.base_rate !== null ? (
         <p className="k-note">

@@ -6,6 +6,7 @@ import { useWords } from "../../words";
 import { verdictOf } from "../_kit/stockbits";
 import { Sec } from "../_kit/ui";
 import { atClose, Section } from "./Section";
+import { useShownCall } from "./useShownCall";
 
 export function changesOf(calls: CallLine[]) {
   const cur = pickCall(calls);
@@ -16,25 +17,37 @@ export function changesOf(calls: CallLine[]) {
   return { cur, prev: prev ?? null };
 }
 
-function ChangedBody({ calls, chart }: { calls: CallLine[]; chart: StockChartBody | undefined }) {
+function ChangedBody({
+  symbol,
+  calls,
+  chart,
+}: {
+  symbol: string;
+  calls: CallLine[];
+  chart: StockChartBody | undefined;
+}) {
   const t = useWords();
+  const rule = useShownCall(symbol);
   const ch = changesOf(calls);
   if (!ch || ch.cur.chance === null)
     return <p className="pane-state empty">{t("stock.chg.none")}</p>;
   const { cur, prev } = ch;
   if (!prev)
     return <p className="note">{t("stock.chg.first").replace("{day}", shortDay(cur.made_on))}</p>;
-  const word = (verdict: string) => t(`stock.verdict.${verdictOf(verdict) ?? "watch"}`);
+  const word = (verdict: string) => {
+    const v = verdictOf(verdict);
+    return v ? t(`stock.verdict.${v}`) : t("stock.nv.title"); // a day with no view says so, never "Watch"
+  };
+  // The word the row and the pane show: a portfolio rule's word replaces today's call word.
+  const nowWord = word(rule?.why && rule.word ? rule.word : cur.verdict);
   const p = (x: number | null) => (x === null ? 0 : Math.round(x * 100));
   const lines: string[] = [];
   if (cur.verdict !== prev.verdict)
-    lines.push(
-      t("stock.chg.verdict").replace("{a}", word(prev.verdict)).replace("{b}", word(cur.verdict)),
-    );
+    lines.push(t("stock.chg.verdict").replace("{a}", word(prev.verdict)).replace("{b}", nowWord));
   else
     lines.push(
       t("stock.chg.same")
-        .replace("{v}", word(cur.verdict))
+        .replace("{v}", nowWord)
         .replace("{p}", String(p(cur.chance))),
     );
   if (p(cur.chance) !== p(prev.chance))
@@ -89,7 +102,7 @@ export function ChangedSection({ symbol }: { symbol: string }) {
           }}
           windowHours={48}
         >
-          {(e) => <ChangedBody calls={e?.calls ?? []} chart={e?.chart} />}
+          {(e) => <ChangedBody symbol={symbol} calls={e?.calls ?? []} chart={e?.chart} />}
         </Section>
       </Sec>
     </Bannered>
