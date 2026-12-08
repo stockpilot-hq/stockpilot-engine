@@ -5,9 +5,8 @@ import { Bannered } from "../../panekit";
 import { fill } from "../../panekit/freshness";
 import { priceNow, usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
-import { Sec } from "../_kit/ui";
 import { type Block, markAt, numberBlocks, type Row, zoneOf } from "./numbersgrid";
-import { atClose, Section } from "./Section";
+import { atClose, Section, Titled } from "./Section";
 
 function RangeBar({ row }: { row: Row }) {
   const b = row.bar;
@@ -94,9 +93,9 @@ export function NumbersSection({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
     <Bannered screen="stock" section="numbers" quiet>
-      <Sec icon="facts" title={t("stock.numbersH")} sub={t("stock.numbersP")}>
+      <Titled title={t("stock.numbersH")}>
         <Grid symbol={symbol} />
-      </Sec>
+      </Titled>
     </Bannered>
   );
 }

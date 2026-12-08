@@ -97,9 +97,10 @@ export function layersAvailable(
 }
 export type ChartTrade = { date: string; kind: "buy" | "sell"; qty: number };
 const NO_EXTRAS: ChartExtras = {};
-const DEFAULT_LAYERS: Record<Layer, boolean> = {
-  vol: true,
-  avg: true,
+/** What a stock opens with (RULES 21): the price and our forecast; the averages and the volume are one tap away in the layers menu. */
+export const DEFAULT_LAYERS: Record<Layer, boolean> = {
+  vol: false,
+  avg: false,
   range52: false,
   nifty: false,
   sector: false,
@@ -131,8 +132,10 @@ export function StockChart(props: {
   extras?: ChartExtras;
   levels?: ChartLevels | null;
   extra?: React.ReactNode;
+  /** The heading that sits on the left of the range buttons. */
+  title?: string;
 }) {
-  const { bars, call, trades, extra } = props;
+  const { bars, call, trades, extra, title } = props;
   const extras = props.extras ?? NO_EXTRAS;
   const levels = props.levels ?? null;
   const offered = layersAvailable(extras, call, levels, trades.length, bars);
@@ -151,7 +154,7 @@ export function StockChart(props: {
   const lastIdx = useRef(0);
   const aheadBars = useRef(HORIZON_DAYS);
   const [layers, setLayers] = useState<Record<Layer, boolean>>(() =>
-    load("sk-layers", DEFAULT_LAYERS),
+    load("sk-layers-n2", DEFAULT_LAYERS),
   );
   const [theme, setTheme] = useState(0);
   const [readout, setReadout] = useState("");
@@ -456,7 +459,7 @@ export function StockChart(props: {
 
   useEffect(() => {
     apiRef.current?.apply(layers);
-    save("sk-layers", layers);
+    save("sk-layers-n2", layers);
   }, [layers]);
   useEffect(() => {
     if (range) apiRef.current?.setRange(range);
@@ -482,6 +485,7 @@ export function StockChart(props: {
   return (
     <div className="sk-chart" data-full={full ? "on" : "off"}>
       <div className="sk-tools">
+        {title ? <h3 className="sk-ct">{title}</h3> : null}
         <fieldset className="sk-seg" aria-label={t("stock.chart")}>
           {RANGES.map((r) => (
             <button
@@ -491,7 +495,7 @@ export function StockChart(props: {
               aria-pressed={range === r}
               onClick={() => setRange(r)}
             >
-              {r === "All" ? t("stock.rall") : r}
+              {r}
             </button>
           ))}
         </fieldset>

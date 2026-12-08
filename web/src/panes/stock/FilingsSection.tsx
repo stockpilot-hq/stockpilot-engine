@@ -2,13 +2,12 @@
 import { plainText, stamp } from "../../format";
 import { Bannered } from "../../panekit";
 import { useWords } from "../../words";
-import { Sec } from "../_kit/ui";
-import { Section } from "./Section";
+import { Section, Titled } from "./Section";
 
 function Filings({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
-    <Sec icon="news" title={t("stock.filingsH")} sub={t("stock.filingsP")}>
+    <Titled title={t("stock.filingsH")}>
       <Section
         bare
         id="stock-filings"
@@ -42,7 +41,7 @@ function Filings({ symbol }: { symbol: string }) {
           )
         }
       </Section>
-    </Sec>
+    </Titled>
   );
 }
 

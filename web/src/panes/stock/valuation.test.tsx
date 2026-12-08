@@ -30,16 +30,6 @@ const HEAD = {
   prev_close: 98,
   delivery_pct: null,
 };
-const VALUATION = {
-  as_of: "2026-12-07",
-  symbol: "DEMO",
-  pe: 24,
-  own: { median: 15, years: 4.7, points: 20 },
-  sector: { name: "Industrials", median: 12, peers: 40 },
-  vs_own: "above",
-  vs_sector: "above",
-  stale: false,
-};
 const PROMOTERS = {
   as_of: "2026-09-30",
   symbol: "DEMO",
@@ -94,50 +84,6 @@ function show(entry: Record<string, unknown>, lang: "en" | "bn" = "en") {
   );
 }
 
-describe("valuation card", () => {
-  it("says in plain words where the price stands against its own past and its sector", async () => {
-    show({ valuation: VALUATION });
-    const text = (await screen.findByTestId("stock-valuation")).textContent ?? "";
-    expect(text).toContain("24 times a year's profit");
-    expect(text).toContain(
-      "Dearer than usual for this company: over the past 5 years it has sat around 15 times.",
-    );
-    expect(text).toContain(
-      "Dearer than most Industrials companies, where the middle is 12 times (40 others compared).",
-    );
-    expect(text).toContain("7 Dec 2026");
-  });
-
-  it("leaves out the comparison its source did not answer", async () => {
-    show({ valuation: { ...VALUATION, own: null, vs_own: null, vs_sector: "below" } });
-    await screen.findByTestId("stock-valuation");
-    expect(screen.queryByTestId("stock-valuation-own")).toBeNull();
-    expect(screen.getByTestId("stock-valuation-sector").textContent).toContain("Cheaper than most");
-  });
-
-  it("says in one line that the stock has no valuation", async () => {
-    show({});
-    await screen.findByText("Demo Ltd");
-    await screen.findByText("Demo Ltd");
-    expect(await screen.findByTestId("stock-valuation-none")).toBeTruthy();
-    expect(screen.getByText("Is the price fair?")).toBeTruthy();
-  });
-
-  it("an older read says so", async () => {
-    show({ valuation: { ...VALUATION, stale: true, as_of: "2026-11-30" } });
-    expect((await screen.findByTestId("stock-valuation")).textContent).toContain(
-      "Last read 30 Nov 2026",
-    );
-  });
-
-  it("speaks Bengali as well, with no English sentence left over", async () => {
-    show({ valuation: VALUATION }, "bn");
-    const text = (await screen.findByTestId("stock-valuation")).textContent ?? "";
-    expect(text).toContain("স্বাভাবিকের চেয়ে দামি");
-    expect(text).not.toContain("Dearer");
-  });
-});
-
 describe("promoter holding card", () => {
   it("shows the newest share, the change on the quarter before, and each quarter", async () => {
     show({ promoters: PROMOTERS });
@@ -161,7 +107,7 @@ describe("promoter holding card", () => {
     show({});
     await screen.findByText("Demo Ltd");
     expect(await screen.findByTestId("stock-promoters-none")).toBeTruthy();
-    expect(screen.getByText("Promoter holding", { selector: "h3" })).toBeTruthy();
+    expect(screen.getByText("Promoters", { selector: "h3" })).toBeTruthy();
   });
 
   it("speaks Bengali as well", async () => {

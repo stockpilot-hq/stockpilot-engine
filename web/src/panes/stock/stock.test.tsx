@@ -290,9 +290,9 @@ describe("stock pane", () => {
     });
     show();
     const news = (await screen.findByTestId("stock-news-asof")).closest("[data-pane=stock-news]");
-    expect(news?.querySelectorAll("li.k-news")).toHaveLength(6);
+    expect(news?.querySelectorAll("li.sk-nr")).toHaveLength(6);
     fireEvent.click(await screen.findByRole("button", { name: "+8 more stories today" }));
-    expect(news?.querySelectorAll("li.k-news")).toHaveLength(14);
+    expect(news?.querySelectorAll("li.sk-nr")).toHaveLength(14);
     expect(screen.queryByRole("button", { name: "+8 more stories today" })).toBeNull();
   });
 
@@ -328,14 +328,15 @@ describe("stock pane", () => {
     show();
     await screen.findByText("Demo Ltd");
     await screen.findByTestId("chart");
-    expect((await screen.findByTestId("stock-call-why")).textContent).toContain(
+    expect((await screen.findByTestId("stock-call-lead")).textContent).toContain(
       "Our model gives it a 63 in 100 chance.",
     );
     expect(screen.getByTestId("stock-call").textContent).toContain("63%");
     expect(await screen.findByText("Demo wins order")).toBeTruthy();
     const news = (await screen.findByTestId("stock-news-asof")).closest("[data-pane=stock-news]");
     expect(news?.textContent).toContain("Stories up to 27 Nov 2026.");
-    expect(news?.textContent).toContain("Wire · 27 Nov, 9:00 am");
+    expect(news?.textContent).toContain("Wire");
+    expect(news?.textContent).toContain("27 Nov, 9:00 am");
     expect(news?.textContent).toContain("Orders rise.");
     expect(news?.textContent).not.toContain("Demo Ltd:");
     expect(news?.querySelector("a[href='https://news.example/n2']")?.textContent).toBe(
@@ -365,77 +366,6 @@ describe("stock pane", () => {
     expect(asked.some((u) => u.includes("/api/payload/stock/"))).toBe(false);
   });
 
-  it("the changed section tells what moved since the call before", async () => {
-    serve({
-      ...stock({
-        head: HEAD,
-        chart: CHART,
-        call: callPart({}).body,
-        calls: [
-          line({ made_on: "2026-11-27", verdict: "Buy", chance: 0.7 }),
-          line({ made_on: "2026-11-20", verdict: "Hold", chance: 0.5 }),
-        ],
-      }),
-      "/api/flags": { flags: OPEN },
-      "/api/portfolio/holdings": { holdings: [] },
-      "/api/portfolio/trades": { trades: [] },
-    });
-    show();
-    const changed = (await screen.findByTestId("stock-changed")).textContent ?? "";
-    expect(changed).toContain("Compared with the call of 20 Nov");
-    expect(changed).toContain("Call moved from Hold to Buy");
-  });
-
-  it("a held stock the size rule trims shows Trim in its pane and in what changed, with why, as its list row does (#541)", async () => {
-    const row = {
-      symbol: "DEMO",
-      isin: "INE000000000",
-      name: "Demo Ltd",
-      sector: null,
-      price: 100,
-      prev_close: 98,
-      price_on: "2026-11-27",
-      delivery_pct: null,
-      spark: [],
-      rank: null,
-      verdict: "Hold",
-      chance: 0.62,
-      stop_at: 80,
-      call_on: "2026-11-27",
-    };
-    serve({
-      ...stock({
-        head: HEAD,
-        chart: CHART,
-        call: { ...callPart({}).body, verdict: "Hold" },
-        calls: [line({ made_on: "2026-11-27" }), line({ made_on: "2026-11-20" })],
-      }),
-      "/api/screen/r1/today": {
-        key: "today",
-        as_of: "2026-11-27",
-        built_at: "2026-11-27T16:00:00+05:30",
-        hash: "t".repeat(64),
-        body: { version: 1, sections: { stocks: { as_of: "2026-11-27", stocks: [row] } } },
-      },
-      "/api/owner-data": {
-        ...OWNER,
-        held: [{ symbol: "DEMO", isin: "INE000000000", quantity: 100 }],
-        held_as_of: "2026-11-27",
-      },
-      "/api/flags": { flags: OPEN },
-      "/api/portfolio/holdings": { holdings: [] },
-      "/api/portfolio/trades": { trades: [] },
-    });
-    show();
-    const call = await screen.findByTestId("stock-call");
-    await waitFor(() => expect(call.textContent).toContain("Trim"));
-    expect(call.textContent).not.toContain("Hold");
-    expect(screen.getByTestId("stock-call-rule").textContent).toContain("of what you hold");
-    expect((await screen.findByTestId("stock-changed")).textContent).toContain(
-      "Call unchanged: Trim, 62%",
-    );
-  });
-
   it("says in one line that a priced stock has no results yet", async () => {
     serve({
       ...stock({ head: HEAD }),
@@ -446,7 +376,7 @@ describe("stock pane", () => {
     show();
     await screen.findByText("Demo Ltd");
     expect(await screen.findByTestId("stock-results-none")).toBeTruthy();
-    expect(screen.getByText("Quarterly results")).toBeTruthy();
+    expect(screen.getByText("Results", { selector: "h3" })).toBeTruthy();
   });
 
   it("shows empty states, not errors, for a stock the shard does not hold", async () => {
@@ -550,8 +480,6 @@ describe("the call section", () => {
     expect(screen.getByTestId("stock-call-range").textContent).toBe(
       "Our range for 3 months: ₹1,200 to ₹1,500.",
     );
-    expect(body).toContain("It could rise to₹1,500");
-    expect(body).toContain("Sell at once if it falls to₹1,200");
     expect(screen.getByTestId("stock-call-why").textContent).toContain(
       "Sell at once if it falls to ₹1,200.",
     );
@@ -656,7 +584,9 @@ describe("the call section", () => {
     });
     show();
     await screen.findByTestId("stock-call");
-    await waitFor(() => expect(document.querySelector(".sk-hl .chip.v-sell")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByTestId("stock-head-verdict").className).toContain("sell"),
+    );
   });
 });
 
@@ -829,160 +759,12 @@ describe("overlays", () => {
   });
 });
 
-describe("the Analyse section", () => {
-  // The model view the run wrote, as the stock's overlay carries it (ADR 0023): the pane reads nothing else for it.
-  const stored = {
-    symbol: "DEMO",
-    day: "2026-12-03",
-    call: "avoid",
-    chance_pct: 31,
-    source: "model",
-    summary_en: "Weak trend and a plant shut for repairs.",
-    summary_bn: "দুর্বল ধারা।",
-    reasons: [
-      {
-        text_en: "It fell below its average.",
-        text_bn: "গড়ের নিচে নেমেছে।",
-        evidence: ["call"],
-      },
-    ],
-    risks: [{ text_en: "A sharp rebound.", text_bn: "হঠাৎ উত্থান।" }],
-    model: "haiku",
-    note: null,
-    stored_at: "2026-12-04T08:10:00+05:30",
-  };
-  const OVERLAY = "/api/pointer/overlay/analyse.DEMO";
-  const base = {
-    "/api/flags": { flags: {} },
-    "/api/portfolio/trades": { trades: [] },
-    "/api/owner-data": {
-      watch: [],
-      held: [],
-      held_as_of: null,
-      not_now: [],
-      back_from_snooze: [],
-      money_left: null,
-    },
-  };
-  const posts = () =>
-    vi
-      .mocked(fetch)
-      .mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "POST")
-      .map(([u]) => String(u));
-  const analyseSection = async () =>
-    (await screen.findByTestId("stock-analyse-body")).closest("[data-pane=stock-analyse]");
-
-  it("opening the pane never reads the stored answer from the database", async () => {
-    serve({ ...base, [OVERLAY]: stored });
-    show();
-    await analyseSection();
-    const reads = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
-    expect(reads.filter((u) => /\/api\/analyse\//.test(u))).toEqual([]);
-  });
-
-  it("with no overlay yet it offers the button, and pressing it asks the Worker to start the run", async () => {
-    serve({ ...base, "/api/analyse/DEMO/run": { state: "queued" } });
-    show();
-    const button = await screen.findByRole("button", {
-      name: "Analyse this stock",
-    });
-    button.click();
-    await waitFor(() => expect(posts()).toEqual(["/api/analyse/DEMO/run"]));
-    await screen.findByRole("button", { name: "Analysing…" });
-    expect(screen.getByRole("progressbar")).toBeTruthy();
-  });
-
-  it("shows the model view from the overlay: the call, its chance, the summary, reasons and risks, and the day", async () => {
-    serve({ ...base, [OVERLAY]: stored });
-    show();
-    await waitFor(async () => expect((await analyseSection())?.textContent).toContain("31%"));
-    const sec = await analyseSection();
-    expect(sec?.textContent).toContain("Weak trend and a plant shut for repairs.");
-    expect(sec?.textContent).toContain("It fell below its average.");
-    expect(sec?.textContent).toContain("A sharp rebound.");
-    expect(sec?.textContent).toContain("Analysed on 3 Dec");
-    expect(screen.getByRole("button", { name: "Analyse again" })).toBeTruthy();
-  });
-
-  it("a code-only answer says the model gave none", async () => {
-    serve({
-      ...base,
-      [OVERLAY]: {
-        ...stored,
-        source: "code",
-        summary_en: null,
-        summary_bn: null,
-        reasons: [],
-        risks: [],
-        model: null,
-        note: "no model token",
-      },
-    });
-    show();
-    await waitFor(async () =>
-      expect((await analyseSection())?.textContent).toContain("The model gave no answer"),
-    );
-  });
-
-  it("the bar stays and the button is off until an overlay stored after the press arrives", async () => {
-    // The tests' clock stands at 27 Nov 2026: the overlay served first is a day older.
-    const older = { ...stored, stored_at: "2026-11-26T10:00:00+05:30" };
-    serve({ ...base, [OVERLAY]: older, "/api/analyse/DEMO/run": { state: "queued" } });
-    const real = globalThis.fetch;
-    let pressed = false;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (init?.method === "POST") pressed = true;
-        if (pressed && String(url).endsWith(OVERLAY))
-          return Response.json({
-            ...stored,
-            summary_en: "Read after the press.",
-            stored_at: "2999-01-01T00:00:00+05:30",
-          });
-        return real(url, init);
-      }),
-    );
-    show();
-    (await screen.findByRole("button", { name: "Analyse again" })).click();
-    await screen.findByRole("progressbar");
-    // The bar looks again for the overlay every few seconds while it waits.
-    await waitFor(
-      async () => expect((await analyseSection())?.textContent).toContain("Read after the press."),
-      { timeout: 9000 },
-    );
-    // The new answer ends the wait: no bar, and the button is back.
-    expect(screen.queryByRole("progressbar")).toBeNull();
-    expect(screen.getByRole("button", { name: "Analyse again" }).hasAttribute("disabled")).toBe(
-      false,
-    );
-  }, 15_000);
-
-  it("an overlay stored before the press does not end the wait", async () => {
-    const older = { ...stored, stored_at: "2026-11-26T10:00:00+05:30" };
-    serve({ ...base, [OVERLAY]: older, "/api/analyse/DEMO/run": { state: "queued" } });
-    show();
-    (await screen.findByRole("button", { name: "Analyse again" })).click();
-    await screen.findByRole("progressbar");
-    expect(screen.getByRole("button", { name: "Analysing…" }).hasAttribute("disabled")).toBe(true);
-  });
-});
-
 describe("numbers, facts and filings (#442)", () => {
   const NUMBERS = {
     as_of: "2026-12-07",
     symbol: "DEMO",
     market_cap_cr: 50000,
     week52: { low: 80, high: 120 },
-    stale: false,
-  };
-  const FACTS = {
-    as_of: "2026-12-07",
-    symbol: "DEMO",
-    sector: "Industrials",
-    industry: "Machinery",
-    about: "Makes widgets for factories.",
-    insiders_pct: 52,
     stale: false,
   };
   const FILINGS = {
@@ -1027,28 +809,15 @@ describe("numbers, facts and filings (#442)", () => {
     show();
     const card = await screen.findByTestId("numbers-grid");
     const text = card.textContent ?? "";
-    expect(text).toContain("₹50,000 crore");
+    expect(text).toContain("₹50,000 cr");
     expect(text).toContain("41%");
     expect(text).toContain("3 of 500");
     expect(text).toContain("6x");
-    expect(text).toContain("₹80");
-    expect(text).toContain("₹120");
+    expect(text).toContain("80-120"); // compact, so the label beside it keeps its room
     expect(screen.getByTestId("stock-range-marker").getAttribute("style")).toContain("left: 50%");
     const row = within(card).getByText("Market value").closest(".kr") as Element;
     fireEvent.mouseEnter(row);
     expect(screen.getByTestId("numbers-meaning").textContent).toContain("As of 7 Dec 2026");
-  });
-
-  it("a red-flagged stock shows its warning signs in plain words; a clean one has no risks card", async () => {
-    serve({
-      ...stock({ head: HEAD, chart: CHART, rank: { ...RANK, flags: ["thin", "volume"] } }),
-      ...quiet,
-    });
-    show();
-    const risks = (await screen.findByTestId("stock-risks")).textContent ?? "";
-    expect(risks).toContain("hard to buy or sell");
-    expect(risks).toContain("ten times the usual");
-    expect(risks).not.toContain("extra-watch");
   });
 
   it("an unflagged stock draws no risks card", async () => {
@@ -1059,7 +828,16 @@ describe("numbers, facts and filings (#442)", () => {
     expect(screen.queryByText("Warning signs")).toBeNull();
   });
 
-  it("an SME stock with nothing to put in a card still shows each section with one line", async () => {
+  it("the filings list is the stock's own announcements", async () => {
+    serve({ ...stock({ head: HEAD, chart: CHART, filings: FILINGS }), ...quiet });
+    show();
+    const list = await screen.findByTestId("stock-filings");
+    expect(list.textContent).toContain("Dividend of Rs 2 a share");
+    expect(within(list).getByRole("link").getAttribute("href")).toBe("https://nse.example/f1");
+    expect(screen.queryByTestId("stock-filings-none")).toBeNull();
+  });
+
+  it("an SME stock with nothing to put in a card still shows its filings section with one line", async () => {
     serve({
       ...stock({ head: { ...HEAD, delivery_pct: null }, chart: CHART }),
       ...quiet,
@@ -1067,28 +845,7 @@ describe("numbers, facts and filings (#442)", () => {
     show();
     await screen.findByText("Demo Ltd");
     await screen.findByTestId("chart");
-    expect(await screen.findByTestId("stock-facts-none")).toBeTruthy();
     expect(await screen.findByTestId("stock-filings-none")).toBeTruthy();
-    expect(screen.queryByTestId("stock-facts")).toBeNull();
-    expect(screen.getByText("What the company is")).toBeTruthy();
-  });
-
-  it("the facts card says what the company is, and the filings list is its own announcements", async () => {
-    serve({
-      ...stock({ head: HEAD, chart: CHART, facts: FACTS, filings: FILINGS }),
-      ...quiet,
-    });
-    show();
-    const facts = (await screen.findByTestId("stock-facts")).textContent ?? "";
-    expect(facts).toContain("Makes widgets for factories.");
-    expect(facts).toContain("Industrials");
-    expect(facts).toContain("Machinery");
-    expect(facts).toContain("52%");
-    expect(facts).toContain("7 Dec 2026");
-    const filings = await screen.findByTestId("stock-filings");
-    expect(filings.textContent).toContain("Dividend of Rs 2 a share");
-    expect(filings.textContent).toContain("26 Nov");
-    expect(filings.querySelector("a[href='https://nse.example/f1']")).toBeTruthy();
   });
 
   it("one plain sentence sits under the chart", async () => {
@@ -1096,29 +853,5 @@ describe("numbers, facts and filings (#442)", () => {
     show();
     const say = (await screen.findByTestId("stock-chart-say")).textContent ?? "";
     expect(say).toBe("Up 2% since 26 Nov, and at its high.");
-  });
-
-  it("follows the v10 order: chart, numbers, our view, facts", async () => {
-    serve({
-      ...stock({
-        head: HEAD,
-        chart: CHART,
-        call: callPart({}).body,
-        calls: [line({})],
-        numbers: NUMBERS,
-        facts: FACTS,
-      }),
-      ...quiet,
-    });
-    show();
-    const chart = await screen.findByTestId("chart");
-    const numbers = await screen.findByTestId("numbers-grid");
-    const call = await screen.findByTestId("stock-call");
-    const facts = await screen.findByTestId("stock-facts");
-    const before = (a: Element, b: Element) =>
-      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(before(chart, numbers)).toBe(true);
-    expect(before(numbers, call)).toBe(true);
-    expect(before(call, facts)).toBe(true);
   });
 });

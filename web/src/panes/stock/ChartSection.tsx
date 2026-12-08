@@ -1,8 +1,7 @@
 // The price chart with the call's levels and our own buys and sells.
 import {
-  type CallLine,
-  pickCall,
   routePath,
+  type StockCall,
   type StockChart as StockChartBody,
   screenRoutes,
   type TradesResponse,
@@ -15,14 +14,13 @@ import {
   type ChartTrade,
   StockChart,
 } from "../../charts/StockChart";
-import { callFromViews, type Ohlc, withLatestClose } from "../../charts/series";
+import { callFromCall, type Ohlc, withLatestClose } from "../../charts/series";
 import { money, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { fetchPane } from "../../panekit/fetchPane";
 import { fill } from "../../panekit/freshness";
 import { usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
-import { Sec } from "../_kit/ui";
 import { type YearView, yearView } from "./figures";
 import { atClose, Section } from "./Section";
 
@@ -91,14 +89,16 @@ function ChartBody({
   symbol,
   screenBars,
   extras,
-  calls,
+  stockCall,
   levels,
+  title,
 }: {
   symbol: string;
   screenBars: Ohlc[];
   extras: ChartExtras;
-  calls: CallLine[];
+  stockCall: StockCall | undefined;
   levels: ChartLevels | null;
+  title: string;
 }) {
   const tr = useOwnerRead<TradesResponse>(screenRoutes.stockTrades);
   const prices = usePrices();
@@ -108,14 +108,8 @@ function ChartBody({
     [screenBars, prices, latest],
   );
   const last = bars[bars.length - 1];
-  const day = pickCall(calls)?.made_on ?? null;
-  const call =
-    last && day
-      ? callFromViews(
-          calls.filter((c) => c.made_on === day),
-          last.close,
-        )
-      : null;
+  // The cone is the call's own three-month range, the body "Our view" reads: it draws whenever a call has one.
+  const call = last && stockCall ? callFromCall(stockCall, last.close) : null;
   const trades = useMemo(() => (tr ? chartTradesOf(tr.trades, symbol) : []), [tr, symbol]);
   const t = useWords();
   const year = useMemo(() => yearView(bars), [bars]);
@@ -127,9 +121,16 @@ function ChartBody({
   const columns = useMemo(() => ({ ma50, ma200, nf, sx }), [ma50, ma200, nf, sx]);
   return (
     <>
-      <StockChart bars={bars} call={call} trades={trades} extras={columns} levels={steady} />
+      <StockChart
+        title={title}
+        bars={bars}
+        call={call}
+        trades={trades}
+        extras={columns}
+        levels={steady}
+      />
       {year ? (
-        <p className="note" data-testid="stock-chart-say">
+        <p className="sk-say" data-testid="stock-chart-say">
           {chartSentence(year, t)}
         </p>
       ) : null}
@@ -141,7 +142,7 @@ export function ChartSection({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
     <Bannered screen="stock" section="chart" quiet>
-      <Sec icon="chart" title={t("stock.chartH")} sub={t("stock.chartP")}>
+      <section className="sk-sec">
         <Section
           bare
           id="stock-chart"
@@ -161,13 +162,14 @@ export function ChartSection({ symbol }: { symbol: string }) {
                 symbol={symbol}
                 screenBars={barsOfChart(e.chart)}
                 extras={extrasOfChart(e.chart)}
-                calls={e.calls}
+                stockCall={e.call}
+                title={t("stock.chartH")}
                 levels={e.call ? { up: e.call.up_at, down: e.call.down_at } : null}
               />
             )
           }
         </Section>
-      </Sec>
+      </section>
     </Bannered>
   );
 }

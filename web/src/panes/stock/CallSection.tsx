@@ -6,31 +6,9 @@ import { fill } from "../../panekit/freshness";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { verdictOf } from "../_kit/stockbits";
-import { Sec } from "../_kit/ui";
 import { ModelBody, TwoViewsMark } from "./ModelView";
-import { atClose, Section } from "./Section";
+import { atClose, Section, Titled } from "./Section";
 import { useShownCall } from "./useShownCall";
-
-/** The two levels of the call: the edges of its price range. */
-function Levels({ c }: { c: StockCall }) {
-  const t = useWords();
-  const rows: [string, number | null][] = [
-    [t("stock.riseTo"), c.could_rise_to],
-    [t("stock.fallTo"), c.sell_at_once_at],
-  ];
-  return (
-    <dl className="k-kv k-callkv">
-      {rows.map(([k, v]) => (
-        <div key={k} className="k-row">
-          <dt>{k}</dt>
-          <dd className="num">
-            {v === null ? <span className="k-note">{t("stock.na.level")}</span> : money(v, 0)}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 /** A stock the history is too thin for says so in the reasons and shows no chance, range or levels. */
 function CallBody({ c }: { c: StockCall }) {
@@ -39,8 +17,14 @@ function CallBody({ c }: { c: StockCall }) {
   const rule = useShownCall(c.symbol);
   const v = verdictOf(rule?.why ? rule.word : c.verdict); // one word with the list row: a portfolio rule's word wins, with why below
   const scored = v !== null && c.chance !== null;
+  const [first, ...rest] = c.sentences;
   return (
     <div className="k-call" data-testid="stock-call">
+      {first ? (
+        <p className="sk-lead" data-testid="stock-call-lead">
+          {first[lang] || first.en}
+        </p>
+      ) : null}
       {scored ? (
         <p>
           <span className={`chip v-${v}`}>{t(`stock.verdict.${v}`)}</span>{" "}
@@ -73,14 +57,13 @@ function CallBody({ c }: { c: StockCall }) {
             .replace("{high}", money(c.high, 0))}
         </p>
       ) : null}
-      {c.sentences.length ? (
+      {rest.length ? (
         <ul className="k-ul" data-testid="stock-call-why">
-          {c.sentences.map((x) => (
+          {rest.map((x) => (
             <li key={x.key}>{x[lang] || x.en}</li>
           ))}
         </ul>
       ) : null}
-      {scored ? <Levels c={c} /> : null}
       <p className="note">{t("stock.d.madeOn").replace("{day}", shortDay(c.as_of))}</p>
     </div>
   );
@@ -114,7 +97,7 @@ export function CallSection({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
     <Bannered screen="stock" section="call" quiet>
-      <Sec icon="call" title={t("stock.ourView")}>
+      <Titled title={t("stock.ourView")}>
         <Section
           bare
           id="stock-call"
@@ -146,7 +129,7 @@ export function CallSection({ symbol }: { symbol: string }) {
             )
           }
         </Section>
-      </Sec>
+      </Titled>
     </Bannered>
   );
 }

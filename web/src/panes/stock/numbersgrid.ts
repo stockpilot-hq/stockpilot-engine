@@ -32,6 +32,8 @@ const MAX_ROWS = 8;
 const MIN_VOLUME_DAYS = 10;
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
+/** A price as plain Indian-grouped digits, no sign or space: the range value stays short so its label keeps its room. */
+const plain = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 const signed = (v: number) => `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(0)}%`;
 
 /** Shares today against the mean of the 20 days before: null with too few days or no volume. */
@@ -140,7 +142,7 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
       spec("fv", null),
     ]),
     block("trading", t("stock.g.trading"), [
-      spec("range", n?.week52 ? `${money(n.week52.low, 0)} - ${money(n.week52.high, 0)}` : null, {
+      spec("range", n?.week52 ? `${plain(n.week52.low)}-${plain(n.week52.high)}` : null, {
         bar:
           n?.week52 && price !== null
             ? { min: n.week52.low, max: n.week52.high, value: price, zone: null }
