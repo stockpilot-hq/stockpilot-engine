@@ -23,76 +23,76 @@
     {
       "screen": "market",
       "section": "indices",
-      "expect": [
-        "Nifty 50",
-        "25,648\\.50",
-        "20\\.89",
-        "3\\.15",
-        "1\\.33%",
-        "\\d+\\s.*\\d+\\s.*\\d+"
-      ],
-      "expect_bn": ["Nifty 50", "25,648\\.50", "সমাপনী"],
+      "expect": ["Nifty 50", "25,648\\.50", "Sorted by: biggest move first"],
+      "expect_bn": ["Nifty 50", "25,648\\.50", "সাজানো"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "as_of": true,
-      "requests": { "/api/screen/": 1 },
-      "max_open_ms": 1000
+      "as_of": false,
+      "requests": {
+        "/api/screen/": 1
+      },
+      "max_open_ms": 1000,
+      "selector": "[data-pane=market-card]",
+      "click": "Market today|বাজার"
     },
     {
       "screen": "market",
       "section": "flows",
       "expect": [
-        "Institutional flows",
+        "Who bought and sold",
         "Foreign investors \\(FII\\)",
         "12,452",
         "12,909",
-        "[−-]456",
+        "[−-]Rs 456",
         "Indian funds \\(DII\\)",
         "16,147",
         "15,404",
-        "\\+743",
-        "Latest day: 4 Dec 2026"
+        "\\+Rs 743",
+        "Sorted by: larger net flow first"
       ],
-      "expect_bn": ["বড় প্রতিষ্ঠানের টাকার চলাচল", "12,452", "[−-]456", "\\+743", "সর্বশেষ দিন"],
-      "forbid": ["Later", "sample", "under maintenance", "No day of flows"],
+      "expect_bn": ["কারা কিনেছে", "12,452", "[−-]Rs 456|[−-]456", "সাজানো"],
+      "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "max_open_ms": 1000,
-      "_why": "#376: the raw-flows release holds no saved day, so the section is NSE's own latest answer (4 Dec), read live; history starts from the morning run"
+      "_why": "#376: the raw-flows release holds no saved day, so the section is NSE's own latest answer (4 Dec), read live; history starts from the morning run",
+      "selector": "[data-pane=market-card]",
+      "click": "Market today|বাজার"
     },
     {
       "screen": "market",
       "section": "movers",
       "expect": [
-        "Top gainers",
+        "Biggest movers",
         "Apollo Hospitals Enterprise Limited",
         "\\+3\\.03%",
-        "Top losers",
         "The Indian Hotels Company Limited",
         "−2\\.07%",
-        "1 crore"
+        "Sorted by: biggest percent move first"
       ],
-      "expect_bn": ["সবচেয়ে বেশি বেড়েছে", "Apollo Hospitals Enterprise Limited", "\\+3\\.03%"],
+      "expect_bn": ["সবচেয়ে বেশি ওঠা-নামা", "Apollo Hospitals Enterprise Limited", "\\+3\\.03%"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "as_of": true,
-      "max_open_ms": 1000
+      "as_of": false,
+      "max_open_ms": 1000,
+      "selector": "[data-pane=market-card]",
+      "click": "Market today|বাজার"
     },
     {
       "screen": "market",
       "section": "sector",
-      "_why": "#376: sector mood from the real sector indices of the 3 Dec close, strongest first; the 3 Dec file's own day change for Pharma and PSU Bank",
+      "_why": "#525: sectors from the real sector indices of the 3 Dec close, best day move first",
       "expect": [
-        "Sector mood",
+        "Sectors",
         "Nifty Pharma",
         "\\+0\\.94%",
         "Nifty PSU Bank",
         "[−-]1\\.76%",
-        "(Strong|Flat|Weak)",
-        "1 month",
-        "3 months"
+        "Sorted by: best to worst move today"
       ],
-      "expect_bn": ["সেক্টরের মেজাজ", "Nifty Pharma", "\\+0\\.94%", "(শক্তিশালী|স্থির|দুর্বল)", "৩ মাস"],
+      "expect_bn": ["সেক্টর", "Nifty Pharma", "\\+0\\.94%", "সাজানো"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "as_of": true,
-      "max_open_ms": 1000
+      "as_of": false,
+      "max_open_ms": 1000,
+      "selector": "[data-pane=market-card]",
+      "click": "Market today|বাজার"
     },
     {
       "screen": "today",
@@ -110,7 +110,9 @@
       "expect_bn": ["LT", "আপনার মোট শেয়ারের \\d+%", "ফিরতে প্রায় \\d+টি শেয়ার বিক্রি করুন", "2 ডিসে"],
       "forbid": ["Later", "sample", "under maintenance", "Nothing to do today", "Sell LT"],
       "as_of": false,
-      "requests": { "/api/owner-data": 1 },
+      "requests": {
+        "/api/owner-data": 1
+      },
       "max_open_ms": 1000
     },
     {
@@ -181,10 +183,18 @@
       "expect": ["INFY · NSE"],
       "forbid": ["Later", "sample", "under maintenance", "Not in this list"],
       "attrs": [
-        { "selector": ".lrow[aria-current=\"true\"]", "name": "data-id", "expect": "^INFY$" }
+        {
+          "selector": ".lrow[aria-current=\"true\"]",
+          "name": "data-id",
+          "expect": "^INFY$"
+        }
       ],
-      "visible": { "400px": [".sk-back"] },
-      "hidden": { "1440px": [".sk-back"] },
+      "visible": {
+        "400px": [".sk-back"]
+      },
+      "hidden": {
+        "1440px": [".sk-back"]
+      },
       "max_open_ms": 1000
     },
     {
@@ -196,7 +206,9 @@
       "expect": ["Not in this list · Add to watchlist"],
       "expect_bn": ["এই তালিকায় নেই · Watchlist-এ যোগ করুন"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "hidden": { "1440px": [".lrow[aria-current=\"true\"]"] },
+      "hidden": {
+        "1440px": [".lrow[aria-current=\"true\"]"]
+      },
       "max_open_ms": 1000
     },
     {
@@ -220,7 +232,11 @@
       "selector": "[data-pane=\"stock-head\"]",
       "expect": ["INFY · NSE"],
       "attrs": [
-        { "selector": ".lrow[aria-current=\"true\"]", "name": "data-id", "expect": "^INFY$" }
+        {
+          "selector": ".lrow[aria-current=\"true\"]",
+          "name": "data-id",
+          "expect": "^INFY$"
+        }
       ],
       "forbid": ["Later", "sample", "under maintenance"],
       "max_open_ms": 1000
@@ -621,31 +637,16 @@
     {
       "screen": "market",
       "section": "news",
-      "_why": "#380 and #386: news tiles from the recorded Google News and publisher feeds (two publishers refused the recorder): newest story first with its source, a story with a picture, and the stocks Haiku tagged (the fake model tags each stock a headline names, with its impact line in both languages). Stories run to 5 Dec: the world feeds were recorded a day after the Indian ones (#445).",
+      "_why": "#525: the news list from the recorded feeds: one card per stock held or watched, then India and World ranked strongest first, each saying its order. Stories run to 5 Dec: the world feeds were recorded a day after the Indian ones (#445).",
       "expect": [
         "Latest stories",
         "Stories up to 5 Dec 2026\\.",
         "AI breakthrough rattles Bitcoin",
-        "Mint",
         "Looking to buy defence stocks\\?",
-        "Hindustan Aeronautics Limited",
-        "Bharat Electronics Limited",
-        "Good for it",
-        "Fixed fake-model answer\\."
+        "Sorted by: strongest story first"
       ],
-      "expect_bn": [
-        "সর্বশেষ খবর",
-        "পর্যন্ত খবর",
-        "AI breakthrough rattles Bitcoin",
-        "Hindustan Aeronautics Limited",
-        "ভালো খবর",
-        "নির্দিষ্ট নকল উত্তর"
-      ],
+      "expect_bn": ["সর্বশেষ খবর", "পর্যন্ত খবর", "AI breakthrough rattles Bitcoin", "সাজানো"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "visible": {
-        "1440px": ["[data-pane=news] img.mk-simg"],
-        "400px": ["[data-pane=news] img.mk-simg"]
-      },
       "as_of": true,
       "max_open_ms": 1000
     },
@@ -802,7 +803,9 @@
       ],
       "forbid": ["Later", "sample", "under maintenance", "Closest to a buy", "Worth following"],
       "as_of": true,
-      "requests": { "/api/owner-data": 1 },
+      "requests": {
+        "/api/owner-data": 1
+      },
       "max_open_ms": 1000
     },
     {

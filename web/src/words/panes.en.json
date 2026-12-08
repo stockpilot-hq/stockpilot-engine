@@ -12,8 +12,6 @@
   "fresh.on": "Updated {day}, {time}",
   "banner.title": "This part is being fixed",
   "banner.body": "We have switched this off for now while it is made right. It will be back soon. Nothing is lost.",
-  "indices.none": "not given",
-  "indices.noChange": "no day change yet",
   "asof.prices": "Prices as of {when}",
   "asof.calls": "Calls as of {when}",
   "asof.list": "List as of {when}"

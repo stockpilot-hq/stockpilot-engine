@@ -6,7 +6,7 @@ import { plainText, shortDay, stamp } from "../../format";
 import { Bannered } from "../../panekit";
 import { useWords } from "../../words";
 import { Sec } from "../_kit/ui";
-import { ImpactLine } from "../market/News";
+import { ImpactLine } from "../market/ImpactLine";
 import { Section } from "./Section";
 import { useStockEntry } from "./useStockEntry";
 
