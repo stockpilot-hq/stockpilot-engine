@@ -51,7 +51,7 @@ def test_a_status_the_policy_halts_on_opens_the_circuit_at_once():
     with pytest.raises(Refused, match="429"):
         c.get("https://site.test/q")
     seen = len(src.calls)
-    with pytest.raises(Refused, match="circuit open"):
+    with pytest.raises(Refused, match=r"circuit open.*HTTP 429"):  # the open circuit still names what opened it
         c.get("https://site.test/q")
     assert len(src.calls) == seen  # nothing more is asked of a source that said slow down
 
@@ -70,3 +70,14 @@ def test_a_200_the_policy_calls_absent_is_a_missing_file_not_a_refusal():
     with pytest.raises(Missing):
         client(src, Policy(retries=2, backoff=0, absent=stub), sign=None).get("https://site.test/q")
     assert len(src.headers) == 1  # no retry: asking again cannot make the file appear
+
+
+def test_a_failed_sign_in_is_named_in_the_refusal_and_in_the_open_circuit():
+    def broken(get):
+        raise RuntimeError("no cookie")
+
+    c = client(FakeSource({}), Policy(retries=2, backoff=0, breaker=2), sign=broken)
+    with pytest.raises(Refused, match="^sign-in failed: no cookie$"):
+        c.get("https://site.test/q")
+    with pytest.raises(Refused, match="circuit open.*sign-in failed: no cookie"):
+        c.get("https://site.test/other")

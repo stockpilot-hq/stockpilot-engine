@@ -142,6 +142,7 @@ class Client:
         self._session: Session | None = None
         self._next = 0.0
         self._failures = 0
+        self._last = "no attempt"  # the latest refusal reason: an open circuit names what opened it, not "no attempt"
 
     def _pace(self) -> None:
         if self.policy.min_interval <= 0:
@@ -173,7 +174,7 @@ class Client:
                 headers["If-None-Match"] = validators["etag"]
             if validators.get("last_modified"):
                 headers["If-Modified-Since"] = validators["last_modified"]
-        reason = "no attempt"
+        reason = self._last
         for attempt in range(max(1, self.policy.retries)):
             if self._failures >= self.policy.breaker:
                 raise Refused(f"circuit open after {self._failures} failures ({reason})")
@@ -183,6 +184,7 @@ class Client:
                 reason = f"sign-in failed: {e}"
                 with self._lock:
                     self._failures += 1
+                    self._last = reason
                 continue
             asked, sent = url, headers
             if session:
@@ -191,9 +193,10 @@ class Client:
             self._pace()
             res = self.transport(Request(asked, sent, self.runner))
             if res.status in self.policy.halt:
+                reason = f"HTTP {res.status}: the source said slow down; stopped"
                 with self._lock:
-                    self._failures = self.policy.breaker
-                raise Refused(f"HTTP {res.status}: the source said slow down; stopped")
+                    self._failures, self._last = self.policy.breaker, reason
+                raise Refused(reason)
             if res.status == 401 and self.signin:
                 self._session = None  # the crumb went stale: sign in again on the next try
             if res.status == 404:
@@ -214,6 +217,7 @@ class Client:
             reason = bad
             with self._lock:
                 self._failures += 1
+                self._last = reason
             if attempt + 1 < self.policy.retries:
                 self.sleep(self.policy.backoff * (2**attempt))
         raise Refused(reason)

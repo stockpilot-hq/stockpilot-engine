@@ -219,3 +219,23 @@ def test_the_run_keeps_no_raw_file_of_a_quote(store, tmp_path):
     put_master(store, symbols(3))
     go(store, Yahoo(everyone(symbols(3))))
     assert sorted(p.name for p in (tmp_path / "rel").iterdir()) == ["model"]  # a quote is worthless a quarter hour later: no raw release
+
+
+def test_a_run_that_got_no_quote_says_why_yahoo_refused(store):
+    names = symbols(45)
+    put_master(store, names)
+
+    class NoCookie(Yahoo):
+        def __call__(self, req):
+            return Response(200, b"<html></html>") if "finance.yahoo.com/quote/" in req.url else super().__call__(req)
+
+    rep = go(store, NoCookie(everyone(names)))
+    assert not rep.ok and "no quote came back" in rep.error
+    assert rep.error.endswith("the source refused: 3x sign-in failed: no cookie")  # one count a call asked: 3 batches
+
+
+def test_a_throttled_run_with_no_quote_names_the_429(store):
+    names = symbols(45)
+    put_master(store, names)
+    rep = go(store, Yahoo(everyone(names), fail_after=0))
+    assert not rep.ok and "HTTP 429" in rep.error and "stopped" in rep.error
