@@ -260,6 +260,7 @@ svg.sp.dn path.a {
   padding: var(--sp-5);
   border-top: 1px solid var(--line);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
   min-width: 0;
 }

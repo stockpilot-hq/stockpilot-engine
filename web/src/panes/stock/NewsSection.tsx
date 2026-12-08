@@ -1,5 +1,5 @@
 // The stories that name this stock (the news_tag Job's `news` section): the newest ten, and the older ones (up to 40 over half a year)
-// behind one button. Anything older is in Market's Past news, by day. Absent, title and all, while none does.
+// behind one button. Anything older is in Market's Past news, by day. While none does, the section says so in one line.
 import type { NewsStory } from "@stockpilot/contract";
 import { useState } from "react";
 import { plainText, shortDay, stamp } from "../../format";

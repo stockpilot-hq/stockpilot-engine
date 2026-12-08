@@ -367,7 +367,7 @@ async function warmOpen(browser, base) {
   await page.click('a[href="/today"]');
   await page.waitForLoadState("networkidle");
   await page.click('a[href="/market"]');
-  await page.waitForSelector("[data-pane=indices]");
+  await page.waitForSelector("[data-pane=market-card]");
   await page.waitForLoadState("networkidle");
   check(
     screens().length === 1,

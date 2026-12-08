@@ -1,5 +1,5 @@
 // The stock's filed quarters and what its price means against them (the results Job's `results` Part): the plain sentences
-// first, then the quarters newest first. Absent, title and all, while the stock has no filing.
+// first, then the quarters newest first. While the stock has no filing the section says so in one line.
 import { shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
