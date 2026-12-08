@@ -254,11 +254,11 @@ ul {
   outline: none;
 }
 
-/* list and pane: 32% / 68%, each column scrolls on its own (RULES 2-4). The height is the page's: a screen that sits under a card
+/* list and pane: 30% / 70 (#545, over RULES 2's 32 / 68), each column scrolls on its own (RULES 3-4). The height is the page's: a screen that sits under a card
    gives .lp the rest of its own height; on its own it takes the viewport under the top bar. */
 .lp {
   display: grid;
-  --lp-split: minmax(0, 32fr) minmax(0, 68fr); /* RULES 2; the stock-list tickets change the split here and nowhere else */
+  --lp-split: minmax(0, 30fr) minmax(0, 70fr); /* the one place the split is set */
   grid-template-columns: var(--lp-split);
   gap: var(--sp-4);
   height: calc(100dvh - var(--topbar) - 2 * var(--sp-5));
@@ -276,6 +276,17 @@ ul {
   border-radius: var(--r-card);
   scrollbar-gutter: stable;
 }
+.lp-head {
+  padding: var(--sp-4) var(--sp-4) var(--sp-2);
+}
+/* a table has no pane beside it: it takes the whole width and the page scrolls */
+.lp[data-view="table"] {
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+}
+.lp[data-view="table"] .lp-pane {
+  display: none;
+}
 .lp-top {
   position: sticky;
   top: 0;
@@ -283,6 +294,9 @@ ul {
   padding: var(--sp-3) var(--sp-3) var(--sp-2);
   background: var(--surface);
   border-bottom: 1px solid var(--line-2);
+}
+.lp-list .lgh {
+  top: var(--lp-top-h, 0px);
 }
 .lp-group {
   position: sticky;

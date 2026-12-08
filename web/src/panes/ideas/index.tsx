@@ -29,7 +29,7 @@ function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
       eyebrow={t("ideas.follow")}
       title={t("ideas.title")}
       sub={fill(t("ideas.funnel"), { ranked: String(r.ranked), universe: String(r.universe) })}
-      top={
+      banners={
         <p className="k-note" data-testid="ideas-asof">
           {fill(t("ideas.asof"), {
             day: `${shortDay(r.as_of)} ${r.as_of?.slice(0, 4) ?? ""}`.trim(),
@@ -45,7 +45,7 @@ function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
         cls: "r-watch",
       })}
       groupOrder={["rank"]}
-      reasonsOf={(s) => [why.get(s.id) ?? ""].filter(Boolean)}
+      lineOf={(s) => why.get(s.id) ?? null}
       empty={t("ideas.empty")}
     />
   );

@@ -113,7 +113,6 @@ describe("list table", () => {
     price: null,
     prev: null,
     priceOn: null,
-    spark: [],
     ...o,
   });
   it("names why chance, price, today's move and sector are empty", () => {

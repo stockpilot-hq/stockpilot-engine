@@ -16,13 +16,15 @@ import {
 } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
-import { dayMove, money, pct, shortDay } from "../../format";
+import { plainText, shortDay } from "../../format";
 import { Pane, readScreenKept } from "../../panekit";
 import { useOverlay } from "../../panekit/overlay";
 import { ListAndPane, type Row, type RowContext } from "../../shell/ListAndPane";
 import { useWords } from "../../words";
 import { OwnerGate } from "../_kit/OwnerGate";
-import { verdictOf } from "../_kit/stockbits";
+import { bareView, rowOf } from "../_kit/rowof";
+import { Toast } from "../_kit/Toast";
+import { StockRow } from "../_kit/ui";
 import { StockDetail } from "../stock/StockDetail";
 import "../stock/stock.css";
 import { type ArchiveDay, useArchive } from "./Archive";
@@ -34,12 +36,10 @@ import {
   type StockCard,
   stockCards,
 } from "./newsview";
-import { CardStoryRow, FeedStoryRow } from "./Story";
+import { FeedStoryRow } from "./Story";
 import { StoryPane } from "./StoryPane";
 
 const NO_ROWS: StockListRow[] = [];
-/** A card shows this many stories, then "+N more". */
-const CARD_STORIES = 3;
 
 /** The news to show: the latest-news overlay when it was made at or after the screen's section, else the screen's. */
 export function newerNews(
@@ -99,55 +99,33 @@ const line = (
   testid,
 });
 
+/** A stock of ours: the shared stock row, its one line the top story (a dot for its direction, the headline, "+N more"). The rest of the
+ *  stories are in the stock's own pane. */
 function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
   const t = useWords();
-  const row = c.row;
-  const move = row ? dayMove(row.price, row.prev_close) : null;
-  const verdict = verdictOf(row?.verdict);
-  const shown = c.stories.slice(0, CARD_STORIES);
-  const big = bigStoryId(c.stories.map((x) => x.story));
+  const top = c.stories[0];
   return (
-    <div className={`mk-scard ${c.role}`} data-testid="stock-card">
-      <button
-        type="button"
-        className="mk-shead"
-        aria-label={t("mk.news.open").replace("{name}", c.name)}
-        onClick={ctx.choose}
-      >
-        <b className="mk-sname" data-testid="stock-name">
-          {c.name}
-        </b>
-        <span className={`mk-role ${c.role}`}>{t(`mk.news.role.${c.role}`)}</span>
-        {verdict ? (
-          <span className={`mk-verdict ${verdict}`}>{t(`stock.verdict.${verdict}`)}</span>
-        ) : null}
-        <span className="mk-grow" />
-        {row ? <b className="num mk-price">{money(row.price, 2)}</b> : null}
-        {move === null ? null : (
-          <b className={`num mk-move ${move >= 0 ? "up" : "dn"}`}>{pct(move)}</b>
-        )}
-      </button>
-      {shown.length ? (
-        <ul className="mk-stories">
-          {shown.map((x) => (
-            <CardStoryRow
-              key={x.story.id}
-              s={x.story}
-              direction={x.direction}
-              big={x.story.id === big}
-              onPick={ctx.choose}
-            />
-          ))}
-        </ul>
-      ) : (
-        <p className="mk-none">{t("mk.news.none.stock")}</p>
-      )}
-      {c.stories.length > CARD_STORIES ? (
-        <p className="mk-more">
-          {t("mk.news.more").replace("{n}", String(c.stories.length - CARD_STORIES))}
-        </p>
-      ) : null}
-    </div>
+    <StockRow
+      st={c.row ? rowOf(c.row) : bareView(c.symbol, c.name)}
+      relation={c.role}
+      active={ctx.selected}
+      onClick={ctx.choose}
+      line={
+        top ? (
+          <>
+            <i className={`mk-dot ${top.direction}`} aria-hidden="true" />
+            <span data-testid="card-story">{plainText(top.story.title)}</span>
+            {c.stories.length > 1 ? (
+              <span className="lmore">
+                {t("mk.news.more").replace("{n}", String(c.stories.length - 1))}
+              </span>
+            ) : null}
+          </>
+        ) : (
+          t("mk.news.none.stock")
+        )
+      }
+    />
   );
 }
 
@@ -393,7 +371,12 @@ function Body({ news }: { news: MarketNews | undefined }) {
       </div>
     </>
   );
-  return <Workbench news={news ?? EMPTY} tab={tab} order={order} query={query} top={top} />;
+  return (
+    <>
+      <Workbench news={news ?? EMPTY} tab={tab} order={order} query={query} top={top} />
+      <Toast />
+    </>
+  );
 }
 export function NewsSection() {
   const t = useWords();

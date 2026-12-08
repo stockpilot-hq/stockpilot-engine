@@ -83,7 +83,6 @@ const viewOf = (c: TodayCall | TodayListed): StockView => ({
   price: c.price,
   prev: c.prev_close,
   priceOn: c.price_on,
-  spark: [],
   change: c.change ?? null,
   model: c.model_view ?? null,
   levels: { up_at: c.up_at, down_at: c.down_at },
@@ -128,10 +127,14 @@ function Body({ d, news }: { d: TodayResponse; news: InTheNewsRow[] }) {
     : t("today.noHoldings");
   return (
     <>
-      <ChangedStrip />
       <Bannered screen="today" section="calls">
-        {d.as_of ? <CallsBanner day={d.as_of} /> : null}
         <ListPage
+          banners={
+            <>
+              {d.as_of ? <CallsBanner day={d.as_of} /> : null}
+              <ChangedStrip />
+            </>
+          }
           live
           keepOrder
           fold={{ key: "sp.todayfold", open: OPEN }}
@@ -155,7 +158,12 @@ function Body({ d, news }: { d: TodayResponse; news: InTheNewsRow[] }) {
           ]}
           groupOf={(s) => group(actionOf(s))}
           groupOrder={GROUPS.map((g) => g.id)}
-          reasonsOf={(s) => calls.get(s.id)?.why.map((w) => w[lang]) ?? []}
+          // The one line under a row: the first reason the call stands on, led by "Two views" where the model and the code disagree.
+          lineOf={(s) => {
+            const why = calls.get(s.id)?.why[0]?.[lang];
+            const lead = s.model?.two_views ? t("_kit.twoViews") : null;
+            return [lead, why].filter(Boolean).join(" \u00b7 ") || null;
+          }}
           empty={t("today.empty")}
           tableCols={["sector"]}
         />

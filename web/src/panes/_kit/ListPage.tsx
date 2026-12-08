@@ -1,18 +1,24 @@
-// One list page shape for Ideas, Watchlist and Today's siblings: heading, chips, filter, List/Table, list + detail pane.
+// One list page shape for Today, Watchlist and Ideas, in the shared ListFrame: the list column holds the title, as-of lines, banners, chips, sort
+// and List / Table, then the rows (the one StockRow); the stock pane stands beside it from the top of the page.
+
+import { ownerLens } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { clock, shortDay } from "../../format";
+import { clock, money, shortDay } from "../../format";
 import { AsOfLine } from "../../panekit/asof";
+import { fill } from "../../panekit/freshness";
 import { usePrices } from "../../panekit/overlay";
+import { ListFrame } from "../../shell/ListFrame";
 import { useWords } from "../../words";
 import { Detail } from "../stock";
 import { StockDetail } from "../stock/StockDetail";
-import { markChangeSeen } from "./changed";
+import { changeLine, changeSeen, markChangeSeen } from "./changed";
 import { type Fold, useFold } from "./fold";
+import { useOwnerData } from "./ownerData";
 import { priceNote, withPricesNow } from "./pricesnow";
 import { Toast } from "./Toast";
 import type { StockView } from "./types";
-import { Seg, StockRow, StockTable } from "./ui";
-import { isPhone, useUrlStock } from "./urlstock";
+import { type RowRole, Seg, StockRow, StockTable } from "./ui";
+import { isNarrow, useUrlStock } from "./urlstock";
 import { useStarsLoaded, useWatch, watch } from "./watch";
 
 export type Group = { id: string; label: string; sentence?: string; cls: string };
@@ -36,12 +42,11 @@ export function ListPage({
   chips,
   groupOf,
   groupOrder,
-  reasonsOf,
-  top,
+  lineOf,
+  banners,
   tableCols,
   empty,
   updated,
-  rowExtra,
   live,
   actions,
   className,
@@ -57,16 +62,17 @@ export function ListPage({
   chips: ChipDef[];
   groupOf: (s: StockView) => Group;
   groupOrder: string[];
-  reasonsOf?: (s: StockView) => string[];
-  top?: ReactNode;
+  /** What this page says about a stock in the one short line under its row (plain text). A change since the last call, a price that has
+   *  crossed a level and a return from snooze take the line first, as they are what the owner most needs to see. */
+  lineOf?: (s: StockView) => ReactNode;
+  /** Compact banners for the list column, under the title (Today: the calls date, what changed). */
+  banners?: ReactNode;
   tableCols?: ("sector" | "delivery")[];
   empty: string;
   updated?: string;
-  /** A page's own quiet facts about a stock, drawn inside its row on the second line (phrasing content: spans, not paragraphs). */
-  rowExtra?: (s: StockView) => ReactNode;
   /** True when the rows come from the API: the prototype note is not shown. */
   live?: boolean;
-  /** Sits at the right of the heading (Today's Print button). */
+  /** Sits beside the title (Today's Print button). */
   actions?: ReactNode;
   /** Extra class on the page, for a screen's own spacing. */
   className?: string;
@@ -81,6 +87,7 @@ export function ListPage({
   const t = useWords();
   useStarsLoaded();
   const w = useWatch();
+  const owner = useOwnerData().data;
   const prices = usePrices();
   const rows = useMemo(() => withPricesNow(screenRows, prices), [screenRows, prices]);
   const note = priceNote(rows);
@@ -125,12 +132,12 @@ export function ListPage({
       applied.current = urlSym;
       setOutside("");
       setSel(hitId);
-      setFull(isPhone());
+      setFull(isNarrow());
       if (!folds.isOpen(hitGroup)) folds.toggle(hitGroup);
     } else if (listed) {
       applied.current = urlSym;
       setOutside(urlSym);
-      setFull(isPhone());
+      setFull(isNarrow());
     }
   });
   const curId = outside ? "" : cur?.id;
@@ -167,195 +174,194 @@ export function ListPage({
     setOutside("");
     if (open) setFull(true);
   };
+  // The role chip: held first, then watched; a stock we hold or watch neither of is an idea.
+  const lens = owner ? ownerLens(owner) : null;
+  const roleOf = (s: StockView): RowRole =>
+    lens?.heldQuantity({ symbol: s.symbol, isin: s.isin ?? null }) != null
+      ? "hold"
+      : w.star.has(s.id) || lens?.isWatched({ symbol: s.symbol, isin: s.isin ?? null })
+        ? "watch"
+        : "idea";
+  const lineFor = (s: StockView): ReactNode => {
+    const unseen = s.change && !changeSeen(s.symbol, s.change) ? s.change : null;
+    if (s.crossing)
+      return (
+        <span className="k-chg" data-testid="crossing-note">
+          {fill(t(s.crossing.side === "up" ? "_kit.crossUp" : "_kit.crossDown"), {
+            level: money(s.crossing.level),
+          })}
+        </span>
+      );
+    if (unseen) return <span className="k-chg">{changeLine(unseen)}</span>;
+    if (w.back.has(s.id)) return <span data-testid="back-snooze">{t("marks.back")}</span>;
+    return lineOf?.(s);
+  };
   let last = "";
+  const head = (
+    <header className="lp-head k-head">
+      <p className="k-eyebrow">{eyebrow}</p>
+      <div className="lp-title">
+        <h1>{title}</h1>
+        {actions}
+      </div>
+      <div className="lp-asof">
+        <AsOfLine />
+        {sub ? <p className="k-note">{sub}</p> : null}
+        {updated ? <p className="k-note">{updated}</p> : null}
+        {note.liveAt ? (
+          <p className="k-note" data-testid="prices-live">
+            {t("_kit.pricesLive").replace("{time}", clock(note.liveAt).replace(" ", "\u00a0"))}
+          </p>
+        ) : null}
+        {note.closeOn ? (
+          <p className="k-note" data-testid="prices-close">
+            {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose").replace(
+              "{day}",
+              shortDay(note.closeOn),
+            )}
+          </p>
+        ) : null}
+      </div>
+      {banners}
+    </header>
+  );
+  const bar = plain ? undefined : (
+    <div className="k-bar">
+      <div className="k-chips">
+        {chips.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className="k-chipbtn"
+            aria-pressed={chip === c.id}
+            onClick={() => setChip(c.id)}
+          >
+            {c.label}
+            <span className="num">{c.id === "all" ? rows.length : rows.filter(c.test).length}</span>
+          </button>
+        ))}
+      </div>
+      {sort ? (
+        <label className="k-sort">
+          <span className="k-eyebrow">{sort.label}</span>
+          <select
+            aria-label={sort.label}
+            value={sort.value}
+            onChange={(e) => sort.onChange(e.target.value)}
+          >
+            {sort.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <Seg
+        label={t("v3.listView")}
+        value={view}
+        onChange={setView}
+        options={[
+          { id: "list", label: t("v3.listView") },
+          { id: "table", label: t("v3.tableView") },
+        ]}
+      />
+    </div>
+  );
+  const pane = outside ? (
+    <>
+      <p className="k-note sk-outside" data-testid="not-in-list">
+        {t("_kit.notInList")} ·{" "}
+        <button
+          type="button"
+          className="k-link"
+          onClick={() => watch.toggleStar({ id: outside }, t("_kit.added"), t("_kit.removed"))}
+        >
+          {t("stock.addWl")}
+        </button>
+      </p>
+      <StockDetail key={outside} symbol={outside} />
+    </>
+  ) : cur ? (
+    <Detail st={cur} />
+  ) : (
+    <p className="k-note">{t("v3.pickRow")}</p>
+  );
   return (
     <section className={`lp-page${className ? ` ${className}` : ""}`}>
-      <header className={`k-head${actions ? " td-head" : ""}`}>
-        <div>
-          <p className="k-eyebrow">{eyebrow}</p>
-          <h1>{title}</h1>
-          <AsOfLine />
-          {sub ? <p>{sub}</p> : null}
-          {updated ? <p className="k-note">{updated}</p> : null}
-          {note.liveAt ? (
-            <p className="k-note" data-testid="prices-live">
-              {t("_kit.pricesLive").replace("{time}", clock(note.liveAt).replace(" ", "\u00a0"))}
-            </p>
-          ) : null}
-          {note.closeOn ? (
-            <p className="k-note" data-testid="prices-close">
-              {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose").replace(
-                "{day}",
-                shortDay(note.closeOn),
-              )}
-            </p>
-          ) : null}
-        </div>
-        {actions}
-      </header>
-      {top}
-      {plain ? null : (
-        <div className="k-bar">
-          <div className="k-chips">
-            {chips.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className="k-chipbtn"
-                aria-pressed={chip === c.id}
-                onClick={() => setChip(c.id)}
-              >
-                {c.label}
-                <span className="num">
-                  {c.id === "all" ? rows.length : rows.filter(c.test).length}
-                </span>
-              </button>
-            ))}
-          </div>
-          {sort ? (
-            <label className="k-sort">
-              <span className="k-eyebrow">{sort.label}</span>
-              <select
-                aria-label={sort.label}
-                value={sort.value}
-                onChange={(e) => sort.onChange(e.target.value)}
-              >
-                {sort.options.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <Seg
-            label={t("v3.listView")}
-            value={view}
-            onChange={setView}
-            options={[
-              { id: "list", label: t("v3.listView") },
-              { id: "table", label: t("v3.tableView") },
-            ]}
-          />
-        </div>
-      )}
-      {vis.length === 0 ? (
-        <p className="k-note k-tile card">{empty}</p>
-      ) : view === "table" ? (
-        <>
-          <Screener sf={sf} setSf={setSf} total={vis.length} />
-          <StockTable
-            rows={vis.filter((s) => matchScreen(s, sf))}
-            cols={tableCols}
-            onPick={(id) => {
-              setView("list");
-              pick(id);
-            }}
-          />
-        </>
-      ) : (
-        <div className="sk-lp" data-full={full ? "pane" : "list"}>
-          <nav className="sk-list" aria-label={title} ref={listRef}>
-            {ordered.map((s) => {
-              const g = groupOf(s);
-              const head = g.id !== last;
-              last = g.id;
-              const open = folds.isOpen(g.id);
-              const count = ordered.filter((x) => groupOf(x).id === g.id).length;
-              return (
-                <div key={s.id}>
-                  {head && (
-                    <>
-                      <div className={`lgh ${g.cls}`}>
-                        {folds.foldable ? (
-                          <button
-                            type="button"
-                            className="lgh-fold"
-                            aria-expanded={open}
-                            onClick={() => folds.toggle(g.id)}
-                          >
-                            <span className="lgh-caret" aria-hidden="true">
-                              {open ? "▾" : "▸"}
-                            </span>
-                            <b>{g.label}</b>
-                            <span className="n num">{count}</span>
-                          </button>
-                        ) : (
-                          <>
-                            <b>{g.label}</b>
-                            <span className="n num">{count}</span>
-                          </>
-                        )}
-                      </div>
-                      {open && g.sentence ? <p className="td-gp">{g.sentence}</p> : null}
-                    </>
-                  )}
-                  {open && (
-                    <StockRow
-                      st={w.back.has(s.id) ? { ...s, back: true } : s}
-                      active={!outside && cur?.id === s.id}
-                      onClick={() => pick(s.id)}
-                      meta={rowExtra?.(s)}
-                      reasons={
-                        reasonsOf ? (
-                          <span className="k-why">
-                            {reasonsOf(s).map((r) => (
-                              <span key={r}>{r}</span>
-                            ))}
-                          </span>
-                        ) : undefined
-                      }
-                      star={
+      <ListFrame
+        label={title}
+        open={full ? "pane" : "list"}
+        onBack={() => setFull(false)}
+        head={head}
+        top={bar}
+        pane={pane}
+        view={vis.length > 0 && view === "table" ? "table" : "list"}
+        listRef={listRef}
+      >
+        {vis.length === 0 ? (
+          <p className="k-note k-tile card">{empty}</p>
+        ) : view === "table" ? (
+          <>
+            <Screener sf={sf} setSf={setSf} total={vis.length} />
+            <StockTable
+              rows={vis.filter((s) => matchScreen(s, sf))}
+              cols={tableCols}
+              onPick={(id) => {
+                setView("list");
+                pick(id);
+              }}
+            />
+          </>
+        ) : (
+          ordered.map((s) => {
+            const g = groupOf(s);
+            const first = g.id !== last;
+            last = g.id;
+            const open = folds.isOpen(g.id);
+            const count = ordered.filter((x) => groupOf(x).id === g.id).length;
+            return (
+              <div key={s.id}>
+                {first && (
+                  <>
+                    <div className={`lgh ${g.cls}`}>
+                      {folds.foldable ? (
                         <button
                           type="button"
-                          className="k-star"
-                          aria-pressed={w.star.has(s.id)}
-                          aria-label={t("_kit.watchStar")}
-                          onClick={() =>
-                            watch.toggleStar(
-                              { id: s.id, name: s.name, isin: s.isin },
-                              t("_kit.added"),
-                              t("_kit.removed"),
-                            )
-                          }
+                          className="lgh-fold"
+                          aria-expanded={open}
+                          onClick={() => folds.toggle(g.id)}
                         >
-                          {w.star.has(s.id) ? "★" : "☆"}
+                          <span className="lgh-caret" aria-hidden="true">
+                            {open ? "\u25be" : "\u25b8"}
+                          </span>
+                          <b>{g.label}</b>
+                          <span className="n num">{count}</span>
                         </button>
-                      }
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </nav>
-          <aside className="sk-pane">
-            <button type="button" className="sk-back" onClick={() => setFull(false)}>
-              ← {t("stock.back")}
-            </button>
-            {outside ? (
-              <>
-                <p className="k-note sk-outside" data-testid="not-in-list">
-                  {t("_kit.notInList")} ·{" "}
-                  <button
-                    type="button"
-                    className="k-link"
-                    onClick={() =>
-                      watch.toggleStar({ id: outside }, t("_kit.added"), t("_kit.removed"))
-                    }
-                  >
-                    {t("stock.addWl")}
-                  </button>
-                </p>
-                <StockDetail key={outside} symbol={outside} />
-              </>
-            ) : cur ? (
-              <Detail st={cur} />
-            ) : (
-              <p className="k-note">{t("v3.pickRow")}</p>
-            )}
-          </aside>
-        </div>
-      )}
+                      ) : (
+                        <>
+                          <b>{g.label}</b>
+                          <span className="n num">{count}</span>
+                        </>
+                      )}
+                    </div>
+                    {open && g.sentence ? <p className="td-gp">{g.sentence}</p> : null}
+                  </>
+                )}
+                {open && (
+                  <StockRow
+                    st={w.back.has(s.id) ? { ...s, back: true } : s}
+                    relation={roleOf(s)}
+                    active={!outside && cur?.id === s.id}
+                    onClick={() => pick(s.id)}
+                    line={lineFor(s)}
+                  />
+                )}
+              </div>
+            );
+          })
+        )}
+      </ListFrame>
       <Toast />
       {live ? null : <p className="k-sample">{t("_kit.proto")}</p>}
     </section>

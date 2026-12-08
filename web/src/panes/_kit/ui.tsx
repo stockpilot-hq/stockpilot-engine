@@ -1,25 +1,14 @@
-// Shared v3 prototype pieces: the list row, the meter, the sparkline, the section heading, the segmented switch.
+// Shared v3 pieces: the stock row, the meter, the section heading, the segmented switch.
 import { type ReactNode, useEffect, useState } from "react";
 import { dayMove, money, pct, shortDay } from "../../format";
 import type { Crossing } from "../../panekit/crossing";
 import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
-import { changeLine, changeSeen } from "./changed";
+import { changeSeen } from "./changed";
+import "./row.css";
 import type { StockView } from "./types";
+import { useWatch, watch } from "./watch";
 import "./kit.css";
-
-export function Meter({ v }: { v: number }) {
-  const t = useWords();
-  const tone = v >= 62 ? "strong" : v >= 40 ? "fair" : "weak";
-  return (
-    <span className="sk-mt">
-      <span className="sk-mtr">
-        <i style={{ left: `${Math.min(96, Math.max(4, v))}%` }} />
-      </span>
-      <span className={`sk-mw t-${tone}`}>{t(`stock.meter.${tone}`)}</span>
-    </span>
-  );
-}
 
 export function VChip({ v }: { v: string }) {
   const t = useWords();
@@ -151,109 +140,108 @@ export function CrossingNote({ c }: { c: Crossing }) {
   );
 }
 
-/** One stock on a list, in two lines (the approved card header, prototypes/market-news): the name, the call chip, the model's read, then the price
- *  and the day's move on the right; under it the code, sector and every meta line (what changed, back from snooze, the page's own `meta`) and the
- *  chance meter. The name wraps rather than being cut, the model's read never wraps inside its own chip, and `meta` stays inside the row. */
+export type RowRole = "hold" | "watch" | "idea";
+
+/** The star of a stock: on and off the watchlist, the same on every screen. */
+function Star({ st }: { st: StockView }) {
+  const t = useWords();
+  const w = useWatch();
+  const on = w.star.has(st.id);
+  return (
+    <button
+      type="button"
+      className="k-star"
+      data-part="star"
+      aria-pressed={on}
+      aria-label={t("_kit.watchStar")}
+      onClick={() =>
+        watch.toggleStar(
+          { id: st.id, name: st.name, isin: st.isin },
+          t("_kit.added"),
+          t("_kit.removed"),
+        )
+      }
+    >
+      {on ? "★" : "☆"}
+    </button>
+  );
+}
+
+/** The one stock row of Today, Watchlist, Ideas and Market and News: the approved card header (prototypes/market-news/final.html) and at most
+ *  one short line under it. The header is the name (it wraps rather than being cut), the code, a role chip (Holding, Watching, Idea), the call
+ *  chip, then the price, the day's move and the star on the right. A screen changes only which rows it lists, their order and what the one line
+ *  says (`line`: plain text, never a pill). Nothing else is drawn: no chart, no meter, no second line of facts. */
 export function StockRow({
   st,
+  relation,
   active,
   onClick,
-  reasons,
-  meta,
-  star,
+  line,
 }: {
   st: StockView;
+  relation: RowRole;
   active?: boolean;
   onClick?: () => void;
-  reasons?: ReactNode;
-  /** The page's own quiet facts for this stock (Watchlist: delivery, rank, date added), drawn on the second line. */
-  meta?: ReactNode;
-  star?: ReactNode;
+  /** What this screen says about the stock, in one short line (it is clipped to one line). */
+  line?: ReactNode;
 }) {
   const t = useWords();
   const shown = st.change && !changeSeen(st.symbol, st.change) ? st.change : null;
   return (
-    <div className="k-lrowwrap">
+    <div className={`k-lrowwrap srow role-${relation}`} data-testid="stock-row">
       <button
         type="button"
-        className={`lrow r-${st.verdict ?? "none"}${shown ? " is-changed" : ""}`}
+        className={`lrow${shown ? " is-changed" : ""}`}
         data-id={st.id}
         aria-current={active ? "true" : undefined}
         onClick={onClick}
       >
         <span className="lr1">
-          <span className="lwho">
-            <b className="ln">
-              {st.crossing ? <CrossingDot /> : null}
-              {shown ? (
-                <span
-                  className="k-dot"
-                  role="img"
-                  aria-label={t("marks.mark.label")}
-                  title={t("marks.mark.label")}
-                  data-testid="change-mark"
-                />
-              ) : null}
-              {st.name}
-            </b>
-            {st.noCall ? (
-              <span className="chip v-watch" data-testid="rank-chip">
-                #{st.rank ?? "–"}
-              </span>
-            ) : st.verdict ? (
-              <VChip v={st.verdict} />
+          <b className="ln" data-part="name">
+            {st.crossing ? <CrossingDot /> : null}
+            {shown ? (
+              <span
+                className="k-dot"
+                role="img"
+                aria-label={t("marks.mark.label")}
+                title={t("marks.mark.label")}
+                data-testid="change-mark"
+              />
             ) : null}
-            {st.model?.two_views ? (
-              <span className="lmark" data-testid="two-views-mark">
-                {t("_kit.twoViews")}
-              </span>
-            ) : null}
-            {st.model ? (
-              <span className="lmodel" data-testid="model-line">
-                {fill(t("_kit.modelLine"), {
-                  word: t(`stock.mv.call.${st.model.call}`),
-                  day: shortDay(st.model.on),
-                })}
-              </span>
-            ) : null}
+            {st.name}
+          </b>
+          <span className="lsym" data-part="symbol">
+            {st.symbol}
           </span>
-          <span className="lquote">
-            <span className="lpx num">
-              {st.price === null ? (
-                <span className="k-note">{t("v3.noPrice")}</span>
-              ) : (
-                money(st.price)
-              )}
+          <span className={`lchip role ${relation}`} data-part="role">
+            {t(
+              `_kit.role${relation === "hold" ? "Hold" : relation === "watch" ? "Watch" : "Idea"}`,
+            )}
+          </span>
+          {st.noCall ? (
+            <span className="lchip call watch" data-part="call" data-testid="rank-chip">
+              #{st.rank ?? "–"}
             </span>
-            <span className="lmv num">
-              <DayMove price={st.price} prev={st.prev} />
+          ) : st.verdict ? (
+            <span className={`lchip call ${st.verdict}`} data-part="call">
+              {t(`stock.verdict.${st.verdict}`)}
             </span>
+          ) : null}
+          <span className="lgrow" />
+          <span className="lpx num" data-part="price">
+            {st.price === null ? (
+              <span className="k-note">{t("v3.noPrice")}</span>
+            ) : (
+              money(st.price)
+            )}
+          </span>
+          <span className="lmv num" data-part="move">
+            <DayMove price={st.price} prev={st.prev} />
           </span>
         </span>
-        <span className="lr2">
-          <span className="lmeta">
-            <span className="ls">
-              {st.symbol}
-              {st.sector ? ` · ${st.sector}` : ""}
-            </span>
-            {st.crossing ? <CrossingNote c={st.crossing} /> : null}
-            {shown ? <span className="k-chg">{changeLine(shown)}</span> : null}
-            {st.back ? <span data-testid="back-snooze">{t("marks.back")}</span> : null}
-            {meta}
-          </span>
-          {st.noCall ? null : (
-            <span className="lmeter">
-              {st.strength === null ? (
-                <span className="k-note">{t("stock.meter.none")}</span>
-              ) : (
-                <Meter v={st.strength} />
-              )}
-            </span>
-          )}
-        </span>
-        {reasons}
+        {line ? <span className="lline">{line}</span> : null}
       </button>
-      {star}
+      <Star st={st} />
     </div>
   );
 }

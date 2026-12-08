@@ -30,29 +30,6 @@ function Title({ s, onPick }: { s: NewsStory; onPick: () => void }) {
   );
 }
 
-/** A story inside a stock's card: its direction for that stock as the dot. */
-export function CardStoryRow({
-  s,
-  direction,
-  big,
-  onPick,
-}: {
-  s: NewsStory;
-  direction: Direction;
-  big: boolean;
-  onPick: () => void;
-}) {
-  return (
-    <li className="mk-story">
-      <i className={`mk-dot ${direction}`} aria-hidden="true" />
-      <div className="mk-sbody">
-        <Title s={s} onPick={onPick} />
-        <Meta s={s} direction={direction} big={big} />
-      </div>
-    </li>
-  );
-}
-
 /** A story in India, World or the Archive. `ours` are the stocks of ours it names (empty in the Archive). */
 export function FeedStoryRow({
   s,

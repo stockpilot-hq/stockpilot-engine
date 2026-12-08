@@ -1,29 +1,4 @@
 /* Stock screen, after v2's approved look, on the new tokens. */
-.sk-lp {
-  display: grid;
-  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
-  gap: var(--sp-4);
-  align-items: start;
-}
-.sk-list,
-.sk-pane {
-  background: var(--surface);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-card);
-}
-.sk-list {
-  max-height: calc(100dvh - var(--topbar) - 2 * var(--sp-5));
-  overflow-y: auto;
-  position: sticky;
-  top: calc(var(--topbar) + var(--sp-5));
-}
-.sk-pane {
-  min-width: 0;
-  overflow: clip;
-}
-.sk-back {
-  display: none;
-}
 .sk-qf {
   display: flex;
   align-items: center;
@@ -118,150 +93,12 @@
   color: var(--on-verdict);
 }
 /* The list row, two lines (the approved card header): name, call chip, the model's read, price and day move; under it the code and the meta. */
-.lrow {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px 10px 18px;
-  border-bottom: 1px solid var(--line-2);
-  cursor: pointer;
-  box-shadow: inset 4px 0 0 var(--v);
-  outline-offset: -2px;
-}
 /* Each line is the words on the left (they wrap among themselves) and what is read at a glance on the right (it never wraps). */
-.lr1,
-.lr2 {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0 12px;
-  min-width: 0;
-}
-.lwho,
-.lmeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  min-width: 0;
-}
-.lquote {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-.lr1 .chip {
-  height: 20px;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-size: var(--fs-note);
-}
-.ln {
-  min-width: 0;
-  font-size: 0.9375rem;
-  line-height: 20px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-.lpx {
-  font-size: var(--fs-body);
-  line-height: 20px;
-  font-weight: 600;
-}
-.lmv {
-  min-width: 3.4em;
-  text-align: right;
-  font-size: var(--fs-cell);
-  line-height: 20px;
-  font-weight: 600;
-}
 /* The model's read: one pill that never wraps inside itself. */
-.lmodel,
-.lmark {
-  flex: none;
-  white-space: nowrap;
-  font-size: var(--fs-note);
-  line-height: 18px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--c2);
-  color: var(--text-2);
-}
-.lmark {
-  background: color-mix(in srgb, var(--mark) 16%, var(--surface));
-  color: var(--mark-ink);
-  font-weight: 700;
-}
-.lr2 {
-  font-size: var(--fs-note);
-  line-height: 16px;
-  color: var(--text-2);
-}
-.lmeter {
-  white-space: nowrap;
-}
-.lmeter .sk-mt {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: auto;
-}
-.lmeter .sk-mtr {
-  width: 44px;
-}
-.lmeter .sk-mw {
-  font-size: var(--fs-note);
-}
-.lr2 .k-chg {
-  font-size: var(--fs-note);
-}
-.lrow:hover {
-  background: var(--c1);
-}
-.lrow[aria-current="true"] {
-  background: var(--selected);
-}
-.lrow:focus-visible {
-  outline: 2px solid var(--primary);
-}
 .trunc {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.sk-mt {
-  display: grid;
-  justify-items: end;
-  gap: 2px;
-  width: 100%;
-}
-.sk-mtr {
-  position: relative;
-  width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in oklab, var(--loss) 70%, var(--c3)),
-    var(--c3) 50%,
-    color-mix(in oklab, var(--gain) 70%, var(--c3))
-  );
-}
-.sk-mtr i {
-  position: absolute;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  margin: -5px 0 0 -5px;
-  border-radius: 50%;
-  background: var(--text);
-  box-shadow: 0 0 0 2px var(--surface);
-}
-.sk-mw {
-  font-size: var(--fs-note);
-  font-weight: 600;
-  color: var(--text-2);
 }
 /* detail */
 .sk-head {
@@ -523,32 +360,6 @@
   }
 }
 @media (max-width: 700px) {
-  .sk-lp {
-    display: block;
-  }
-  .sk-list {
-    position: static;
-    max-height: none;
-    overflow: visible;
-  }
-  .sk-pane {
-    display: none;
-  }
-  .sk-lp[data-full="pane"] .sk-list {
-    display: none;
-  }
-  .sk-lp[data-full="pane"] .sk-pane {
-    display: block;
-  }
-  .sk-back {
-    display: inline-flex;
-    margin: var(--sp-3);
-    padding: 8px 12px;
-    border: 0;
-    background: none;
-    color: var(--primary);
-    font: 700 0.9rem var(--font);
-  }
   .sk-head {
     flex-direction: column;
     gap: 8px;
@@ -576,39 +387,8 @@
     max-width: calc(100% - 16px);
   }
 }
-/* On a phone the chance meter leaves the row (the stock page has it); the rest stays in two lines. */
-@media (max-width: 700px) {
-  .lmeter {
-    display: none;
-  }
-  .lr1,
-  .lr2 {
-    gap: 0 8px;
-  }
-}
-.sk-list .lrow {
-  width: 100%;
-  text-align: left;
-  border: 0;
-  border-bottom: 1px solid var(--line-2);
-  border-radius: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-}
-.sk-list .lrow:hover {
-  background: var(--c1);
-}
-.sk-list .lrow[aria-current="true"] {
-  background: var(--selected);
-}
 
 /* The pane is a stack of separate cards, each with its own heading. */
-.sk-pane {
-  background: transparent;
-  border: 0;
-  overflow: visible;
-}
 .sk {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

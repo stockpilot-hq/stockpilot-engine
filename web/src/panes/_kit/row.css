@@ -1,0 +1,195 @@
+/* The one stock row (StockRow): the approved card header of prototypes/market-news/final.html, then at most one short line.
+   A card with a 3px rail in the role colour; the chosen row is filled and ringed. Tokens only. */
+.srow {
+  --rail: var(--hold);
+  position: relative;
+  margin: var(--sp-2);
+  border-radius: 18px;
+  background: var(--c1);
+  box-shadow:
+    inset 3px 0 0 var(--rail),
+    inset 0 0 0 1px var(--line-2);
+  transition:
+    background 0.12s var(--ease),
+    box-shadow 0.12s var(--ease);
+}
+.srow.role-watch {
+  --rail: var(--watch);
+}
+.srow.role-idea {
+  --rail: var(--primary);
+}
+.srow:has(.lrow[aria-current="true"]) {
+  background: var(--selected);
+  box-shadow:
+    inset 3px 0 0 var(--primary),
+    0 0 0 2px color-mix(in srgb, var(--primary) 38%, transparent);
+}
+.lrow {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: var(--sp-3) 48px var(--sp-2) var(--sp-4);
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+.lrow:hover {
+  background: var(--c2);
+}
+.lrow:focus-visible {
+  outline: 2px solid var(--primary);
+}
+/* the header: the name first (it wraps among its own words), the chips after it, the price and the day's move pushed right; a narrow
+   column wraps the chips and the quote under the name, it never cuts the name */
+.lr1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--sp-2);
+  min-width: 0;
+}
+.lr1 .ln {
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-section);
+  line-height: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.lsym {
+  flex: none;
+  font-size: var(--fs-note);
+  line-height: 18px;
+  color: var(--text-2);
+}
+.lgrow {
+  flex: 1 0 0;
+}
+.lchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 2px 10px;
+  border-radius: var(--r-chip);
+  font-size: var(--fs-note);
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  --tint: var(--text-2);
+  color: var(--tint);
+  background: color-mix(in oklab, var(--tint) 14%, var(--surface));
+}
+.lchip.role::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.lchip.role.hold {
+  --tint: var(--hold);
+}
+.lchip.role.watch {
+  --tint: var(--watch);
+}
+.lchip.role.idea {
+  --tint: var(--primary);
+}
+.lchip.call {
+  font-weight: 700;
+}
+.lchip.call.buy {
+  --tint: var(--gain);
+}
+.lchip.call.sell,
+.lchip.call.weak {
+  --tint: var(--loss);
+}
+.lchip.call.watch {
+  --tint: var(--warn);
+}
+.lchip.call.keep {
+  --tint: var(--text-2);
+}
+.lpx,
+.lmv {
+  flex: none;
+  white-space: nowrap;
+  line-height: 20px;
+  font-weight: 600;
+}
+.lpx {
+  font-size: var(--fs-body);
+}
+.lmv {
+  min-width: 3.4em;
+  text-align: right;
+  font-size: var(--fs-cell);
+}
+/* the one line under the header: plain words, clipped to the one line, never a pill */
+.lline {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-cell);
+  line-height: 18px;
+  color: var(--text-2);
+}
+.lline .mk-dot {
+  display: inline-block;
+  margin: 0 var(--sp-2) 1px 0;
+  vertical-align: middle;
+}
+.lline .lmore {
+  margin-left: var(--sp-2);
+  color: var(--text-2);
+}
+.lline .k-chg {
+  font-size: inherit;
+}
+.lline .up {
+  color: var(--gain);
+}
+.lline .dn {
+  color: var(--loss);
+}
+/* the star sits at the card's right edge, outside the button that opens the stock */
+.srow .k-star {
+  position: absolute;
+  right: var(--sp-2);
+  top: 6px;
+}
+.srow .k-star:active {
+  transform: scale(0.85);
+}
+/* a changed row glows amber once when it first shows, then rests with its dot */
+.srow:has(.lrow.is-changed) {
+  animation: k-glow 2.4s var(--ease) 0.2s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .srow,
+  .srow:has(.lrow.is-changed) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media print {
+  .srow {
+    margin: 0;
+    box-shadow: none;
+    border-bottom: 1px solid var(--line-2);
+    border-radius: 0;
+  }
+  .lrow {
+    padding-block: 4px;
+  }
+}
