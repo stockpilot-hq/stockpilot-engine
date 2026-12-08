@@ -35,7 +35,7 @@ from .publish import (
 )
 from .raw_store import RawStore
 from .releases import raw_name, raw_tag
-from .report import Gap, JobReport, post_summaries
+from .report import Gap, JobReport, post_summaries, refusal_text
 from .screens import publish, publish_overlays, publish_screens
 from .watermark import Watermarks
 
@@ -230,7 +230,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                 # a source that follows links is already this leg's share: the links come from the answers this leg fetched
                 mine = f.pass_over(name, items if source.follow else leg_items(items, i, n), f"leg{i}", workers)
                 raw[name] = sorted((o.raw for o in mine if o.raw), key=lambda r: (r.day, r.url))
-                rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in mine if o.gap]
+                rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day, o.refused) for o in mine if o.gap]
                 planned += len(mine)
                 got += sum(1 for o in mine if o.raw)
                 _note_earliest(rep, name, mine)
@@ -247,7 +247,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             kept = [o.raw for o in outcomes if o.raw]
             got += len(kept)
             _note_earliest(rep, name, outcomes)
-            rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in outcomes if o.gap]
+            rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day, o.refused) for o in outcomes if o.gap]
             raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
             through = _complete_through(outcomes, end)
             if through and source.fills_today and through >= end:
@@ -284,6 +284,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         rep.ok, rep.error = False, f"no recording: {e}"
     except Exception as e:
         rep.ok, rep.error = False, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)
+        if why := refusal_text(rep.gaps):  # a Job that got nothing says why: the first refusals, counted
+            rep.error += f"; the source refused: {why}"
     try:
         ctx["raw"].flush()  # a Job that failed midway still keeps the files it fetched
     except Exception as e:

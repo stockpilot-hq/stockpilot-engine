@@ -445,3 +445,22 @@ def test_a_stale_run_adds_nothing_that_looks_fresh_it_restamps_no_row_and_the_sc
     stale = {r.name: r for r in go([prices(True), calls], store, src, start="2026-11-20", end="2026-11-20")}
     assert stale["calls"].ok and stale["calls"].stale == ["prices"] and stale["calls"].rows_written == 0
     assert [r["known_from"].isoformat() for r in read_table(store, "calls_t", history=True)] == ["2026-11-19"]
+
+
+def test_a_failed_job_says_why_the_source_refused_and_how_often(store):
+    urls = [f"https://feed.test/{i}" for i in range(4)]
+    src = FakeSource({}, refuse_runners=frozenset({"leg0"}))
+    [rep] = go([feed_job(urls=urls, boom=True, policy=Policy(retries=1, backoff=0, breaker=99))], store, src, workers=1)
+    assert not rep.ok and rep.error == "ValueError: transform blew up; the source refused: 4x HTTP 403"
+    assert "     refused feed: 4x HTTP 403" in render([rep]).splitlines()
+
+
+def test_refusal_reasons_are_counted_apart_first_one_first_and_a_missing_file_is_not_one(store):
+    from stockpilot.platform.report import Gap, refusal_text
+
+    gaps = [Gap("a", "refused on leg0: sign-in failed: no cookie", "y", refused=True), Gap("b", "404 no file", "y"),
+            Gap("c", "refused on leg1: HTTP 429: the source said slow down; stopped", "y", refused=True),
+            Gap("d", "refused on leg0: circuit open after 5 failures (sign-in failed: no cookie)", "y", refused=True),
+            Gap("e", "refused on leg0: sign-in failed: no cookie", "z", refused=True)]
+    assert refusal_text(gaps) == "3x sign-in failed: no cookie, 1x HTTP 429: the source said slow down; stopped"
+    assert refusal_text(gaps[1:2]) == ""

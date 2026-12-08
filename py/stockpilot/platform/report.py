@@ -1,6 +1,8 @@
 """The per-Job report, and its health line (counts only) posted through the signed door."""
 from __future__ import annotations
 
+import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -15,6 +17,7 @@ class Gap:
     reason: str
     source: str = ""
     day: str = ""  # the day the missing file belongs to
+    refused: bool = False  # the source refused or failed (sign-in, HTTP status, an error page), as against a file that is simply not there
 
 
 @dataclass
@@ -65,6 +68,19 @@ def usage_line(kv_writes: int, model_calls: int, seconds: float, dry: bool = Fal
 
 
 GAP_RANGES_SHOWN = 30
+REASONS_SHOWN = 3
+
+
+def _cause(reason: str) -> str:
+    """What the source did, without the runner that asked or the circuit's failure count (`refused on leg0: circuit open after 5 failures (HTTP 401)` -> `HTTP 401`)."""
+    reason = re.sub(r"^refused on \S+: ", "", reason)
+    return m.group(1) if (m := re.fullmatch(r"circuit open after \d+ failures \((.*)\)", reason)) else reason
+
+
+def refusal_text(gaps: list[Gap]) -> str:
+    """`3235x sign-in failed: no cookie, 2x HTTP 429: ...`: the refusals by cause, most common first (the first seen first among equals). Empty when none."""
+    counts = Counter(_cause(g.reason) for g in gaps if g.refused)
+    return ", ".join(f"{n}x {why}" for why, n in counts.most_common(REASONS_SHOWN))
 
 
 def gap_lines(gaps: list[Gap]) -> list[str]:
@@ -82,6 +98,8 @@ def gap_lines(gaps: list[Gap]) -> list[str]:
         shown = ", ".join(a if a == b else f"{a}..{b}" for a, b in runs[:GAP_RANGES_SHOWN])
         more = f" (+{len(runs) - GAP_RANGES_SHOWN} more runs)" if len(runs) > GAP_RANGES_SHOWN else ""
         out.append(f"     gaps {source}: {len(mine)} ({mine[0].reason}){': ' + shown + more if shown else ''}")
+        if why := refusal_text(mine):
+            out.append(f"     refused {source}: {why}")
         out.extend(f"     gap: {g.what}: {g.reason}" for g in mine[:5] if not g.day)
     return out
 
