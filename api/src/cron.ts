@@ -5,11 +5,10 @@ import type { GithubBot } from "../../adapters/src/github";
 import { ENGINE_REPO } from "./dispatch";
 
 /**
- * Who starts the news and quotes refreshes. false: GitHub's `schedule:` lines in news.yml and quotes.yml (the Worker's entries below stay
- * in the table and dispatch nothing, so a run never starts twice). After 3 on-time days of the Worker's morning, weekly and results runs,
- * set it true and delete those two `schedule:` lines in the same change (docs/adr/0021-merge-goes-live.md, "Scheduling").
+ * Who starts the news and quotes refreshes: the Worker (#549). GitHub's own `schedule:` lines hardly fire, so news.yml and quotes.yml have none
+ * (a test and `tools/gates/workflow_triggers.py` keep it so); both are dispatched in market hours only, by the entries below.
  */
-export const WORKER_OWNS_MARKET_HOURS = false;
+export const WORKER_OWNS_MARKET_HOURS = true;
 
 const IST_MS = 5.5 * 3600 * 1000;
 /** The date as IST wall-clock fields (read with the UTC getters). */
@@ -69,7 +68,7 @@ export const SCHEDULE: readonly Entry[] = [
     cron: "30 11 * * *",
     due: (at) => inResultsSeason(at) || isSaturday(at),
   },
-  // Market hours: 09:30 to 15:15 IST, every 15 minutes, weekdays; dispatched only once the Worker owns them.
+  // Market hours: 09:30 to 15:15 IST, every 15 minutes, weekdays; dispatched by the Worker, in market hours only.
   {
     group: "news",
     workflow: "news.yml",

@@ -6,15 +6,14 @@
 # After the quotes the `recompute` Job (#527) runs the call again for the tracked stocks that moved over 2% since their last forecast, whose sector or the Nifty moved sharply (#528), and writes each as its own
 # `call.<SYMBOL>` overlay (it reads the tracked list through the same signed door, so it needs the two STOCKPILOT_ variables below). Its log is counts only.
 # If Yahoo fails the run fails and writes nothing: the screens keep the last close and its date.
+# Started by the Worker's cron in market hours (api/src/cron.ts, #549), never by a GitHub `schedule:` (it hardly fires); by hand it runs the same way.
 # GitHub Actions minutes are free for a public repository: about 5 minutes a run, about 120 a day.
 name: quotes
 on:
-  schedule:
-    - cron: "5,20,35,50 4-9 * * 1-5"   # 09:35 to 15:20 IST, Monday to Friday
   workflow_dispatch:
     inputs:
       scheduled:
-        description: The time the Worker's cron meant this run to start (ISO, set by the cron; empty by hand or from GitHub's schedule). The run summary prints it beside the start time.
+        description: The time the Worker's cron meant this run to start (ISO, set by the cron; empty by hand). The run summary prints it beside the start time.
         default: ""
 permissions:
   contents: write
