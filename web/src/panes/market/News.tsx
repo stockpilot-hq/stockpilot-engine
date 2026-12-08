@@ -410,6 +410,7 @@ export function NewsSection() {
       id="news"
       title={t("mk.news.title")}
       screen="market"
+      bare
       updatedAt={(d) => shown(d)?.ranked_at ?? null}
       windowHours={48}
     >

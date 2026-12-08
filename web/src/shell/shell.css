@@ -547,6 +547,11 @@ ul {
   .lp-pane {
     padding: var(--sp-4);
   }
+  /* one scroll for the page: tools and group heads scroll with it instead of covering it */
+  .lp-top,
+  .lp-group {
+    position: static;
+  }
   .lp[data-open="list"] .lp-pane,
   .lp[data-open="pane"] .lp-list {
     display: none;

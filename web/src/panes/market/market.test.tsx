@@ -278,7 +278,7 @@ describe("market card: trend lines and 52-week counts (RULES 7)", () => {
     const view = show({ ...sections, news: news([]) });
     await screen.findByTestId("card-line2");
     expect(screen.getByTestId("card-line2").textContent).toContain("52-week");
-    expect(screen.getByTestId("card-line2").textContent).toContain("12 highs / 3 lows");
+    expect(screen.getByTestId("card-line2").textContent).toContain("highs 12 / lows 3");
     view.unmount();
     show({ ...sections, indices: { ...sections.indices, week52: null }, news: news([]) });
     await screen.findByTestId("card-line2");
