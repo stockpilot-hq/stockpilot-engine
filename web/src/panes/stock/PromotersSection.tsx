@@ -5,7 +5,9 @@ import { shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
+import { isCompany } from "./company";
 import { atClose, Section, Titled } from "./Section";
+import { useStockEntry } from "./useStockEntry";
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
 const W = 240;
@@ -102,6 +104,7 @@ function Promoters({ symbol }: { symbol: string }) {
 }
 
 export function PromotersSection({ symbol }: { symbol: string }) {
+  if (!isCompany(useStockEntry(symbol))) return null; // an ETF has no promoters: the section is left out whole, not drawn empty
   return (
     <Bannered screen="stock" section="promoters" quiet>
       <Promoters symbol={symbol} />

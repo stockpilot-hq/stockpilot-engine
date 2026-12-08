@@ -4,6 +4,7 @@
 import type { StockEntry } from "@stockpilot/contract";
 import { money, shortDay } from "../../format";
 import { fill } from "../../panekit/freshness";
+import { isCompany } from "./company";
 import { rangePosition } from "./figures";
 
 type T = (key: string) => string;
@@ -109,6 +110,48 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
     v == null ? null : { min: 0, max: 100, value: v, zone: [40, 75] };
   const latest = p?.quarters[p.quarters.length - 1];
 
+  const trading = block("trading", t("stock.g.trading"), [
+    spec("range", n?.week52 ? `${plain(n.week52.low)}-${plain(n.week52.high)}` : null, {
+      bar:
+        n?.week52 && price !== null
+          ? { min: n.week52.low, max: n.week52.high, value: price, zone: null }
+          : null,
+      on: n?.as_of,
+      stale: n?.stale,
+    }),
+    spec("vol", vol === null ? null : `${vol.toFixed(1)}x`, {
+      bar: vol === null ? null : { min: 0, max: 3, value: Math.min(vol, 3), zone: [0.8, 1.2] },
+      on: e?.chart?.as_of,
+    }),
+    spec("deliv", delivery === null ? null : `${delivery.toFixed(0)}%`, {
+      bar: delivery === null ? null : { min: 0, max: 100, value: delivery, zone: [35, 60] },
+      on: e?.head?.as_of,
+    }),
+    spec(
+      "rank",
+      e?.rank ? fill(t("stock.g.rankV"), { n: String(e.rank.rank), of: String(e.rank.of) }) : null,
+      { on: e?.rank?.as_of },
+    ),
+    ...(isCompany(e)
+      ? [
+          spec("beta", null),
+          spec("promo", latest ? `${latest.promoter_pct.toFixed(1)}%` : null, {
+            bar: own(latest?.promoter_pct),
+            on: p?.as_of,
+          }),
+          spec("insid", f?.insiders_pct == null ? null : `${f.insiders_pct.toFixed(0)}%`, {
+            bar: own(f?.insiders_pct),
+            on: f?.as_of,
+            stale: f?.stale,
+          }),
+          spec("pledge", null),
+          spec("funds", null),
+        ]
+      : []),
+  ]);
+  // An ETF is not a company: only what its price does is shown, never empty valuation and growth blocks.
+  if (!isCompany(e)) return [trading];
+
   return [
     block("valuation", t("stock.g.valuation"), [
       spec(
@@ -141,45 +184,7 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
       spec("de", null),
       spec("fv", null),
     ]),
-    block("trading", t("stock.g.trading"), [
-      spec("range", n?.week52 ? `${plain(n.week52.low)}-${plain(n.week52.high)}` : null, {
-        bar:
-          n?.week52 && price !== null
-            ? { min: n.week52.low, max: n.week52.high, value: price, zone: null }
-            : null,
-        on: n?.as_of,
-        stale: n?.stale,
-      }),
-      spec("vol", vol === null ? null : `${vol.toFixed(1)}x`, {
-        bar: vol === null ? null : { min: 0, max: 3, value: Math.min(vol, 3), zone: [0.8, 1.2] },
-        on: e?.chart?.as_of,
-      }),
-      spec("deliv", delivery === null ? null : `${delivery.toFixed(0)}%`, {
-        bar: delivery === null ? null : { min: 0, max: 100, value: delivery, zone: [35, 60] },
-        on: e?.head?.as_of,
-      }),
-      spec(
-        "rank",
-        e?.rank
-          ? fill(t("stock.g.rankV"), { n: String(e.rank.rank), of: String(e.rank.of) })
-          : null,
-        {
-          on: e?.rank?.as_of,
-        },
-      ),
-      spec("beta", null),
-      spec("promo", latest ? `${latest.promoter_pct.toFixed(1)}%` : null, {
-        bar: own(latest?.promoter_pct),
-        on: p?.as_of,
-      }),
-      spec("insid", f?.insiders_pct == null ? null : `${f.insiders_pct.toFixed(0)}%`, {
-        bar: own(f?.insiders_pct),
-        on: f?.as_of,
-        stale: f?.stale,
-      }),
-      spec("pledge", null),
-      spec("funds", null),
-    ]),
+    trading,
   ];
 }
 

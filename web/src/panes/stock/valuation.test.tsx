@@ -125,3 +125,59 @@ describe("the step line", () => {
     expect(stepPoints([])).toBe("");
   });
 });
+
+describe("an ETF is not a company (#549)", () => {
+  const ETF_FACTS = {
+    as_of: "2026-12-04",
+    symbol: "DEMO",
+    kind: "etf",
+    sector: null,
+    industry: null,
+    about: null,
+    insiders_pct: null,
+    stale: false,
+  };
+  const NUMBERS = {
+    as_of: "2026-12-04",
+    symbol: "DEMO",
+    market_cap_cr: null,
+    week52: { low: 80, high: 120 },
+    stale: false,
+  };
+
+  it("hides the results and promoters sections, title and all, rather than showing them empty", async () => {
+    show({ facts: ETF_FACTS, numbers: NUMBERS });
+    await screen.findByTestId("numbers-grid");
+    await screen.findByText("Demo Ltd");
+    expect(screen.queryByText("Results", { selector: "h3" })).toBeNull();
+    expect(screen.queryByText("Promoters", { selector: "h3" })).toBeNull();
+    expect(screen.queryByTestId("stock-results-none")).toBeNull();
+    expect(screen.queryByTestId("stock-promoters-none")).toBeNull();
+  });
+
+  it("keeps the trading block of the numbers and drops the valuation and growth blocks", async () => {
+    show({ facts: ETF_FACTS, numbers: NUMBERS });
+    await screen.findByTestId("numbers-grid");
+    expect(screen.getByTestId("numbers-trading").textContent).toContain("80-120");
+    expect(screen.queryByTestId("numbers-valuation")).toBeNull();
+    expect(screen.queryByTestId("numbers-growth")).toBeNull();
+    expect(document.body.textContent).not.toContain("Promoter");
+  });
+
+  it("leaves the sections that are not about a company alone", async () => {
+    show({ facts: ETF_FACTS, numbers: NUMBERS });
+    expect(await screen.findByTestId("stock-news-none")).toBeTruthy();
+    expect(await screen.findByTestId("stock-filings-none")).toBeTruthy();
+  });
+
+  it("a company, or a stock whose facts are not built yet, keeps every section and its empty line", async () => {
+    show({ facts: { ...ETF_FACTS, kind: "stock", sector: "Autos" } });
+    expect(await screen.findByTestId("stock-results-none")).toBeTruthy();
+    expect(await screen.findByTestId("stock-promoters-none")).toBeTruthy();
+    expect(screen.getByTestId("numbers-valuation")).toBeTruthy();
+    cleanup();
+    show({});
+    expect(await screen.findByTestId("stock-results-none")).toBeTruthy();
+    expect(screen.getByTestId("numbers-growth")).toBeTruthy();
+  });
+});

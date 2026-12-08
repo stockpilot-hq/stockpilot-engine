@@ -4,7 +4,9 @@ import { shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
+import { isCompany } from "./company";
 import { atClose, Section, Titled } from "./Section";
+import { useStockEntry } from "./useStockEntry";
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
 const crore = (v: number | null, t: (k: string) => string) =>
@@ -80,6 +82,7 @@ function Results({ symbol }: { symbol: string }) {
 }
 
 export function ResultsSection({ symbol }: { symbol: string }) {
+  if (!isCompany(useStockEntry(symbol))) return null; // an ETF has no results: the section is left out whole, not drawn empty
   return (
     <Bannered screen="stock" section="results" quiet>
       <Results symbol={symbol} />
