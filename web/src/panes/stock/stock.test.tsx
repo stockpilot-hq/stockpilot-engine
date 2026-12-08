@@ -282,9 +282,9 @@ describe("stock pane", () => {
     show();
     const news = (await screen.findByTestId("stock-news-asof")).closest("[data-pane=stock-news]");
     expect(news?.querySelectorAll("li.k-news")).toHaveLength(6);
-    fireEvent.click(await screen.findByRole("button", { name: "+8 more stories" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+8 more stories today" }));
     expect(news?.querySelectorAll("li.k-news")).toHaveLength(14);
-    expect(screen.queryByRole("button", { name: "+8 more stories" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+8 more stories today" })).toBeNull();
   });
 
   it("draws every section from one stored screen", async () => {

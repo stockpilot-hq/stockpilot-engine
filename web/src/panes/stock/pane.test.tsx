@@ -327,6 +327,6 @@ describe("news in the pane", () => {
     show({ chart: bars(30), news: NEWS(9) });
     await screen.findByText("Story n0");
     expect(document.querySelectorAll("[data-pane=stock-news] li.k-news")).toHaveLength(6);
-    expect(screen.getByRole("button", { name: "+3 more stories" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "+3 more stories today" })).toBeTruthy();
   });
 });

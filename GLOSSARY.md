@@ -174,6 +174,34 @@ Flags and Job health. They live in KV, so a database outage cannot hide them (AD
 **Rerun**:
 Running a Job again: dispatch `run.yml` for it (Admin's Try again, or by hand). The Job rebuilds what it publishes; nothing marks the earlier run as used up.
 
+**Tracked stocks**:
+The stocks the owners hold (the newest snapshot of each source) or watch, read through the Worker's signed `/api/ingest/tracked` (`platform/tracked.py`; symbols and ISINs only, no account, quantity or price). A Job that knows them keeps them out of every public record and log: the summary counts, never names. Unknown in a dry run or a local run.
+_Avoid_: portfolio stocks, owned stocks
+
+**Daily tier**:
+The tier of a Model view read every day: a tracked stock or a top Idea. One word for both, so the public record never says which stocks are held or watched. Read before the tiers a trigger picks (`action`, `ideas`, `changed`) and before the run's cap cuts anything.
+_Avoid_: priority tier, portfolio tier
+
+**Recompute**:
+The call of a Tracked stock made again in market hours when something moved since its last forecast: its price 2%, a story or filing tagged to it, its sector 2% or the Nifty 1.5% further than at its last recompute (`recompute` Job, `jobs/recompute/triggers.py`; at most 25 stocks a run). It runs the partial `stock_call` at the live price and writes each result as an **Overlay call**. A stock with no view keeps the morning's call.
+_Avoid_: live call, intraday call, refresh (that is the News refresh)
+
+**Overlay call**:
+The `call.<SYMBOL>` Overlay: one recomputed call, as the stock pane reads `stock.call`, with `at`, the time of the quote. One KV write each; the pane lays it over its shard's call without a reload.
+_Avoid_: live call
+
+**Content check**:
+What a run asks of the files it is about to publish, before any KV write (`platform/content_check.py`, spec #426, #510): no screen empty, no stock shard too big, enough Ideas and real verdicts, a tagged event today, price history and adjusted closes that hold up. It says in plain words what is wrong; a run that fails it publishes nothing, exits non-zero and leaves the last good data live.
+_Avoid_: validation, smoke test (the live-site check is a separate "site is up" request)
+
+**Dry run**:
+A run (`run.yml` with `dry=true`, or `--dry`) on a local copy of the real store that runs the Jobs and the Content check but publishes nothing: no release, no KV, no D1 write, no runtime Job. Its summary says what a real run would have written (`KV writes N`), so a pull request that touches a morning Job is proven without spending quota.
+_Avoid_: test run, preview run
+
+**Limits**:
+The free-tier daily allowances the build stays inside: Workers KV 1,000 writes and 100,000 reads, D1 5,000,000 rows read and 100,000 rows written, all reset at 00:00 UTC. Admin's Limits card shows today's use. The **Quota guard** holds a publish that would take KV writes past 90% of its limit; it reads the usage from Cloudflare's analytics, directly with the analytics token or through the Worker's signed `/api/ingest/kv-usage` (ADR 0020).
+_Avoid_: quota (the guard's word for the hold), caps
+
 **Vault**:
 The encrypted copy of all private data, kept in the repo and opened with one password.
 
