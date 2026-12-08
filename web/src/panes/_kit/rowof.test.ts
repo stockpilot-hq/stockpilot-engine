@@ -30,6 +30,18 @@ it("wears the call's own word, or the portfolio rule's word when one acts on the
 
 it("is the bare row with what the screen knows laid over it", () => {
   const bare = bareView("AAA", "AAA Mills");
-  expect(bare).toMatchObject({ id: "AAA", symbol: "AAA", name: "AAA Mills", verdict: null, price: null });
-  expect(rowOf(stock())).toMatchObject({ id: "AAA", symbol: "AAA", exchange: "NSE", price: 100, strength: 50 });
+  expect(bare).toMatchObject({
+    id: "AAA",
+    symbol: "AAA",
+    name: "AAA Mills",
+    verdict: null,
+    price: null,
+  });
+  expect(rowOf(stock())).toMatchObject({
+    id: "AAA",
+    symbol: "AAA",
+    exchange: "NSE",
+    price: 100,
+    strength: 50,
+  });
 });

@@ -141,7 +141,8 @@ describe("Today's calls from the screen and the owner's data", () => {
     const t = todayCalls(all, o);
     const rows = [...t.calls, ...t.keeps, ...t.closest, ...t.two_views];
     expect(rows.length).toBeGreaterThanOrEqual(4);
-    for (const r of rows) expect(callWord(r.action, r.verdict)).toBe(shownCall(all, o, r.symbol).word);
+    for (const r of rows)
+      expect(callWord(r.action, r.verdict)).toBe(shownCall(all, o, r.symbol).word);
     expect(callWord("trim", "Hold")).toBe("Trim");
     expect(callWord("keep", "Hold")).toBe("Hold");
     expect(callWord("closest", "No view yet")).toBeNull();
