@@ -110,8 +110,11 @@ def merge_existing(store, output: Output, rows: list[dict], known_from: str | No
     else:
         files = _files(store, output.table)
     have = _by_key([r for raw in files if raw for r in pq.read_table(io.BytesIO(raw)).to_pylist()], output)
-    if output.by_date:  # a record: what is already in the day's file stays as it was
-        have = _by_key(new, output) | have
+    if output.by_date:  # a record: what is already in the day's file stays as it was, unless it was never made (`unmade`) and this run made it
+        unmade = output.unmade or (lambda r: False)
+        fresh = _by_key(new, output)
+        have = fresh | have
+        have.update({k: r for k, r in fresh.items() if unmade(have[k]) and not unmade(r)})
     else:
         have.update(_by_key(new, output))
     return list(have.values())

@@ -1,5 +1,11 @@
 // Turns the shared stock list and the owner's watchlist into the rows the list page draws. Pure, so it is tested without a screen.
-import { listChange, type OwnerData, type StockListRow, stockIndex } from "@stockpilot/contract";
+import {
+  listChange,
+  type OwnerData,
+  ruleCalls,
+  type StockListRow,
+  stockIndex,
+} from "@stockpilot/contract";
 import { dayMove } from "../../format";
 import { verdictOf } from "../_kit/stockbits";
 import type { StockView } from "../_kit/types";
@@ -51,11 +57,15 @@ const bare = (w: Watched): StockView => ({
 export function watchedRows(list: readonly StockListRow[], owner: OwnerData) {
   const added = new Map<string, string>();
   const stocks = stockIndex(list);
+  const rules = ruleCalls(list, owner);
   const rows = owner.watch
     .filter((w) => w.kind === "stock")
     .map((w) => {
       const s = stocks.find({ symbol: w.id, isin: w.isin });
-      const row = s ? rowOf(s) : bare(w);
+      const base = s ? rowOf(s) : bare(w);
+      // One word with the stock's pane: where a portfolio rule acts on a held stock, its word is the row's.
+      const rule = s ? rules.get(s.symbol) : undefined;
+      const row = rule ? { ...base, verdict: verdictOf(rule.word) } : base;
       added.set(row.id, w.added_at.slice(0, 10));
       return row;
     });

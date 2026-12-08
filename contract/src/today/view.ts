@@ -96,6 +96,7 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     symbol: s.symbol,
     name: s.name,
     action,
+    verdict: s.verdict ?? null,
     chance,
     held: lens.heldQuantity(s) !== null,
     price: s.price,
@@ -135,6 +136,31 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     two_views: twoViews,
     line: made.line,
   };
+}
+
+const ACTION_WORD = { sell: "Sell", trim: "Trim", buy: "Buy" } as const;
+
+/** The one call word a stock shows in its list row, its pane and its "What changed": the word of the portfolio rule when one acts on it
+ * (Sell on a broken stop, Trim for size, Buy), with why, else the call's own word (null with no call). Every screen reads it here. */
+export function shownCall(
+  list: readonly StockListRow[],
+  owner: OwnerData,
+  symbol: string,
+): { word: string | null; why: TodayCall["why"] | null } {
+  const acted = ruleCalls(list, owner).get(symbol);
+  if (acted) return acted;
+  const own = list.find((s) => s.symbol === symbol)?.verdict ?? null;
+  return { word: own === "No view yet" ? null : own, why: null };
+}
+
+/** The stocks a portfolio rule acts on (Sell, Trim, Buy), by symbol, with the rule's word and why: what `shownCall` reads, made once for a whole list. */
+export function ruleCalls(list: readonly StockListRow[], owner: OwnerData) {
+  return new Map(
+    todayCalls(list, owner).calls.map((c) => [
+      c.symbol,
+      { word: ACTION_WORD[c.action] as string, why: c.why },
+    ]),
+  );
 }
 
 /** The filings that touch a held or watched stock, in the order the screen gives them (newest first). */
