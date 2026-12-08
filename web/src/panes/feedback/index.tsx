@@ -1,12 +1,18 @@
+import "../_kit/kit.css";
 import "./feedback.css";
 import { type FeedbackAsk, FeedbackList } from "@stockpilot/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Pane } from "../../areas";
+import { PageHead } from "../../shell/PageHead";
 import { useWords } from "../../words";
 import { meta } from "./meta";
 
-async function send<T>(path: string, method: "GET" | "POST", body?: unknown): Promise<T> {
+async function send<T>(
+  path: string,
+  method: "GET" | "POST" | "DELETE",
+  body?: unknown,
+): Promise<T> {
   const res = await fetch(path, {
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },
@@ -47,11 +53,50 @@ function Track({ status }: { status: FeedbackAsk["status"] }) {
 
 const when = (at: string) => at.replace("T", " ").slice(5, 16);
 
+/** The owner's own buttons on an ask: Archive (or Restore on the Archived tab) and Delete, which asks once more before it deletes. */
+function OwnerActions({
+  ask,
+  act,
+}: {
+  ask: FeedbackAsk;
+  act: (path: string, method: "POST" | "DELETE") => void;
+}) {
+  const t = useWords();
+  const [asking, setAsking] = useState(false);
+  const base = `/api/feedback/${encodeURIComponent(ask.id)}`;
+  if (asking)
+    return (
+      <div className="fb-acts fb-confirm">
+        <span>{t("feedback.delete.ask")}</span>
+        <button type="button" className="sk-btn fb-danger" onClick={() => act(base, "DELETE")}>
+          {t("feedback.delete.yes")}
+        </button>
+        <button type="button" className="sk-btn" onClick={() => setAsking(false)}>
+          {t("feedback.delete.no")}
+        </button>
+      </div>
+    );
+  return (
+    <div className="fb-acts">
+      <button
+        type="button"
+        className="sk-btn"
+        onClick={() => act(`${base}/${ask.archived ? "restore" : "archive"}`, "POST")}
+      >
+        {t(ask.archived ? "feedback.restore" : "feedback.archive")}
+      </button>
+      <button type="button" className="sk-btn" onClick={() => setAsking(true)}>
+        {t("feedback.delete")}
+      </button>
+    </div>
+  );
+}
+
 export function FeedbackPane() {
   const t = useWords();
   const qc = useQueryClient();
   const [text, setText] = useState("");
-  const [f, setF] = useState<"all" | "open" | "done">("all");
+  const [tab, setTab] = useState<"all" | "archived">("all");
   const list = useQuery({
     queryKey: ["feedback"],
     queryFn: async () => FeedbackList.parse(await send("/api/feedback", "GET")),
@@ -64,16 +109,23 @@ export function FeedbackPane() {
       return qc.invalidateQueries({ queryKey: ["feedback"] });
     },
   });
-  const asks = (list.data?.asks ?? []).filter((a) => !a.archived);
-  const closed = (a: FeedbackAsk) => a.status === "done" || a.status === "not_planned";
-  const shown = asks.filter((a) => f === "all" || (f === "done") === closed(a));
+  const act = useMutation({
+    mutationFn: ({ path, method }: { path: string; method: "POST" | "DELETE" }) =>
+      send(path, method),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["feedback"] }),
+  });
+  const all = list.data?.asks ?? [];
+  const asks = all.filter((a) => !a.archived);
+  const archived = all.filter((a) => a.archived);
+  const shown = tab === "all" ? asks : archived;
+  const owner = list.data?.person === "owner";
   return (
     <section className="fb" data-pane="feedback">
-      <header className="k-head">
-        <p className="k-eyebrow">{t("feedback.title")}</p>
-        <h1>{t("feedback.headline")}</h1>
-        <p>{t("feedback.intro")}</p>
-      </header>
+      <PageHead
+        eyebrow={t("feedback.title")}
+        title={t("feedback.headline")}
+        notes={<p>{t("feedback.intro")}</p>}
+      />
       <form
         className="card fb-box"
         onSubmit={(e) => {
@@ -121,27 +173,25 @@ export function FeedbackPane() {
         <h2>
           {t("feedback.asked")} <span className="num">{asks.length}</span>
         </h2>
-        <div className="k-chips">
-          {(["all", "open", "done"] as const).map((k) => (
+        <div className="k-chips" role="toolbar" aria-label={t("feedback.asked")}>
+          {(["all", "archived"] as const).map((k) => (
             <button
               key={k}
               type="button"
               className="k-chipbtn"
-              aria-pressed={f === k}
-              onClick={() => setF(k)}
+              aria-pressed={tab === k}
+              onClick={() => setTab(k)}
             >
               {t(`feedback.f.${k}`)}
-              <span className="num">
-                {k === "all"
-                  ? asks.length
-                  : asks.filter((a) => (k === "done") === closed(a)).length}
-              </span>
+              <span className="num">{k === "all" ? asks.length : archived.length}</span>
             </button>
           ))}
         </div>
       </div>
       {list.isError && <p role="alert">{t("feedback.failed")}</p>}
-      {list.data && asks.length === 0 && <p className="k-note">{t("feedback.none")}</p>}
+      {list.data && shown.length === 0 && (
+        <p className="k-note">{t(tab === "all" ? "feedback.none" : "feedback.noneArchived")}</p>
+      )}
       <ul className="fb-list">
         {shown.map((a, i) => (
           <li
@@ -166,6 +216,9 @@ export function FeedbackPane() {
               </p>
             )}
             <Track status={a.status} />
+            {owner ? (
+              <OwnerActions ask={a} act={(path, method) => act.mutate({ path, method })} />
+            ) : null}
           </li>
         ))}
       </ul>
