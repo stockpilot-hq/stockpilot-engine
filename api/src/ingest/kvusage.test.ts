@@ -1,11 +1,11 @@
 // The signed read of today's KV writes: the Jobs' quota guard (spec #510 story 22) asks the Worker, which holds the analytics token.
 import { Hono } from "hono";
 import { expect, it } from "vitest";
+import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp, type Env, sign } from "../app";
 import { memoryKv } from "../controls/controls";
 import { KEY } from "../testkit";
-import { SqliteD1 } from "../../../adapters/src/core";
 import routes from "./routes";
 
 async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
@@ -37,7 +37,9 @@ async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
   } as unknown as Env;
   const reg = await loadRegistry();
   reg.areas = reg.areas.map((a) =>
-    a.name === "ingest" ? { ...a, routes: (ctx) => new Hono().route("/", routes(ctx, f as never)) } : a,
+    a.name === "ingest"
+      ? { ...a, routes: (ctx) => new Hono().route("/", routes(ctx, f as never)) }
+      : a,
   );
   const app = createApp({
     d1: new SqliteD1(),

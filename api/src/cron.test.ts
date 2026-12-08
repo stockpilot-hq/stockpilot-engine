@@ -61,7 +61,7 @@ it("runs results daily in a results season and weekly (Saturday) otherwise", asy
 });
 
 it("the results run is after the 15:30 IST close, so it sees the day's filings (story 16)", () => {
-  const [minute, hour] = cronOf("results").split(" ").map(Number);
+  const [minute = 0, hour = 0] = cronOf("results").split(" ").map(Number);
   const ist = (hour * 60 + minute + 330) % 1440;
   expect(ist).toBeGreaterThan(15 * 60 + 30);
 });
