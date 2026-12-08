@@ -180,14 +180,19 @@ def stocks_by_isin(model):
         part = t.slice(a, b - a)
         runs.append([[part], part.slice(0, 1).to_pylist()[0], part.slice(part.num_rows - 1).to_pylist()[0]])
     runs.sort(key=lambda r: (r[2]["date"], r[1]["date"]))
-    heads: list[list] = []  # runs not yet taken over by a successor
-    for run in runs:
-        before = next((h for h in heads if _takes_over(run, h)), None)
-        if before:
-            run[0], run[1] = before[0] + run[0], min(before[1], run[1], key=lambda r: r["date"])
-            heads.remove(before)
-        heads.append(run)
-    for parts, first, last in sorted(heads, key=lambda r: r[2]["symbol"]):
+    heads: dict[int, list] = {}  # runs not yet taken over by a successor, by arrival order
+    ending_as: dict[str, list[int]] = {}  # the arrival orders of the heads whose last row is under this symbol: a successor can only take over one of these
+    for order, run in enumerate(runs):
+        symbols = {s for part in run[0] for s in pc.unique(part["symbol"]).to_pylist()}
+        before = next((h for h in sorted({i for s in symbols for i in ending_as.get(s, ())}) if _takes_over(run, heads[h])), None)
+        if before is not None:
+            head = heads.pop(before)
+            ending_as[head[2]["symbol"]].remove(before)
+            run[0], run[1] = head[0] + run[0], min(head[1], run[1], key=lambda r: r["date"])
+        heads[order] = run
+        ending_as.setdefault(run[2]["symbol"], []).append(order)
+    kept = list(heads.values())
+    for parts, first, last in sorted(kept, key=lambda r: r[2]["symbol"]):
         if (newest - last["date"]).days <= STALE_DAYS:
             rows = sorted(pa.concat_tables(parts).to_pylist(), key=lambda r: r["date"])
             yield last["isin"], last["symbol"], rows
