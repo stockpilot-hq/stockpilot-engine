@@ -30,6 +30,8 @@ class YahooFixture:
 
     def __call__(self, req: Request) -> Response:
         self.calls.append(req.url)
+        if "fc.yahoo.com" in req.url:
+            return Response(404, b"", {"set-cookie": "A3=cookie; Domain=.yahoo.com\nB=other; Path=/"})
         if "finance.yahoo.com/quote/" in req.url:
             return Response(200, b"<html></html>", {"set-cookie": "A3=cookie; Domain=.yahoo.com\nB=other; Path=/"})
         if req.url.endswith("/v1/test/getcrumb"):
