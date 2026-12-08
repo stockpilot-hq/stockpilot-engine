@@ -286,3 +286,14 @@ it("a Job that never ran says what starts it and when", async () => {
     "Starts by itself every day at 17:00 in a results season, and on Saturday otherwise.",
   ]);
 });
+
+it.each(["en", "bn"] as const)("the Screens card shows no untranslated key (%s)", async (lang) => {
+  const fetchMock = vi.fn(async (url: string) =>
+    url === "/api/admin" ? Response.json(overview) : Response.json({ flags: {}, layout: null }),
+  );
+  await mount(fetchMock, lang);
+  await screen.findAllByTestId("admin-job");
+  const card = (await screen.findByText(lang === "en" ? "Screens" : "স্ক্রিন")).closest("section");
+  await waitFor(() => expect(card?.querySelectorAll("li").length).toBeGreaterThan(5));
+  expect(card?.textContent).not.toMatch(KEY);
+});
