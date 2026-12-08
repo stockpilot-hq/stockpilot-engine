@@ -88,3 +88,17 @@ def test_a_stock_whose_new_isin_also_holds_older_bse_rows_is_still_one_chart(tmp
     list_stocks(store, ISIN, OTHER_ISIN)
     [(isin, symbol, got)] = list(stock_chart.stocks_by_isin(ModelReader(store)))
     assert (isin, symbol) == (OTHER_ISIN, NEW) and sorted({r["isin"] for r in got}) == [ISIN, OTHER_ISIN]
+
+
+def test_the_stocks_of_a_full_market_are_joined_without_comparing_every_stock_to_every_other(tmp_path, monkeypatch):
+    # ~2,600 listed stocks plus as many delisted ones: each ISIN is checked against the few stocks that share a symbol with it, never against all
+    n, calls = 400, []
+    real = stock_chart._takes_over
+    monkeypatch.setattr(stock_chart, "_takes_over", lambda run, head: calls.append(1) or real(run, head))
+    store = DirReleases(tmp_path)
+    isins = [f"INE{i:06d}A01" for i in range(n)]
+    rows = [price(day, f"S{i}", isin) for i, isin in enumerate(isins) for day in ("2026-11-02", "2026-12-02")]
+    publish_table(store, prices_nse.OUTPUT, rows)
+    list_stocks(store, *isins)
+    assert len(list(stock_chart.stocks_by_isin(ModelReader(store)))) == n
+    assert len(calls) <= 3 * n

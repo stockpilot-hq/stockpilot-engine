@@ -21,7 +21,7 @@ concurrency:
 jobs:
   morning:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     if: github.ref == 'refs/heads/main'
     environment: models
     env:
@@ -47,5 +47,5 @@ jobs:
       # exits non-zero; the step's own limit is the last net. The run itself takes about 10 minutes.
       - name: Run the Jobs
         shell: bash
-        timeout-minutes: 70
-        run: uv run --frozen --project py python -m stockpilot.platform --scheduled "${SCHEDULED}" --jobs "${JOBS}" --job-minutes 25 --run-minutes 60 | tee -a "$GITHUB_STEP_SUMMARY"
+        timeout-minutes: 130
+        run: uv run --frozen --project py python -m stockpilot.platform --scheduled "${SCHEDULED}" --jobs "${JOBS}" --job-minutes 40 --run-minutes 120 | tee -a "$GITHUB_STEP_SUMMARY"
