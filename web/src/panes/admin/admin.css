@@ -90,113 +90,6 @@
   letter-spacing: 0.04em;
 }
 
-/* running now */
-/* the work bar: a short band that slides while the job works (work in progress may loop) */
-
-/* asks board */
-.ad-board {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--sp-3);
-  align-items: start;
-}
-.ad-col {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border-radius: var(--r-card);
-  background: var(--c1);
-  border: 1px solid var(--line-2);
-  border-top: 3px solid var(--c-col, var(--line));
-}
-.ad-col.c-new {
-  --c-col: var(--mark);
-}
-.ad-col.c-planned {
-  --c-col: var(--hold);
-}
-.ad-col.c-building {
-  --c-col: var(--primary);
-}
-.ad-col.c-done {
-  --c-col: var(--gain);
-}
-.ad-col h3 {
-  display: flex;
-  justify-content: space-between;
-  margin: 0;
-  font-size: var(--fs-note);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-2);
-}
-.ad-col ul {
-  display: grid;
-  gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ad-ask {
-  display: grid;
-  gap: var(--sp-1);
-  padding: var(--sp-3);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-control);
-  background: var(--surface);
-}
-.ad-ask-t {
-  margin: 0;
-  font-weight: 600;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.ad-ask footer {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.ad-ask footer .k-link {
-  margin-left: auto;
-  min-height: 28px;
-}
-.ad-ticket {
-  padding: 1px var(--sp-2);
-  border-radius: var(--r-chip);
-  background: var(--c2);
-  color: var(--text);
-  font-size: var(--fs-note);
-  font-weight: 700;
-  text-decoration: none;
-}
-.ad-ticket:hover {
-  background: var(--tonal);
-  color: var(--on-tonal);
-}
-.ad-review {
-  display: grid;
-  gap: var(--sp-2);
-  margin-top: var(--sp-1);
-}
-.ad-review textarea {
-  width: 100%;
-  padding: var(--sp-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  resize: vertical;
-}
-.ad-empty {
-  color: var(--text-2);
-  text-align: center;
-  padding: var(--sp-2);
-}
-
 /* job cards */
 .ad-jobs {
   display: grid;
@@ -258,6 +151,20 @@
   font-weight: 700;
   font-size: var(--fs-cell);
 }
+.ad-job header h3 {
+  margin: 0;
+  font-size: var(--fs-cell);
+  font-weight: 700;
+}
+.ad-raw summary {
+  cursor: pointer;
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.ad-raw p {
+  margin: var(--sp-1) 0 0;
+  overflow-wrap: anywhere;
+}
 .ad-err {
   margin: 0;
   color: var(--loss);
@@ -301,16 +208,6 @@
   gap: var(--sp-2);
 }
 
-@media (max-width: 1100px) {
-  .ad-board {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 720px) {
-  .ad-board {
-    grid-template-columns: 1fr;
-  }
-}
 .ad-view {
   display: flex;
 }
@@ -342,14 +239,7 @@
   color: var(--text-2);
 }
 
-/* time-left bar, next run, ticket chips, key list */
-.ad-tk {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1);
-  margin: 0;
-}
+/* key list */
 .ad-chip {
   padding: 1px var(--sp-2);
   border-radius: var(--r-chip);
@@ -358,14 +248,6 @@
   font-size: var(--fs-note);
   font-weight: 600;
   text-decoration: none;
-}
-.ad-chip.chk-passing {
-  background: var(--tonal);
-  color: var(--on-tonal);
-}
-.ad-chip.chk-failing {
-  color: var(--down, var(--text));
-  font-weight: 700;
 }
 .ad-keys {
   display: grid;

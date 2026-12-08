@@ -47,14 +47,7 @@ function AdminPane() {
       ) : null}
       {!d && !a.overview.isError ? <span className="k-skel ad-skel" /> : null}
       {d && view === "glance" ? (
-        <Glance
-          d={d}
-          asks={a.asks.data}
-          tickets={a.tickets.data}
-          state={a.state.data}
-          limits={a.limits.data}
-          again={a.again}
-        />
+        <Glance d={d} state={a.state.data} limits={a.limits.data} again={a.again} />
       ) : null}
       {d && view === "details" ? <Details d={d} monitor={a.monitor.data} /> : null}
       <Toast />

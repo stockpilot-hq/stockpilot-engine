@@ -1,5 +1,4 @@
 // Admin's one read, and Try again. Needs you, the registry's Jobs with their health, Problems, usage.
-import type { AdminTicket } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istText } from "../app";
@@ -16,8 +15,6 @@ const all = async (ctx: Ctx, sql: string, ...args: unknown[]): Promise<Row[]> =>
       .bind(...args)
       .all()
   ).results ?? [];
-
-const ticketCache = new WeakMap<object, { at: number; body: unknown }>();
 
 export function adminRoutes(
   ctx: Ctx,
@@ -106,33 +103,6 @@ export function adminRoutes(
       return c.json({ error: "GitHub refused the dispatch; press again" }, 502);
     }
     return c.json({ ok: true });
-  });
-
-  // Each open ask's ticket: title, open or closed, its pull request and checks. Cached a minute, so the
-  // screen's refresh never costs GitHub more than one pass a minute. A GitHub failure answers `available: false`.
-  app.get("/api/admin/tickets", ctx.guard.person, async (c) => {
-    const bot = botOf();
-    if (!bot) return c.json({ tickets: [], available: false });
-    const rows = await all(
-      ctx,
-      "select ticket from feedback where ticket is not null and status != 'not_planned' order by created_at desc limit 20",
-    );
-    const at = ctx.now().getTime();
-    const hit = ticketCache.get(ctx.d1 as object);
-    if (hit && at - hit.at < 60_000) return c.json(hit.body);
-    const tickets: AdminTicket[] = [];
-    let available = true;
-    for (const r of rows) {
-      const n = Number(r.ticket);
-      try {
-        tickets.push({ ticket: n, ...(await bot.ticketState({ repo: TICKET_REPO, issue: n })) });
-      } catch {
-        available = false;
-      }
-    }
-    const body = { tickets, available };
-    ticketCache.set(ctx.d1 as object, { at, body });
-    return c.json(body);
   });
   return app;
 }
