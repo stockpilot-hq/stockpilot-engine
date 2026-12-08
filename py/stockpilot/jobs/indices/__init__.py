@@ -21,7 +21,8 @@ def n4_urls(window: Window):
             yield Item(f"{ARCHIVES}/content/indices/ind_close_all_{d:%d%m%Y}.csv", day)
 
 
-SOURCES = [Source("n4", n4_urls, POLICY)]
+HISTORY_DAYS = 3 * 366 + 14  # the forecast needs the Nifty beside every stock-day of its training years: a store without this much is filled back from the raw bundles
+SOURCES = [Source("n4", n4_urls, POLICY, history_days=HISTORY_DAYS)]
 
 COLUMNS = {"date": "date", "index": "string", "open": "float64", "high": "float64", "low": "float64", "close": "float64",
            "change_pct": "float64", "volume": "int64", "turnover": "float64", "pe": "float64", "pb": "float64", "div_yield": "float64"}
@@ -58,7 +59,7 @@ def _one_row_per_index(rows, raw):
     return f"{len(named)} index rows have no name or no close" if named else None
 
 
-OUTPUT = Output(table="index_levels", key=("date", "index"), columns=COLUMNS, invariants=(_ordered, _one_row_per_index))
+OUTPUT = Output(table="index_levels", key=("date", "index"), columns=COLUMNS, by_year=True, invariants=(_ordered, _one_row_per_index))
 
 
 def build_section(levels: list[dict], prices: list[dict]) -> dict:
@@ -75,7 +76,18 @@ def build_section(levels: list[dict], prices: list[dict]) -> dict:
             "indices": [{k: r[k] for k in ("close", "change_pct", "pe", "pb", "div_yield")} | {"name": r["index"]} for r in sorted(latest, key=lambda r: r["index"])]}
 
 
-def _section(levels, model):
+SECTION_DAYS = 120  # the sector mood reads three months back and a stale-close allowance; the sections read no more of the year files
+
+
+def _recent_levels(model) -> list[dict]:
+    """The newest `SECTION_DAYS` days of `index_levels`: the table is kept by year, so a section reads it through the model reader, not from the run's rows."""
+    days = model.days("index_levels")
+    since = (date.fromisoformat(days[-1]) - timedelta(days=SECTION_DAYS)).isoformat() if days else None
+    return model.rows("index_levels", list(COLUMNS), since)
+
+
+def _section(_, model):
+    levels = _recent_levels(model)
     days = sorted({str(r["date"]) for r in levels})
     since = (date.fromisoformat(days[-1]) - timedelta(days=RECENT_DAYS)).isoformat() if days else None
     return build_section(levels, model.rows("prices_raw", ["date", "series", "close", "prev_close"], since))
@@ -118,4 +130,4 @@ def build_sector_section(levels: list[dict]) -> dict:
     return {"as_of": as_of, "sectors": sectors}
 
 
-SECTIONS = (Section("market", "indices", _section), Section("today", "indices", _section), Section("market", "sector", lambda levels, model: build_sector_section(levels)))
+SECTIONS = (Section("market", "indices", _section), Section("today", "indices", _section), Section("market", "sector", lambda _, model: build_sector_section(_recent_levels(model))))

@@ -1,0 +1,101 @@
+// One compact story row, the same everywhere in the list: a direction dot, a headline clamped to 2 lines, then source, time and
+// direction. The feed row (India, World, Archive) adds a topic tile, a "Region · Topic" label and chips for stocks of ours.
+import type { NewsStory, StoryStock } from "@stockpilot/contract";
+import { plainText, stamp } from "../../format";
+import { useWords } from "../../words";
+import { StockLink } from "../_kit/StockLink";
+
+type Direction = StoryStock["direction"];
+
+function Meta({ s, direction, big }: { s: NewsStory; direction: Direction | null; big: boolean }) {
+  const t = useWords();
+  return (
+    <p className="mk-meta">
+      <span>{s.source}</span>
+      <span>{stamp(s.published_at)}</span>
+      {direction ? (
+        <span className={`mk-dir ${direction}`}>{t(`mk.news.dir.${direction}`)}</span>
+      ) : null}
+      {big ? <span className="mk-big">{t("mk.news.big")}</span> : null}
+    </p>
+  );
+}
+
+function Title({ s }: { s: NewsStory }) {
+  return (
+    <a
+      className="mk-title"
+      data-testid="story-title"
+      href={s.link}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {plainText(s.title)}
+    </a>
+  );
+}
+
+/** A story inside a stock's card: its direction for that stock as the dot. */
+export function CardStoryRow({
+  s,
+  direction,
+  big,
+}: {
+  s: NewsStory;
+  direction: Direction;
+  big: boolean;
+}) {
+  return (
+    <li className="mk-story">
+      <i className={`mk-dot ${direction}`} aria-hidden="true" />
+      <div className="mk-sbody">
+        <Title s={s} />
+        <Meta s={s} direction={direction} big={big} />
+      </div>
+    </li>
+  );
+}
+
+/** A story in India, World or the Archive. `ours` are the stocks of ours it names (empty in the Archive). */
+export function FeedStoryRow({
+  s,
+  region,
+  ours = [],
+  roleOf,
+  big = false,
+}: {
+  s: NewsStory;
+  region: string;
+  ours?: StoryStock[];
+  roleOf?: (x: StoryStock) => "hold" | "watch";
+  big?: boolean;
+}) {
+  const t = useWords();
+  const topic = s.sector ?? t(`mk.news.kind.${s.kind}`);
+  const direction = ours[0]?.direction ?? null;
+  return (
+    <li className="mk-story feed">
+      <span className="mk-tile" aria-hidden="true">
+        {topic.slice(0, 1).toUpperCase()}
+      </span>
+      <div className="mk-sbody">
+        <p className="mk-label">{`${region} · ${topic}`}</p>
+        <Title s={s} />
+        <Meta s={s} direction={direction} big={big} />
+        {ours.length ? (
+          <p className="mk-chips">
+            {ours.map((x) => (
+              <StockLink
+                key={x.symbol}
+                symbol={x.symbol}
+                className={`mk-chip ${roleOf?.(x) ?? "watch"}`}
+              >
+                <span data-testid="story-chip">{x.name}</span>
+              </StockLink>
+            ))}
+          </p>
+        ) : null}
+      </div>
+    </li>
+  );
+}

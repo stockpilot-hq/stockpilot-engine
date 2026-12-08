@@ -54,6 +54,7 @@ function AskCard({
   const t = useWords();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [u, setU] = useState(a.understanding ?? "");
   const save = useMutation({
     mutationFn: (decision: "reviewed" | "not_planned") =>
@@ -62,6 +63,14 @@ function AskCard({
       watch.say(t("console.reviewed"));
       return qc.invalidateQueries({ queryKey: ["feedback"] });
     },
+    onError: (e) => watch.say(String((e as Error).message)),
+  });
+  const tidy = useMutation({
+    mutationFn: (how: "archive" | "restore" | "delete") =>
+      how === "delete"
+        ? call(`/api/feedback/${a.id}`, "DELETE")
+        : call(`/api/feedback/${a.id}/${how}`, "POST"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["feedback"] }),
     onError: (e) => watch.say(String((e as Error).message)),
   });
   return (
@@ -86,7 +95,40 @@ function AskCard({
             {t("console.review")}
           </button>
         ) : null}
+        {owner ? (
+          <button
+            type="button"
+            className="k-link"
+            disabled={tidy.isPending}
+            onClick={() => tidy.mutate(a.archived ? "restore" : "archive")}
+          >
+            {t(a.archived ? "console.restore" : "console.archive")}
+          </button>
+        ) : null}
+        {owner && !confirming ? (
+          <button type="button" className="k-link" onClick={() => setConfirming(true)}>
+            {t("console.delete")}
+          </button>
+        ) : null}
       </footer>
+      {confirming ? (
+        <div className="ad-review k-in" role="alertdialog" aria-label={t("console.deleteAsk")}>
+          <p className="k-note">{t("console.deleteAsk")}</p>
+          <div className="ad-acts">
+            <button
+              type="button"
+              className="sk-btn sk-tonal"
+              disabled={tidy.isPending}
+              onClick={() => tidy.mutate("delete")}
+            >
+              {t("console.deleteSure")}
+            </button>
+            <button type="button" className="sk-btn" onClick={() => setConfirming(false)}>
+              {t("console.cancel")}
+            </button>
+          </div>
+        </div>
+      ) : null}
       {open ? (
         <div className="ad-review k-in">
           <label className="sr" htmlFor={`u-${a.id}`}>
@@ -133,7 +175,10 @@ export function Board({
   tickets: AdminTicket[];
 }) {
   const t = useWords();
-  const dropped = asks.filter((a) => a.status === "not_planned").length;
+  const [tab, setTab] = useState<"all" | "archived">("all");
+  const kept = asks.filter((a) => !a.archived);
+  const archived = asks.filter((a) => a.archived);
+  const dropped = kept.filter((a) => a.status === "not_planned").length;
   return (
     <section className="ad-sec">
       <h2 className="ad-h">
@@ -145,30 +190,54 @@ export function Board({
           </span>
         ) : null}
       </h2>
-      <div className="ad-board" data-testid="admin-board">
-        {COLS.map((c) => {
-          const list = asks.filter((a) => (c.st as readonly string[]).includes(a.status));
-          return (
-            <section key={c.id} className={`ad-col c-${c.id}`}>
-              <h3>
-                {t(`console.col.${c.id}`)} <span className="num">{list.length}</span>
-              </h3>
-              <ul>
-                {list.map((a, i) => (
-                  <AskCard
-                    key={a.id}
-                    a={a}
-                    owner={owner}
-                    i={i}
-                    tk={a.job ? tickets.find((x) => x.ticket === a.job) : undefined}
-                  />
-                ))}
-                {list.length === 0 ? <li className="ad-empty">–</li> : null}
-              </ul>
-            </section>
-          );
-        })}
+      <div className="k-chips" role="tablist">
+        {(["all", "archived"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            className="k-chipbtn"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+          >
+            {t(`console.tab.${k}`)}{" "}
+            <span className="num">{(k === "all" ? kept : archived).length}</span>
+          </button>
+        ))}
       </div>
+      {tab === "archived" ? (
+        <ul data-testid="admin-archived">
+          {archived.map((a, i) => (
+            <AskCard key={a.id} a={a} owner={owner} i={i} />
+          ))}
+          {archived.length === 0 ? <li className="ad-empty">{t("console.noneArchived")}</li> : null}
+        </ul>
+      ) : (
+        <div className="ad-board" data-testid="admin-board">
+          {COLS.map((c) => {
+            const list = kept.filter((a) => (c.st as readonly string[]).includes(a.status));
+            return (
+              <section key={c.id} className={`ad-col c-${c.id}`}>
+                <h3>
+                  {t(`console.col.${c.id}`)} <span className="num">{list.length}</span>
+                </h3>
+                <ul>
+                  {list.map((a, i) => (
+                    <AskCard
+                      key={a.id}
+                      a={a}
+                      owner={owner}
+                      i={i}
+                      tk={a.job ? tickets.find((x) => x.ticket === a.job) : undefined}
+                    />
+                  ))}
+                  {list.length === 0 ? <li className="ad-empty">–</li> : null}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

@@ -7,6 +7,8 @@
     { "key": "overlay", "args": ["prices"], "expect": "pointer:overlay:prices" },
     { "key": "analyseOverlay", "args": ["tcs"], "expect": "pointer:overlay:analyse.TCS" },
     { "key": "analyseOverlay", "args": ["M&M"], "expect": "pointer:overlay:analyse.M-and-M" },
+    { "key": "callOverlay", "args": ["tcs"], "expect": "pointer:overlay:call.TCS" },
+    { "key": "callOverlay", "args": ["M&M"], "expect": "pointer:overlay:call.M-and-M" },
     {
       "key": "newsDayOverlay",
       "args": ["2026-12-06"],

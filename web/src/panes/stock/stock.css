@@ -260,6 +260,7 @@ svg.sp.dn path.a {
   padding: var(--sp-5);
   border-top: 1px solid var(--line);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
   min-width: 0;
 }
@@ -648,26 +649,124 @@ svg.sp.dn path.a {
 .sk-num .note {
   margin: 0;
 }
-.sk-bar {
+
+/* The numbers grid (N2): three blocks side by side, one under 700px. Rows are 26px: label, range bar, right-aligned value. */
+.nk3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-1) var(--sp-5);
+}
+@media (max-width: 700px) {
+  .nk3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kb {
+  min-width: 0;
+  margin: 0 0 var(--sp-3);
+}
+.kb h4 {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-section);
+  font-weight: 600;
+}
+.kr {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px minmax(64px, auto);
+  gap: var(--sp-2);
+  align-items: center;
+  height: 26px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-chip);
+  font-size: var(--fs-body);
+}
+.kr:hover,
+.kr:focus-visible {
+  background: var(--c2);
+}
+.kr .lb {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kr .vv {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rb {
   position: relative;
-  height: 0.5rem;
-  margin: var(--sp-2) 0;
+  display: block;
+  height: 6px;
+  border-radius: var(--r-chip);
+  background: var(--c3);
+}
+.rb .z {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--r-chip);
+  background: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+.rb .m {
+  position: absolute;
+  top: -3px;
+  width: 4px;
+  height: 12px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--text);
+}
+.kmiss,
+.kleg {
+  margin: 0;
+  padding: 3px var(--sp-1) 0;
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.kmiss {
+  font-style: italic;
+}
+.kleg {
+  margin-bottom: var(--sp-2);
+}
+.kmean {
+  min-height: 38px;
+  margin: var(--sp-1) 0 0;
+  padding: var(--sp-2) var(--sp-1) 0;
+  font-size: var(--fs-cell);
+  color: var(--text-2);
+}
+
+/* Below the numbers: Our view and the other sections, two columns (one under 700px). */
+.sk-low {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--sp-3);
+  align-items: start;
+}
+.sk-low > .sk-sec {
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+}
+.sk-noview {
+  padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-chip);
   background: var(--c2);
 }
-.sk-mark {
-  position: absolute;
-  top: -0.25rem;
-  width: 0.25rem;
-  height: 1rem;
-  margin-left: -0.125rem;
-  border-radius: var(--r-chip);
-  background: var(--text);
-}
-.sk-ends {
-  display: flex;
-  justify-content: space-between;
-  margin: 0;
+.sk-noview p {
+  margin: var(--sp-1) 0 0;
+  color: var(--text-2);
 }
 
 /* Two views: our numbers and the model's read side by side, stacked on a narrow screen. */

@@ -56,3 +56,40 @@ class SharedFolder:
     def _write(p: Path, data: bytes) -> None:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
+
+
+class DryStore:
+    """A dry run's store: reads come from the real store (a model file is kept in the local copy once read), every write stays in the
+    local copy, so nothing reaches a release. `ensure` creates nothing remote."""
+
+    def __init__(self, remote, folder: str | Path):
+        from .releases import DirReleases
+
+        self.remote, self.local = remote, DirReleases(folder)
+        self._lock = threading.RLock()
+
+    @property
+    def puts(self) -> int:
+        return self.local.puts
+
+    def assets(self, tag: str):
+        return {**self.remote.assets(tag), **self.local.assets(tag)}
+
+    def ensure(self, tag: str) -> None:
+        self.local.ensure(tag)
+
+    def ensure_all(self, tags) -> None:
+        self.local.ensure_all(tags)
+
+    def get(self, tag: str, name: str) -> bytes | None:
+        with self._lock:
+            data = self.local.get(tag, name)
+            if data is None:
+                data = self.remote.get(tag, name)
+                if data is not None and not tag.startswith("raw-"):
+                    self.local.put(tag, name, data)
+                    self.local.puts -= 1  # a read kept for the run, not a write
+            return data
+
+    def put(self, tag: str, name: str, data: bytes) -> None:
+        self.local.put(tag, name, data)

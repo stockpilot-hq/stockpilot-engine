@@ -74,3 +74,20 @@ export const AdminTickets = z.object({
   available: z.boolean(),
 });
 export type AdminTickets = z.infer<typeof AdminTickets>;
+
+/** One day's use of a free-tier quota. */
+export const LimitMeter = z.object({ used: z.number(), limit: z.number() });
+/**
+ * Admin's Limits card: today's Cloudflare use against the free daily limits (they reset at 00:00 UTC) and the model
+ * calls the Jobs reported today. The meters are null when analytics could not be read (`available: false`).
+ */
+export const AdminLimits = z.object({
+  available: z.boolean(),
+  kv_reads: LimitMeter.nullable(),
+  kv_writes: LimitMeter.nullable(),
+  d1_rows_read: LimitMeter.nullable(),
+  d1_rows_written: LimitMeter.nullable(),
+  resets_in_minutes: z.number().int().min(0),
+  model_calls: z.number().int().min(0),
+});
+export type AdminLimits = z.infer<typeof AdminLimits>;

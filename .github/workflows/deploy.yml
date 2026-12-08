@@ -1,8 +1,7 @@
-# A green push to main goes live (ADR 0021, #400): apply the pending migrations, deploy the Worker to Cloudflare account 2, rerun the
-# morning Jobs the merge touches, by registry path (tools/touched_jobs.py; the daily-budget ledger, enforced by ci, already keeps the
-# whole group within half of each free limit), then run the live-site check. A merge that touches no morning Job skips the rerun and says so.
+# A green push to main goes live (ADR 0021, #400, #512): apply the pending migrations, deploy the Worker to Cloudflare account 2, then run the
+# live-site check, one "site is up" request. A merge reruns no Job and publishes no data, so it spends no production quota.
 # It starts when `ci` finishes green on a push to main, never from a pull request, so pull-request checks stay off Cloudflare.
-# Each job holds one environment: deploy and check hold account2; the rerun is morning.yml, which holds models. No automatic rollback.
+# Both jobs hold account2. No automatic rollback.
 # The Worker also applies pending migrations on its first request (api/migrate/run.ts), the same steps on the same bookkeeping table.
 name: deploy
 on:
@@ -22,35 +21,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: account2
-    outputs:
-      jobs: ${{ steps.what.outputs.jobs }}
-      previous_run: ${{ steps.before.outputs.run }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      APP_URL: ${{ vars.APP_URL }}
-      SP_BOT_KEY: ${{ secrets.SP_BOT_KEY }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 2
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm
-      - name: What changed
-        id: what
-        run: |
-          if [ "${{ github.event_name }}" = workflow_dispatch ]; then echo "jobs=" >> "$GITHUB_OUTPUT"; echo "Dispatched deploy: no Job rerun." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
-          git show HEAD^:config/jobs.json > "$RUNNER_TEMP/jobs-before.json" 2>/dev/null || echo '{}' > "$RUNNER_TEMP/jobs-before.json"
-          jobs=$(git diff --name-only HEAD^ HEAD | python3 tools/touched_jobs.py --before "$RUNNER_TEMP/jobs-before.json")
-          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
-          if [ -n "$jobs" ]; then echo "Rerunning only the Jobs this merge touches: $jobs" >> "$GITHUB_STEP_SUMMARY"; else echo "Skipped the Job rerun: this merge touches no morning Job." >> "$GITHUB_STEP_SUMMARY"; fi
-      - name: Note the run the site holds now
-        id: before
-        run: echo "run=$(node tools/live-check/live-check.mjs --print-run)" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
       - run: pnpm gen
         env:
@@ -63,24 +45,13 @@ jobs:
         run: pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.account2.toml
       - name: Deploy
         run: pnpm exec wrangler deploy --config wrangler.account2.toml
-  rerun:
-    needs: deploy
-    if: needs.deploy.outputs.jobs != ''
-    permissions:
-      contents: write
-    uses: ./.github/workflows/morning.yml
-    with:
-      jobs: ${{ needs.deploy.outputs.jobs }}
-    secrets: inherit
   check:
-    needs: [deploy, rerun]
-    if: ${{ !cancelled() && needs.deploy.result == 'success' && (needs.rerun.result == 'success' || needs.rerun.result == 'skipped') }}
+    needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: account2
     env:
       APP_URL: ${{ vars.APP_URL }}
-      SP_BOT_KEY: ${{ secrets.SP_BOT_KEY }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -89,4 +60,4 @@ jobs:
         with:
           node-version: 24
       - name: Live-site check
-        run: node tools/live-check/live-check.mjs ${{ needs.rerun.result == 'success' && needs.deploy.outputs.previous_run != '' && format('--previous-run {0}', needs.deploy.outputs.previous_run) || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node tools/live-check/live-check.mjs | tee -a "$GITHUB_STEP_SUMMARY"

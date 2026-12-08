@@ -6,8 +6,8 @@ vi.mock("./generated/registry", () => ({
   version: "test",
 }));
 
-// v3.2 #297: the Worker answers requests and does nothing on a timer or a queue.
-it("the Worker has a fetch handler and no cron or queue handler", async () => {
+// v4 #518: the Worker answers requests, and its cron only dispatches GitHub runs (cron.ts, ADR 0018). There is no queue.
+it("the Worker has a fetch and a scheduled handler and no queue handler", async () => {
   const { default: worker } = await import("./worker");
-  expect(Object.keys(worker)).toEqual(["fetch"]);
+  expect(Object.keys(worker)).toEqual(["fetch", "scheduled"]);
 });

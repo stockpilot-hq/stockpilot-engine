@@ -31,6 +31,7 @@ from .publish import (
     publish_table,
     read_table,
     table_published,
+    table_years,
 )
 from .raw_store import RawStore
 from .releases import raw_name, raw_tag
@@ -60,8 +61,8 @@ class _Outcome:
 class _Fetch:
     """One Job's fetching: the raw layer is the run cache; clients are made per (source, runner)."""
 
-    def __init__(self, job: Job, raw: RawStore, transport: Transport, http: HttpCache, sleep, refetch: bool):
-        self.job, self.raw, self.transport, self.http, self.sleep, self.refetch = job, raw, transport, http, sleep, refetch
+    def __init__(self, job: Job, raw: RawStore, transport: Transport, http: HttpCache, sleep, refetch: bool, end: str):
+        self.job, self.raw, self.transport, self.http, self.sleep, self.refetch, self.end = job, raw, transport, http, sleep, refetch, end
         self._clients: dict[tuple[str, str], Client] = {}
         self._lock = threading.RLock()
 
@@ -85,7 +86,8 @@ class _Fetch:
             except Refused as e:
                 return _Outcome(item, gap=f"refused on {runner}: {e}", refused=True)
             return _Outcome(item, Raw(source, item.url, item.day, res.body))
-        if not self.refetch:
+        filling = self.job.sources[source].fills_today and item.day >= self.end  # today's file grows all day: the stored copy is stale
+        if not self.refetch and not filling:
             kept = self._stored(source, item)
             if kept:
                 return _Outcome(item, kept)
@@ -104,6 +106,15 @@ class _Fetch:
 
     def pass_over(self, source: str, items: list[Item], runner: str, workers: int) -> list[_Outcome]:
         return fan_out(lambda i: self.one(source, i, runner), items, workers)
+
+
+class Tables(dict):
+    """The model tables handed to a Job's `transform` and `also` ({table: rows or Arrow table}), and `model`, the reader of the whole store for a Job that
+    loads a long table only when it needs it (`recompute` runs the forecast only when a stock is due)."""
+
+    def __init__(self, tables, model):
+        super().__init__(tables)
+        self.model = model
 
 
 def _order(jobs: list[Job]) -> list[Job]:
@@ -130,11 +141,22 @@ def _end(end: str | None) -> str:
     return end or ist_now().date().isoformat()
 
 
-def _window(source: Source, name: str, start: str | None, end: str, wm: Watermarks) -> Window:
+def _history_from(job: Job, source: Source, store, end: str) -> str | None:
+    """The day a source's history reaches back to when its Job's year-file table does not yet hold that far: no year file as old as the day's year.
+    None when the source asks for no history or the table already holds it."""
+    if not source.history_days:
+        return None
+    floor = date.fromisoformat(end) - timedelta(days=source.history_days)
+    years = table_years(store, job.output.table)
+    return None if years and years[0] <= floor.year else floor.isoformat()
+
+
+def _window(source: Source, name: str, start: str | None, end: str, wm: Watermarks, history_from: str | None = None) -> Window:
     """One source's days: `start` if given, else the day after its own watermark, else its first day. Each source is asked only for its own
     new days: a source that never finished (no watermark) must not pull the others back to its first day (BSE's 2006 start made NSE
     re-walk twenty years in every morning run, 7 Dec)."""
-    return Window(min(start or wm.next_day(name) or source.first_day or end, end), end)
+    begin = start or min(filter(None, (wm.next_day(name), history_from)), default=None) or source.first_day or end
+    return Window(min(begin, end), end)
 
 
 def _symbols(releases, given: list[str] | None) -> list[str]:
@@ -155,7 +177,7 @@ def plan_tags(jobs: list[Job], releases, start: str | None = None, end: str | No
     for job in jobs:
         for name, source in job.sources.items():
             if not source.private and not source.follow:
-                tags.update(raw_tag(name, i.day) for i in source.items(_window(source, name, start, end, wm), symbols))
+                tags.update(raw_tag(name, i.day) for i in source.items(_window(source, name, start, end, wm, _history_from(job, source, releases, end)), symbols))
     return sorted(tags)
 
 
@@ -192,14 +214,14 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                 raise RuntimeError(f"blocked by failed Job {', '.join(never)}")  # no history to fall back on: the gap shows as a failed Job, not as a blank screen
             rep.stale = list(deps_failed)  # they read the table as the last good run left it, and the report says so
         end = _end(ctx["end"])
-        f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"])
+        f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"], end)
         legs, workers = ctx["legs"], ctx["workers"]
         raw: dict[str, list[Raw]] = {}
         planned = got = 0
         advance: dict[str, str] = {}
         symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.per_stock for s in job.sources.values()) else []
         for name, source in job.sources.items():
-            window = _window(source, name, ctx["start"], end, wm)
+            window = _window(source, name, ctx["start"], end, wm, _history_from(job, source, ctx["store"], end))
             items = source.items(window, symbols, raw)
             outcomes: list[_Outcome] = []
             retry: list[tuple[int, Item]] = []
@@ -228,6 +250,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day) for o in outcomes if o.gap]
             raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
             through = _complete_through(outcomes, end)
+            if through and source.fills_today and through >= end:
+                through = (date.fromisoformat(end) - timedelta(days=1)).isoformat()
             if through:
                 advance[name] = through
         ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched
@@ -236,7 +260,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         rep.coverage = got / planned if planned else 1.0
         if ctx["leg"]:
             return _finish(rep, t0)
-        tables = {t: read_table(ctx["store"], t) for t in job.reads}
+        tables = Tables({t: read_table(ctx["store"], t) for t in job.reads}, ModelReader(ctx["store"]))
         tables.update({t: ModelReader(ctx["store"]).table(t, list(cols), since=_since(end, job.arrow_days.get(t))) for t, cols in job.arrow_reads.items()})
         rows = job.transform(raw, tables) if (job.reads or job.arrow_reads) else job.transform(raw)
         rep.rows_read = len(rows)
@@ -319,11 +343,16 @@ def run(
     job_seconds: float | None = None,
     progress: Callable[[JobReport], None] | None = None,
     refresh: bool = False,
+    quota=None,
+    gate: Callable[[], list[str]] | None = None,
 ) -> list[JobReport]:
     """Run Jobs in dependency order. A failing Job never skips an unrelated one. A Job still running after `job_seconds` is failed as
     timed out (so one stuck call cannot starve the Jobs after it); `progress` is told of each Job as it ends. With STOCKPILOT_REPLAY=<dir> every
     request answers from recordings and a missing one fails the Job. `refresh` is the 15-minute news refresh between runs (#446):
-    it fetches again what is already kept for today, keeps no raw file, and sends only the overlays that changed (no screen, no run pointer)."""
+    it fetches again what is already kept for today, keeps no raw file, and sends only the overlays that changed (no screen, no run pointer).
+    `quota` (a `QuotaGuard`, #515) holds the publish when today's KV writes plus the planned ones would pass 90% of the day's limit.
+    `gate` is the content check (spec #510): it runs once the screens are built and before any KV write, and a screen publish that it
+    returns problems for writes nothing, so the last good data stays live. The caller reports the problems it returns."""
     env = os.environ if env is None else env
     if env.get("STOCKPILOT_REPLAY"):
         transport, sleep = replay_transport(env["STOCKPILOT_REPLAY"]), (lambda _s: None)  # recordings never need cooling down
@@ -341,10 +370,11 @@ def run(
     if not leg:
         _save_state(releases, wm, http)
         builders = [j.overlays for j in jobs if j.overlays]
+        blocked = bool(gate and payload_sink is not None and not refresh and gate())
         if payload_sink is not None and refresh:  # a refresh: its bundles only
-            publish_overlays(releases, payload_sink, builders)
-        elif payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs):
-            publish_screens(releases, payload_sink, payload_sink.run_id, builders)
+            publish_overlays(releases, payload_sink, builders, quota)
+        elif payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs) and not blocked:
+            publish_screens(releases, payload_sink, payload_sink.run_id, builders, quota)
     out = [reports[j.name] for j in jobs]
     if door is not None and not leg:
         post_summaries(door, out)

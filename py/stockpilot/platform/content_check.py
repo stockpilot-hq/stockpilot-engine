@@ -3,7 +3,10 @@ is empty. The morning run fails on any problem it returns, so a screen with noth
 Later tickets add their checks to `problems`."""
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
+
+from stockpilot.jobs.prices_nse import STOCK_SERIES
 
 from .publish import ModelReader, table_years
 from .screens import _canonical, current_screens
@@ -13,10 +16,15 @@ SHARD_MAX_BYTES = 3_000_000  # a stock shard past this is a slow first open: rai
 BACKFILL_YEAR = 2006  # a store with no price file before this year (recordings, or before the backfill) has no history to check
 HISTORY_SLACK_DAYS = 30  # a stock may trade a month after its listing day, or be held at its first file's edge, without failing
 JUMP_LIMIT = 0.40  # an adjusted close that moves more than this in a day, with nothing to explain it, fails
-JUMP_EXPLAINED_BY = ("demerger", "rights")  # an action that really moves a price; a split or bonus is adjusted away, so one that leaves a jump is a defect
+JUMP_EXPLAINED_BY = ("demerger", "rights")  # an action that really moves a price; a split or bonus is adjusted away, so one that leaves a jump is a defect. A cash dividend is added back in the with-dividend series the rule reads
+JUMP_SERIES = STOCK_SERIES  # the jump rule judges NSE's main-board feed only (both days): SME series and BSE groups have no corporate-actions source, and nobody trades them from here
+JUMP_MAX_GAP_DAYS = 7  # a move across a longer break in a stock's prices (a trading halt, a relisting, a hole in the files) is not a daily move
+RIGHTS_TICKER = re.compile(r"-RE\d*$")  # NSE's rights-entitlement tickers ("ABC-RE", "ABC-RE3"): a short-lived entitlement, not a stock
 YAHOO_TABLE = "prices_yahoo"  # (isin, date, adj_close): Yahoo's adjusted closes, when a run got them; absent or empty, there is nothing to cross-check
 CROSS_TOLERANCE = 0.03  # how far Yahoo's adjusted close may sit from ours, both anchored on the newest day both hold
 CROSS_NAMED = 5  # stocks named in the cross-check's sentence
+MIN_VERDICT_SHARE = 0.5  # the share of stocks whose call is a real verdict (not "No view yet") below which a run fails: a stock too new to score is a few in a hundred, not half
+NO_VIEW = "No view yet"
 MIN_IDEAS = 20  # the Ideas screen's candidates before the client filter (the browser shows 20 to 30 once held stocks are out)
 
 
@@ -49,6 +57,31 @@ def few_ideas(screens: dict) -> list[str]:
     if not top or ranking.get("as_of") is None or len(top) >= MIN_IDEAS:
         return []
     return [f"The Ideas list has {len(top)} candidates before the owner's held stocks come out, under the {MIN_IDEAS} it needs."]
+
+
+def verdict_counts(screens: dict) -> dict[str, int]:
+    """The stock shards' calls counted by verdict word (`Buy`, `Watch`, ..., `No view yet`)."""
+    counts: dict[str, int] = {}
+    for name, screen in screens.items():
+        for entry in screen["body"].get("stocks", {}).values() if name.startswith("stock-") else ():
+            verdict = (entry.get("call") or {}).get("verdict")
+            if verdict:
+                counts[verdict] = counts.get(verdict, 0) + 1
+    return counts
+
+
+MIN_PANEL = 1000  # fewer stocks with a call than this and the share is not judged (recordings hold 30)
+
+
+def few_verdicts(screens: dict) -> list[str]:
+    """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict: the forecast ran on too little (a missing index, a thin price file). No call at all is `empty_screens`'s to report."""
+    counts = verdict_counts(screens)
+    total = sum(counts.values())
+    real = total - counts.get(NO_VIEW, 0)
+    if total < MIN_PANEL or real / total >= MIN_VERDICT_SHARE:  # a recorded or young panel is too small for the share to mean anything
+        return []
+    kinds = ", ".join(f"{k} {n}" for k, n in sorted(counts.items()))
+    return [f"Only {real} of {total} stocks ({real / total:.0%}) have a real verdict, under the {MIN_VERDICT_SHARE:.0%} a run needs: {kinds}."]
 
 
 def no_tagged_events(store, today: str) -> list[str]:
@@ -84,6 +117,27 @@ def _plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
 
+def first_jump(symbol: str, days: list[dict], close: list[float], actions: list[dict]) -> tuple[str, float] | None:
+    """(day, step) of the first adjusted daily move over `JUMP_LIMIT` that no demerger or rights issue explains, among the days the chart shows as daily
+    candles (`stock_chart.DAILY_DAYS`: an older jump is history nobody decides on). A day counts only when it and the day before are NSE main-board rows
+    (`JUMP_SERIES`) at most `JUMP_MAX_GAP_DAYS` apart; a rights-entitlement ticker has none. `close` is the with-dividend close, so a dividend that moves
+    the price is no jump. The day an ISIN hands over to its successor under the same symbol is not judged: the new identifier carries a unit split or
+    consolidation the actions feed does not list."""
+    from stockpilot.jobs.stock_chart import DAILY_DAYS
+
+    if RIGHTS_TICKER.search(symbol):
+        return None
+    moving = {str(a["ex_date"]) for a in actions if a["kind"] in JUMP_EXPLAINED_BY}
+    for i in range(max(1, len(days) - DAILY_DAYS), len(days)):
+        before, day = days[i - 1], days[i]
+        if before["series"] not in JUMP_SERIES or day["series"] not in JUMP_SERIES or (day["date"] - before["date"]).days > JUMP_MAX_GAP_DAYS or day["isin"] != before["isin"]:
+            continue
+        step = close[i] / close[i - 1] - 1
+        if abs(step) > JUMP_LIMIT and not any(str(before["date"]) < ex <= str(day["date"]) for ex in moving):
+            return str(day["date"]), step
+    return None
+
+
 def price_series(store) -> list[str]:
     """The adjusted close of every stock, read as the chart reads it (`stock_chart.adjust`), held to two checks: no daily move over `JUMP_LIMIT`
     that a demerger or rights issue does not explain, and, for a stock Yahoo answered for, no day more than `CROSS_TOLERANCE` from Yahoo's
@@ -100,13 +154,10 @@ def price_series(store) -> list[str]:
         days = one_per_day(rows)
         actions = actions_of(rows, by_isin)
         adjusted = adjust(days, actions)
-        close = [d["close"] * f for d, f in zip(days, adjusted.factor)]
-        moving = {str(a["ex_date"]) for a in actions if a["kind"] in JUMP_EXPLAINED_BY}
-        for i in range(1, len(days)):
-            step = close[i] / close[i - 1] - 1
-            if abs(step) > JUMP_LIMIT and not any(str(days[i - 1]["date"]) < ex <= str(days[i]["date"]) for ex in moving):
-                jumps.append((symbol, str(days[i]["date"]), step))
-                break
+        close = [d["close"] * f for d, f in zip(days, adjusted.total or adjusted.factor)]
+        found = first_jump(symbol, days, close, actions)
+        if found:
+            jumps.append((symbol, *found))
         theirs = yahoo.get(isin)
         if theirs:
             ours = {str(d["date"]): d["close"] * f for d, f in zip(days, adjusted.total or adjusted.factor)}
@@ -131,6 +182,6 @@ def problems(store, today: str, ran: set[str]) -> list[str]:
     """Every problem in what the run left in the model store, as plain sentences; [] when the run is good. `ran` names the Jobs this
     run ran: a check of one Job's output applies only when that Job ran, so a rerun of other Jobs is not failed for it."""
     screens = current_screens(store)
-    return [*empty_screens(screens), *big_shards(screens), *(few_ideas(screens) if "rank" in ran else []), *(no_tagged_events(store, today) if "events" in ran else []),
+    return [*empty_screens(screens), *big_shards(screens), *(few_ideas(screens) if "rank" in ran else []), *(few_verdicts(screens) if "stock_call" in ran else []), *(no_tagged_events(store, today) if "events" in ran else []),
             *(short_history(store) if "prices_nse" in ran else []),
             *(price_series(store) if "stock_chart" in ran else [])]

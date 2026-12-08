@@ -1,8 +1,15 @@
 // Glance: what needs you, the asks being worked on, one card per registry Job, keys, the morning email and the screen switches.
-import type { AdminOverview, AdminState, AdminTickets, FeedbackList } from "@stockpilot/contract";
+import type {
+  AdminLimits,
+  AdminOverview,
+  AdminState,
+  AdminTickets,
+  FeedbackList,
+} from "@stockpilot/contract";
 import { useWords } from "../../words";
 import { Board } from "./Asks";
 import { Jobs } from "./Jobs";
+import { Limits } from "./Limits";
 import { Screens } from "./Screens";
 
 function Needs({ d }: { d: AdminOverview }) {
@@ -102,12 +109,14 @@ export function Glance({
   asks,
   tickets,
   state,
+  limits,
   again,
 }: {
   d: AdminOverview;
   asks: FeedbackList | undefined;
   tickets: AdminTickets | undefined;
   state: AdminState | undefined;
+  limits: AdminLimits | undefined;
   again: () => void;
 }) {
   return (
@@ -117,6 +126,7 @@ export function Glance({
         <Board asks={asks.asks} owner={asks.person === "owner"} tickets={tickets?.tickets ?? []} />
       ) : null}
       <Jobs jobs={d.jobs} again={again} />
+      <Limits limits={limits} />
       <Keys d={d} />
       <MorningEmail />
       <Screens flags={state?.flags} again={again} />

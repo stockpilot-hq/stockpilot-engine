@@ -40,7 +40,7 @@ PRODUCTION_READ = re.compile(
 
 
 # Started by hand or by a button, never by a timer: run.yml starts every Job (ADR 0026 B2); deploy.yml is a tool.
-MANUAL = {"run.yml", "deploy.yml", "measure.yml"}
+MANUAL = {"run.yml", "deploy.yml", "measure.yml", "weekly.yml", "results.yml"}  # weekly and results (#518) are dispatched by the Worker cron, never by a GitHub schedule
 MEASURE = {"measure.yml"}  # #415: the one production measurement; by hand, reads production once, holds only the two account2 secrets
 MEASURE_SECRETS = {"SP_BOT_KEY", "CLOUDFLARE_API_TOKEN"}
 DEPLOY = {"deploy.yml"}  # #400: also starts when ci finishes on main (workflow_run), the only event besides dispatch
@@ -135,6 +135,8 @@ def _deploy_problems(name, doc):
         out.append(f"{name}: workflow_run must be exactly `workflows: [ci]` on `branches: [main]`; a pull request never deploys")
     if "workflow_run.conclusion == 'success'" not in str((doc.get("jobs") or {}).get("deploy", {}).get("if", "")):
         out.append(f"{name}: the deploy job must run only when ci concluded `success`")
+    if _calls(doc):
+        out.append(f"{name}: calls {sorted(_calls(doc))}; a merge deploys the Worker and runs no Job or publish (#512)")
     return out
 
 
@@ -170,9 +172,6 @@ def _lock_problems(name, doc, docs):
     out = []
     if _writes_model_release(doc) and doc.get("concurrency") != MODEL_LOCK:
         out.append(f"{name}: writes the model release, so `concurrency:` must be exactly group `model-writes` with `cancel-in-progress: false` (one lock for every writer; a cancel would kill a run mid-publish)")
-    callee_writes = any(t in docs and _writes_model_release(docs[t]) for t in _calls(doc))
-    if callee_writes and (doc.get("concurrency") or {}).get("group") == MODEL_LOCK["group"]:
-        out.append(f"{name}: calls a workflow that holds `model-writes` and holds it too; the run would wait for itself (deadlock), leave the lock to the called workflow")
     return out
 
 
@@ -231,8 +230,8 @@ def check(files):
             ok = got == {"workflow_call"}
             allowed = "workflow_call"
         elif name in MORNING:
-            ok = got == {"schedule", "workflow_dispatch", "workflow_call"}
-            allowed = "schedule, workflow_dispatch and workflow_call (deploy.yml reruns the group)"
+            ok = got == {"schedule", "workflow_dispatch"}
+            allowed = "schedule and workflow_dispatch"
             problems.extend(_morning_problems(name, doc, text))
         elif name in NEWS:
             ok = got == {"schedule", "workflow_dispatch"}

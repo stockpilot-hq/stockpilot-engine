@@ -1,4 +1,4 @@
-// The stock's page: its sections in the order they appear (the approved v10 order: chart, numbers, view, risks, facts). Each section is one file that reads the stock's shard screen
+// The stock pane (N2, approved 8 Dec): the head, the chart, the numbers grid, then a two-column block: Our view and what hangs off it, Results, News, Promoters, Filings. Each section is one file that reads the stock's shard screen
 // (ADR 0020) through its own <Pane>, sits behind its own banner switch, and may fail alone. To move a section, move its line.
 import { AnalyseSection } from "./AnalyseSection";
 import { CallSection } from "./CallSection";
@@ -22,17 +22,19 @@ export function StockDetail({ symbol }: { symbol: string }) {
       <HeadSection symbol={sym} />
       <ChartSection symbol={sym} />
       <NumbersSection symbol={sym} />
-      <ValuationSection symbol={sym} />
-      <CallSection symbol={sym} />
-      <AnalyseSection symbol={sym} />
-      <ChangedSection symbol={sym} />
-      <HoldingSection symbol={sym} />
-      <RisksSection symbol={sym} />
-      <FactsSection symbol={sym} />
-      <PromotersSection symbol={sym} />
-      <ResultsSection symbol={sym} />
-      <FilingsSection symbol={sym} />
-      <NewsSection symbol={sym} />
+      <div className="sk-low">
+        <CallSection symbol={sym} />
+        <AnalyseSection symbol={sym} />
+        <ChangedSection symbol={sym} />
+        <HoldingSection symbol={sym} />
+        <RisksSection symbol={sym} />
+        <ValuationSection symbol={sym} />
+        <ResultsSection symbol={sym} />
+        <NewsSection symbol={sym} />
+        <PromotersSection symbol={sym} />
+        <FilingsSection symbol={sym} />
+        <FactsSection symbol={sym} />
+      </div>
     </article>
   );
 }

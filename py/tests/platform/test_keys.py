@@ -13,6 +13,7 @@ MAKE = {
     "runPointer": lambda: publish.RUN_POINTER,
     "overlay": publish.overlay_key,
     "analyseOverlay": lambda symbol: publish.overlay_key(publish.analyse_overlay_name(symbol)),
+    "callOverlay": lambda symbol: publish.overlay_key(publish.call_overlay_name(symbol)),
     "newsDayOverlay": lambda day: publish.overlay_key(publish.news_day_overlay_name(day)),
     "newsDaysOverlay": lambda: publish.overlay_key(publish.NEWS_DAYS_OVERLAY),
     "newsLatestOverlay": lambda: publish.overlay_key(publish.NEWS_LATEST_OVERLAY),

@@ -6,6 +6,7 @@
 // A check is { screen, section, expect: [regex], expect_bn: [regex], forbid: [text], as_of: true, max_open_ms } and may add:
 //   path      the page to open (default /<screen>);  selector  what to read (default [data-pane="<section>"]);
 //   pick      the text of a list row to click first (the docked pane changes; on a phone it opens full screen);
+//   search    a symbol to type into the top-bar search and open from its results (the tab is kept, the stock opens in the pane);
 //   click     a regex (or a list of them, pressed in turn) for the text of a tab, button or checkbox label to press first
 //             (a screen's List / Table switch, the chart's range buttons and layer menu);
 //   attrs     [{ selector, name, expect: regex }]: an element's attribute must match (the chart's data-markers);
@@ -132,16 +133,15 @@ function runJobs(dir, spec) {
   return r.status === 0;
 }
 
-/** The deploy's own live-site check (tools/live-check) against this local app: the morning group must leave a run every tab answers at.
- * Not the Analyse press (`--no-analyse`): it needs the Worker's GitHub bot and a workflow run, which only the deployed site has. */
+/** The deploy's own live-site check (tools/live-check) against this local app: the one "site is up" request (#512). */
 function runLiveCheck(base) {
-  const r = spawnSync("node", ["tools/live-check/live-check.mjs", "--no-analyse"], {
+  const r = spawnSync("node", ["tools/live-check/live-check.mjs"], {
     cwd: root,
     encoding: "utf8",
-    env: { ...process.env, APP_URL: base, SP_BOT_KEY: "local-bot-key-".repeat(3) }, // api/src/previewseed/local.ts
+    env: { ...process.env, APP_URL: base },
   });
   console.log(`${r.stdout}${r.stderr}`.trimEnd());
-  check(r.status === 0, "the live-site check passes on the morning group's run");
+  check(r.status === 0, "the live-site check passes: the app is up");
 }
 
 /** The Analyse Job for each stock jobs.json names, once the stock payloads are in (the fake model answers; no Claude runs). */
@@ -223,7 +223,7 @@ function seedTrades(dir, trades) {
 
 async function openSection(browser, base, c, [size, width, height], lang) {
   if (c.widths && !c.widths.includes(width)) return;
-  const tag = `${c.screen}.${c.section} ${size} ${lang}${c.pick ? ` (row ${c.pick})` : ""}${c.click ? ` (${[c.click].flat().join(", ")})` : ""}`;
+  const tag = `${c.screen}.${c.section} ${size} ${lang}${c.pick ? ` (row ${c.pick})` : ""}${c.search ? ` (search ${c.search})` : ""}${c.click ? ` (${[c.click].flat().join(", ")})` : ""}`;
   const ctx = await browser.newContext({ viewport: { width, height } });
   await ctx.addInitScript((l) => localStorage.setItem("sp.lang", l), lang);
   const page = await ctx.newPage();
@@ -245,6 +245,19 @@ async function openSection(browser, base, c, [size, width, height], lang) {
       await page.locator("button.lrow", { hasText: c.pick }).first().waitFor({ timeout: 15000 });
       t0 = Date.now();
       await page.locator("button.lrow", { hasText: c.pick }).first().click();
+    }
+    if (c.search) {
+      // Type into the top-bar search and open the result whose symbol is exactly `search`: the tab stays, the stock opens in its pane.
+      const box = page.getByRole("searchbox");
+      await box.waitFor({ timeout: 15000 });
+      await page.waitForSelector("[data-pane], [data-testid^=banner-]", { timeout: 15000 });
+      t0 = Date.now();
+      await box.fill(c.search);
+      await page
+        .locator(".search-row > button:not(.search-star)")
+        .filter({ has: page.locator("b", { hasText: new RegExp(`^${c.search}$`) }) })
+        .first()
+        .click({ timeout: 15000 });
     }
     for (const [i, name] of [c.click ?? []].flat().entries()) {
       const re = new RegExp(name);
@@ -354,7 +367,7 @@ async function warmOpen(browser, base) {
   await page.click('a[href="/today"]');
   await page.waitForLoadState("networkidle");
   await page.click('a[href="/market"]');
-  await page.waitForSelector("[data-pane=indices]");
+  await page.waitForSelector("[data-pane=market-card]");
   await page.waitForLoadState("networkidle");
   check(
     screens().length === 1,

@@ -1,113 +1,40 @@
-// Market & News: the news section of the market screen in three parts, your stocks, Indian market and world, each ranked best first by
-// `newsSections` (closeness to the owner's stocks, source weight, agreement and fade). One tile for each story, with its picture, the
-// story's link, its source and the stocks it names. A story that touches only a sector has a grey mark and no direction. Absent when
-// no story is held. Every 15 minutes in market hours the refresh writes the latest-news overlay; the pane shows it when it is newer than the
-// screen's own section, and its chip says when the list was last updated.
+// Market & News, the news part (L1): one card per stock we hold or watch with up to 3 two-line stories, then India and World as feeds.
+// "Strongest first" (default) or "Latest" orders every list; each list says which. Stories older than 2 trading days are in the Archive
+// tab. An empty section shows one short line and stays. Every 15 minutes in market hours the refresh writes the latest-news overlay;
+// the pane shows it when it is newer than the screen's own section, and its chip says when the list was last updated.
 import {
-  type Closeness,
   type MarketNews,
   type MarketPayload,
   NEWS_LATEST_OVERLAY,
   NewsLatest,
-  type NewsStory,
-  newsSections,
-  type RankedStory,
+  type OwnerData,
+  ownerLens,
   type StockListRow,
   type StoryStock,
 } from "@stockpilot/contract";
-import { plainText, shortDay, stamp } from "../../format";
-import { Pane } from "../../panekit";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { dayMove, money, pct, shortDay } from "../../format";
+import { Pane, readScreenKept } from "../../panekit";
 import { useOverlay } from "../../panekit/overlay";
-import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { StockLink } from "../_kit/StockLink";
+import { verdictOf } from "../_kit/stockbits";
+import { ArchiveList } from "./Archive";
+import {
+  bigStoryId,
+  feedStories,
+  isArchived,
+  type Order,
+  type StockCard,
+  stockCards,
+} from "./newsview";
+import { CardStoryRow, FeedStoryRow } from "./Story";
 
-/** One stock's impact line on a story, in the reader's language: which way it moves the stock and why (Haiku's tag). */
-export function ImpactLine({ x, named = true }: { x: StoryStock; named?: boolean }) {
-  const t = useWords();
-  const why = getLang() === "bn" ? x.why_bn : x.why_en;
-  const tone = x.direction === "good" ? "better" : x.direction === "bad" ? "worse" : "";
-  return (
-    <span className="k-impact" data-testid="news-impact">
-      <span className={`k-pill ${tone}`}>{t(`mk.news.dir.${x.direction}`)}</span>{" "}
-      {named ? <b>{x.name}: </b> : null}
-      {why}
-    </span>
-  );
-}
-
-/** A story that moves no listed stock but names a sector: a grey mark, never a direction. */
-function SectorMark({ s }: { s: NewsStory }) {
-  const t = useWords();
-  if (s.stocks.length || !s.sector) return null;
-  return (
-    <p className="mk-smark">
-      <span className="k-pill sector" data-testid="news-sector">
-        {t("mk.news.sectorMark").replace("{sector}", s.sector)}
-      </span>
-    </p>
-  );
-}
-
-export function Story({ s, closeness }: { s: NewsStory; closeness?: Closeness | null }) {
-  const t = useWords();
-  return (
-    <article className="mk-story card" data-testid="news-tile">
-      {s.thumbnail ? <img className="mk-simg" src={s.thumbnail} alt="" loading="lazy" /> : null}
-      <div className="mk-sbody">
-        <p className="k-note mk-smeta">
-          {s.source} · {stamp(s.published_at)}
-          {s.source_count > 1 ? ` · ${t("mk.sources").replace("{n}", String(s.source_count))}` : ""}
-          {closeness ? ` · ${t(`mk.news.close.${closeness}`)}` : ""}
-        </p>
-        <h4>
-          <a href={s.link} target="_blank" rel="noopener noreferrer">
-            {plainText(s.title)}
-          </a>
-        </h4>
-        <SectorMark s={s} />
-        {s.stocks.length ? (
-          <p className="mk-sstocks">
-            {s.stocks.map((x) => (
-              <StockLink key={x.symbol} symbol={x.symbol} className="k-pill">
-                {x.name}
-              </StockLink>
-            ))}
-          </p>
-        ) : null}
-        {s.stocks.length ? (
-          <ul className="k-ul mk-simpact">
-            {s.stocks.map((x) => (
-              <li key={x.symbol}>
-                <ImpactLine x={x} />
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </article>
-  );
-}
-
-const NO_STOCKS: StockListRow[] = [];
-/** The three sections of a day's news, in the order they are drawn. */
-export const PARTS = ["yours", "india", "world"] as const;
-
-export function Part({ id, stories }: { id: (typeof PARTS)[number]; stories: RankedStory[] }) {
-  const t = useWords();
-  if (!stories.length) return null;
-  return (
-    <div className="mk-part" data-testid={`news-${id}`}>
-      <h3 className="mk-sec">{t(`mk.news.${id}`)}</h3>
-      <div className="mk-stories">
-        {stories.map((r) => (
-          <Story key={r.story.id} s={r.story} closeness={id === "yours" ? r.closeness : null} />
-        ))}
-      </div>
-    </div>
-  );
-}
+const NO_ROWS: StockListRow[] = [];
+/** A card shows this many stories, then "+N more". */
+const CARD_STORIES = 3;
 
 /** The news to show: the latest-news overlay when it was made at or after the screen's section, else the screen's. */
 export function newerNews(
@@ -119,20 +46,236 @@ export function newerNews(
   return Date.parse(overlay.ranked_at) >= Date.parse(screen.ranked_at) ? overlay : screen;
 }
 
-function Body({ s }: { s: MarketNews | undefined }) {
+/** The public stock list the cards take their price, day move and call from; a failed read leaves the cards without them. */
+function useStockRows() {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["market-stock-rows"],
+    queryFn: async () =>
+      (await readScreenKept(qc, "watchlist")).body.sections.stocks?.stocks ?? NO_ROWS,
+    retry: false,
+  });
+  return { rows: q.data ?? NO_ROWS, pending: q.isPending };
+}
+
+function Section({
+  id,
+  title,
+  note,
+  children,
+}: {
+  id: string;
+  title: string;
+  note?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mk-sec" data-testid={id}>
+      <h3>{title}</h3>
+      {note ? (
+        <p className="mk-order" data-testid={id === "yours" ? "order-note" : "feed-order"}>
+          {note}
+        </p>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+function Card({ c }: { c: StockCard }) {
   const t = useWords();
-  if (!s?.as_of) return null;
+  const row = c.row;
+  const move = row ? dayMove(row.price, row.prev_close) : null;
+  const verdict = verdictOf(row?.verdict);
+  const shown = c.stories.slice(0, CARD_STORIES);
+  const big = bigStoryId(c.stories.map((x) => x.story));
+  return (
+    <li className={`mk-scard ${c.role}`} data-testid="stock-card">
+      <StockLink
+        symbol={c.symbol}
+        className="mk-shead"
+        label={t("mk.news.open").replace("{name}", c.name)}
+      >
+        <b className="mk-sname" data-testid="stock-name">
+          {c.name}
+        </b>
+        <span className={`mk-role ${c.role}`}>{t(`mk.news.role.${c.role}`)}</span>
+        {verdict ? (
+          <span className={`mk-verdict ${verdict}`}>{t(`stock.verdict.${verdict}`)}</span>
+        ) : null}
+        <span className="mk-grow" />
+        {row ? <b className="num mk-price">{money(row.price, 2)}</b> : null}
+        {move === null ? null : (
+          <b className={`num mk-move ${move >= 0 ? "up" : "dn"}`}>{pct(move)}</b>
+        )}
+      </StockLink>
+      {shown.length ? (
+        <ul className="mk-stories">
+          {shown.map((x) => (
+            <CardStoryRow
+              key={x.story.id}
+              s={x.story}
+              direction={x.direction}
+              big={x.story.id === big}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="mk-none">{t("mk.news.none.stock")}</p>
+      )}
+      {c.stories.length > CARD_STORIES ? (
+        <p className="mk-more">
+          {t("mk.news.more").replace("{n}", String(c.stories.length - CARD_STORIES))}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+function Feed({
+  region,
+  news,
+  owner,
+  order,
+}: {
+  region: "india" | "world";
+  news: MarketNews;
+  owner: OwnerData;
+  order: Order;
+}) {
+  const t = useWords();
+  const lens = ownerLens(owner);
+  const ranked = feedStories(news.stories, region, owner, news.sectors, order);
+  const big = bigStoryId(ranked.map((r) => r.story));
+  const regionWord = t(`mk.news.${region}`);
+  const isOurs = (x: StoryStock) => lens.heldQuantity(x) !== null || lens.isWatched(x);
+  return (
+    <Section id={`feed-${region}`} title={regionWord} note={t(`mk.news.order.${order}`)}>
+      {ranked.length === 0 ? (
+        <p className="mk-none">{t(`mk.news.none.${region}`)}</p>
+      ) : (
+        <ul className="mk-stories">
+          {ranked.map((r) => (
+            <FeedStoryRow
+              key={r.story.id}
+              s={r.story}
+              region={regionWord}
+              ours={r.story.stocks.filter(isOurs)}
+              roleOf={(x) => (lens.heldQuantity(x) !== null ? "hold" : "watch")}
+              big={r.story.id === big}
+            />
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function Today({ news, order }: { news: MarketNews; order: Order }) {
+  const t = useWords();
+  const { rows, pending } = useStockRows();
+  if (pending)
+    return (
+      <p className="pane-state loading" data-testid="news-loading">
+        {t("panes.loading")}
+      </p>
+    );
+  return (
+    <OwnerGate list={rows}>
+      {(owner) => <TodayBody news={news} order={order} owner={owner} rows={rows} />}
+    </OwnerGate>
+  );
+}
+
+function TodayBody({
+  news,
+  order,
+  owner,
+  rows,
+}: {
+  news: MarketNews;
+  order: Order;
+  owner: OwnerData;
+  rows: readonly StockListRow[];
+}) {
+  const t = useWords();
+  const fresh = useMemo(
+    () => ({
+      ...news,
+      stories: news.as_of
+        ? news.stories.filter((s) => !isArchived(s, news.as_of as string))
+        : news.stories,
+    }),
+    [news],
+  );
+  const cards = stockCards(fresh.stories, owner, rows, order);
   return (
     <>
-      <p className="k-note" data-testid="news-asof">
-        {t("mk.news.asOf").replace("{day}", `${shortDay(s.as_of)} ${s.as_of.slice(0, 4)}`)}
-      </p>
-      <OwnerGate list={NO_STOCKS}>
-        {(owner) => {
-          const parts = newsSections(s, owner);
-          return PARTS.map((id) => <Part key={id} id={id} stories={parts[id]} />);
-        }}
-      </OwnerGate>
+      <Section id="yours" title={t("mk.news.yours")} note={t(`mk.news.order.${order}`)}>
+        {cards.length === 0 ? (
+          <p className="mk-none">{t("mk.news.none.yours")}</p>
+        ) : (
+          <ul className="mk-cards">
+            {cards.map((c) => (
+              <Card key={c.isin ?? c.symbol} c={c} />
+            ))}
+          </ul>
+        )}
+      </Section>
+      <Feed region="india" news={fresh} owner={owner} order={order} />
+      <Feed region="world" news={fresh} owner={owner} order={order} />
+    </>
+  );
+}
+
+const EMPTY: MarketNews = { as_of: null, ranked_at: "", stories: [], sectors: {} };
+
+function Body({ news }: { news: MarketNews | undefined }) {
+  const t = useWords();
+  const [tab, setTab] = useState<"today" | "archive">("today");
+  const [order, setOrder] = useState<Order>("ranked");
+  const [query, setQuery] = useState("");
+  const seg = (on: boolean, label: string, pick: () => void) => (
+    <button type="button" aria-pressed={on} onClick={pick}>
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <div className="mk-tools">
+        <div className="mk-seg" role="toolbar" aria-label={t("mk.news.part")}>
+          {seg(tab === "today", t("mk.news.tab.today"), () => setTab("today"))}
+          {seg(tab === "archive", t("mk.news.tab.archive"), () => setTab("archive"))}
+        </div>
+        {tab === "today" ? (
+          <div className="mk-seg" role="toolbar" aria-label={t("mk.news.order")}>
+            {seg(order === "ranked", t("mk.news.ranked"), () => setOrder("ranked"))}
+            {seg(order === "latest", t("mk.news.latest"), () => setOrder("latest"))}
+          </div>
+        ) : (
+          <input
+            className="mk-search"
+            type="search"
+            value={query}
+            placeholder={t("mk.news.archive.search")}
+            aria-label={t("mk.news.archive.search")}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
+      </div>
+      {news?.as_of ? (
+        <p className="k-note" data-testid="news-asof">
+          {t("mk.news.asOf").replace("{day}", `${shortDay(news.as_of)} ${news.as_of.slice(0, 4)}`)}
+        </p>
+      ) : null}
+      {tab === "today" ? (
+        <Today news={news ?? EMPTY} order={order} />
+      ) : (
+        <>
+          <p className="mk-order">{t("mk.news.archive.sub")}</p>
+          <ArchiveList asOf={news?.as_of ?? null} query={query} />
+        </>
+      )}
     </>
   );
 }
@@ -148,10 +291,8 @@ export function NewsSection() {
       screen="market"
       updatedAt={(d) => shown(d)?.ranked_at ?? null}
       windowHours={48}
-      isEmpty={(d) => !shown(d)?.stories.length}
-      hideWhenEmpty
     >
-      {(d) => <Body s={shown(d)} />}
+      {(d) => <Body news={shown(d)} />}
     </Pane>
   );
 }

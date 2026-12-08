@@ -1,17 +1,16 @@
 // The stories that name this stock (the news_tag Job's `news` section): the newest ten, and the older ones (up to 40 over half a year)
-// behind one button. Anything older is in Market's Past news, by day. Absent, title and all, while none does.
+// behind one button. Anything older is in Market's Past news, by day. While none does, the section says so in one line.
 import type { NewsStory } from "@stockpilot/contract";
 import { useState } from "react";
 import { plainText, shortDay, stamp } from "../../format";
 import { Bannered } from "../../panekit";
 import { useWords } from "../../words";
 import { Sec } from "../_kit/ui";
-import { ImpactLine } from "../market/News";
+import { ImpactLine } from "../market/ImpactLine";
 import { Section } from "./Section";
-import { useStockEntry } from "./useStockEntry";
 
-/** Stories shown before the button. */
-const SHOWN = 10;
+/** Stories shown before the button (the approved pane shows six). */
+const SHOWN = 6;
 
 function Story({ n, symbol }: { n: NewsStory; symbol: string }) {
   return (
@@ -51,7 +50,7 @@ function Stories({ stories, symbol }: { stories: NewsStory[]; symbol: string }) 
       </ul>
       {older > 0 ? (
         <button type="button" className="k-newsmore" onClick={() => setAll(true)}>
-          {t("stock.d.newsOlder").replace("{n}", String(older))}
+          {t("stock.d.newsMore").replace("{n}", String(older))}
         </button>
       ) : null}
     </>
@@ -60,9 +59,6 @@ function Stories({ stories, symbol }: { stories: NewsStory[]; symbol: string }) 
 
 function News({ symbol }: { symbol: string }) {
   const t = useWords();
-  const news = useStockEntry(symbol)?.news;
-  if (!news) return null;
-  const newest = news.stories[0]?.published_at ?? "";
   return (
     <Sec icon="news" title={t("stock.newsL")}>
       <Section
@@ -73,14 +69,25 @@ function News({ symbol }: { symbol: string }) {
         updatedAt={(e) => e?.news?.stories[0]?.published_at ?? null}
         windowHours={72}
       >
-        {(e) => (
-          <>
-            <p className="note" data-testid="stock-news-asof">
-              {t("stock.d.newsAsOf").replace("{day}", `${shortDay(newest)} ${newest.slice(0, 4)}`)}
+        {(e) => {
+          const stories = e?.news?.stories ?? [];
+          const newest = stories[0]?.published_at ?? "";
+          return stories.length === 0 ? (
+            <p className="pane-state empty" data-testid="stock-news-none">
+              {t("mk.news.none.stock")}
             </p>
-            <Stories stories={e?.news?.stories ?? []} symbol={symbol} />
-          </>
-        )}
+          ) : (
+            <>
+              <p className="note" data-testid="stock-news-asof">
+                {t("stock.d.newsAsOf").replace(
+                  "{day}",
+                  `${shortDay(newest)} ${newest.slice(0, 4)}`,
+                )}
+              </p>
+              <Stories stories={stories} symbol={symbol} />
+            </>
+          );
+        }}
       </Section>
     </Sec>
   );

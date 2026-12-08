@@ -3,6 +3,7 @@
 import { INGEST_TABLES, IngestRequest } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
+import { readCloudflareUsage } from "../monitor/usage";
 import { replaceUnlessSame } from "../writes/unchanged";
 
 /** Rows a batch changed: D1 reports `meta.changes` per statement. */
@@ -17,7 +18,7 @@ function json(raw: string): unknown {
   }
 }
 
-export default function routes(ctx: Ctx) {
+export default function routes(ctx: Ctx, analytics?: typeof fetch) {
   const app = new Hono();
 
   app.post("/api/ingest", ctx.guard.ingest, async (c) => {
@@ -58,6 +59,36 @@ export default function routes(ctx: Ctx) {
       .prepare("select id from watchlist where kind = 'stock' order by id")
       .all()) as { results: { id: string }[] };
     return c.json({ symbols: rows.results.map((r) => r.id.toUpperCase()) });
+  });
+
+  // The stocks the owners hold or watch, for the one Job that reads each of them daily (`model_read`). Held = the newest snapshot of each
+  // source. Symbols and ISINs only; no account, quantity or price leaves the Worker.
+  app.get("/api/ingest/tracked", ctx.guard.ingest, async (c) => {
+    const rows = (await ctx.d1
+      .prepare(
+        `select upper(id) as symbol, isin from watchlist where kind = 'stock'
+         union
+         select upper(h.symbol), h.isin from holdings h
+           join (select account, source, max(snapshot_at) as at from holdings group by account, source) m
+             on m.account = h.account and m.source = h.source and m.at = h.snapshot_at
+          where h.kind = 'stock'`,
+      )
+      .all()) as { results: { symbol: string; isin: string | null }[] };
+    const symbols = [...new Set(rows.results.map((r) => r.symbol))].sort();
+    const isins = [...new Set(rows.results.flatMap((r) => (r.isin ? [r.isin] : [])))].sort();
+    return c.json({ symbols, isins });
+  });
+
+  // Today's KV writes (UTC day so far), for the Jobs' quota guard (#515): the Worker holds the analytics token, the runners do not.
+  app.get("/api/ingest/kv-usage", ctx.guard.ingest, async (c) => {
+    const now = ctx.now();
+    const midnight = new Date(Math.floor(now.getTime() / 86_400_000) * 86_400_000);
+    try {
+      const usage = await readCloudflareUsage(ctx.env as never, now, analytics, midnight);
+      return c.json({ writes: usage.kvWrites });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 503);
+    }
   });
 
   return app;

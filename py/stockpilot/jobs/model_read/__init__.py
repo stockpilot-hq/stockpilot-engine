@@ -1,25 +1,28 @@
-"""model_read: the model reads the stocks that need it, never all of them (spec #426, #447, ADR 0028). Before `stock_list` in the morning group.
+"""model_read: the model reads every holding, watched stock and top 20 Idea each morning, and any other stock only when something happened to it
+(spec #426, #447, #510, ADR 0028). Before `stock_list` in the morning group.
 
-`triggers.choose` picks the stocks from what the morning run just built (a verdict changed, a level crossed, a large tagged story, new results
-or a filing, about to enter Ideas), in reading order, under the day's cap. For each the model gets the mechanical numbers and the stock's news
+`triggers.choose` picks the stocks from what the morning run just built (the tracked stocks and top Ideas every day; for the rest a verdict
+changed, a level crossed, a large tagged story, new results or a filing, about to enter Ideas), in reading order, under the run's cap (`RUN_CAP`). For each the model gets the mechanical numbers and the stock's news
 (Analyse's brief, `view`) and writes its own view with English and Bengali text -> model table `model_views`, one row per stock and day, kept
 as a record (ADR 0024): a stock with no trigger keeps its last read, shown with its date. The view is scored apart and never moves the rank,
 the calls or Ideas. Each stock's newest read goes into its shard as the `view` section, dated, with the "two views" mark (#459, `two_views`).
-A stock with no mechanical forecast today is not read. The owners' holdings and watchlist are not known here: the
-Worker's owner read raises those stocks on Today. A refused or failed answer keeps nothing; no model token (a local run, a pull request) asks
+A stock with no mechanical forecast today is not read. The holdings and watchlist come from the Worker's signed `/api/ingest/tracked`
+(`tracked`); the public record marks them no differently from a top Idea (tier `daily`). A refused or failed answer keeps nothing; no model token (a local run, a pull request) asks
 nothing. A Job on the platform (ADR 0018); the model runs through the Worker's gate, with the owners' token (the protected `models` environment)."""
 import json
+from dataclasses import dataclass
 from datetime import date
 
 import pyarrow.compute as pc
 
 from stockpilot.jobs.analyse.brief import FACT_KEYS, build
 from stockpilot.jobs.news_tag import SEP
-from stockpilot.jobs.stock_chart import ACTION_COLUMNS, COLUMNS as PRICE_COLUMNS, actions_of, adjustment, one_per_day
+from stockpilot.jobs.stock_chart import ACTION_COLUMNS, ActionIndex, COLUMNS as PRICE_COLUMNS, actions_of, adjustment, one_per_day
 from stockpilot.jobs.prices_nse import PRICED_SERIES
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
-from stockpilot.platform.job import Extra, Output, Section
+from stockpilot.platform.job import Extra, Output, Rows, Section
+from stockpilot.platform.tracked import tracked
 
 from . import triggers, two_views, view
 
@@ -37,7 +40,7 @@ ARROW_READS = {
 }
 ARROW_DAYS = {"calls": 14, "prices_raw": 420, "model_views": 1}  # the last forecasts, the year of closes the price block reads, today's earlier reads
 
-DAILY_CAP = 30  # stocks the model reads a day, whatever the triggers say (Haiku; one gate row each)
+RUN_CAP = 150  # stocks the model reads in one run, whatever else is due (Haiku; one gate row each). The daily reads come first, so the cap cuts triggered stocks first
 STORIES_SHOWN = 8
 COLUMNS = {"date": "date", "isin": "string", "symbol": "string", "tier": "string", "triggers": "string", "call": "string", "chance_pct": "int64",
            "code_call": "string", "code_chance_pct": "int64", "summary_en": "string", "summary_bn": "string", "reasons_json": "string",
@@ -75,7 +78,7 @@ def _day_prices(prices, day: str) -> dict[str, tuple[float, float]]:
     return out
 
 
-def _brief(pick: triggers.Pick, day: str, forecast: dict, tables, stories: list[dict], actions: dict[str, list[dict]]) -> dict:
+def _brief(pick: triggers.Pick, day: str, forecast: dict, tables, stories: list[dict], actions: ActionIndex) -> dict:
     rows = tables["prices_raw"].filter(pc.equal(tables["prices_raw"]["isin"], pick.isin)).to_pylist()
     days = one_per_day(rows)
     factor = adjustment(days, actions_of(rows, actions)) if days else []
@@ -91,27 +94,42 @@ def _brief(pick: triggers.Pick, day: str, forecast: dict, tables, stories: list[
                  name=master.get("name") or "")
 
 
-def transform(raw, tables):
+@dataclass(frozen=True)
+class Selection:
+    """What `transform` chose, for the summary line (`also`): how many stocks are due, and whether the owners' lists were known."""
+
+    picks: int = 0
+    known: bool = False
+
+
+def _select(tables) -> tuple[str, list[dict], list[dict], list[triggers.Pick], bool]:
+    """(day, forecasts, stories, the stocks to read in reading order, whether the owners' lists were known). Nothing is asked here."""
     calls = tables["calls"].to_pylist()
     forecasts = [r for r in calls if r["kind"] == "forecast"]
     if not forecasts:
-        return []
+        return "", [], [], [], False
     day = max(str(r["date"]) for r in forecasts)
     done = {r["isin"] for r in tables["model_views"].to_pylist() if str(r["date"]) == day}
     stories = _tagged(tables)
+    owned = tracked(tables["master"])
     picks = triggers.choose(
         forecasts=forecasts, ranks=[r for r in calls if r["kind"] == "rank"], prices=_day_prices(tables["prices_raw"], day), stories=stories,
-        results=[r for r in tables["results"].to_pylist() if r["filed_on"]], filings=_filings(tables), day=day, cap=DAILY_CAP, done=done)
+        results=[r for r in tables["results"].to_pylist() if r["filed_on"]], filings=_filings(tables), day=day, cap=RUN_CAP, done=done,
+        tracked=owned or set())
+    return day, forecasts, stories, picks, owned is not None
+
+
+def transform(raw, tables):
+    day, forecasts, stories, picks, known = _select(tables)
+    chosen = Selection(len(picks), known)
     if not picks:
-        return []
+        return Rows(info=chosen)
     try:
         ask = asker()
     except NoModelToken:
-        return []
+        return Rows(info=chosen)
     today = {r["isin"]: r for r in forecasts if str(r["date"]) == day}
-    actions: dict[str, list[dict]] = {}
-    for a in tables["corporate_actions"].to_pylist():
-        actions.setdefault(a["isin"], []).append(a)
+    actions = ActionIndex.of(tables["corporate_actions"].to_pylist())
     out = []
     for pick in picks:
         brief = _brief(pick, day, today[pick.isin], tables, [s for s in stories if s["isin"] == pick.isin], actions)
@@ -121,7 +139,7 @@ def transform(raw, tables):
             break
         if got:
             out.append({"date": date.fromisoformat(day), "isin": pick.isin, "symbol": pick.symbol, "tier": pick.tier, "triggers": ", ".join(pick.triggers), **got})
-    return out
+    return Rows(out, chosen)
 
 
 def _said(raw: str) -> list[dict]:
@@ -144,4 +162,9 @@ SECTIONS = (Section("stock", "view", _view, stock=True),)
 
 
 def also(rows, raw, tables):
-    return Extra(notes={"model_read": f"{len(rows)} stocks read by the model ({', '.join(sorted({r['tier'] for r in rows})) or 'none'})"})
+    """The summary line: stocks read, or, where no read was made (no model token: a dry run, a pull request), how many a real run would read."""
+    chosen: Selection = rows.info
+    would, lists = chosen.picks, "" if chosen.known else "; holdings and watchlist not read here"
+    if not rows and would:
+        return Extra(notes={"model_read": f"would read {would} stocks (no model token{lists})"})
+    return Extra(notes={"model_read": f"{len(rows)} stocks read by the model of {would} due ({', '.join(sorted({r['tier'] for r in rows})) or 'none'}){lists}"})

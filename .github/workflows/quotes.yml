@@ -3,6 +3,8 @@
 # docs/research/yahoo-from-github-runners.md) and writes the `prices` overlay through the signed ingest door, only when a quote changed.
 # Built like news.yml: one process, no legs, no raw file (`--refresh`), no screen and no run pointer, the shared `model-writes` lock (ADR 0021): it
 # never cancels a run, and a refresh still pending when the next starts is replaced by it. It needs no model token (no `models` environment). It never reads production (no curl, no status or check call).
+# After the quotes the `recompute` Job (#527) runs the call again for the tracked stocks that moved over 2% since their last forecast, whose sector or the Nifty moved sharply (#528), and writes each as its own
+# `call.<SYMBOL>` overlay (it reads the tracked list through the same signed door, so it needs the two STOCKPILOT_ variables below). Its log is counts only.
 # If Yahoo fails the run fails and writes nothing: the screens keep the last close and its date.
 # GitHub Actions minutes are free for a public repository: about 5 minutes a run, about 120 a day.
 name: quotes
@@ -10,6 +12,10 @@ on:
   schedule:
     - cron: "5,20,35,50 4-9 * * 1-5"   # 09:35 to 15:20 IST, Monday to Friday
   workflow_dispatch:
+    inputs:
+      scheduled:
+        description: The time the Worker's cron meant this run to start (ISO, set by the cron; empty by hand or from GitHub's schedule). The run summary prints it beside the start time.
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -22,6 +28,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     env:
       GITHUB_TOKEN: ${{ github.token }}
+      SCHEDULED: ${{ inputs.scheduled }}
       STOCKPILOT_API_URL: ${{ vars.APP_URL }}
       STOCKPILOT_INGEST_KEY: ${{ secrets.INGEST_HMAC_KEY }}
     steps:
@@ -36,4 +43,4 @@ jobs:
       - name: Fetch the quotes
         shell: bash
         timeout-minutes: 12
-        run: uv run --frozen --project py python -m stockpilot.platform --jobs quotes --refresh --job-minutes 8 --run-minutes 10 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: uv run --frozen --project py python -m stockpilot.platform --scheduled "${SCHEDULED}" --jobs quotes,recompute --refresh --job-minutes 8 --run-minutes 10 | tee -a "$GITHUB_STEP_SUMMARY"

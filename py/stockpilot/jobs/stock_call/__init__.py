@@ -22,6 +22,7 @@ AFTER = ("prices_nse", "indices")
 SOURCES: list = []
 OUTPUT = Output(table="stock_call", key=(), columns={"date": "date"})
 BENCHMARK = "Nifty 50"
+SETTINGS = method.V2  # tests fit a thinner method on the recorded year
 
 
 def transform(raw):
@@ -60,19 +61,57 @@ def _nifty(model, dates: list[str]) -> np.ndarray:
     return out
 
 
+def _with_a_year(panel: method.Panel) -> int:
+    """Stocks with enough closes in the last 252 days to be scored (`method.MIN_HISTORY`)."""
+    last = panel.close[-method.FIRST_DAY:]
+    return int((np.isfinite(last).sum(axis=0) >= method.MIN_HISTORY).sum())
+
+
+def with_live(panel: method.Panel, live: dict[str, float], day: str) -> method.Panel:
+    """The panel with the day `day` added (or replaced, when its last day already is `day`): every stock's close carried forward, the stocks
+    in `live` at their live price, the Nifty and the traded values carried forward. The forecast then reads the day as it stands now."""
+    keep = len(panel.dates) - (1 if panel.dates[-1] == day else 0)
+    close, value = panel.close[:keep], panel.value[:keep]
+    row = close[-1].copy()
+    for symbol, price in live.items():
+        if symbol in panel.symbols:
+            row[panel.symbols.index(symbol)] = price
+    return method.Panel([*panel.dates[:keep], day], panel.symbols, np.vstack([close, row]), np.vstack([value, value[-1]]),
+                        np.append(panel.bench[:keep], panel.bench[keep - 1]))
+
+
 def _call(model) -> dict[str, dict]:
+    return _bodies(panel_of(model))
+
+
+def calls_for(model, symbols: Iterable[str], live: dict[str, float] | None = None, day: str | None = None) -> dict[str, dict]:
+    """The partial `stock_call` (#527): the call of only `symbols`, the method fitted as in the morning on the whole panel. With `live` (symbol -> price)
+    and its `day`, the panel first gets that day at those prices, so the call follows the day's move; without, it is the morning call."""
     panel = panel_of(model)
+    if live and panel.symbols:
+        panel = with_live(panel, live, day or panel.dates[-1])
+    wanted = set(symbols)
+    return _bodies(panel, wanted)
+
+
+def _bodies(panel: method.Panel, only: set[str] | None = None) -> dict[str, dict]:
     if not panel.symbols:
         return {}
     as_of = panel.dates[-1]
-    f = method.forecast(panel)
+    f = method.forecast(panel, SETTINGS)
     if f is None:  # too little history to fit and test: no stock has a view
+        ready = _with_a_year(panel)
+        if ready >= SETTINGS.min_stocks:  # a universe the forecast needs, yet it returned nothing: a missing input, not a young market
+            have = int(np.isfinite(panel.bench).sum())
+            raise RuntimeError(f"{ready} stocks have a year of closes but the forecast returned nothing: the {BENCHMARK} has {have} of {len(panel.dates)} days in `index_levels`")
         return {s: calls.no_view(s, as_of) for s in panel.symbols}
-    problem = method.refusal(f)
+    problem = method.refusal(f, SETTINGS)
     if problem:
         raise RuntimeError(problem)
     out = {}
     for symbol in panel.symbols:
+        if only is not None and symbol not in only:
+            continue
         body = calls.no_view(symbol, as_of)
         if symbol in f.stocks:
             chance, band = f.stocks[symbol]

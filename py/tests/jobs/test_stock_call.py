@@ -204,6 +204,63 @@ def test_the_platform_runs_the_job_after_its_prices_and_indices(recorded):
     assert screen(recorded[0], "stock-54")["body"]["stocks"]["TCS"]["call"]["symbol"] == "TCS"
 
 
+def _panel(stocks, days, bench):
+    rng = np.random.default_rng(7)
+    close = 100 * np.cumprod(1 + rng.normal(0, 0.01, (days, stocks)), axis=0)
+    dates = [f"2025-{1 + d // 28:02d}-{1 + d % 28:02d}" for d in range(days)]
+    return method.Panel(dates, [f"S{i}" for i in range(stocks)], close, np.full_like(close, 1e6), bench)
+
+
+def test_an_empty_index_fails_the_job_while_stocks_have_the_closes(monkeypatch, recorded):
+    """The 7 Dec defect: one day of index closes left every stock with no view and the run green."""
+    bench = np.full(300, np.nan)
+    bench[-1] = 25000.0
+    monkeypatch.setattr(stock_call, "panel_of", lambda model, stocks=None: _panel(1600, 300, bench))
+    with pytest.raises(RuntimeError, match="1600 stocks have a year of closes but the forecast returned nothing.*1 of 300 days"):
+        stock_call.SECTIONS[0].build(recorded[1])
+
+
+def test_a_young_universe_with_an_index_is_still_no_view_yet_for_every_stock(monkeypatch, recorded):
+    monkeypatch.setattr(stock_call, "panel_of", lambda model, stocks=None: _panel(1600, 200, np.linspace(20000, 25000, 200)))  # under a year of closes
+    built = stock_call.SECTIONS[0].build(recorded[1])
+    assert len(built) == 1600 and {b["verdict"] for b in built.values()} == {"No view yet"}
+
+
+@pytest.fixture
+def thin(monkeypatch):
+    """The method fitted on the recorded year (one month ahead, 20 stocks enough): the recordings hold 30 stocks, production 2,600."""
+    settings = method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0))
+    monkeypatch.setattr(stock_call, "SETTINGS", settings)
+    return settings
+
+
+def test_the_recorded_index_history_gives_every_stock_a_real_verdict(thin, recorded):
+    built = stock_call.SECTIONS[0].build(recorded[1])
+    assert len(built) == 30 and {b["as_of"] for b in built.values()} == {DAY}
+    scored = [b for b in built.values() if b["verdict"] != "No view yet"]
+    assert len(scored) >= 20 and all(0.15 <= b["chance"] <= 0.85 and b["low"] <= b["high"] for b in scored)
+
+
+def test_a_run_whose_index_holds_one_day_fails_instead_of_reporting_success(thin, recorded, tmp_path):
+    import shutil
+
+    from helpers import REAL_END, REAL_ENV
+
+    from stockpilot.jobs import indices
+    from stockpilot.platform import Job, run
+    from stockpilot.platform.publish import MODEL_TAG, publish_table
+    from stockpilot.platform.releases import DirReleases
+
+    shutil.copytree(recorded[0].root, tmp_path, dirs_exist_ok=True)
+    store = DirReleases(tmp_path)
+    one_day = [r for r in read_table(store, "index_levels") if str(r["date"]) == DAY]
+    for name in [n for n in store.assets(MODEL_TAG) if n.startswith("index_levels.")]:
+        (tmp_path / MODEL_TAG / name).unlink()
+    publish_table(store, indices.OUTPUT, one_day, known_from=DAY)
+    [rep] = run([Job.from_module("stock_call", stock_call)], releases=store, env=REAL_ENV, end=REAL_END)
+    assert not rep.ok and "30 stocks have a year of closes but the forecast returned nothing" in rep.error and "1 of 394 days" in rep.error
+
+
 def test_a_job_that_finds_a_thin_fitted_forecast_fails_instead_of_publishing_it(monkeypatch, recorded):
     thin = method.Forecast(DAY, 800, 0.5, 0.8, {"TCS": (0.6, (90.0, 100.0, 110.0))})
     monkeypatch.setattr(method, "forecast", lambda panel, s=method.V2: thin)
@@ -243,3 +300,22 @@ def test_two_consecutive_runs_leave_two_dates_of_calls_from_stock_call_and_rank(
         assert sum(r["kind"] == "forecast" for r in today) == 30 and sum(r["kind"] == "rank" for r in today) > 0
         assert all(r["isin"].startswith("IN") for r in today)
     assert {c["date"] for c in calls_history.scorecard(store)} == {before, REAL_END}
+
+
+# -- the partial call (#527): the same method, run for a list of stocks at a live price
+
+def test_a_partial_call_gives_only_the_listed_stocks_the_same_method_at_the_live_price(thin, recorded):
+    whole = stock_call.SECTIONS[0].build(recorded[1])
+    scored = sorted(s for s, b in whole.items() if b["verdict"] != "No view yet")[:2]
+    price = whole[scored[0]]["likely"]
+    part = stock_call.calls_for(recorded[1], scored, live={scored[0]: price * 0.9}, day="2026-12-04")
+    assert set(part) == set(scored)
+    assert part[scored[0]]["as_of"] == "2026-12-04" and part[scored[1]]["as_of"] == "2026-12-04"  # the live day is the call's day
+    assert part[scored[0]]["low"] != whole[scored[0]]["low"]  # the range moved with the price
+    assert part[scored[1]]["chance"] is not None and part[scored[1]]["symbol"] == scored[1]
+
+
+def test_a_partial_call_with_no_live_price_is_the_morning_call(thin, recorded):
+    whole = stock_call.SECTIONS[0].build(recorded[1])
+    some = sorted(whole)[:3]
+    assert stock_call.calls_for(recorded[1], some) == {s: whole[s] for s in some}

@@ -17,6 +17,7 @@ const ask = (id: string, status: string, over: Record<string, unknown> = {}) => 
   understanding: null,
   status,
   job: null,
+  archived: false,
   created_at: "2026-12-05T09:15:00+05:30",
   ...over,
 });
@@ -73,6 +74,12 @@ describe("Feedback page", () => {
     expect(screen.getAllByTestId("status").map((e) => e.textContent)).toEqual(
       Object.values(STATUSES),
     );
+  });
+
+  it("leaves out the asks the owner archived", async () => {
+    open("en", { asks: [ask("a", "received"), ask("b", "received", { archived: true })] });
+    await screen.findByText("note a");
+    expect(screen.queryByText("note b")).toBeNull();
   });
 
   it("shows the ticket number once the note has one, and our understanding", async () => {

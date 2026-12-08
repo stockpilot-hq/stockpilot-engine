@@ -1,6 +1,6 @@
 import { stockScreenName } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
@@ -252,7 +252,7 @@ function show() {
 }
 
 describe("stock pane", () => {
-  it("shows the newest ten stories of a stock and keeps the older ones behind one button", async () => {
+  it("shows the newest six stories of a stock and keeps the older ones behind one button", async () => {
     serve({
       ...stock({
         head: HEAD,
@@ -281,10 +281,10 @@ describe("stock pane", () => {
     });
     show();
     const news = (await screen.findByTestId("stock-news-asof")).closest("[data-pane=stock-news]");
-    expect(news?.querySelectorAll("li.k-news")).toHaveLength(10);
-    fireEvent.click(await screen.findByRole("button", { name: "Older stories (4)" }));
+    expect(news?.querySelectorAll("li.k-news")).toHaveLength(6);
+    fireEvent.click(await screen.findByRole("button", { name: "+8 more stories today" }));
     expect(news?.querySelectorAll("li.k-news")).toHaveLength(14);
-    expect(screen.queryByRole("button", { name: "Older stories (4)" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "+8 more stories today" })).toBeNull();
   });
 
   it("draws every section from one stored screen", async () => {
@@ -377,7 +377,7 @@ describe("stock pane", () => {
     expect(changed).toContain("Call moved from Hold to Buy");
   });
 
-  it("hides the results section for a priced stock that has no filing", async () => {
+  it("says in one line that a priced stock has no results yet", async () => {
     serve({
       ...stock({ head: HEAD }),
       "/api/portfolio/holdings": { holdings: [] },
@@ -386,8 +386,8 @@ describe("stock pane", () => {
     });
     show();
     await screen.findByText("Demo Ltd");
-    expect(document.querySelector("[data-pane=stock-results]")).toBeNull();
-    expect(screen.queryByText("Quarterly results")).toBeNull();
+    expect(await screen.findByTestId("stock-results-none")).toBeTruthy();
+    expect(screen.getByText("Quarterly results")).toBeTruthy();
   });
 
   it("shows empty states, not errors, for a stock the shard does not hold", async () => {
@@ -410,13 +410,10 @@ describe("stock pane", () => {
     );
     await screen.findByTestId("stock-head-empty");
     await screen.findByTestId("stock-chart-none");
-    await screen.findByTestId("stock-call-none");
-    // No story names the stock: the news section is absent, title and all.
-    expect(document.querySelector("[data-pane=stock-news]")).toBeNull();
-    expect(screen.queryByText("In the news")).toBeNull();
-    // No filing: the results section is absent too, title and all.
-    expect(document.querySelector("[data-pane=stock-results]")).toBeNull();
-    expect(screen.queryByText("Quarterly results")).toBeNull();
+    await screen.findByTestId("stock-noview");
+    // Sections with no data keep their title and say so in one line.
+    await screen.findByTestId("stock-news-none");
+    await screen.findByTestId("stock-results-none");
     expect(document.body.textContent).not.toContain("Nothing here today");
     await waitFor(() =>
       expect(
@@ -431,7 +428,7 @@ describe("stock pane", () => {
     serve({ "/api/pointer/run": { run: "r1" }, "/api/flags": { flags: OPEN } });
     show();
     await screen.findByTestId("stock-head-empty");
-    await screen.findByTestId("stock-call-none");
+    await screen.findByTestId("stock-noview");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -587,7 +584,7 @@ describe("the call section", () => {
       }),
     });
     show();
-    const body = (await screen.findByTestId("stock-call")).textContent ?? "";
+    const body = (await screen.findByTestId("stock-noview")).textContent ?? "";
     expect(body).toContain("We do not have enough price history to give a view yet.");
     expect(body).not.toMatch(/%|chance it beats|It could rise|range for/);
     expect(screen.queryByTestId("stock-call-range")).toBeNull();
@@ -731,6 +728,39 @@ describe("overlays", () => {
     });
     show();
     expect((await screen.findByTestId("chart")).getAttribute("data-last")).toBe("2026-11-28 103");
+  });
+
+  const recomputed = (over: Record<string, unknown>) => ({
+    "/api/pointer/overlay/call.DEMO": {
+      ...callPart({}).body,
+      as_of: "2026-11-28",
+      at: "2026-11-28T11:45:00+05:30",
+      verdict: "Sell",
+      chance: 0.21,
+      ...over,
+    },
+  });
+
+  it("a recomputed call of a later day is laid over the shard's call, with no reload of the screen", async () => {
+    serve({ ...withScreen, ...recomputed({}) });
+    show();
+    await waitFor(() => expect(screen.getByTestId("stock-call").textContent).toContain("21%"));
+    expect(screen.getByTestId("stock-call").textContent).toContain("Sell");
+    expect(screen.getByTestId("stock-call").textContent).not.toContain("63%");
+    const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
+    expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(1);
+  });
+
+  it("a recomputed call of the shard's own day or older is ignored: the morning run is the later word", async () => {
+    serve({ ...withScreen, ...recomputed({ as_of: "2026-11-27" }) });
+    show();
+    await waitFor(() => expect(screen.getByTestId("stock-call").textContent).toContain("63%"));
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.map(([u]) => String(u))).toContain(
+        "/api/pointer/overlay/call.DEMO",
+      ),
+    );
+    expect(screen.getByTestId("stock-call").textContent).not.toContain("21%");
   });
 
   it("without a prices overlay the screen's own price stands", async () => {
@@ -924,7 +954,7 @@ describe("numbers, facts and filings (#442)", () => {
     },
   };
 
-  it("a large stock's numbers card is filled, each figure with its date", async () => {
+  it("a large stock's numbers grid is filled, each figure's date in its meaning", async () => {
     serve({
       ...stock({
         head: HEAD,
@@ -936,17 +966,18 @@ describe("numbers, facts and filings (#442)", () => {
       ...quiet,
     });
     show();
-    const card = await screen.findByTestId("stock-numbers");
+    const card = await screen.findByTestId("numbers-grid");
     const text = card.textContent ?? "";
     expect(text).toContain("₹50,000 crore");
-    expect(text).toContain("7 Dec 2026");
-    expect(text).toContain("41% of the shares traded were taken for delivery");
-    expect(text).toContain("27 Nov 2026");
-    expect(text).toContain("No. 3 of 500");
-    expect(text).toContain("6 times");
+    expect(text).toContain("41%");
+    expect(text).toContain("3 of 500");
+    expect(text).toContain("6x");
     expect(text).toContain("₹80");
     expect(text).toContain("₹120");
     expect(screen.getByTestId("stock-range-marker").getAttribute("style")).toContain("left: 50%");
+    const row = within(card).getByText("Market value").closest(".kr") as Element;
+    fireEvent.mouseEnter(row);
+    expect(screen.getByTestId("numbers-meaning").textContent).toContain("As of 7 Dec 2026");
   });
 
   it("a red-flagged stock shows its warning signs in plain words; a clean one has no risks card", async () => {
@@ -964,12 +995,12 @@ describe("numbers, facts and filings (#442)", () => {
   it("an unflagged stock draws no risks card", async () => {
     serve({ ...stock({ head: HEAD, chart: CHART, rank: RANK }), ...quiet });
     show();
-    await screen.findByTestId("stock-rank");
+    await screen.findByTestId("numbers-grid");
     expect(screen.queryByTestId("stock-risks")).toBeNull();
     expect(screen.queryByText("Warning signs")).toBeNull();
   });
 
-  it("an SME stock with nothing to put in a card hides it", async () => {
+  it("an SME stock with nothing to put in a card still shows each section with one line", async () => {
     serve({
       ...stock({ head: { ...HEAD, delivery_pct: null }, chart: CHART }),
       ...quiet,
@@ -977,10 +1008,10 @@ describe("numbers, facts and filings (#442)", () => {
     show();
     await screen.findByText("Demo Ltd");
     await screen.findByTestId("chart");
-    expect(screen.queryByTestId("stock-numbers")).toBeNull();
+    expect(await screen.findByTestId("stock-facts-none")).toBeTruthy();
+    expect(await screen.findByTestId("stock-filings-none")).toBeTruthy();
     expect(screen.queryByTestId("stock-facts")).toBeNull();
-    expect(screen.queryByTestId("stock-filings")).toBeNull();
-    expect(screen.queryByText("What the company is")).toBeNull();
+    expect(screen.getByText("What the company is")).toBeTruthy();
   });
 
   it("the facts card says what the company is, and the filings list is its own announcements", async () => {
@@ -1022,7 +1053,7 @@ describe("numbers, facts and filings (#442)", () => {
     });
     show();
     const chart = await screen.findByTestId("chart");
-    const numbers = await screen.findByTestId("stock-numbers");
+    const numbers = await screen.findByTestId("numbers-grid");
     const call = await screen.findByTestId("stock-call");
     const facts = await screen.findByTestId("stock-facts");
     const before = (a: Element, b: Element) =>

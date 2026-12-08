@@ -1,10 +1,11 @@
-// The Stock pane: one stock, chosen by `?s=SYMBOL` (every row on Today, Holdings and Watchlist, and the search box,
-// open it that way). Its sections read the API; see StockDetail.
+// The Stock page: one stock, chosen by `?s=SYMBOL`, full screen. It is the phone's view only; a wider screen is sent to the
+// Watchlist tab, which selects the stock in its pane (or says it is not in the list). Its sections read the API; see StockDetail.
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { Pane } from "../../areas";
 import { useWords } from "../../words";
 import type { StockView } from "../_kit/types";
+import { isPhone } from "../_kit/urlstock";
 import { StockDetail } from "./StockDetail";
 import "./stock.css";
 import { meta } from "./meta";
@@ -30,6 +31,11 @@ export function StockPane() {
       off?.();
     };
   }, [router]);
+  // Beside the list a stock is a pane, not a page: send a wider screen into a tab.
+  useEffect(() => {
+    if (symbol && !isPhone())
+      void router?.navigate({ to: "/watchlist", search: { s: symbol } as never, replace: true });
+  }, [symbol, router]);
   return (
     <div className="sk-solo">
       {symbol ? (

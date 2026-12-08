@@ -238,3 +238,66 @@ def test_the_morning_prices_overlay_makes_the_next_live_quotes_go_out_even_if_th
     assert publish_screens(rel, store, "r1") is True and store.keys()[-2:] == ["pointer:overlay:prices", "pointer:run"]  # the morning run's own prices
     store.puts.clear()
     assert screens.publish_overlays(rel, store, [live]) == 1 and store.keys() == ["pointer:overlay:prices"]
+
+
+# ---- a rerun writes only what changed (#502) ----
+
+def two_screens(market_as_of="2026-12-03", events_as_of="2026-12-03") -> list[Job]:
+    ideas = Job.from_module("i", SimpleNamespace(SOURCES=(), transform=lambda raw: [], OUTPUT=OUT, SECTIONS=(Section("events", "events", lambda rows, model: {"as_of": events_as_of, "since": None, "missing_sources": [], "events": []}),)))
+    return [job("movers", {**MOVERS, "as_of": market_as_of}), ideas]
+
+
+def keep(rel, jobs, moment="t1"):
+    for j in jobs:
+        publish(rel, j, [], lambda: moment)
+
+
+def test_a_rerun_of_identical_screens_writes_nothing(tmp_path):
+    rel, store = DirReleases(tmp_path), Store()
+    keep(rel, two_screens())
+    publish_screens(rel, store, "r1")
+    store.puts.clear()
+    keep(rel, two_screens(), "t2")
+    assert not publish_screens(rel, store, "r2") and store.puts == []
+
+
+def test_one_changed_screen_writes_that_screen_and_the_pointer(tmp_path):
+    rel, store = DirReleases(tmp_path), Store()
+    keep(rel, two_screens())
+    assert publish_screens(rel, store, "r1")
+    store.puts.clear()
+    keep(rel, two_screens(events_as_of="2026-12-04"))
+    assert publish_screens(rel, store, "r2")
+    assert store.keys() == ["screen:r2:events", "pointer:run"]
+    assert json.loads(store.puts[-1][1]) == {"run": "r2", "screens": {"events": "r2", "market": "r1"}}  # an unchanged screen stays at the run that wrote it
+
+
+def test_the_first_publish_writes_every_screen_and_names_its_run_for_each(tmp_path):
+    rel, store = DirReleases(tmp_path), Store()
+    keep(rel, two_screens())
+    publish_screens(rel, store, "r1")
+    assert store.keys() == ["screen:r1:events", "screen:r1:market", "pointer:run"]
+    assert json.loads(store.puts[-1][1])["screens"] == {"events": "r1", "market": "r1"}
+
+
+def test_a_screen_that_comes_back_to_an_older_content_is_written_again(tmp_path):
+    rel, store = DirReleases(tmp_path), Store()
+    keep(rel, two_screens())
+    publish_screens(rel, store, "r1")
+    keep(rel, two_screens(events_as_of="2026-12-04"))
+    publish_screens(rel, store, "r2")
+    store.puts.clear()
+    keep(rel, two_screens(events_as_of="2026-12-03"))
+    publish_screens(rel, store, "r3")
+    assert store.keys() == ["screen:r3:events", "pointer:run"]  # r2 holds the other content: the pointer must name r3
+
+
+def test_a_crash_before_the_pointer_leaves_the_changed_screen_to_be_written_next_time(tmp_path):
+    rel = DirReleases(tmp_path)
+    keep(rel, two_screens())
+    publish_screens(rel, Store(), "r1")
+    keep(rel, two_screens(events_as_of="2026-12-04"))
+    with pytest.raises(RuntimeError):
+        publish_screens(rel, Store(crash_on="pointer:run"), "r2")
+    store = Store()
+    assert publish_screens(rel, store, "r3") and store.keys() == ["screen:r3:events", "pointer:run"]

@@ -2,7 +2,7 @@
 import { type StockEntry, type StockShardScreen, stockScreenName } from "@stockpilot/contract";
 import type { ReactNode } from "react";
 import { Pane, type PaneProps } from "../../panekit";
-import { emptyShard } from "./useStockEntry";
+import { emptyShard, useFreshCall, withFreshCall } from "./useStockEntry";
 
 /** The close of a trading day, the time a day's figures are as fresh as. */
 export const atClose = (day: string) => `${day}T15:30:00+05:30`;
@@ -15,7 +15,8 @@ type SectionProps = Omit<PaneProps<StockEntry | undefined>, "screen" | "children
 
 /** Undefined entry means the shard has no such stock. */
 export function Section({ symbol, children, updatedAt, isEmpty, ...rest }: SectionProps) {
-  const pick = (shard: StockShardScreen) => shard.body.stocks[symbol];
+  const fresh = useFreshCall(symbol);
+  const pick = (shard: StockShardScreen) => withFreshCall(shard.body.stocks[symbol], fresh);
   return (
     <Pane<StockShardScreen>
       {...(rest as Omit<PaneProps<StockShardScreen>, "children" | "updatedAt">)}

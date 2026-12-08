@@ -60,6 +60,11 @@ def analyse_overlay_name(symbol: str) -> str:
     return f"analyse.{symbol.upper().replace('&', '-and-')}"
 
 
+def call_overlay_name(symbol: str) -> str:
+    """The overlay of one stock's recomputed call (#527): `call.TCS`, spelled as the Analyse overlay is."""
+    return f"call.{symbol.upper().replace('&', '-and-')}"
+
+
 NEWS_DAYS_OVERLAY = "news-days"  # the overlay listing the days that have news; the client's `NEWS_DAYS_OVERLAY` (contract/src/keys)
 NEWS_LATEST_OVERLAY = "news-latest"  # the overlay of the latest news, rewritten every 15 minutes in market hours (#446); the client's `NEWS_LATEST_OVERLAY`
 
@@ -206,14 +211,15 @@ def publish_overlay(sink, name: str, body: dict) -> None:
     sink.put(overlay_key(name), _json(body))
 
 
-def publish_run(sink, run: str, screens: dict[str, dict], overlays: dict[str, dict] | None = None) -> None:
-    """Send a run's screens to the screen store, its overlays, then the run pointer last: a crash anywhere before the pointer
-    leaves the previous run live. `sink.put(key, json_text)` is the store's write (the signed door, or a fake in tests)."""
+def publish_run(sink, run: str, screens: dict[str, dict], overlays: dict[str, dict] | None = None, placed: dict[str, str] | None = None) -> None:
+    """Send the screens given to the screen store under `run`, its overlays, then the run pointer last: a crash anywhere before the pointer
+    leaves the previous run live. `placed` (screen name -> the run that holds its content now) goes into the pointer, so a screen that did not
+    change keeps its older address (#502). `sink.put(key, json_text)` is the store's write (the signed door, or a fake in tests)."""
     for name in sorted(screens):
         sink.put(screen_key(run, name), _json(screens[name]))
     for name in sorted(overlays or {}):
         publish_overlay(sink, name, overlays[name])
-    sink.put(RUN_POINTER, json.dumps({"run": run}))
+    sink.put(RUN_POINTER, json.dumps({"run": run, **({"screens": dict(sorted(placed.items()))} if placed else {})}))
 
 
 CLOCK_KEYS = frozenset({"ranked_at", "fade", "slow_fade"})  # what a news bundle holds only because of the moment it was built at
@@ -242,10 +248,13 @@ def _changed_overlays(store, builders) -> tuple[dict[str, dict], dict[str, str]]
     return changed, {**sent, **hashes}
 
 
-def publish_overlays(store, sink, overlay_builders) -> int:
+def publish_overlays(store, sink, overlay_builders, quota=None) -> int:
     """Write only the overlays the Jobs' builders make that changed, never a screen or the run pointer (the 15-minute news refresh, #446).
-    Each is remembered once written, so a crash leaves the unwritten ones for the next run. Returns how many it wrote."""
+    Each is remembered once written, so a crash leaves the unwritten ones for the next run. A `quota` guard (#515) that holds the publish
+    leaves them all for the next run. Returns how many it wrote."""
     overlays, remember = _changed_overlays(store, overlay_builders)
+    if overlays and quota and quota.check(len(overlays)):
+        return 0
     for name in sorted(overlays):
         publish_overlay(sink, name, overlays[name])
     if overlays:
@@ -253,9 +262,11 @@ def publish_overlays(store, sink, overlay_builders) -> int:
     return len(overlays)
 
 
-def publish_screens(store, sink, run: str, overlay_builders=()) -> bool:
+def publish_screens(store, sink, run: str, overlay_builders=(), quota=None) -> bool:
     """Publish the current screens as run `run` unless they are what the last published run held, and the overlays the Jobs' builders make
-    (`build(model) -> {name: body}`) when they changed: with the run, or alone when no screen changed. Returns whether it wrote."""
+    (`build(model) -> {name: body}`) when they changed: with the run, or alone when no screen changed. A screen whose content is what the last run
+    wrote is not written again; the run pointer lists the run that holds each screen (#502). A `quota` guard (#515) that holds the publish makes
+    it write and remember nothing, so the next run does all of it. Returns whether it wrote."""
     screens = current_screens(store)
     digest = hashlib.sha256(_canonical({n: s["hash"] for n, s in screens.items()})).hexdigest()
     sent = store.get(MODEL_TAG, SCREENS_SENT)
@@ -263,31 +274,47 @@ def publish_screens(store, sink, run: str, overlay_builders=()) -> bool:
         return False
     unchanged = bool(sent) and json.loads(sent)["hash"] == digest
     if unchanged:
-        return bool(publish_overlays(store, sink, overlay_builders))
+        return bool(publish_overlays(store, sink, overlay_builders, quota))
     overlays, remember = _changed_overlays(store, overlay_builders)
     prices = prices_overlay(store)
+    placed = json.loads(sent).get("screens", {}) if sent else {}  # screen name -> {hash, run} as last written
     marks = None
     if "today" in screens:  # marks are about stocks: no Today screen, no marks
         raw = store.get(MODEL_TAG, MARKS_STATE)
         marks = next_state(json.loads(raw) if raw else None, screens, run)
         screens = {**screens, "marks": marks_screen(marks, screens)}
     laid = {**({"prices": prices} if prices else {}), **overlays}
-    publish_run(sink, run, screens, laid or None)
+    changed = {n: sc for n, sc in screens.items() if placed.get(n, {}).get("hash") != sc["hash"]}  # an unchanged screen is not written again (#502)
+    where = {n: run if n in changed else placed[n]["run"] for n in screens}
+    if quota and quota.check(len(changed) + len(laid) + 1):  # the screens, the overlays and the run pointer
+        return False
+    publish_run(sink, run, changed, laid or None, where)
     if marks:
         store.put(MODEL_TAG, MARKS_STATE, json.dumps(marks, sort_keys=True).encode())
     if prices and "prices" not in overlays:  # this run's own prices (the last close) replaced any live quotes: those must go out again
         remember = {k: v for k, v in remember.items() if k != "prices"}
     if overlays or prices:
         store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(remember, sort_keys=True).encode())
-    store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": digest, "run": run}).encode())
+    store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": digest, "run": run, "screens": {n: {"hash": sc["hash"], "run": where[n]} for n, sc in screens.items()}}, sort_keys=True).encode())
     return True
+
+
+class CountingSink:
+    """A sink that writes nowhere and counts: a dry run's screen store (`writes` is what a real run would have written)."""
+
+    def __init__(self, run_id: str):
+        self.run_id, self.writes = run_id, 0
+
+    def put(self, key: str, body: str) -> None:
+        self.writes += 1
 
 
 class DoorSink:
     """The screen store's write, through the signed door; `run_id` names the run a platform run publishes."""
 
     def __init__(self, client, run_id: str):
-        self.client, self.run_id = client, run_id
+        self.client, self.run_id, self.writes = client, run_id, 0
 
     def put(self, key: str, body: str) -> None:
         self.client.put_screen(key, body)
+        self.writes += 1

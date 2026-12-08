@@ -19,5 +19,6 @@
   "results": { "group": "results", "privacy": "private", "environment": "none" },
   "analyse": { "group": "on_demand", "privacy": "public", "environment": "models" },
   "quotes": { "group": "quotes", "privacy": "public", "environment": "none" },
+  "recompute": { "group": "quotes", "privacy": "private", "environment": "none" },
   "documents": { "group": "on_demand", "privacy": "private", "environment": "none" }
 }

@@ -2,11 +2,12 @@
 
 import { findInSearch, type SearchRow } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { forwardRef, useEffect, useMemo, useState } from "react";
 import { useStarsLoaded, useWatch, watch } from "../panes/_kit/watch";
 import { useWords } from "../words";
 import { loadSearch } from "./loadSearch";
+import { searchTarget } from "./target";
 
 /** The words that say where an instrument is: an ETF, or a stock on an SME platform or only on BSE; nothing for an ordinary NSE stock or a fund. */
 function tag([, , , kind, board]: SearchRow): string | null {
@@ -19,6 +20,7 @@ function tag([, , , kind, board]: SearchRow): string | null {
 export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props, ref) {
   const t = useWords();
   const navigate = useNavigate();
+  const router = useRouter({ warn: false });
   const client = useQueryClient();
   // `list`: undefined while loading, null when the file cannot be read, else the published master rows.
   const [list, setList] = useState<SearchRow[] | null | undefined>(undefined);
@@ -40,9 +42,9 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
   const found = useMemo<SearchRow[]>(() => (list ? findInSearch(list, q, 8) : []), [q, list]);
   const open = (e: SearchRow) => {
     setQ("");
-    // A fund opens its own page (the Funds screen); a stock or an ETF opens by symbol.
-    if (e[3] === "fund") navigate({ to: "/funds", search: { f: e[1] } as never });
-    else navigate({ to: "/stock", search: { s: e[1] } as never });
+    // A tab with a stock list keeps the reader there and selects the stock in its pane; a fund opens the Funds screen.
+    const here = router?.state.location.pathname ?? window.location.pathname;
+    navigate(searchTarget(here, [e[3], e[1]]) as never);
   };
 
   return (

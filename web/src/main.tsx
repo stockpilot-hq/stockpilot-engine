@@ -29,7 +29,7 @@ const found = lazyPanes(
 );
 const byId = new Map(found.map((p) => [p.id, p]));
 // The rail order of the screens; any other pane found by folder follows, and `/` opens the first.
-const RAIL = ["today", "watchlist", "market", "ideas", "portfolio", "admin"];
+const RAIL = ["today", "watchlist", "market", "ideas", "admin"];
 const panes = [
   ...RAIL.flatMap((id) => byId.get(id) ?? []),
   ...found.filter((p) => !RAIL.includes(p.id)),

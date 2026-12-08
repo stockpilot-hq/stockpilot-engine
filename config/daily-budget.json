@@ -167,9 +167,9 @@
     },
     "model_read": {
       "platform": true,
-      "rows_read": 30,
-      "rows_written": 30,
-      "_why": "#447 (ADR 0028): the model reads at most 30 stocks a day (`DAILY_CAP`, Haiku), each through the Worker's answer gate: one cache lookup and one cache row, so 30 read and 30 written. Its `model_views` history is a release asset (a file a day), no other D1 row. #459: each stock's newest read goes into the stock shard screens as the `view` section (under 1.5 KB a stock, at most about 30 new reads a day, same shards, one KV write like every Job with a stock section), and `stock_list` rows gain the read's word, day and two-views mark (about 60 bytes on the stocks read, no extra read or write)",
+      "rows_read": 150,
+      "rows_written": 150,
+      "_why": "#447 (ADR 0028): the model reads every holding, watched stock and top 20 Idea each morning, plus triggered stocks, at most `RUN_CAP` (150) stocks a run (Haiku), each through the Worker's answer gate: one cache lookup and one cache row, so 150 read and 150 written at most (#517). Its `model_views` history is a release asset (a file a day), no other D1 row. #459: each stock's newest read goes into the stock shard screens as the `view` section (under 1.5 KB a stock, at most `RUN_CAP` new reads a run, same shards, one KV write like every Job with a stock section), and `stock_list` rows gain the read's word, day and two-views mark (about 60 bytes on the stocks read, no extra read or write)",
       "kv_writes": 1
     },
     "stock_list": {
@@ -200,6 +200,14 @@
       "kv_writes": 24,
       "_why": "#449: quotes.yml runs this Job every 15 minutes from 09:35 to 15:20 IST on weekdays (24 runs a day, GitHub Actions, about 5 minutes each, so about 120 minutes a day, free for a public repository). Yahoo's delayed quotes, 20 stocks a call and one call a second (about 130 calls a run), into the `quotes` model table (one row a stock, a release asset written only when the quotes changed: no D1 row) and the `prices` overlay (counted in `overlays`: one KV write a run, none when no quote changed). The kv_writes here are the Job's health report, one KV write a run (the Worker reads the line first: 24 KV reads, under 1% of the free day). Nothing reads production, no screen is built and no stock shard is loaded (`--refresh`). A run that gets under half the stocks fails and writes nothing, so the screens keep the last close and its date",
       "kv_reads": 24
+    },
+    "recompute": {
+      "platform": true,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_writes": 1,
+      "kv_reads": 24,
+      "_why": "#527: rides on quotes.yml after the `quotes` Job (24 runs a day in market hours). It reads the tracked list through the Worker's signed read (one `tracked` call, counted as `rows_read` there) and recomputes only tracked stocks that moved over 2% since their last forecast, at most `CAP` (25) a run; each is one `call.<SYMBOL>` overlay write (counted in `call`), none on a quiet quarter hour, and the quota guard holds them near the limit. Its `recompute` table is a release asset: no D1 row"
     },
     "corporate_actions": {
       "platform": true,
@@ -261,7 +269,7 @@
       "rows_read": 0,
       "rows_written": 0,
       "kv_writes": 200,
-      "_why": "#408, #409 (ADR 0020), #426: a platform run writes every screen it holds and then the run pointer through the signed `POST /api/screens/put`, one KV write each, only when a screen changed: 192 stock shards (`config/screens.json`) plus about 8 other screens and the pointer, so about 200 for the morning run (one run a day is planned; a rerun that changes a screen writes them all again, inside the free 1,000). Raising the shard count raises this line one for one. Overlay updates are in `overlays`"
+      "_why": "#408, #409 (ADR 0020), #426, #502, #515: a platform run writes through the signed `POST /api/screens/put`, one KV write each, only the screens whose content changed since the run before (the run pointer lists the run that holds each screen), then the run pointer: the first run of a day rewrites nearly every stock shard (192 shards, `config/screens.json`, their heads move daily) plus about 8 other screens and the pointer, so about 200; a rerun of identical data writes none (only a changed overlay), and a rerun that changes one screen writes that screen, the prices overlay and the pointer, about 3. Raising the shard count raises the first-run line one for one. Overlay updates are in `overlays`. Before writing, the publish reads today's KV writes from Cloudflare analytics and holds itself (the run stays green, its summary says `held: quota, resets in X h`) when today's writes plus the planned ones would pass 90% of the free 1,000"
     }
   },
   "overlays": {
@@ -273,6 +281,14 @@
       "kv_reads": 0,
       "kv_writes": 1,
       "_why": "#412: the latest price of every stock, written after the screens when a platform run changed them (the morning run, a rerun or two). #449: and by the 15-minute quotes run in market hours (at most 24 a day, none when no quote changed). Browsers poll it every 60 s while a screen is open (the `pointer` route, one KV read each): two open desktop tabs for a trading day are about 720 KV reads, under 1% of the free day"
+    },
+    "call": {
+      "per_day": 60,
+      "rows_read": 0,
+      "rows_written": 0,
+      "kv_reads": 0,
+      "kv_writes": 1,
+      "_why": "#527: one `call.<SYMBOL>` overlay per tracked stock recomputed after a move of over 2% since its last forecast, written once per recompute (the platform skips an unchanged bundle). A run recomputes at most 25 and a stock again only after another 2% move, so a wild day is a few dozen writes; the quota guard (#515) holds a publish that would pass 90% of the day. Read through the `pointer` route by an open stock pane (one KV read a minute, counted there)"
     },
     "news_day": {
       "per_day": 60,

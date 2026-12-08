@@ -64,7 +64,7 @@ export function FeedbackPane() {
       return qc.invalidateQueries({ queryKey: ["feedback"] });
     },
   });
-  const asks = list.data?.asks ?? [];
+  const asks = (list.data?.asks ?? []).filter((a) => !a.archived);
   const closed = (a: FeedbackAsk) => a.status === "done" || a.status === "not_planned";
   const shown = asks.filter((a) => f === "all" || (f === "done") === closed(a));
   return (

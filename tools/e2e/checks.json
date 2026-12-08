@@ -23,76 +23,77 @@
     {
       "screen": "market",
       "section": "indices",
-      "expect": [
-        "Nifty 50",
-        "25,648\\.50",
-        "20\\.89",
-        "3\\.15",
-        "1\\.33%",
-        "\\d+\\s.*\\d+\\s.*\\d+"
-      ],
-      "expect_bn": ["Nifty 50", "25,648\\.50", "সমাপনী"],
+      "expect": ["Nifty 50", "25,648\\.50", "Sorted by: biggest move first"],
+      "expect_bn": ["Nifty 50", "25,648\\.50", "সাজানো"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "as_of": true,
-      "requests": { "/api/screen/": 1 },
-      "max_open_ms": 1000
+      "as_of": false,
+      "_why": "#521: the market screen and the watchlist screen (the stock cards' price, move and call) are the two reads; the market alone opening once is checked in warmOpen",
+      "requests": {
+        "/api/screen/": 2
+      },
+      "max_open_ms": 1000,
+      "selector": "[data-pane=market-card]",
+      "click": "Market today|বাজার"
     },
     {
       "screen": "market",
       "section": "flows",
       "expect": [
-        "Institutional flows",
+        "Who bought and sold",
         "Foreign investors \\(FII\\)",
         "12,452",
         "12,909",
-        "[−-]456",
+        "[−-]Rs 456",
         "Indian funds \\(DII\\)",
         "16,147",
         "15,404",
-        "\\+743",
-        "Latest day: 4 Dec 2026"
+        "\\+Rs 743",
+        "Sorted by: larger net flow first"
       ],
-      "expect_bn": ["বড় প্রতিষ্ঠানের টাকার চলাচল", "12,452", "[−-]456", "\\+743", "সর্বশেষ দিন"],
-      "forbid": ["Later", "sample", "under maintenance", "No day of flows"],
+      "expect_bn": ["কারা কিনেছে", "12,452", "[−-]Rs 456|[−-]456", "সাজানো"],
+      "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "max_open_ms": 1000,
-      "_why": "#376: the raw-flows release holds no saved day, so the section is NSE's own latest answer (4 Dec), read live; history starts from the morning run"
+      "_why": "#376: the raw-flows release holds no saved day, so the section is NSE's own latest answer (4 Dec), read live; history starts from the morning run",
+      "selector": "[data-pane=market-card]",
+      "click": "Market today|বাজার"
     },
     {
       "screen": "market",
       "section": "movers",
       "expect": [
-        "Top gainers",
+        "Biggest movers",
         "Apollo Hospitals Enterprise Limited",
         "\\+3\\.03%",
-        "Top losers",
         "The Indian Hotels Company Limited",
         "−2\\.07%",
-        "1 crore"
+        "Sorted by: biggest percent move first"
       ],
-      "expect_bn": ["সবচেয়ে বেশি বেড়েছে", "Apollo Hospitals Enterprise Limited", "\\+3\\.03%"],
+      "expect_bn": ["সবচেয়ে বেশি ওঠা-নামা", "Apollo Hospitals Enterprise Limited", "\\+3\\.03%"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "as_of": true,
-      "max_open_ms": 1000
+      "as_of": false,
+      "max_open_ms": 1000,
+      "selector": "[data-pane=market-card]",
+      "click": "Market today|বাজার"
     },
     {
       "screen": "market",
       "section": "sector",
-      "_why": "#376: sector mood from the real sector indices of the 3 Dec close, strongest first; the 3 Dec file's own day change for Pharma and PSU Bank",
+      "_why": "#525: sectors from the real sector indices of the 3 Dec close, best day move first",
       "expect": [
-        "Sector mood",
+        "Sectors",
         "Nifty Pharma",
         "\\+0\\.94%",
         "Nifty PSU Bank",
         "[−-]1\\.76%",
-        "(Strong|Flat|Weak)",
-        "1 month",
-        "3 months"
+        "Sorted by: best to worst move today"
       ],
-      "expect_bn": ["সেক্টরের মেজাজ", "Nifty Pharma", "\\+0\\.94%", "(শক্তিশালী|স্থির|দুর্বল)", "৩ মাস"],
+      "expect_bn": ["সেক্টর", "Nifty Pharma", "\\+0\\.94%", "সাজানো"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "as_of": true,
-      "max_open_ms": 1000
+      "as_of": false,
+      "max_open_ms": 1000,
+      "selector": "[data-pane=market-card]",
+      "click": "Market today|বাজার"
     },
     {
       "screen": "today",
@@ -110,7 +111,9 @@
       "expect_bn": ["LT", "আপনার মোট শেয়ারের \\d+%", "ফিরতে প্রায় \\d+টি শেয়ার বিক্রি করুন", "2 ডিসে"],
       "forbid": ["Later", "sample", "under maintenance", "Nothing to do today", "Sell LT"],
       "as_of": false,
-      "requests": { "/api/owner-data": 1 },
+      "requests": {
+        "/api/owner-data": 1
+      },
       "max_open_ms": 1000
     },
     {
@@ -162,7 +165,81 @@
       "selector": "nav.rail:visible, nav.bar:visible",
       "expect": ["Today.*Watchlist.*Ideas.*Market & News"],
       "expect_bn": ["আজ.*ওয়াচলিস্ট.*আইডিয়া.*বাজার ও খবর"],
-      "forbid": ["Later", "sample", "under maintenance", "Worth following"],
+      "forbid": [
+        "Later",
+        "sample",
+        "under maintenance",
+        "Worth following",
+        "Portfolio",
+        "পোর্টফোলিও"
+      ],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "search-listed",
+      "_why": "#522: search keeps the Watchlist tab and opens a listed stock in the pane: its row is selected, the pane shows it; on a phone the pane is the full-screen view, on a desktop the list stays",
+      "search": "INFY",
+      "selector": "[data-pane=\"stock-head\"]",
+      "expect": ["INFY · NSE"],
+      "forbid": ["Later", "sample", "under maintenance", "Not in this list"],
+      "attrs": [
+        {
+          "selector": ".lrow[aria-current=\"true\"]",
+          "name": "data-id",
+          "expect": "^INFY$"
+        }
+      ],
+      "visible": {
+        "400px": [".sk-back"]
+      },
+      "hidden": {
+        "1440px": [".sk-back"]
+      },
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "watchlist",
+      "section": "search-unlisted",
+      "_why": "#522: a stock held but not on the Watchlist is shown in the pane with 'Not in this list · Add to watchlist', and no row is selected",
+      "search": "LT",
+      "selector": "[data-testid=not-in-list]",
+      "expect": ["Not in this list · Add to watchlist"],
+      "expect_bn": ["এই তালিকায় নেই · Watchlist-এ যোগ করুন"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "hidden": {
+        "1440px": [".lrow[aria-current=\"true\"]"]
+      },
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "ideas",
+      "section": "search-unlisted",
+      "_why": "#522: search on the Ideas tab keeps the tab; a held stock is never an idea, so it shows as not in this list",
+      "path": "/ideas",
+      "search": "TCS",
+      "selector": "[data-testid=not-in-list]",
+      "expect": ["Not in this list · Add to watchlist"],
+      "expect_bn": ["এই তালিকায় নেই · Watchlist-এ যোগ করুন"],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "max_open_ms": 1000
+    },
+    {
+      "screen": "stock",
+      "section": "desktop-redirect",
+      "_why": "#522: the full-screen stock view is for phones; a wider screen opening /stock lands in the Watchlist tab with the stock in its pane",
+      "path": "/stock?s=INFY",
+      "widths": [1440],
+      "selector": "[data-pane=\"stock-head\"]",
+      "expect": ["INFY · NSE"],
+      "attrs": [
+        {
+          "selector": ".lrow[aria-current=\"true\"]",
+          "name": "data-id",
+          "expect": "^INFY$"
+        }
+      ],
+      "forbid": ["Later", "sample", "under maintenance"],
       "max_open_ms": 1000
     },
     {
@@ -178,17 +255,17 @@
     {
       "screen": "watchlist",
       "section": "stock-head",
-      "_why": "#411: the stock pane opens from one stored screen (its shard), no per-section reads. #375: the top row (the stock starred last) is pre-selected and its header is the real last close and day move",
-      "widths": [1440],
-      "expect": ["Reliance Industries Limited", "RELIANCE · NSE", "₹1,336", "[−-]1\\.0%", "3 Dec"],
-      "expect_bn": ["Reliance Industries Limited", "RELIANCE · NSE", "₹1,336", "3 ডিসে"],
+      "_why": "#411: the stock pane opens from one stored screen (its shard), no per-section reads. #375: the top row is pre-selected and its header is the real last close and day move. #524: the list is A-Z, so the top row is Infosys",
+      "expect": ["Infosys Limited", "INFY · NSE", "₹1,152", "[−-]0\\.4%", "3 Dec"],
+      "expect_bn": ["Infosys Limited", "INFY · NSE", "₹1,152", "3 ডিসে"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "requests": {
         "/api/owner-data": 1,
         "/api/screen/": 2
       },
-      "max_open_ms": 1000
+      "max_open_ms": 1000,
+      "widths": [1440]
     },
     {
       "screen": "watchlist",
@@ -497,10 +574,10 @@
     {
       "screen": "watchlist",
       "section": "stock-call",
-      "_why": "#377: the call section of the pre-selected stock. The recordings hold 30 stocks over 394 days, too thin for v2's walk-forward fit (300 training rows, a year of closes before the first start day), so the call says so and claims no chance, range or levels. It gains them when the 20-year history is loaded.",
+      "_why": "#377: the call section of the pre-selected stock. The recordings hold 30 stocks over 394 days, too thin for v2's walk-forward fit (300 training rows, a year of closes before the first start day), so the call says so and claims no chance, range or levels. It gains them when the 20-year history is loaded. #526: a stock with no view shows the 'No view yet' box and its reason, not the call's dated note.",
       "widths": [1440],
-      "expect": ["We do not have enough price history to give a view yet\\.", "Call made on 3 Dec"],
-      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "কল করা হয়েছে 3 ডিসে"],
+      "expect": ["We do not have enough price history to give a view yet\\.", "No view yet"],
+      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "এখনও কোনো মত নেই"],
       "forbid": [
         "Later",
         "sample",
@@ -515,10 +592,10 @@
     {
       "screen": "watchlist",
       "section": "stock-call",
-      "_why": "#377: picking another row changes the call beside the chart",
+      "_why": "#377: picking another row changes the call beside the chart #526: a stock with no view shows the 'No view yet' box and its reason, not the call's dated note.",
       "pick": "TCS",
-      "expect": ["We do not have enough price history to give a view yet\\.", "Call made on 3 Dec"],
-      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "কল করা হয়েছে 3 ডিসে"],
+      "expect": ["We do not have enough price history to give a view yet\\.", "No view yet"],
+      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "এখনও কোনো মত নেই"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "max_open_ms": 1000
@@ -561,31 +638,16 @@
     {
       "screen": "market",
       "section": "news",
-      "_why": "#380 and #386: news tiles from the recorded Google News and publisher feeds (two publishers refused the recorder): newest story first with its source, a story with a picture, and the stocks Haiku tagged (the fake model tags each stock a headline names, with its impact line in both languages). Stories run to 5 Dec: the world feeds were recorded a day after the Indian ones (#445).",
+      "_why": "#525: the news list from the recorded feeds: one card per stock held or watched, then India and World ranked strongest first, each saying its order. Stories run to 5 Dec: the world feeds were recorded a day after the Indian ones (#445).",
       "expect": [
         "Latest stories",
         "Stories up to 5 Dec 2026\\.",
         "AI breakthrough rattles Bitcoin",
-        "Mint",
         "Looking to buy defence stocks\\?",
-        "Hindustan Aeronautics Limited",
-        "Bharat Electronics Limited",
-        "Good for it",
-        "Fixed fake-model answer\\."
+        "Sorted by: strongest story first"
       ],
-      "expect_bn": [
-        "সর্বশেষ খবর",
-        "পর্যন্ত খবর",
-        "AI breakthrough rattles Bitcoin",
-        "Hindustan Aeronautics Limited",
-        "ভালো খবর",
-        "নির্দিষ্ট নকল উত্তর"
-      ],
+      "expect_bn": ["সর্বশেষ খবর", "পর্যন্ত খবর", "AI breakthrough rattles Bitcoin", "সাজানো"],
       "forbid": ["Later", "sample", "under maintenance"],
-      "visible": {
-        "1440px": ["[data-pane=news] img.mk-simg"],
-        "400px": ["[data-pane=news] img.mk-simg"]
-      },
       "as_of": true,
       "max_open_ms": 1000
     },
@@ -623,12 +685,14 @@
     {
       "screen": "watchlist",
       "section": "stock-news-absent",
-      "_why": "#380: no recorded story names Reliance (the top row), so its pane has no news section at all, title included",
+      "_why": "#380/#526: no recorded story names Reliance, so its pane keeps the news section with one line saying so",
       "selector": "[data-testid=stock-detail]",
       "widths": [1440],
-      "expect": ["Reliance Industries Limited"],
-      "forbid": ["In the news", "Later", "sample", "under maintenance"],
-      "max_open_ms": 1000
+      "expect": ["Reliance Industries Limited", "No news about this stock today\\."],
+      "forbid": ["Later", "sample", "under maintenance"],
+      "max_open_ms": 1000,
+      "pick": "RELIANCE",
+      "expect_bn": ["Reliance Industries Limited", "আজ এই শেয়ার নিয়ে কোনো খবর নেই"]
     },
     {
       "screen": "watchlist",
@@ -708,14 +772,14 @@
     {
       "screen": "stock",
       "section": "stock-results-absent",
-      "_why": "#382: HCL Technologies is on the master list but outside the stocks the recorder followed, so no filing of it was read and it has no price Part either: its page has no results section at all, title included",
+      "_why": "#382/#526: HCL Technologies is on the master list but outside the stocks the recorder followed, so no filing of it was read: its results section says so in one line",
       "selector": "[data-testid=stock-detail]",
       "widths": [1440],
-      "expect": ["We do not know this stock"],
-      "forbid": ["Quarterly results", "Revenue was", "Later", "sample", "under maintenance"],
+      "expect": ["We do not know this stock", "No results filed yet\\."],
+      "forbid": ["Revenue was", "Later", "sample", "under maintenance"],
       "max_open_ms": 1000,
       "path": "/stock?s=HCLTECH",
-      "expect_bn": ["আমরা চিনি না"]
+      "expect_bn": ["আমরা চিনি না", "এখনও কোনো ফল জমা পড়েনি"]
     },
     {
       "screen": "ideas",
@@ -742,7 +806,9 @@
       ],
       "forbid": ["Later", "sample", "under maintenance", "Closest to a buy", "Worth following"],
       "as_of": true,
-      "requests": { "/api/owner-data": 1 },
+      "requests": {
+        "/api/owner-data": 1
+      },
       "max_open_ms": 1000
     },
     {

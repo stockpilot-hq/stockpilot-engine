@@ -1,137 +1,102 @@
-// The numbers that size the stock up: market value, the 52-week bar, delivery, our ranking and price against profit.
-// Each figure carries its own date. Absent, title and all, while the stock has none of them (a small stock often has none).
-import type { StockEntry } from "@stockpilot/contract";
-import { money, shortDay } from "../../format";
+// The key numbers (N2): a three-column grid of the rows that have data, each a label, a bar of the mark against its usual range and a
+// right-aligned value. What we do not have is one muted line per block, never a blank row. Hovering a row says what it means.
+import { useState } from "react";
 import { Bannered } from "../../panekit";
 import { fill } from "../../panekit/freshness";
 import { priceNow, usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
 import { Sec } from "../_kit/ui";
-import { rangePosition } from "./figures";
+import { type Block, markAt, numberBlocks, type Row, zoneOf } from "./numbersgrid";
 import { atClose, Section } from "./Section";
-import { useStockEntry } from "./useStockEntry";
 
-const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
-
-/** True when the card has something to say. */
-export const hasNumbers = (e: StockEntry | undefined) =>
-  Boolean(e?.numbers || e?.rank || e?.results?.valuation || e?.head?.delivery_pct != null);
-
-function Figure({
-  testid,
-  label,
-  children,
-  date,
-}: {
-  testid: string;
-  label: string;
-  children: React.ReactNode;
-  date: string;
-}) {
+function RangeBar({ row }: { row: Row }) {
+  const b = row.bar;
+  if (!b) return <span className="rbw" />;
+  const zone = zoneOf(b);
   return (
-    <div className="sk-num" data-testid={testid}>
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-      <p className="note">{date}</p>
+    <span className="rbw">
+      <span className="rb">
+        {zone ? (
+          <i className="z" style={{ left: `${zone.left}%`, width: `${zone.width}%` }} />
+        ) : null}
+        <i
+          className="m"
+          data-testid={row.key === "range" ? "stock-range-marker" : undefined}
+          style={{ left: `${markAt(b).toFixed(0)}%` }}
+        />
+      </span>
+    </span>
+  );
+}
+
+function BlockView({ b, onMean }: { b: Block; onMean: (text: string | null) => void }) {
+  const t = useWords();
+  return (
+    <div className="kb" data-testid={`numbers-${b.id}`}>
+      <h4>{b.title}</h4>
+      {b.rows.map((r) => (
+        // A button, so a keyboard reader can focus a row and hear its meaning as a mouse reader sees it.
+        <button
+          type="button"
+          key={r.key}
+          className="kr"
+          onMouseEnter={() => onMean(`${r.label}. ${r.mean}`)}
+          onMouseLeave={() => onMean(null)}
+          onFocus={() => onMean(`${r.label}. ${r.mean}`)}
+          onBlur={() => onMean(null)}
+        >
+          <span className="lb">{r.label}</span>
+          <RangeBar row={r} />
+          <span className="vv num">{r.value}</span>
+        </button>
+      ))}
+      {b.missing.length ? (
+        <p className="kmiss">{fill(t("stock.g.missing"), { list: b.missing.join(", ") })}</p>
+      ) : null}
     </div>
   );
 }
 
-function Card({ symbol, e }: { symbol: string; e: StockEntry }) {
+function Grid({ symbol }: { symbol: string }) {
   const t = useWords();
   const prices = usePrices();
-  const n = e.numbers;
-  const price = e.head ? priceNow(e.head, symbol, prices).close : null;
-  const readOn = n
-    ? fill(t(n.stale ? "stock.n.older" : "stock.n.asOf"), { day: dayYear(n.as_of) })
-    : "";
-  const val = e.results?.valuation;
+  const [mean, setMean] = useState<string | null>(null);
   return (
-    <dl className="sk-nums" data-testid="stock-numbers">
-      {n?.market_cap_cr != null ? (
-        <Figure testid="stock-cap" label={t("stock.n.cap")} date={readOn}>
-          <b className="num">
-            {fill(t("stock.n.capV"), {
-              v: n.market_cap_cr.toLocaleString("en-IN", { maximumFractionDigits: 0 }),
-            })}
-          </b>
-        </Figure>
-      ) : null}
-      {n?.week52 ? (
-        <Figure testid="stock-range" label={t("stock.n.range")} date={readOn}>
-          <div className="sk-range">
-            <div className="sk-bar">
-              {price != null ? (
-                <span
-                  className="sk-mark"
-                  data-testid="stock-range-marker"
-                  style={{
-                    left: `${rangePosition(n.week52.low, n.week52.high, price).toFixed(0)}%`,
-                  }}
-                />
-              ) : null}
+    <Section
+      bare
+      id="stock-numbers"
+      title={t("stock.numbersH")}
+      symbol={symbol}
+      updatedAt={(e) => (e?.head ? atClose(e.head.as_of) : null)}
+      windowHours={72}
+    >
+      {(e) => {
+        const price = e?.head ? priceNow(e.head, symbol, prices).close : null;
+        return (
+          <div data-testid="numbers-grid">
+            <p className="kleg">{t("stock.g.legend")}</p>
+            <div className="nk3">
+              {numberBlocks(e, price, t).map((b) => (
+                <BlockView key={b.id} b={b} onMean={setMean} />
+              ))}
             </div>
-            <p className="sk-ends num">
-              <span>{fill(t("stock.n.rangeLow"), { v: money(n.week52.low) })}</span>
-              <span>{fill(t("stock.n.rangeHigh"), { v: money(n.week52.high) })}</span>
+            <p className="kmean" data-testid="numbers-meaning" aria-live="polite">
+              {mean ?? t("stock.g.hover")}
             </p>
           </div>
-        </Figure>
-      ) : null}
-      {e.head?.delivery_pct != null ? (
-        <Figure
-          testid="stock-delivery"
-          label={t("stock.n.deliveryH")}
-          date={fill(t("stock.n.asOf"), { day: dayYear(e.head.as_of) })}
-        >
-          {fill(t("stock.n.delivery"), { p: e.head.delivery_pct.toFixed(0) })}
-        </Figure>
-      ) : null}
-      {e.rank ? (
-        <Figure
-          testid="stock-rank"
-          label={t("stock.n.rankH")}
-          date={fill(t("stock.n.asOf"), { day: dayYear(e.rank.as_of) })}
-        >
-          {fill(t("stock.n.rank"), { n: String(e.rank.rank), of: String(e.rank.of) })}
-        </Figure>
-      ) : null}
-      {val ? (
-        <Figure
-          testid="stock-pe"
-          label={t("stock.n.peH")}
-          date={fill(t("stock.n.asOf"), { day: dayYear(val.price_on) })}
-        >
-          {fill(t("stock.n.pe"), { pe: val.pe.toFixed(0) })}
-        </Figure>
-      ) : null}
-    </dl>
-  );
-}
-
-function Numbers({ symbol }: { symbol: string }) {
-  const t = useWords();
-  if (!hasNumbers(useStockEntry(symbol))) return null;
-  return (
-    <Sec icon="facts" title={t("stock.numbersH")} sub={t("stock.numbersP")}>
-      <Section
-        bare
-        id="stock-numbers"
-        title={t("stock.numbersH")}
-        symbol={symbol}
-        updatedAt={(e) => (e?.head ? atClose(e.head.as_of) : null)}
-        windowHours={72}
-      >
-        {(e) => (e && hasNumbers(e) ? <Card symbol={symbol} e={e} /> : null)}
-      </Section>
-    </Sec>
+        );
+      }}
+    </Section>
   );
 }
 
 export function NumbersSection({ symbol }: { symbol: string }) {
+  const t = useWords();
   return (
     <Bannered screen="stock" section="numbers" quiet>
-      <Numbers symbol={symbol} />
+      <Sec icon="facts" title={t("stock.numbersH")} sub={t("stock.numbersP")}>
+        <Grid symbol={symbol} />
+      </Sec>
     </Bannered>
   );
 }

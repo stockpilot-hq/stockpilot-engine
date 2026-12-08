@@ -150,20 +150,34 @@ export type NewsDay = z.infer<typeof NewsDay>;
 export const NewsLatest = MarketNews;
 export type NewsLatest = z.infer<typeof NewsLatest>;
 
+/** A stock's call recomputed during market hours (#527, named by `callOverlayName`): the `stock.call` section's shape with `at`, the IST time of
+ *  the quote it was made at. The stock pane lays it over the shard's call when its `as_of` is a later day than the shard's. */
+export const CallOverlay = StockCall.extend({ at: IstTime });
+export type CallOverlay = z.infer<typeof CallOverlay>;
+
 /** The shapes the Jobs' overlays are checked against in Python (`pnpm gen` writes each as `overlay.<name>.schema.json`). */
 export const OVERLAY_SHAPES = {
   prices: PricesOverlay,
   news_days: NewsDays,
   news_day: NewsDay,
   news_latest: NewsLatest,
+  call: CallOverlay,
 } as const satisfies Record<string, z.ZodType>;
 
 /** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run stored. The stock pane reads it from here and nowhere else (#448). */
 export const AnalyseOverlay = AnalyseStored;
 export type AnalyseOverlay = AnalyseStored;
 
-export const RunPointer = z.object({ run: z.string().min(1) });
+/** The run pointer: the newest publish, and per screen the run whose address holds its content now. A publish writes only the screens that
+ *  changed (#502), so an unchanged one stays where an older run put it; a pointer without the list (before #502) holds every screen at `run`. */
+export const RunPointer = z.object({
+  run: z.string().min(1),
+  screens: z.record(z.string(), z.string().min(1)).optional(),
+});
 export type RunPointer = z.infer<typeof RunPointer>;
+/** The run to ask for screen `name`: the one the pointer lists for it, else the pointer's own run. */
+export const screenRun = (pointer: RunPointer, name: string): string =>
+  pointer.screens?.[name] ?? pointer.run;
 export const RUN_POINTER_PATH = "/api/pointer/run";
 
 /** What the browser needs to turn a shared screen into this owner's view: the watchlist, the stocks held now (summed over accounts), the

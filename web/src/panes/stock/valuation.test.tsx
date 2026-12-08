@@ -115,12 +115,12 @@ describe("valuation card", () => {
     expect(screen.getByTestId("stock-valuation-sector").textContent).toContain("Cheaper than most");
   });
 
-  it("is absent, title and all, when the stock has no valuation", async () => {
+  it("says in one line that the stock has no valuation", async () => {
     show({});
     await screen.findByText("Demo Ltd");
     await screen.findByText("Demo Ltd");
-    expect(screen.queryByTestId("stock-valuation")).toBeNull();
-    expect(screen.queryByText("Is the price fair?")).toBeNull();
+    expect(await screen.findByTestId("stock-valuation-none")).toBeTruthy();
+    expect(screen.getByText("Is the price fair?")).toBeTruthy();
   });
 
   it("an older read says so", async () => {
@@ -157,11 +157,11 @@ describe("promoter holding card", () => {
     expect(screen.queryByTestId("stock-promoters-line")).toBeNull();
   });
 
-  it("is absent while the exchange has no filing for the stock", async () => {
+  it("says in one line that the exchange has no filing for the stock", async () => {
     show({});
     await screen.findByText("Demo Ltd");
-    expect(screen.queryByTestId("stock-promoters")).toBeNull();
-    expect(screen.queryByText("Promoter holding")).toBeNull();
+    expect(await screen.findByTestId("stock-promoters-none")).toBeTruthy();
+    expect(screen.getByText("Promoter holding", { selector: "h3" })).toBeTruthy();
   });
 
   it("speaks Bengali as well", async () => {

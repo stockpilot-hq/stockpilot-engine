@@ -83,15 +83,22 @@ def seeded(real_run, tmp_path):
     return store, isins
 
 
-def read(store):
+def read(store, tracked=None, token=True, notes=None):
     mp = pytest.MonkeyPatch()
-    mp.setattr(model_read, "asker", lambda: fake.answer)
+    mp.setattr(model_read, "asker", (lambda: fake.answer) if token else _no_token)
+    mp.setattr(model_read, "tracked", lambda master: tracked)
     try:
         reports = run([Job.from_module("model_read", model_read)], releases=store, env=REAL_ENV, start=REAL_START, end=DAY)
     finally:
         mp.undo()
     assert all(r.ok for r in reports), [r.error for r in reports]
+    if notes is not None:
+        notes.extend(str(v) for r in reports for k, v in r.notes.items() if k == "model_read")
     return read_table(store, "model_views")
+
+
+def _no_token():
+    raise NoModelToken("none")
 
 
 def test_the_job_reads_the_stocks_whose_verdict_changed_and_keeps_the_view_dated(seeded):
@@ -105,9 +112,9 @@ def test_the_job_reads_the_stocks_whose_verdict_changed_and_keeps_the_view_dated
 
 def test_the_daily_cap_holds_and_a_rerun_the_same_day_asks_for_nothing_more(seeded, monkeypatch):
     store, isins = seeded
-    monkeypatch.setattr(model_read, "DAILY_CAP", 1)
+    monkeypatch.setattr(model_read, "RUN_CAP", 1)
     first = read(store)
-    assert len(first) == 1 and first[0]["isin"] in (isins[0], isins[2]) and first[0]["tier"] == "action"  # one of the two stocks whose verdict changed
+    assert len(first) == 1 and first[0]["isin"] in (isins[0], isins[2]) and first[0]["tier"] in ("daily", "action")  # one of the two stocks whose verdict changed
     assert read(store) == first
 
 
@@ -133,3 +140,22 @@ def test_the_models_latest_read_goes_into_the_stocks_shard_dated_with_the_two_vi
     assert "evidence" not in body["reasons"][0]
     shards = [s for k, s in current_screens(store).items() if k.startswith("stock-")]
     assert any(e.get("view", {}).get("as_of") == DAY for s in shards for e in s["body"]["stocks"].values())
+
+
+def test_every_tracked_stock_is_read_each_morning_though_nothing_happened_to_it(seeded):
+    store, isins = seeded
+    views = {v["isin"]: v for v in read(store, tracked={isins[1]})}
+    assert isins[1] in views and views[isins[1]]["tier"] == "daily" and views[isins[1]]["triggers"] == ""
+    assert {isins[0], isins[2]} <= set(views)  # the triggered stocks are still read
+
+
+def test_an_untracked_stock_with_no_trigger_is_not_read(seeded):
+    store, isins = seeded
+    assert isins[1] not in {v["isin"] for v in read(store, tracked=set())}
+
+
+def test_a_run_with_no_token_reads_nothing_and_says_how_many_it_would_have_read(seeded):
+    store, isins = seeded
+    notes = []
+    assert read(store, tracked={isins[1]}, token=False, notes=notes) == []
+    assert any("would read 3 stocks" in n for n in notes), notes
