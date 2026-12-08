@@ -9,26 +9,16 @@ vi.mock("./generated/registry", () => ({
   version: "test",
 }));
 
-import {
-  inMarketHours,
-  inResultsSeason,
-  runScheduled,
-  SCHEDULE,
-  WORKER_OWNS_MARKET_HOURS,
-} from "./cron";
+import { inMarketHours, inResultsSeason, runScheduled, SCHEDULE } from "./cron";
 
 const at = (iso: string) => Date.parse(iso); // iso in UTC
 const cronOf = (group: string) => SCHEDULE.find((e) => e.group === group)?.cron ?? "";
 
-async function fire(group: string, utc: string, opts?: { ownsMarketHours?: boolean }) {
+async function fire(group: string, utc: string) {
   const github = fakeGithub();
-  await runScheduled({ cron: cronOf(group), scheduledTime: at(utc) }, github, opts);
+  await runScheduled({ cron: cronOf(group), scheduledTime: at(utc) }, github);
   return github.dispatched;
 }
-
-it("the Worker owns the market-hours runs: GitHub's schedule lines are gone (#549)", () => {
-  expect(WORKER_OWNS_MARKET_HOURS).toBe(true);
-});
 
 /** Every firing of a Cloudflare cron string (minute and hour fields: star, step, list, range) on one UTC day, as "HH:MM". */
 function firings(cron: string): string[] {
@@ -125,18 +115,15 @@ it("market hours are 09:30 to 15:30 IST, Monday to Friday", () => {
   expect(inMarketHours(new Date("2026-12-12T05:00:00Z"))).toBe(false); // Saturday
 });
 
-it("news and quotes are dispatched only in market hours, once the Worker owns them", async () => {
-  const on = { ownsMarketHours: true };
-  expect((await fire("news", "2026-12-08T05:00:00Z", on)).map((d) => d.workflow)).toEqual([
-    "news.yml",
-  ]);
-  expect((await fire("quotes", "2026-12-08T05:05:00Z", on)).map((d) => d.workflow)).toEqual([
+it("news and quotes are dispatched by the Worker in market hours only", async () => {
+  expect((await fire("news", "2026-12-08T05:00:00Z")).map((d) => d.workflow)).toEqual(["news.yml"]);
+  expect((await fire("quotes", "2026-12-08T05:05:00Z")).map((d) => d.workflow)).toEqual([
     "quotes.yml",
   ]);
   for (const g of ["news", "quotes"]) {
-    expect(await fire(g, "2026-12-08T11:00:00Z", on)).toEqual([]); // 16:30 IST
-    expect(await fire(g, "2026-12-08T02:00:00Z", on)).toEqual([]); // 07:30 IST
-    expect(await fire(g, "2026-12-12T05:00:00Z", on)).toEqual([]); // Saturday
+    expect(await fire(g, "2026-12-08T11:00:00Z")).toEqual([]); // 16:30 IST
+    expect(await fire(g, "2026-12-08T02:00:00Z")).toEqual([]); // 07:30 IST
+    expect(await fire(g, "2026-12-12T05:00:00Z")).toEqual([]); // Saturday
   }
 });
 

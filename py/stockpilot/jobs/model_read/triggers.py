@@ -8,12 +8,12 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from stockpilot.jobs.rank import TOP
+from stockpilot.platform.calls_history import NO_VIEW
 
 IDEAS_TOP = TOP  # the Ideas list holds the top candidates of the rank
 IDEAS_MARGIN = 10  # "about to enter": this many places below the list
 NEWS_DAYS = 2  # a story, filing or result is new for this many days, the day itself included
 READ_TOP = 20  # the first this many Ideas are read every morning, whatever happened to them
-NO_VIEW = "No view yet"
 TIERS = ("daily", "action", "ideas", "changed")  # "daily": a tracked stock or a top Idea; one word for both, so the public record never says which stocks are held or watched
 LEVELS = ("up_at", "down_at", "sell_at_once_at", "could_rise_to")
 

@@ -4,10 +4,12 @@ Later tickets add their checks to `problems`."""
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import date, timedelta
 
 from stockpilot.jobs.prices_nse import STOCK_SERIES
 
+from .calls_history import NO_VIEW
 from .publish import ModelReader, table_years
 from .screens import _canonical, current_screens
 
@@ -24,7 +26,6 @@ YAHOO_TABLE = "prices_yahoo"  # (isin, date, adj_close): Yahoo's adjusted closes
 CROSS_TOLERANCE = 0.03  # how far Yahoo's adjusted close may sit from ours, both anchored on the newest day both hold
 CROSS_NAMED = 5  # stocks named in the cross-check's sentence
 MIN_VERDICT_SHARE = 0.5  # the share of stocks whose call is a real verdict (not "No view yet") below which a run fails: a stock too new to score is a few in a hundred, not half
-NO_VIEW = "No view yet"
 MIN_IDEAS = 20  # the Ideas screen's candidates before the client filter (the browser shows 20 to 30 once held stocks are out)
 
 
@@ -62,30 +63,29 @@ def few_ideas(screens: dict) -> list[str]:
 LIST_SCREENS = ("today", "watchlist")  # the screens that carry the public stock list (`stock_list`), whose rows hold the call word
 
 
+def _tally(verdicts) -> dict[str, int]:
+    """Verdict words counted: the one counter both the shards and the list screens use."""
+    return dict(Counter(verdicts))
+
+
 def verdict_counts(screens: dict) -> dict[str, int]:
     """The stock shards' calls counted by verdict word (`Buy`, `Watch`, ..., `No view yet`)."""
-    counts: dict[str, int] = {}
-    for name, screen in screens.items():
-        for entry in screen["body"].get("stocks", {}).values() if name.startswith("stock-") else ():
-            verdict = (entry.get("call") or {}).get("verdict")
-            if verdict:
-                counts[verdict] = counts.get(verdict, 0) + 1
-    return counts
+    calls = (
+        (entry.get("call") or {}).get("verdict")
+        for name, screen in screens.items() if name.startswith("stock-")
+        for entry in screen["body"].get("stocks", {}).values()
+    )
+    return _tally(v for v in calls if v)
 
 
 def list_verdict_counts(screens: dict) -> dict[str, int]:
     """The list screens' rows counted by verdict word; a row with no call counts as `No view yet`. Each list screen holds the same stocks, so the
     one with the most rows is counted, and a screen not built yet adds nothing."""
-    best: dict[str, int] = {}
-    for name in LIST_SCREENS:
-        rows = screens.get(name, {}).get("body", {}).get("sections", {}).get("stocks", {}).get("stocks", [])
-        counts: dict[str, int] = {}
-        for r in rows:
-            verdict = r.get("verdict") or NO_VIEW
-            counts[verdict] = counts.get(verdict, 0) + 1
-        if sum(counts.values()) > sum(best.values()):
-            best = counts
-    return best
+    counted = (
+        _tally(r.get("verdict") or NO_VIEW for r in screens.get(name, {}).get("body", {}).get("sections", {}).get("stocks", {}).get("stocks", []))
+        for name in LIST_SCREENS
+    )
+    return max(counted, key=lambda c: sum(c.values()), default={})
 
 
 MIN_PANEL = 1000  # fewer stocks with a call than this and the share is not judged (recordings hold 30)

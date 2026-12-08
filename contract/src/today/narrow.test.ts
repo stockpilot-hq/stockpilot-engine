@@ -132,7 +132,7 @@ describe("narrowScreen", () => {
     expect(s.news?.stories.map((x) => (x as { id: string }).id)).toEqual(["s1"]);
   });
 
-  it("keeps only the marks of stocks this owner has", () => {
+  it("keeps only the marks of stocks this owner tracks", () => {
     const mark = (isin: string, symbol: string) => ({
       isin,
       symbol,
@@ -150,14 +150,20 @@ describe("narrowScreen", () => {
         sections: {
           changes: {
             as_of: "2026-12-03",
-            items: [mark("INE000A00001", "AAA"), mark("INE000D00004", "DDD")],
+            items: [
+              mark("INE000A00001", "AAA"),
+              mark("INE000B00002", "BBB"),
+              mark("INE000C00003", "CCC"),
+              mark("INE000D00004", "DDD"),
+            ],
           },
         },
       },
     };
+    // Tracked is held or watched: a hidden stock (CCC) is not tracked, so its marks stay out of the changed count.
     expect(
       narrowScreen("marks", marks, owner).body.sections.changes.items.map((m) => m.symbol),
-    ).toEqual(["AAA"]);
+    ).toEqual(["AAA", "BBB"]);
   });
 
   it("changes nothing in the screen it was given", () => {

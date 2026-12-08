@@ -4,12 +4,6 @@
 import type { GithubBot } from "../../adapters/src/github";
 import { ENGINE_REPO } from "./dispatch";
 
-/**
- * Who starts the news and quotes refreshes: the Worker (#549). GitHub's own `schedule:` lines hardly fire, so news.yml and quotes.yml have none
- * (a test and `tools/gates/workflow_triggers.py` keep it so); both are dispatched in market hours only, by the entries below.
- */
-export const WORKER_OWNS_MARKET_HOURS = true;
-
 const IST_MS = 5.5 * 3600 * 1000;
 /** The date as IST wall-clock fields (read with the UTC getters). */
 const ist = (at: Date) => new Date(at.getTime() + IST_MS);
@@ -55,7 +49,7 @@ type Entry = {
   /** Cloudflare cron (UTC). */
   cron: string;
   /** Whether a firing at this time should dispatch. */
-  due: (at: Date, ownsMarketHours: boolean) => boolean;
+  due: (at: Date) => boolean;
 };
 
 export const SCHEDULE: readonly Entry[] = [
@@ -68,18 +62,19 @@ export const SCHEDULE: readonly Entry[] = [
     cron: "30 11 * * *",
     due: (at) => inResultsSeason(at) || isSaturday(at),
   },
-  // Market hours: 09:30 to 15:15 IST, every 15 minutes, weekdays; dispatched by the Worker, in market hours only.
+  // Market hours: 09:30 to 15:15 IST, every 15 minutes, weekdays. The Worker starts news and quotes (GitHub's own `schedule:` lines hardly fire, so
+  // news.yml and quotes.yml have none: a test and `tools/gates/workflow_triggers.py` keep it so), in market hours only.
   {
     group: "news",
     workflow: "news.yml",
     cron: "*/15 4-9 * * 1-5",
-    due: (at, owns) => owns && inMarketHours(at),
+    due: inMarketHours,
   },
   {
     group: "quotes",
     workflow: "quotes.yml",
     cron: "5,20,35,50 4-9 * * 1-5",
-    due: (at, owns) => owns && inMarketHours(at),
+    due: inMarketHours,
   },
 ];
 
@@ -87,11 +82,10 @@ export const SCHEDULE: readonly Entry[] = [
 export async function runScheduled(
   event: { cron: string; scheduledTime: number },
   github: GithubBot,
-  opts: { ownsMarketHours?: boolean } = {},
 ): Promise<void> {
   const at = new Date(event.scheduledTime);
   const entry = SCHEDULE.find((e) => e.cron === event.cron);
-  if (!entry || !entry.due(at, opts.ownsMarketHours ?? WORKER_OWNS_MARKET_HOURS)) return;
+  if (!entry || !entry.due(at)) return;
   await github.dispatchWorkflow({
     repo: ENGINE_REPO,
     workflow: entry.workflow,

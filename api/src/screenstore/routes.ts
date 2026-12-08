@@ -91,7 +91,7 @@ export function screenStoreApp(ctx: Ctx) {
       readOwner(ctx, personOf(c)),
     ]);
     if (screen === null) return c.json({ error: "not published yet" }, 404);
-    return c.json(narrowScreen(name, screen as never, owner), 200, {
+    return c.json(narrowScreen(name, screen, owner), 200, {
       "cache-control": "private, no-cache",
     });
   });

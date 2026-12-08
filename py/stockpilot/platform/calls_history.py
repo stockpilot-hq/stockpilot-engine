@@ -23,11 +23,16 @@ NO_VIEW = "No view yet"  # the verdict of a stock the forecast had too little fo
 MODEL_VERSION = "stock_call-1"  # D1 rows keep the version they were made with
 
 CALLS = Output(
-    table="calls", key=("date", "isin", "symbol", "exchange", "kind", "horizon_days"), by_date=True, unmade=lambda r: r["verdict"] == NO_VIEW,    columns={"date": "date", "isin": "string", "symbol": "string", "exchange": "string", "kind": "string", "horizon_days": "int64",
+    table="calls",
+    key=("date", "isin", "symbol", "exchange", "kind", "horizon_days"),
+    by_date=True,
+    unmade=lambda r: r["verdict"] == NO_VIEW,
+    columns={"date": "date", "isin": "string", "symbol": "string", "exchange": "string", "kind": "string", "horizon_days": "int64",
              "verdict": "string", "chance": "float64", "base_cases": "int64", "base_rate": "float64", "sell_line": "float64",
              "buy_line": "float64", "could_rise_to": "float64", "would_buy_at": "float64", "sell_at_once_at": "float64",
              "limited": "int64", "sentences_json": "string", "similar_n": "int64", "similar_beat": "int64", "model_version": "string",
-             "low": "float64", "likely": "float64", "high": "float64", "up_at": "float64", "down_at": "float64", "rank": "int64", "of": "int64", "score": "float64"})
+             "low": "float64", "likely": "float64", "high": "float64", "up_at": "float64", "down_at": "float64", "rank": "int64", "of": "int64",
+             "score": "float64"})
 SCORES = Output(
     table="call_scores", key=("call_id",), by_date=True,  # the file's date is the day the call was scored
     columns={"date": "date", "call_id": "string", "isin": "string", "beat": "int64", "stock_ret": "float64", "nifty_ret": "float64",
