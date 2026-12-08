@@ -1,5 +1,6 @@
 """Test helpers: bulk-insert rows through a DataFrame, because DuckDB inserts one at a time are slow."""
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -59,3 +60,41 @@ def screen(store, key):
     from stockpilot.platform.screens import current_screens
 
     return current_screens(store)[key]
+
+
+X1_WINDOW = re.compile(r"corporates-financial-results\?index=equities&period=Quarterly&from_date=(\d\d-\d\d-\d{4})&to_date=(\d\d-\d\d-\d{4})$")
+X1_OF = "https://www.nseindia.in/api/corporates-financial-results?index=equities&symbol={symbol}&period=Quarterly"
+
+
+def real_transport():
+    """The real recordings as a transport, plus the whole-market date-range answers of the old results index (#536). The recorder asked that index one
+    stock at a time, so a range answer is made here from the recorded stocks' answers: every filing whose day (the broadcast day, else the quarter's
+    end) falls in the window. Everything else is replayed as recorded."""
+    from datetime import datetime
+
+    from stockpilot.platform.client import Request, Response, replay_transport
+
+    inner = replay_transport(REAL)
+
+    def dmy(text):
+        return datetime.strptime(text, "%d-%m-%Y").date()
+
+    def day(row):
+        for key, fmt in (("broadCastDate", "%d-%b-%Y %H:%M:%S"), ("toDate", "%d-%b-%Y")):
+            if row.get(key):
+                return datetime.strptime(row[key].strip().title(), fmt).date()
+        return None
+
+    def answer(req):
+        m = X1_WINDOW.search(req.url)
+        if not m:
+            return inner(req)
+        lo, hi = dmy(m.group(1)), dmy(m.group(2))
+        rows = []
+        for symbol in REAL_SYMBOLS:
+            res = inner(Request(X1_OF.format(symbol=symbol)))
+            doc = json.loads(res.body) if res.status == 200 else []
+            rows += [r for r in (doc if isinstance(doc, list) else doc.get("data", [])) if (d := day(r)) and lo <= d <= hi]
+        return Response(200, json.dumps(rows).encode())
+
+    return answer

@@ -5,7 +5,7 @@ import pytest
 @pytest.fixture(scope="session")
 def real_run(tmp_path_factory):
     """The platform Jobs run once over the whole recorded window on the real recordings: (releases, reports by Job name)."""
-    from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS
+    from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS, real_transport
 
     from stockpilot.jobs import events, flows, indices, master, movers, prices_nse, rank, results, stock_chart
     from stockpilot.platform import Job, run
@@ -13,7 +13,7 @@ def real_run(tmp_path_factory):
 
     store = DirReleases(tmp_path_factory.mktemp("real_run"))
     mods = dict(prices_nse=prices_nse, master=master, indices=indices, events=events, flows=flows, movers=movers, stock_chart=stock_chart, rank=rank, results=results)
-    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END, symbols=REAL_SYMBOLS)
+    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env={}, start=REAL_START, end=REAL_END, symbols=REAL_SYMBOLS, sleep=lambda s: None, transport=real_transport())  # the recordings plus the old index's date-range answers made from them (helpers.real_transport)
     return store, {r.name: r for r in reports}
 
 

@@ -71,6 +71,12 @@ class Source:
     # request) and returns a Session. The client signs in once, rides the Session on every request and signs in again after a 401. The raw layer
     # keeps the Item's url without the Session, so a stored file's name never holds a crumb.
     signin: Callable[[Callable[..., object]], Session] | None = None
+    # A whole-market source (its answers hold every stock, asked by date range) in a Job that takes its stocks in batches (`symbol_batch`): asked on
+    # the run's first batch only, its answers then ride along to every later batch instead of being fetched again. #536
+    held: bool = False
+    # `follow(fetched, window, symbols)` also gets the stocks of this batch (or the run), so a source that follows links out of whole-market answers
+    # fetches only the files of the stocks asked for. #536
+    scoped: bool = False
 
     @property
     def per_stock(self) -> bool:
@@ -81,7 +87,7 @@ class Source:
         if self.last_day and window.start > self.last_day:
             return []
         if self.follow:
-            got = self.follow(fetched or {}, window)
+            got = self.follow(fetched or {}, window, list(symbols)) if self.scoped else self.follow(fetched or {}, window)
         elif self.symbol_urls:
             got = [i for s in symbols for i in self.symbol_urls(s, window)]
         elif self.batch_urls:
