@@ -46,6 +46,8 @@ class Yahoo:
         self.batches: list[list[str]] = []
 
     def __call__(self, req: Request) -> Response:
+        if "fc.yahoo.com" in req.url:
+            return Response(404, b"", {"set-cookie": "A3=cookie; Domain=.yahoo.com"})
         if "finance.yahoo.com/quote/" in req.url:
             return Response(200, b"<html></html>", {"set-cookie": "A3=cookie; Domain=.yahoo.com"})
         if req.url.endswith("/v1/test/getcrumb"):
@@ -227,11 +229,11 @@ def test_a_run_that_got_no_quote_says_why_yahoo_refused(store):
 
     class NoCookie(Yahoo):
         def __call__(self, req):
-            return Response(200, b"<html></html>") if "finance.yahoo.com/quote/" in req.url else super().__call__(req)
+            return Response(200, b"<html></html>") if "yahoo.com/quote/" in req.url or "fc.yahoo.com" in req.url else super().__call__(req)
 
     rep = go(store, NoCookie(everyone(names)))
     assert not rep.ok and "no quote came back" in rep.error
-    assert rep.error.endswith("the source refused: 3x sign-in failed: no cookie")  # one count a call asked: 3 batches
+    assert rep.error.endswith("the source refused: 3x sign-in failed: no cookie (HTTP 200, HTTP 200)")  # one count a call asked: 3 batches
 
 
 def test_a_throttled_run_with_no_quote_names_the_429(store):
