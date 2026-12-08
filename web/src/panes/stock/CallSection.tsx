@@ -115,7 +115,9 @@ export function CallSection({ symbol }: { symbol: string }) {
           id="stock-call"
           title={t("stock.ourView")}
           symbol={symbol}
-          updatedAt={(e) => (e?.call ? atClose(e.call.as_of) : null)}
+          updatedAt={(e) =>
+            e?.call ? ((e.call as { at?: string }).at ?? atClose(e.call.as_of)) : null
+          }
           windowHours={72}
         >
           {(e) =>

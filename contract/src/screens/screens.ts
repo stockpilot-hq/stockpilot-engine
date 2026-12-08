@@ -150,12 +150,18 @@ export type NewsDay = z.infer<typeof NewsDay>;
 export const NewsLatest = MarketNews;
 export type NewsLatest = z.infer<typeof NewsLatest>;
 
+/** A stock's call recomputed during market hours (#527, named by `callOverlayName`): the `stock.call` section's shape with `at`, the IST time of
+ *  the quote it was made at. The stock pane lays it over the shard's call when its `as_of` is a later day than the shard's. */
+export const CallOverlay = StockCall.extend({ at: IstTime });
+export type CallOverlay = z.infer<typeof CallOverlay>;
+
 /** The shapes the Jobs' overlays are checked against in Python (`pnpm gen` writes each as `overlay.<name>.schema.json`). */
 export const OVERLAY_SHAPES = {
   prices: PricesOverlay,
   news_days: NewsDays,
   news_day: NewsDay,
   news_latest: NewsLatest,
+  call: CallOverlay,
 } as const satisfies Record<string, z.ZodType>;
 
 /** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run stored. The stock pane reads it from here and nowhere else (#448). */

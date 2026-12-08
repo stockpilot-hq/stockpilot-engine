@@ -730,6 +730,39 @@ describe("overlays", () => {
     expect((await screen.findByTestId("chart")).getAttribute("data-last")).toBe("2026-11-28 103");
   });
 
+  const recomputed = (over: Record<string, unknown>) => ({
+    "/api/pointer/overlay/call.DEMO": {
+      ...callPart({}).body,
+      as_of: "2026-11-28",
+      at: "2026-11-28T11:45:00+05:30",
+      verdict: "Sell",
+      chance: 0.21,
+      ...over,
+    },
+  });
+
+  it("a recomputed call of a later day is laid over the shard's call, with no reload of the screen", async () => {
+    serve({ ...withScreen, ...recomputed({}) });
+    show();
+    await waitFor(() => expect(screen.getByTestId("stock-call").textContent).toContain("21%"));
+    expect(screen.getByTestId("stock-call").textContent).toContain("Sell");
+    expect(screen.getByTestId("stock-call").textContent).not.toContain("63%");
+    const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
+    expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(1);
+  });
+
+  it("a recomputed call of the shard's own day or older is ignored: the morning run is the later word", async () => {
+    serve({ ...withScreen, ...recomputed({ as_of: "2026-11-27" }) });
+    show();
+    await waitFor(() => expect(screen.getByTestId("stock-call").textContent).toContain("63%"));
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.map(([u]) => String(u))).toContain(
+        "/api/pointer/overlay/call.DEMO",
+      ),
+    );
+    expect(screen.getByTestId("stock-call").textContent).not.toContain("21%");
+  });
+
   it("without a prices overlay the screen's own price stands", async () => {
     serve(withScreen);
     show();

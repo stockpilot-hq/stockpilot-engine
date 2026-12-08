@@ -67,8 +67,34 @@ def _with_a_year(panel: method.Panel) -> int:
     return int((np.isfinite(last).sum(axis=0) >= method.MIN_HISTORY).sum())
 
 
+def with_live(panel: method.Panel, live: dict[str, float], day: str) -> method.Panel:
+    """The panel with the day `day` added (or replaced, when its last day already is `day`): every stock's close carried forward, the stocks
+    in `live` at their live price, the Nifty and the traded values carried forward. The forecast then reads the day as it stands now."""
+    keep = len(panel.dates) - (1 if panel.dates[-1] == day else 0)
+    close, value = panel.close[:keep], panel.value[:keep]
+    row = close[-1].copy()
+    for symbol, price in live.items():
+        if symbol in panel.symbols:
+            row[panel.symbols.index(symbol)] = price
+    return method.Panel([*panel.dates[:keep], day], panel.symbols, np.vstack([close, row]), np.vstack([value, value[-1]]),
+                        np.append(panel.bench[:keep], panel.bench[keep - 1]))
+
+
 def _call(model) -> dict[str, dict]:
+    return _bodies(panel_of(model))
+
+
+def calls_for(model, symbols: Iterable[str], live: dict[str, float] | None = None, day: str | None = None) -> dict[str, dict]:
+    """The partial `stock_call` (#527): the call of only `symbols`, the method fitted as in the morning on the whole panel. With `live` (symbol -> price)
+    and its `day`, the panel first gets that day at those prices, so the call follows the day's move; without, it is the morning call."""
     panel = panel_of(model)
+    if live and panel.symbols:
+        panel = with_live(panel, live, day or panel.dates[-1])
+    wanted = set(symbols)
+    return _bodies(panel, wanted)
+
+
+def _bodies(panel: method.Panel, only: set[str] | None = None) -> dict[str, dict]:
     if not panel.symbols:
         return {}
     as_of = panel.dates[-1]
@@ -84,6 +110,8 @@ def _call(model) -> dict[str, dict]:
         raise RuntimeError(problem)
     out = {}
     for symbol in panel.symbols:
+        if only is not None and symbol not in only:
+            continue
         body = calls.no_view(symbol, as_of)
         if symbol in f.stocks:
             chance, band = f.stocks[symbol]

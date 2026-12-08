@@ -60,6 +60,11 @@ def analyse_overlay_name(symbol: str) -> str:
     return f"analyse.{symbol.upper().replace('&', '-and-')}"
 
 
+def call_overlay_name(symbol: str) -> str:
+    """The overlay of one stock's recomputed call (#527): `call.TCS`, spelled as the Analyse overlay is."""
+    return f"call.{symbol.upper().replace('&', '-and-')}"
+
+
 NEWS_DAYS_OVERLAY = "news-days"  # the overlay listing the days that have news; the client's `NEWS_DAYS_OVERLAY` (contract/src/keys)
 NEWS_LATEST_OVERLAY = "news-latest"  # the overlay of the latest news, rewritten every 15 minutes in market hours (#446); the client's `NEWS_LATEST_OVERLAY`
 

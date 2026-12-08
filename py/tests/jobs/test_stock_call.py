@@ -300,3 +300,22 @@ def test_two_consecutive_runs_leave_two_dates_of_calls_from_stock_call_and_rank(
         assert sum(r["kind"] == "forecast" for r in today) == 30 and sum(r["kind"] == "rank" for r in today) > 0
         assert all(r["isin"].startswith("IN") for r in today)
     assert {c["date"] for c in calls_history.scorecard(store)} == {before, REAL_END}
+
+
+# -- the partial call (#527): the same method, run for a list of stocks at a live price
+
+def test_a_partial_call_gives_only_the_listed_stocks_the_same_method_at_the_live_price(thin, recorded):
+    whole = stock_call.SECTIONS[0].build(recorded[1])
+    scored = sorted(s for s, b in whole.items() if b["verdict"] != "No view yet")[:2]
+    price = whole[scored[0]]["likely"]
+    part = stock_call.calls_for(recorded[1], scored, live={scored[0]: price * 0.9}, day="2026-12-04")
+    assert set(part) == set(scored)
+    assert part[scored[0]]["as_of"] == "2026-12-04" and part[scored[1]]["as_of"] == "2026-12-04"  # the live day is the call's day
+    assert part[scored[0]]["low"] != whole[scored[0]]["low"]  # the range moved with the price
+    assert part[scored[1]]["chance"] is not None and part[scored[1]]["symbol"] == scored[1]
+
+
+def test_a_partial_call_with_no_live_price_is_the_morning_call(thin, recorded):
+    whole = stock_call.SECTIONS[0].build(recorded[1])
+    some = sorted(whole)[:3]
+    assert stock_call.calls_for(recorded[1], some) == {s: whole[s] for s in some}

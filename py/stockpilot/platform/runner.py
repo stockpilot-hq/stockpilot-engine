@@ -108,6 +108,15 @@ class _Fetch:
         return fan_out(lambda i: self.one(source, i, runner), items, workers)
 
 
+class Tables(dict):
+    """The model tables handed to a Job's `transform` and `also` ({table: rows or Arrow table}), and `model`, the reader of the whole store for a Job that
+    loads a long table only when it needs it (`recompute` runs the forecast only when a stock is due)."""
+
+    def __init__(self, tables, model):
+        super().__init__(tables)
+        self.model = model
+
+
 def _order(jobs: list[Job]) -> list[Job]:
     names = {j.name for j in jobs}
     done: list[Job] = []
@@ -251,7 +260,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         rep.coverage = got / planned if planned else 1.0
         if ctx["leg"]:
             return _finish(rep, t0)
-        tables = {t: read_table(ctx["store"], t) for t in job.reads}
+        tables = Tables({t: read_table(ctx["store"], t) for t in job.reads}, ModelReader(ctx["store"]))
         tables.update({t: ModelReader(ctx["store"]).table(t, list(cols), since=_since(end, job.arrow_days.get(t))) for t, cols in job.arrow_reads.items()})
         rows = job.transform(raw, tables) if (job.reads or job.arrow_reads) else job.transform(raw)
         rep.rows_read = len(rows)

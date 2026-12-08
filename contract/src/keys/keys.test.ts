@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyseOverlayName,
+  callOverlayName,
   isPointerKey,
   isScreenKey,
   NEWS_DAYS_OVERLAY,
@@ -20,6 +21,7 @@ const make: Record<string, (a: string, b: string) => string> = {
   runPointer: () => RUN_POINTER_KEY,
   overlay: (name) => overlayPointerKey(name),
   analyseOverlay: (symbol) => overlayPointerKey(analyseOverlayName(symbol)),
+  callOverlay: (symbol) => overlayPointerKey(callOverlayName(symbol)),
   newsDayOverlay: (day) => overlayPointerKey(newsDayOverlayName(day)),
   newsDaysOverlay: () => overlayPointerKey(NEWS_DAYS_OVERLAY),
   newsLatestOverlay: () => overlayPointerKey(NEWS_LATEST_OVERLAY),

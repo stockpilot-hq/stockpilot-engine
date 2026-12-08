@@ -34,6 +34,10 @@ export const NEWS_DAYS_OVERLAY = "news-days";
 export const NEWS_LATEST_OVERLAY = "news-latest";
 export const newsDayOverlayName = (day: string) => `news.${day}`;
 
+/** The recomputed call of one stock (#527): `call.TCS`, the same spelling as the Analyse overlay's. */
+export const callOverlayName = (symbol: string) =>
+  `call.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
+
 /** The Analyse overlay of one stock: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`). */
 export const analyseOverlayName = (symbol: string) =>
   `analyse.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
