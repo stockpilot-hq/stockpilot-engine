@@ -93,49 +93,7 @@
   color: var(--mark-ink);
 }
 
-/* Events: what companies filed in the last three days. */
 .td-wrap {
   display: grid;
   gap: var(--sp-4);
-}
-.td-evlist {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--sp-3);
-}
-.td-ev {
-  display: grid;
-  gap: var(--sp-1);
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.td-ev p {
-  margin: 0;
-}
-
-/* The market line under the calls' headline. */
-.td-market {
-  margin: 0;
-}
-.td-market p {
-  margin: 0;
-}
-
-/* in the news: one row for each held or watched stock a story names */
-.td-newslist {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--sp-3);
-}
-.td-news {
-  display: grid;
-  gap: var(--sp-1);
-}
-.td-news p {
-  margin: 0;
 }
