@@ -4,8 +4,7 @@ import { shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
-import { Sec } from "../_kit/ui";
-import { atClose, Section } from "./Section";
+import { atClose, Section, Titled } from "./Section";
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
 const crore = (v: number | null, t: (k: string) => string) =>
@@ -15,7 +14,7 @@ function Results({ symbol }: { symbol: string }) {
   const t = useWords();
   const lang = getLang();
   return (
-    <Sec icon="facts" title={t("stock.resultsH")} sub={t("stock.resultsP")}>
+    <Titled title={t("stock.resultsH")}>
       <Section
         bare
         id="stock-results"
@@ -76,7 +75,7 @@ function Results({ symbol }: { symbol: string }) {
           );
         }}
       </Section>
-    </Sec>
+    </Titled>
   );
 }
 

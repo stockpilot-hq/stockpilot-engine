@@ -4,7 +4,7 @@ import { type HoldingsResponse, screenRoutes } from "@stockpilot/contract";
 import { money, pct } from "../../format";
 import { Bannered, Pane } from "../../panekit";
 import { useWords } from "../../words";
-import { Sec } from "../_kit/ui";
+import { Titled } from "./Section";
 import { useStockEntry } from "./useStockEntry";
 
 export function holdingOf(rows: HoldingsResponse["holdings"], symbol: string) {
@@ -73,7 +73,7 @@ export function HoldingSection({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
     <Bannered screen="stock" section="holding" quiet>
-      <Sec icon="hold" title={t("stock.yourHold")}>
+      <Titled title={t("stock.yourHold")}>
         <Pane<HoldingsResponse>
           bare
           id="stock-holding"
@@ -89,7 +89,7 @@ export function HoldingSection({ symbol }: { symbol: string }) {
         >
           {(d) => <HoldingBody symbol={symbol} rows={d.holdings} />}
         </Pane>
-      </Sec>
+      </Titled>
     </Bannered>
   );
 }

@@ -29,3 +29,13 @@ export function Section({ symbol, children, updatedAt, isEmpty, ...rest }: Secti
     </Pane>
   );
 }
+
+/** A titled block of the pane: a 15px title, then its body. No icon tile, no sub-line (RULES 22). */
+export function Titled({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="sk-sec">
+      <h3>{title}</h3>
+      {children}
+    </section>
+  );
+}

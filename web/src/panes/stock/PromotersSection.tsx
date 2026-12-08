@@ -5,8 +5,7 @@ import { shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
-import { Sec } from "../_kit/ui";
-import { atClose, Section } from "./Section";
+import { atClose, Section, Titled } from "./Section";
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
 const W = 240;
@@ -79,7 +78,7 @@ function Card({ p }: { p: StockPromoters }) {
 function Promoters({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
-    <Sec icon="facts" title={t("stock.promotersH")} sub={t("stock.promotersP")}>
+    <Titled title={t("stock.promotersH")}>
       <Section
         bare
         id="stock-promoters-pane"
@@ -98,7 +97,7 @@ function Promoters({ symbol }: { symbol: string }) {
           )
         }
       </Section>
-    </Sec>
+    </Titled>
   );
 }
 

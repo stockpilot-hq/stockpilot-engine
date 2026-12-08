@@ -8,9 +8,9 @@ export type Ohlc = {
   volume: number;
 };
 export type Point = { time: string; value: number };
-export type RangeId = "1M" | "3M" | "6M" | "1Y" | "5Y" | "All";
-/** DESIGN.md ranges. 5D and 1W were dropped: on daily prices they looked the same. */
-export const RANGES: RangeId[] = ["1M", "3M", "6M", "1Y", "5Y", "All"];
+export type RangeId = "1M" | "6M" | "1Y" | "5Y";
+/** The approved ranges (RULES 21). 5D and 1W were dropped: on daily prices they looked the same. */
+export const RANGES: RangeId[] = ["1M", "6M", "1Y", "5Y"];
 
 const parse = (s: string) => new Date(`${s}T00:00:00Z`);
 export const addDays = (s: string, n: number) => {
@@ -22,7 +22,6 @@ const isWeekday = (s: string) => parse(s).getUTCDay() % 6 !== 0;
 
 const BACK: Record<string, [number, number]> = {
   "1M": [0, 1],
-  "3M": [0, 3],
   "6M": [0, 6],
   "1Y": [1, 0],
   "5Y": [5, 0],
@@ -65,26 +64,24 @@ export type BandPoint = {
 };
 /** The three-month horizon, in trading days: the forecast is drawn to here and no further. */
 export const HORIZON_DAYS = 63;
-/** The published calls (one row a horizon) as the chart's two-node call: one month and the three-month horizon. The rows
- * carry the low and high levels only, so the middle of each range is the half-way point and the 1-month node is read off the
- * 3-month one by the square-root-of-time rule. Null when the 3-month row is missing or a level is. */
-export function callFromViews(
-  rows: { horizon_days: number; could_rise_to: number | null; sell_at_once_at: number | null }[],
+/** The stock's call (its three-month price range: the 10th, 50th and 90th percentile) as the chart's two-node call: one month and the
+ * three-month horizon. The call carries the three-month range only, so the 1-month node is read off it by the square-root-of-time
+ * rule. A call with no likely price takes the middle of the range, and one outside the range is held inside it. Null when the range is
+ * missing or upside down. The same body "Our view" reads, so the cone and the words come from one source. */
+export function callFromCall(
+  c: { low: number | null; likely: number | null; high: number | null },
   lastClose: number,
 ): Call | null {
-  const a = rows.find((r) => r.horizon_days === HORIZON_DAYS);
-  if (!a) return null;
-  const lo3 = a.sell_at_once_at ?? 0;
-  const hi3 = a.could_rise_to ?? 0;
+  const lo3 = c.low ?? 0;
+  const hi3 = c.high ?? 0;
   if (!(lo3 > 0 && hi3 > 0 && lo3 <= hi3)) return null;
+  const mid3 = Math.min(hi3, Math.max(lo3, c.likely ?? (lo3 + hi3) / 2));
   const k = Math.sqrt(30 / 91);
-  const lo1 = lastClose + (lo3 - lastClose) * k;
-  const hi1 = lastClose + (hi3 - lastClose) * k;
-  const mid = (lo: number, hi: number) => (lo + hi) / 2;
+  const at1 = (v: number) => lastClose + (v - lastClose) * k;
   return {
-    low: [lo1, lo3],
-    likely: [mid(lo1, hi1), mid(lo3, hi3)],
-    high: [hi1, hi3],
+    low: [at1(lo3), lo3],
+    likely: [at1(mid3), mid3],
+    high: [at1(hi3), hi3],
   };
 }
 const HZ: [number, number][] = [
