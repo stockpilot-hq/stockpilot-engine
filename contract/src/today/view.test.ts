@@ -228,6 +228,7 @@ describe("what Today says for one owner", () => {
           as_of: "2026-12-03",
           missing_days: [],
           breadth: { advances: 1, declines: 1, unchanged: 0 },
+          week52: null,
           indices: [
             {
               name: "Nifty 50",
@@ -236,6 +237,7 @@ describe("what Today says for one owner", () => {
               pe: null,
               pb: null,
               div_yield: null,
+              trend: [],
             },
           ],
         },
