@@ -51,13 +51,19 @@ it("dispatches the weekly workflow on a Saturday (IST) and not on other days", a
 it("runs results daily in a results season and weekly (Saturday) otherwise", async () => {
   expect(inResultsSeason(new Date("2026-05-12T06:00:00Z"))).toBe(true);
   expect(inResultsSeason(new Date("2026-03-20T06:00:00Z"))).toBe(false);
-  expect((await fire("results", "2026-11-03T01:00:00Z")).map((d) => d.workflow)).toEqual([
+  expect((await fire("results", "2026-11-03T11:30:00Z")).map((d) => d.workflow)).toEqual([
     "results.yml",
   ]); // Tuesday, in season
-  expect(await fire("results", "2026-12-08T01:00:00Z")).toEqual([]); // Tuesday, off season
-  expect((await fire("results", "2026-12-12T01:00:00Z")).map((d) => d.workflow)).toEqual([
+  expect(await fire("results", "2026-12-08T11:30:00Z")).toEqual([]); // Tuesday, off season
+  expect((await fire("results", "2026-12-12T11:30:00Z")).map((d) => d.workflow)).toEqual([
     "results.yml",
   ]); // Saturday, off season
+});
+
+it("the results run is after the 15:30 IST close, so it sees the day's filings (story 16)", () => {
+  const [minute, hour] = cronOf("results").split(" ").map(Number);
+  const ist = (hour * 60 + minute + 330) % 1440;
+  expect(ist).toBeGreaterThan(15 * 60 + 30);
 });
 
 it("market hours are 09:30 to 15:30 IST, Monday to Friday", () => {

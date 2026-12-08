@@ -62,11 +62,11 @@ type Entry = {
 export const SCHEDULE: readonly Entry[] = [
   { group: "morning", workflow: "morning.yml", cron: "10 2 * * *", due: () => true }, // 07:40 IST daily
   { group: "weekly", workflow: "weekly.yml", cron: "30 0 * * 6", due: isSaturday }, // Saturday 06:00 IST
-  // Daily at 06:30 IST: runs every day in a results season, otherwise only on Saturday.
+  // Daily at 17:00 IST, after the 15:30 close (story 16): runs every day in a results season, otherwise only on Saturday.
   {
     group: "results",
     workflow: "results.yml",
-    cron: "0 1 * * *",
+    cron: "30 11 * * *",
     due: (at) => inResultsSeason(at) || isSaturday(at),
   },
   // Market hours: 09:30 to 15:15 IST, every 15 minutes, weekdays; dispatched only once the Worker owns them.

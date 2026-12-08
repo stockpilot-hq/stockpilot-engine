@@ -1,4 +1,4 @@
-# The results run (v4 #518): dispatched by the Worker's cron (06:30 IST daily in a results season, Saturday otherwise; `api/src/cron.ts` is the one schedule), never by a GitHub `schedule:`.
+# The results run (v4 #518): dispatched by the Worker's cron (17:00 IST (11:30 UTC, after the 15:30 close) daily in a results season, Saturday otherwise; `api/src/cron.ts` is the one schedule), never by a GitHub `schedule:`.
 # It runs the `results` group of config/jobs.json and sends its payloads through the signed ingest door (its filings are the owner's private data: the run prints counts only). By hand it takes no input.
 # One platform run, built like morning.yml: the shared `model-writes` lock (ADR 0021), never cancelling. It needs no model token (no `models`
 # environment) and never reads production (no curl, no status or check call).
