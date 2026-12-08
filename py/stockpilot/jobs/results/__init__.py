@@ -15,6 +15,8 @@ The indexes are rolling answers read afresh each run, so they are `private` (not
 would fill a release in a day). An XBRL file never changes once filed, so it is kept under the day its quarter ended and read from
 the raw layer on every later run. About 100,000 XBRL files for the whole market, split over releases by year and part (a release
 holds at most 900 files). `x1` ends at the quarter of December 2024, so a run that starts later never asks it.
+A run that cannot finish all stocks in its time box stops between batches of `SYMBOL_BATCH` stocks, keeps the raw files and rows of the batches done, and
+the next run continues after the last of them; the watermarks move only when the pass over every stock is complete.
 Read for rules only: v2's valuation module (price over the sum of four quarters' EPS), never imported."""
 import json
 from collections import defaultdict
@@ -37,6 +39,7 @@ FIRST_DAY = "2012-01-01"  # XBRL results begin in 2012 (the report names the ear
 X1_LAST_DAY = "2024-12-31"  # the old index stops at the December 2024 quarter; the integrated filing carries on from 2025
 LOOKBACK_DAYS = 730  # the integrated-filing index is asked for at least this far back from the run's end
 MAX_PAGES = 10
+SYMBOL_BATCH = 50  # stocks per batch (platform `symbol_batch`): the first full run is hours of paced requests (two index calls a stock, about 100,000 XBRL files), so each batch is published and the next run continues from the cursor
 XBRL_POLICY = Policy(min_interval=0.1, retries=3, backoff=2.0, breaker=5, headers=NSE_POLICY.headers,
                      reject=lambda r: "not an XBRL file" if b"<" not in r.body[:200] else None)  # NSE: at most about 10 requests a second per runner
 

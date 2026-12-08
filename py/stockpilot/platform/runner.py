@@ -204,9 +204,63 @@ def _complete_through(outcomes: list[_Outcome], end: str) -> str | None:
     return last
 
 
+BUDGET_USE = 0.95  # a batched Job starts no batch it expects to end past this share of its time box (the time box itself stays the backstop)
+
+
+def _batches(symbols: list[str], size: int | None, cursor: str | None) -> list[list[str]]:
+    """The stocks of one pass in batches of `size`, after the stock the last unfinished pass reached (a cursor past the end starts afresh)."""
+    if not size:
+        return [symbols]
+    left = [s for s in symbols if cursor is None or s > cursor] or symbols
+    return [left[i:i + size] for i in range(0, len(left), size)] or [[]]
+
+
+def _fetch(job: Job, ctx, f: _Fetch, rep: JobReport, symbols: list[str], end: str, wm: Watermarks):
+    """One pass of every source of `job` over `symbols`: the raw files by source, how many were planned and got, and how far each source
+    is complete (None when its first file was refused: the watermark must not move)."""
+    legs, workers = ctx["legs"], ctx["workers"]
+    raw: dict[str, list[Raw]] = {}
+    planned = got = 0
+    through: dict[str, str | None] = {}
+    for name, source in job.sources.items():
+        window = _window(source, name, ctx["start"], end, wm, _history_from(job, source, ctx["store"], end))
+        items = source.items(window, symbols, raw)
+        outcomes: list[_Outcome] = []
+        retry: list[tuple[int, Item]] = []
+        if ctx["leg"]:  # one matrix leg: fetch its share into the raw layer and stop; the merge run does the rest
+            i, n = ctx["leg"]
+            # a source that follows links is already this leg's share: the links come from the answers this leg fetched
+            mine = f.pass_over(name, items if source.follow else leg_items(items, i, n), f"leg{i}", workers)
+            raw[name] = sorted((o.raw for o in mine if o.raw), key=lambda r: (r.day, r.url))
+            rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day, o.refused) for o in mine if o.gap]
+            planned += len(mine)
+            got += sum(1 for o in mine if o.raw)
+            _note_earliest(rep, name, mine)
+            continue
+        for leg in range(legs):
+            for o in f.pass_over(name, leg_items(items, leg, legs), ctx["runner"] or f"leg{leg}", workers):
+                if o.refused and legs > 1:
+                    retry.append((leg, o.item))
+                else:
+                    outcomes.append(o)
+        for leg, item in retry:  # a refused request goes to another runner (the next leg's client)
+            outcomes.append(f.one(name, item, f"leg{(leg + 1) % legs}"))
+        planned += len(items)
+        kept = [o.raw for o in outcomes if o.raw]
+        got += len(kept)
+        _note_earliest(rep, name, outcomes)
+        rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day, o.refused) for o in outcomes if o.gap]
+        raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
+        day = _complete_through(outcomes, end)
+        if day and source.fills_today and day >= end:
+            day = (date.fromisoformat(end) - timedelta(days=1)).isoformat()
+        through[name] = day or None
+    return raw, planned, got, through
+
+
 def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) -> JobReport:
     rep = JobReport(job.name)
-    t0 = time.monotonic()
+    t0 = ctx["clock"]()
     try:
         if deps_failed:
             never = [d for d in deps_failed if not ctx["has_history"](d)]
@@ -215,70 +269,66 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             rep.stale = list(deps_failed)  # they read the table as the last good run left it, and the report says so
         end = _end(ctx["end"])
         f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"], end)
-        legs, workers = ctx["legs"], ctx["workers"]
-        raw: dict[str, list[Raw]] = {}
-        planned = got = 0
-        advance: dict[str, str] = {}
         symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.per_stock for s in job.sources.values()) else []
-        for name, source in job.sources.items():
-            window = _window(source, name, ctx["start"], end, wm, _history_from(job, source, ctx["store"], end))
-            items = source.items(window, symbols, raw)
-            outcomes: list[_Outcome] = []
-            retry: list[tuple[int, Item]] = []
-            if ctx["leg"]:  # one matrix leg: fetch its share into the raw layer and stop; the merge run does the rest
-                i, n = ctx["leg"]
-                # a source that follows links is already this leg's share: the links come from the answers this leg fetched
-                mine = f.pass_over(name, items if source.follow else leg_items(items, i, n), f"leg{i}", workers)
-                raw[name] = sorted((o.raw for o in mine if o.raw), key=lambda r: (r.day, r.url))
-                rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day, o.refused) for o in mine if o.gap]
-                planned += len(mine)
-                got += sum(1 for o in mine if o.raw)
-                _note_earliest(rep, name, mine)
-                continue
-            for leg in range(legs):
-                for o in f.pass_over(name, leg_items(items, leg, legs), ctx["runner"] or f"leg{leg}", workers):
-                    if o.refused and legs > 1:
-                        retry.append((leg, o.item))
-                    else:
-                        outcomes.append(o)
-            for leg, item in retry:  # a refused request goes to another runner (the next leg's client)
-                outcomes.append(f.one(name, item, f"leg{(leg + 1) % legs}"))
-            planned += len(items)
-            kept = [o.raw for o in outcomes if o.raw]
-            got += len(kept)
-            _note_earliest(rep, name, outcomes)
-            rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day, o.refused) for o in outcomes if o.gap]
-            raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
-            through = _complete_through(outcomes, end)
-            if through and source.fills_today and through >= end:
-                through = (date.fromisoformat(end) - timedelta(days=1)).isoformat()
-            if through:
-                advance[name] = through
-        ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched
-        for name, through in advance.items():
-            wm.advance(name, through)
-        rep.coverage = got / planned if planned else 1.0
-        if ctx["leg"]:
-            return _finish(rep, t0)
-        tables = Tables({t: read_table(ctx["store"], t) for t in job.reads}, ModelReader(ctx["store"]))
-        tables.update({t: ModelReader(ctx["store"]).table(t, list(cols), since=_since(end, job.arrow_days.get(t))) for t, cols in job.arrow_reads.items()})
-        rows = job.transform(raw, tables) if (job.reads or job.arrow_reads) else job.transform(raw)
-        rep.rows_read = len(rows)
-        rep.info = getattr(rows, "info", None)
-        check_rows(rows, job.output, raw)
-        extra = job.also(rows, raw, tables) if job.also else None
-        if rows and job.output.door:
-            rep.rows_written = job.output.door(rows)
-        elif rows:
-            pub = publish_table(ctx["store"], job.output, rows, known_from=end)
-            rep.rows_written = len(rows) if pub.written else 0
-        if extra:
-            for output, more in extra.tables:
-                check_rows(more, output, raw)
-                if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=end).written:
-                    rep.rows_written += len(more)
-            rep.notes.update(extra.notes)
-        if job.screen_sections or job.stock_sections:
+        batches = _batches(symbols, job.symbol_batch, wm.cursor(job.name)) if job.symbol_batch and not ctx["leg"] else [symbols]
+        planned = got = done = 0
+        advance: dict[str, str] = {}
+        blocked: set[str] = set()  # a source one batch could not complete: its watermark waits
+        longest = 0.0
+        budget = ctx["budget"] * BUDGET_USE if ctx["budget"] and job.symbol_batch else None
+        batched = bool(job.symbol_batch) and not ctx["leg"]
+
+        def settle():
+            for name, day in advance.items():
+                if name not in blocked:
+                    wm.advance(name, day)
+
+        for number, batch in enumerate(batches):
+            began = ctx["clock"]()
+            if number and budget and began - t0 + longest > budget:  # the next batch might not end in time: stop, the cursor says where
+                left = sum(len(b) for b in batches[number:])
+                rep.notes["stocks"] = f"{len(symbols) - left} of {len(symbols)} done in the time; the rest continue next run"
+                break
+            raw, p, g, through = _fetch(job, ctx, f, rep, batch, end, wm)
+            planned, got = planned + p, got + g
+            for name, day in through.items():
+                if day is None:
+                    blocked.add(name)
+                else:
+                    advance[name] = min(day, advance.get(name, day))
+            ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched
+            last = number == len(batches) - 1
+            if last and not batched:
+                settle()
+            rep.coverage = got / planned if planned else 1.0
+            if ctx["leg"]:
+                return _finish(rep, t0)
+            tables = Tables({t: read_table(ctx["store"], t) for t in job.reads}, ModelReader(ctx["store"]))
+            tables.update({t: ModelReader(ctx["store"]).table(t, list(cols), since=_since(end, job.arrow_days.get(t))) for t, cols in job.arrow_reads.items()})
+            rows = job.transform(raw, tables) if (job.reads or job.arrow_reads) else job.transform(raw)
+            rep.rows_read += len(rows)
+            rep.info = getattr(rows, "info", None)
+            check_rows(rows, job.output, raw)
+            extra = job.also(rows, raw, tables) if job.also else None
+            if rows and job.output.door:
+                rep.rows_written += job.output.door(rows)
+            elif rows:
+                pub = publish_table(ctx["store"], job.output, rows, known_from=end)
+                rep.rows_written += len(rows) if pub.written else 0
+            if extra:
+                for output, more in extra.tables:
+                    check_rows(more, output, raw)
+                    if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=end).written:
+                        rep.rows_written += len(more)
+                rep.notes.update(extra.notes)
+            if batched:  # the batch is published: the cursor moves past it, and the state is saved now, not at the run's end
+                if last:
+                    settle()
+                wm.move_cursor(job.name, None if last else batch[-1])
+                _save_state(ctx["store"], wm, http)
+            done += 1
+            longest = max(longest, ctx["clock"]() - began)
+        if done and (job.screen_sections or job.stock_sections):
             rep.sections_built = publish(ctx["store"], job, merge_existing(ctx["store"], job.output, []), lambda: ist_now().isoformat(timespec="seconds"))
     except ReplayMiss as e:
         rep.ok, rep.error = False, f"no recording: {e}"
@@ -317,12 +367,14 @@ def _finish(rep: JobReport, t0: float) -> JobReport:
 def _load_state(store) -> tuple[Watermarks, HttpCache]:
     raw = store.get(MODEL_TAG, STATE)
     d = json.loads(raw) if raw else {}
-    return Watermarks(d.get("watermarks")), HttpCache(d.get("http"))
+    return Watermarks(d.get("watermarks"), d.get("cursors")), HttpCache(d.get("http"))
 
 
 def _save_state(store, wm: Watermarks, http: HttpCache) -> None:
     if wm.dirty or http.dirty:
-        store.put(MODEL_TAG, STATE, json.dumps({"watermarks": wm.days, "http": http.entries}, sort_keys=True, indent=1).encode())
+        state = {"watermarks": wm.days, "http": http.entries, **({"cursors": wm.cursors} if wm.cursors else {})}
+        store.put(MODEL_TAG, STATE, json.dumps(state, sort_keys=True, indent=1).encode())
+        wm.dirty = http.dirty = False
 
 
 def run(
@@ -347,6 +399,7 @@ def run(
     refresh: bool = False,
     quota=None,
     gate: Callable[[], list[str]] | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> list[JobReport]:
     """Run Jobs in dependency order. A failing Job never skips an unrelated one. A Job still running after `job_seconds` is failed as
     timed out (so one stuck call cannot starve the Jobs after it); `progress` is told of each Job as it ends. With STOCKPILOT_REPLAY=<dir> every
@@ -362,7 +415,7 @@ def run(
     wm, http = _load_state(releases)
     tables = {j.name: j.output.table for j in jobs}
     ctx = dict(store=releases, raw=RawStore(releases, keep=not refresh), transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch or refresh, sleep=sleep, payload_sink=payload_sink, symbols=symbols,
-               has_history=lambda name: table_published(releases, tables[name]))
+               has_history=lambda name: table_published(releases, tables[name]), clock=clock, budget=job_seconds)
     reports: dict[str, JobReport] = {}
     for job in _order(jobs):
         failed = [a for a in job.after if a in reports and not reports[a].ok]
