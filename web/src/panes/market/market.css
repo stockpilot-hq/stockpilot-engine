@@ -491,3 +491,26 @@
   background: var(--selected);
   box-shadow: inset 3px 0 0 var(--primary);
 }
+
+/* a stock's card (RULES 10-17): the shared row header, then its stories with a hairline between them, then "+N more" */
+.mk-cardnews {
+  margin: 0;
+  padding: 0 var(--sp-3) var(--sp-1) var(--sp-4);
+}
+.mk-cardnews .mk-story {
+  padding: 6px 0;
+  border-top: 1px solid var(--line-2);
+}
+.mk-cardnews .mk-title {
+  line-height: 20px;
+}
+.mk-cardnews .mk-meta {
+  line-height: 18px;
+  align-items: center;
+}
+.srow .mk-more {
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-2);
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}

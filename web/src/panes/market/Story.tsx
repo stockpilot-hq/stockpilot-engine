@@ -1,5 +1,6 @@
 // One compact story row, the same everywhere in the list: a direction dot, a headline clamped to 2 lines, then source, time and
-// direction. The feed row (India, World, Archive) adds a topic tile, a "Region · Topic" label and chips for stocks of ours.
+// direction. The card row sits in a stock's card; the feed row (India, World, Archive) adds a topic tile, a "Region · Topic" label and chips
+// for stocks of ours.
 import type { NewsStory, StoryStock } from "@stockpilot/contract";
 import { plainText, stamp } from "../../format";
 import { useWords } from "../../words";
@@ -27,6 +28,31 @@ function Title({ s, onPick }: { s: NewsStory; onPick: () => void }) {
     <button type="button" className="mk-title" data-testid="story-title" onClick={onPick}>
       {plainText(s.title)}
     </button>
+  );
+}
+
+/** A story in a stock's card: a dot for which way it moves the stock, the headline (2 lines at most), then source, time and direction. */
+export function CardStoryRow({
+  s,
+  direction,
+  big,
+  onPick,
+}: {
+  s: NewsStory;
+  direction: Direction;
+  big: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <li className="mk-story" data-testid="card-story-row">
+      <i className={`mk-dot ${direction}`} aria-hidden="true" />
+      <div className="mk-sbody">
+        <button type="button" className="mk-title" data-testid="card-story" onClick={onPick}>
+          {plainText(s.title)}
+        </button>
+        <Meta s={s} direction={direction} big={big} />
+      </div>
+    </li>
   );
 }
 
