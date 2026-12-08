@@ -393,6 +393,21 @@ describe("the forecast cone (RULES 21)", () => {
     expect(cone.high[1]).toBe(130);
     expect(cone.likely[1]).toBe(104);
   });
+  it("is drawn from the call even when the calls history holds a stale No view yet row", async () => {
+    const stale = {
+      made_on: "2026-12-01",
+      exchange: "NSE",
+      horizon_days: 63,
+      verdict: "No view yet",
+      chance: null,
+      could_rise_to: null,
+      sell_at_once_at: null,
+    };
+    show({ chart: bars(30), call: CALL, calls: [stale] });
+    const chart = await screen.findByTestId("chart");
+    expect(JSON.parse(chart.getAttribute("data-cone") || "null").high[1]).toBe(130);
+    expect(screen.queryByTestId("stock-chart-noforecast")).toBeNull();
+  });
   it("is not drawn for a stock with no view", async () => {
     show({ chart: bars(30), call: NO_VIEW, calls: [] });
     const chart = await screen.findByTestId("chart");
@@ -518,5 +533,32 @@ describe("Our view (RULES 22)", () => {
     show({ chart: bars(30), call: NO_VIEW });
     await screen.findByTestId("stock-noview");
     expect(screen.queryByTestId("stock-call-lead")).toBeNull();
+  });
+});
+
+describe("a chart with no forecast says why in one line under it", () => {
+  const line = async () => (await screen.findByTestId("stock-chart-noforecast")).textContent ?? "";
+  it("too little price history", async () => {
+    show({ chart: bars(40), call: NO_VIEW });
+    expect(await line()).toContain("40 price days");
+  });
+  it("a share that trades too thinly", async () => {
+    const thin = bars(300);
+    thin.v = thin.v.map((_, i) => (i % 2 === 0 ? 0 : 10));
+    show({ chart: thin, call: NO_VIEW });
+    expect(await line()).toContain("trades too thinly");
+  });
+  it("not a company share", async () => {
+    show({ chart: bars(300), call: NO_VIEW, head: { ...HEAD, isin: "INF000000000" } });
+    expect(await line()).toContain("not a company share");
+  });
+  it("is absent when the call draws the cone", async () => {
+    show({ chart: bars(300), call: CALL });
+    await screen.findByTestId("chart");
+    expect(screen.queryByTestId("stock-chart-noforecast")).toBeNull();
+  });
+  it("speaks Bengali", async () => {
+    show({ chart: bars(40), call: NO_VIEW }, "bn");
+    expect(await line()).toMatch(/[ঀ-৿]/);
   });
 });

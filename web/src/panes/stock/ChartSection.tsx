@@ -22,6 +22,7 @@ import { fill } from "../../panekit/freshness";
 import { usePrices } from "../../panekit/overlay";
 import { useWords } from "../../words";
 import { type YearView, yearView } from "./figures";
+import { noForecastReason } from "./noForecast";
 import { atClose, Section } from "./Section";
 
 export function barsOfChart(c: Omit<StockChartBody, "as_of">): Ohlc[] {
@@ -58,7 +59,7 @@ export function chartTradesOf(rows: TradesResponse["trades"], symbol: string): C
     .filter((r) => r.kind === "stock" && r.symbol === symbol && r.quantity > 0)
     .flatMap((r) =>
       r.side === "buy" || r.side === "sell"
-        ? [{ date: r.trade_date, kind: r.side, qty: r.quantity } as ChartTrade]
+        ? [{ date: r.trade_date, kind: r.side, qty: r.quantity, price: r.price } as ChartTrade]
         : [],
     );
 }
@@ -92,6 +93,7 @@ function ChartBody({
   stockCall,
   levels,
   title,
+  whyNoForecast,
 }: {
   symbol: string;
   screenBars: Ohlc[];
@@ -99,6 +101,8 @@ function ChartBody({
   stockCall: StockCall | undefined;
   levels: ChartLevels | null;
   title: string;
+  /** The one line said under the chart when no cone is drawn. */
+  whyNoForecast: string;
 }) {
   const tr = useOwnerRead<TradesResponse>(screenRoutes.stockTrades);
   const prices = usePrices();
@@ -109,7 +113,10 @@ function ChartBody({
   );
   const last = bars[bars.length - 1];
   // The cone is the call's own three-month range, the body "Our view" reads: it draws whenever a call has one.
-  const call = last && stockCall ? callFromCall(stockCall, last.close) : null;
+  const call =
+    last && stockCall && stockCall.verdict !== "No view yet"
+      ? callFromCall(stockCall, last.close)
+      : null;
   const trades = useMemo(() => (tr ? chartTradesOf(tr.trades, symbol) : []), [tr, symbol]);
   const t = useWords();
   const year = useMemo(() => yearView(bars), [bars]);
@@ -129,6 +136,11 @@ function ChartBody({
         extras={columns}
         levels={steady}
       />
+      {call ? null : (
+        <p className="sk-say" data-testid="stock-chart-noforecast">
+          {whyNoForecast}
+        </p>
+      )}
       {year ? (
         <p className="sk-say" data-testid="stock-chart-say">
           {chartSentence(year, t)}
@@ -164,6 +176,7 @@ export function ChartSection({ symbol }: { symbol: string }) {
                 extras={extrasOfChart(e.chart)}
                 stockCall={e.call}
                 title={t("stock.chartH")}
+                whyNoForecast={noForecastReason(e, t)}
                 levels={e.call ? { up: e.call.up_at, down: e.call.down_at } : null}
               />
             )

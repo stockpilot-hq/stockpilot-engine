@@ -173,5 +173,7 @@
   "none.filings": "No filings seen yet.",
   "d.newsMore": "+{n} more stories today",
   "newsH": "News about this stock",
+  "nv.share": "This is not a company share (a fund or a bond, say), so we give no view.",
+  "nv.thin": "This share trades too thinly for us to give a view.",
   "nv.head": "We have no view on this stock yet."
 }
