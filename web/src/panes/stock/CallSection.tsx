@@ -1,7 +1,8 @@
 // Our mechanical call on one stock: verdict, chance, expected range, reasons and levels.
-import type { StockCall } from "@stockpilot/contract";
+import type { StockCall, StockEntry } from "@stockpilot/contract";
 import { money, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
+import { fill } from "../../panekit/freshness";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { verdictOf } from "../_kit/stockbits";
@@ -80,6 +81,30 @@ function CallBody({ c }: { c: StockCall }) {
   );
 }
 
+/** A year of closes is what the forecast needs; a stock with fewer days says how many it has. */
+const YEAR_DAYS = 250;
+
+/** Why a stock has no view: the call's own first sentence, else how thin the price history is, else that no run has made one. */
+export function noViewReason(e: StockEntry | undefined, t: (k: string) => string): string {
+  const said = e?.call?.sentences[0];
+  if (said) return said[getLang()] || said.en;
+  const days = e?.chart?.c.length ?? 0;
+  return days > 0 && days < YEAR_DAYS
+    ? fill(t("stock.nv.days"), { n: String(days) })
+    : t("stock.d.noCall");
+}
+
+/** The box a stock with no view shows in place of the call: the plain words and the reason. */
+function NoView({ e }: { e: StockEntry | undefined }) {
+  const t = useWords();
+  return (
+    <div className="sk-noview" data-testid="stock-noview">
+      <b>{t("stock.nv.title")}</b>
+      <p>{noViewReason(e, t)}</p>
+    </div>
+  );
+}
+
 export function CallSection({ symbol }: { symbol: string }) {
   const t = useWords();
   return (
@@ -94,7 +119,7 @@ export function CallSection({ symbol }: { symbol: string }) {
           windowHours={72}
         >
           {(e) =>
-            e?.call ? (
+            e?.call && e.call.verdict !== "No view yet" ? (
               e.view ? (
                 <>
                   <TwoViewsMark call={e.call} view={e.view} />
@@ -110,9 +135,7 @@ export function CallSection({ symbol }: { symbol: string }) {
                 <CallBody c={e.call} />
               )
             ) : (
-              <p className="pane-state empty" data-testid="stock-call-none">
-                {t("stock.d.noCall")}
-              </p>
+              <NoView e={e} />
             )
           }
         </Section>

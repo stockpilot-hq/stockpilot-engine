@@ -6,7 +6,6 @@ import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { Sec } from "../_kit/ui";
 import { atClose, Section } from "./Section";
-import { useStockEntry } from "./useStockEntry";
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
 const crore = (v: number | null, t: (k: string) => string) =>
@@ -15,7 +14,6 @@ const crore = (v: number | null, t: (k: string) => string) =>
 function Results({ symbol }: { symbol: string }) {
   const t = useWords();
   const lang = getLang();
-  if (!useStockEntry(symbol)?.results) return null;
   return (
     <Sec icon="facts" title={t("stock.resultsH")} sub={t("stock.resultsP")}>
       <Section
@@ -28,7 +26,12 @@ function Results({ symbol }: { symbol: string }) {
       >
         {(e) => {
           const r = e?.results;
-          if (!r) return null;
+          if (!r)
+            return (
+              <p className="pane-state empty" data-testid="stock-results-none">
+                {t("stock.none.results")}
+              </p>
+            );
           const latest = r.quarters[0];
           return (
             <>

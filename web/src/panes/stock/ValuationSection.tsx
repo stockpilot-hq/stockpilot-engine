@@ -7,7 +7,6 @@ import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
 import { Sec } from "../_kit/ui";
 import { atClose, Section } from "./Section";
-import { useStockEntry } from "./useStockEntry";
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
 
@@ -44,7 +43,6 @@ function Card({ v }: { v: StockValuation }) {
 
 function Valuation({ symbol }: { symbol: string }) {
   const t = useWords();
-  if (!useStockEntry(symbol)?.valuation) return null;
   return (
     <Sec icon="facts" title={t("stock.valuationH")} sub={t("stock.valuationP")}>
       <Section
@@ -55,7 +53,15 @@ function Valuation({ symbol }: { symbol: string }) {
         updatedAt={(e) => (e?.valuation ? atClose(e.valuation.as_of) : null)}
         windowHours={24 * 10}
       >
-        {(e) => (e?.valuation ? <Card v={e.valuation} /> : null)}
+        {(e) =>
+          e?.valuation ? (
+            <Card v={e.valuation} />
+          ) : (
+            <p className="pane-state empty" data-testid="stock-valuation-none">
+              {t("stock.none.valuation")}
+            </p>
+          )
+        }
       </Section>
     </Sec>
   );

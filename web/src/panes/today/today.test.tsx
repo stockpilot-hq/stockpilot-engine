@@ -262,7 +262,12 @@ describe("Today", () => {
       expect(second?.textContent).toContain("AAA Mills");
       expect(first?.querySelector("a[href='https://news.example/c']")).toBeTruthy();
       expect(document.body.textContent).not.toContain("DDD Mills");
-      expect(screen.getByRole("heading", { name: "In the news" })).toBeTruthy();
+      // The stock pane beside it has its own "In the news" title; this one is Today's eyebrow.
+      expect(
+        screen
+          .getAllByRole("heading", { name: "In the news" })
+          .some((h) => h.className === "k-eyebrow"),
+      ).toBe(true);
     });
 
     it("shows at most 12 stocks", async () => {
@@ -289,7 +294,11 @@ describe("Today", () => {
       show(withNews([tale("d", [tag("DDD")])]));
       await waitFor(() => expect(screen.getByTestId("calls-banner")).toBeTruthy());
       expect(screen.queryByTestId("inthenews-row")).toBeNull();
-      expect(screen.queryByRole("heading", { name: "In the news" })).toBeNull();
+      expect(
+        screen
+          .queryAllByRole("heading", { name: "In the news" })
+          .some((h) => h.className === "k-eyebrow"),
+      ).toBe(false);
     });
   });
 

@@ -6,13 +6,11 @@ import { fill } from "../../panekit/freshness";
 import { useWords } from "../../words";
 import { Sec } from "../_kit/ui";
 import { Section } from "./Section";
-import { useStockEntry } from "./useStockEntry";
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
 
 function Facts({ symbol }: { symbol: string }) {
   const t = useWords();
-  if (!useStockEntry(symbol)?.facts) return null;
   return (
     <Sec icon="facts" title={t("stock.factsH")} sub={t("stock.factsP")}>
       <Section
@@ -25,7 +23,12 @@ function Facts({ symbol }: { symbol: string }) {
       >
         {(e) => {
           const f = e?.facts;
-          if (!f) return null;
+          if (!f)
+            return (
+              <p className="pane-state empty" data-testid="stock-facts-none">
+                {t("stock.none.facts")}
+              </p>
+            );
           const rows: [string, string][] = [
             [t("stock.f.sector"), f.sector ?? ""],
             [t("stock.f.industry"), f.industry ?? ""],
