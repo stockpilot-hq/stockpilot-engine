@@ -1,4 +1,5 @@
-// The Jobs card: the registry's Jobs, each with the summary it last posted, and Try again.
+// The Jobs card: the registry's Jobs, each with a plain name, its last run, a count that means something, a failure in one plain
+// sentence (the raw error behind a fold), what starts a Job that never ran, and Try again.
 import type { AdminJob } from "@stockpilot/contract";
 import { useMutation } from "@tanstack/react-query";
 import { stamp } from "../../format";
@@ -11,6 +12,14 @@ const stateOf = (j: AdminJob) =>
 // Red first, then the ones that have not answered, so what needs a look is at the top; the registry's order otherwise.
 const ORDER = { red: 0, requested: 1, skipped: 2, never: 3, ok: 4 } as const;
 
+/** What the last run did: "No change" for an unchanged run, never "0 rows". A failed run has no count. */
+function countText(j: AdminJob, t: (k: string) => string): string | null {
+  if (j.status !== "ok" || j.rows === null) return null;
+  if (j.rows === 0) return t("console.noChange");
+  if (j.rows === 1) return t("console.rows1");
+  return t("console.rows").replace("{n}", j.rows.toLocaleString("en-IN"));
+}
+
 function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void }) {
   const t = useWords();
   const retry = useMutation({
@@ -22,6 +31,7 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
     onError: (e) => watch.say(String((e as Error).message)),
   });
   const state = stateOf(j);
+  const count = countText(j, t);
   return (
     <article
       className={`ad-job card k-up s-${state}`}
@@ -30,7 +40,7 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
     >
       <header>
         <i className="ad-dot" aria-hidden="true" />
-        <b>{t(`console.job.${j.job}`)}</b>
+        <h3>{t(`console.job.${j.job}`)}</h3>
         <span className="ad-jst">{t(`console.js.${state === "red" ? "failed" : state}`)}</span>
       </header>
       <dl>
@@ -38,16 +48,30 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
           <dt>{t("console.last")}</dt>
           <dd className="num">
             {j.at ? stamp(j.at) : "–"}
-            {j.rows !== null ? (
-              <span className="k-note">
-                {" "}
-                · {t("console.rows").replace("{n}", j.rows.toLocaleString("en-IN"))}
-              </span>
-            ) : null}
+            {count ? <span className="k-note"> · {count}</span> : null}
           </dd>
         </div>
       </dl>
-      {j.detail ? <p className={j.status === "red" ? "ad-err" : "k-note"}>{j.detail}</p> : null}
+      {state === "never" ? (
+        <p className="k-note" data-testid="job-starts">
+          {t(`console.starts.${j.group}`)}
+        </p>
+      ) : null}
+      {j.status === "red" ? (
+        <>
+          <p className="ad-err" data-testid="job-failure">
+            {t("console.failed.plain")}
+          </p>
+          {j.detail ? (
+            <details className="ad-raw">
+              <summary>{t("console.details")}</summary>
+              <p className="k-note">{j.detail}</p>
+            </details>
+          ) : null}
+        </>
+      ) : j.detail ? (
+        <p className="k-note">{j.detail}</p>
+      ) : null}
       <div className="ad-acts">
         <button
           type="button"

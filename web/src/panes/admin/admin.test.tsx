@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import registry from "../../../../config/jobs.json";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
 import pane from "./index";
@@ -36,11 +37,11 @@ const overview = {
   keys: [{ name: "SOME_KEY", expires_on: "2027-01-10", days_left: 42 }],
 };
 
-async function mount(fetchMock: ReturnType<typeof vi.fn>) {
+async function mount(fetchMock: ReturnType<typeof vi.fn>, lang: "en" | "bn" = "en") {
   vi.stubGlobal("fetch", fetchMock);
   const words = discoverWords(
-    import.meta.glob("../../words/*.en.json", { eager: true }) as never,
-    "en",
+    import.meta.glob("../../words/*.json", { eager: true }) as never,
+    lang,
   );
   const C = pane.Component;
   render(
@@ -94,7 +95,7 @@ it("shows exactly the registry's Jobs with their last summary", async () => {
   expect(rank.className).toContain("s-red");
   expect(cards[2]?.className).toContain("s-ok");
   expect(rank.textContent).toContain("no prices");
-  expect(rank.textContent).toContain("0 rows");
+  expect(rank.textContent).not.toContain("0 rows");
   // What needs a look comes first: red, then a Job with no result yet, then the ones that are fine.
   expect((cards[1] as HTMLElement).textContent).toContain("Not run yet");
   expect((cards[2] as HTMLElement).textContent).toContain("1,200 rows");
@@ -178,76 +179,110 @@ it("the Limits card says so when analytics cannot be read", async () => {
   await waitFor(() => expect(card.textContent).toContain("Cloudflare usage is not available"));
 });
 
-// Feedback tidy-up: All and Archived tabs, Archive and Restore, and an owner's Delete behind a confirm.
-const fbAsk = (id: string, over: Record<string, unknown> = {}) => ({
-  id,
-  text: `note ${id}`,
-  understanding: null,
-  status: "received",
-  job: null,
-  archived: false,
-  created_at: "2026-12-05T09:15:00+05:30",
-  ...over,
-});
-
-function feedbackServer(person: "owner" | "father") {
-  const server = { asks: [fbAsk("a"), fbAsk("b", { archived: true })], calls: [] as string[] };
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    const method = init?.method ?? "GET";
-    if (method !== "GET") {
-      server.calls.push(`${method} ${url}`);
-      const id = url.split("/")[3];
-      if (method === "DELETE") server.asks = server.asks.filter((a) => a.id !== id);
-      else
-        server.asks = server.asks.map((a) =>
-          a.id === id ? { ...a, archived: url.endsWith("/archive") } : a,
-        );
-      return Response.json({ ok: true });
-    }
-    if (url === "/api/admin") return Response.json(overview);
-    if (url === "/api/feedback")
-      return Response.json({ asks: server.asks, person, updated_at: null });
-    return Response.json({ ok: true });
-  });
-  return { server, fetchMock };
-}
-const shown = () => screen.getAllByText(/^note /).map((n) => n.textContent);
-
-it("Archive moves an ask to the Archived tab and Restore brings it back", async () => {
-  const { fetchMock } = feedbackServer("owner");
-  await mount(fetchMock);
-  await screen.findByText("note a");
-  expect(shown()).toEqual(["note a"]);
-  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
-  await waitFor(() => expect(screen.queryByText("note a")).toBeNull());
-  fireEvent.click(screen.getByRole("tab", { name: /Archived/ }));
-  await waitFor(() => expect(shown().sort()).toEqual(["note a", "note b"]));
-  fireEvent.click(
-    within(screen.getByText("note b").closest("li") as HTMLElement).getByRole("button", {
-      name: "Restore",
-    }),
+const adminServer = (jobs: unknown[]) =>
+  vi.fn(async (url: string) =>
+    url === "/api/admin" ? Response.json({ ...overview, jobs }) : Response.json({ ok: true }),
   );
-  await waitFor(() => expect(shown()).toEqual(["note a"]));
-  fireEvent.click(screen.getByRole("tab", { name: /^All/ }));
-  await waitFor(() => expect(shown()).toEqual(["note b"]));
+
+it("Admin shows Jobs and Limits, with no feedback chips or board and no feedback read", async () => {
+  const fetchMock = adminServer([job("rank")]);
+  await mount(fetchMock);
+  await screen.findByTestId("admin-job");
+  expect(screen.queryByText("Asks being worked on")).toBeNull();
+  expect(screen.queryByTestId("admin-board")).toBeNull();
+  expect(screen.queryByRole("tab", { name: /Archived/ })).toBeNull();
+  const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+  expect(urls.filter((u) => u.startsWith("/api/feedback") || u === "/api/admin/tickets")).toEqual(
+    [],
+  );
 });
 
-it("Delete asks first: Cancel keeps the ask, confirming removes it", async () => {
-  const { server, fetchMock } = feedbackServer("owner");
-  await mount(fetchMock);
-  await screen.findByText("note a");
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(server.calls).toEqual([]);
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-  fireEvent.click(screen.getByRole("button", { name: "Delete for good" }));
-  await waitFor(() => expect(server.calls).toEqual(["DELETE /api/feedback/a"]));
-  await waitFor(() => expect(screen.queryByText("note a")).toBeNull());
+// A key the word table lacks shows as itself (`console.job.quotes`); no Job of the registry may reach the screen that way.
+const KEY = /\b[a-z][a-z0-9_]*\.[a-z0-9_]+(\.[a-z0-9_]+)*\b/;
+const everyState = (name: string) => [
+  job(name),
+  job(name, { status: "ok", rows: 12, at: "2026-11-28T08:10:00+05:30" }),
+  job(name, { status: "ok", rows: 0, at: "2026-11-28T08:10:00+05:30" }),
+  job(name, { status: "red", rows: 0, at: "2026-11-28T08:20:00+05:30", detail: "boom" }),
+  job(name, { status: "skipped", at: "2026-11-28T08:20:00+05:30" }),
+  job(name, { requested_at: "2026-11-28T09:01:00+05:30" }),
+];
+
+it.each(["en", "bn"] as const)(
+  "no untranslated key reaches the screen for any Job in config/jobs.json (%s)",
+  async (lang) => {
+    const names = Object.keys(registry);
+    const group = (n: string) => (registry as Record<string, { group: string }>)[n]?.group;
+    // One screen per state, so every Job shows as never run, ok, unchanged, failed, skipped and requested.
+    const jobs = names.map((n) => ({ ...job(n), group: group(n) }));
+    for (let s = 0; s < everyState("x").length; s++) {
+      cleanup();
+      const staged = jobs.map((j) => ({ ...everyState(j.job)[s], group: j.group }));
+      await mount(adminServer(staged), lang);
+      const cards = await screen.findAllByTestId("admin-job");
+      expect(cards).toHaveLength(names.length);
+      for (const c of cards) {
+        const text = (c.textContent ?? "").replace(/boom/g, "");
+        expect(text, text).not.toMatch(KEY);
+      }
+    }
+  },
+);
+
+it("a Job card names the Job in plain words, not its key", async () => {
+  await mount(adminServer([job("quotes", { group: "quotes" })]));
+  const card = await screen.findByTestId("admin-job");
+  expect(within(card).getByRole("heading", { level: 3 }).textContent).not.toMatch(/quotes/);
 });
 
-it("the father sees no Archive, Restore or Delete", async () => {
-  const { fetchMock } = feedbackServer("father");
-  await mount(fetchMock);
-  await screen.findByText("note a");
-  expect(screen.queryByRole("button", { name: /Archive|Delete/ })).toBeNull();
+it("an unchanged run says no change, a run with rows says how many", async () => {
+  await mount(
+    adminServer([
+      job("indices", { status: "ok", rows: 0, at: "2026-11-28T08:10:00+05:30" }),
+      job("rank", { status: "ok", rows: 1, at: "2026-11-28T08:10:00+05:30" }),
+    ]),
+  );
+  const [a, b] = await screen.findAllByTestId("admin-job");
+  const text = [a, b].map((c) => c?.textContent ?? "").join("|");
+  expect(text).toContain("No change");
+  expect(text).not.toContain("0 rows");
+  expect(text).toContain("1 row");
+  expect(text).not.toContain("1 rows");
+});
+
+it("a failure is one plain sentence and the raw error sits behind a details fold", async () => {
+  await mount(
+    adminServer([
+      job("rank", { status: "red", at: "2026-11-28T08:20:00+05:30", detail: "KeyError: 'close'" }),
+    ]),
+  );
+  const card = await screen.findByTestId("admin-job");
+  const fold = card.querySelector("details") as HTMLDetailsElement;
+  expect(fold).not.toBeNull();
+  expect(fold.open).toBe(false);
+  expect(fold.querySelector("summary")?.textContent).toBe("Details");
+  expect(fold.textContent).toContain("KeyError: 'close'");
+  const plain = card.querySelector("[data-testid=job-failure]");
+  expect(plain?.textContent).toBe("The last run did not finish.");
+});
+
+it("a Job that never ran says what starts it and when", async () => {
+  await mount(
+    adminServer([
+      job("fundamentals", { group: "weekly" }),
+      job("rank", { group: "morning" }),
+      job("analyse", { group: "on_demand" }),
+      job("quotes", { group: "quotes" }),
+      job("results", { group: "results" }),
+    ]),
+  );
+  const cards = await screen.findAllByTestId("admin-job");
+  const starts = cards.map((c) => c.querySelector("[data-testid=job-starts]")?.textContent);
+  expect(starts).toEqual([
+    "Starts by itself on Saturday at 06:00.",
+    "Starts by itself every day at 07:40.",
+    "Starts when someone presses its button.",
+    "Starts by itself every 15 minutes on weekdays from 09:35 to 15:20.",
+    "Starts by itself every day at 17:00 in a results season, and on Saturday otherwise.",
+  ]);
 });

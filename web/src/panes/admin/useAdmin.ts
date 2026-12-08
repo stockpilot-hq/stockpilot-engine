@@ -1,11 +1,5 @@
 // Admin's data: one hook for every read and the one write helper the cards share.
-import {
-  AdminLimits,
-  type AdminOverview,
-  type AdminState,
-  AdminTickets,
-  FeedbackList,
-} from "@stockpilot/contract";
+import { AdminLimits, type AdminOverview, type AdminState } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 export type Monitor = Record<string, number | string>;
@@ -28,7 +22,6 @@ export function useAdmin() {
   const again = () => {
     qc.invalidateQueries({ queryKey: ["admin"] });
     qc.invalidateQueries({ queryKey: ["admin-state"] });
-    qc.invalidateQueries({ queryKey: ["feedback"] });
   };
   return {
     overview: useQuery({
@@ -39,18 +32,6 @@ export function useAdmin() {
     state: useQuery({
       queryKey: ["admin-state"],
       queryFn: () => call<AdminState>("/api/admin/state"),
-      retry: false,
-    }),
-    asks: useQuery({
-      queryKey: ["feedback"],
-      queryFn: async () => FeedbackList.parse(await call("/api/feedback")),
-      refetchInterval: 30_000,
-      retry: false,
-    }),
-    tickets: useQuery({
-      queryKey: ["admin-tickets"],
-      queryFn: async () => AdminTickets.parse(await call("/api/admin/tickets")),
-      refetchInterval: 60_000,
       retry: false,
     }),
     // The Worker caches the analytics read for 10 minutes; opening Admin asks once and the card does not poll.

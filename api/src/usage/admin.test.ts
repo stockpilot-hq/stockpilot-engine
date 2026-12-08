@@ -42,9 +42,3 @@ it("admin overview lists keys by name and date only", async () => {
   for (const k of o.keys)
     expect(Object.keys(k).sort()).toEqual(["days_left", "expires_on", "name"]);
 });
-
-it("tickets answer is empty and unavailable without a bot key", async () => {
-  const { app } = await makeApp();
-  const r = (await (await app.request("/api/admin/tickets")).json()) as { available: boolean };
-  expect(r.available).toBe(false);
-});
