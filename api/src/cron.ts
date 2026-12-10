@@ -46,9 +46,9 @@ export function inResultsSeason(at: Date): boolean {
 /** Until this day the results group runs every day, season or not: its first pass over every stock takes about five resumable runs (#536), and the
  *  company numbers (market value, P/E, margins) are worked out from what it files, so they stay empty until it has finished. */
 const RESULTS_BACKFILL_UNTIL = Date.parse("2026-12-24T00:00:00Z");
-/** False while Yahoo, the only source of the live quotes, answers 429 to GitHub runners (#535): a run would fail every 15 minutes and write nothing.
- *  Set it true once a quote source that works from a runner is in. The screens keep the last close and its date meanwhile. */
-const QUOTES_SOURCE_WORKS = false;
+/** Switch for the 15-minute quotes run. Yahoo answered 429 to a script's TLS from a runner (#535); its requests now present a browser's TLS
+ *  (`curl_cffi`, py/stockpilot/platform/client.py) and a dry run on a runner passed. Set false to pause the runs if it refuses again. */
+const QUOTES_SOURCE_WORKS = true;
 
 type Entry = {
   group: string;
