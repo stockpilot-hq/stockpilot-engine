@@ -56,6 +56,7 @@
   "news.india": "India",
   "news.world": "World",
   "news.none.yours": "No stock held or watched yet.",
+  "news.quiet": "{n} of your stocks have no news today.",
   "news.none.stock": "No news about this stock today.",
   "news.none.india": "No India stories today.",
   "news.none.world": "No world stories today.",

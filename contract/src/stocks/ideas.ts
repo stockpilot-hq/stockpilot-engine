@@ -1,5 +1,5 @@
 // Ideas for this owner (spec #426): the rank Job publishes the night's top candidates for everyone, because public Jobs never see what the
-// owner holds. The browser takes the held stocks out and shows the first `IDEAS_MAX` that are left, so a list of 40 shows 20 to 30.
+// owner holds. The browser takes the held stocks out and shows the first `IDEAS_MAX` that are left, so a list of 60 still shows 30 when the owner holds many of them.
 import type { IdeaCandidate } from "../payload/payload";
 import type { OwnerData } from "../screens/screens";
 import { ownerLens } from "../today/view";

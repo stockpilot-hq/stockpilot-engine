@@ -137,8 +137,16 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
       e?.rank ? fill(t("stock.g.rankV"), { n: String(e.rank.rank), of: String(e.rank.of) }) : null,
       { on: e?.rank?.as_of },
     ),
+    spec(
+      "flags",
+      e?.rank?.flags.length ? e.rank.flags.map((x) => t(`stock.flag.${x}`)).join(", ") : null,
+      {
+        on: e?.rank?.as_of,
+      },
+    ),
     ...(isCompany(e)
       ? [
+          spec("sector", f?.sector ?? null, { on: f?.as_of, stale: f?.stale }),
           spec("promo", latest ? `${latest.promoter_pct.toFixed(1)}%` : null, {
             bar: own(latest?.promoter_pct),
             on: p?.as_of,

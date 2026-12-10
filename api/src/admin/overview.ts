@@ -53,15 +53,6 @@ export function adminRoutes(
     const needs: { id: string; text: string; kind: string; url?: string }[] = [];
     for (const j of jobs.filter((j) => j.status === "red"))
       needs.push({ id: `job-${j.job}`, kind: "job", text: `${j.job} failed. Try again below.` });
-    for (const f of await all(
-      ctx,
-      "select id, text from feedback where status = 'received' and archived = 0 order by created_at",
-    ))
-      needs.push({
-        id: `feedback-${f.id}`,
-        kind: "feedback",
-        text: `Feedback to review: ${String(f.text).slice(0, 80)}`,
-      });
     // Waiting prototypes: the owner's answer is needed. A GitHub hiccup leaves the rest of the list intact.
     const bot = botOf();
     if (bot) {

@@ -43,6 +43,13 @@ export function inResultsSeason(at: Date): boolean {
   return RESULTS_SEASONS.some(([[m1, d1], [m2, d2]]) => md >= m1 * 100 + d1 && md <= m2 * 100 + d2);
 }
 
+/** Until this day the results group runs every day, season or not: its first pass over every stock takes about five resumable runs (#536), and the
+ *  company numbers (market value, P/E, margins) are worked out from what it files, so they stay empty until it has finished. */
+const RESULTS_BACKFILL_UNTIL = Date.parse("2026-12-24T00:00:00Z");
+/** False while Yahoo, the only source of the live quotes, answers 429 to GitHub runners (#535): a run would fail every 15 minutes and write nothing.
+ *  Set it true once a quote source that works from a runner is in. The screens keep the last close and its date meanwhile. */
+const QUOTES_SOURCE_WORKS = false;
+
 type Entry = {
   group: string;
   workflow: string;
@@ -60,7 +67,7 @@ export const SCHEDULE: readonly Entry[] = [
     group: "results",
     workflow: "results.yml",
     cron: "30 11 * * *",
-    due: (at) => inResultsSeason(at) || isSaturday(at),
+    due: (at) => inResultsSeason(at) || isSaturday(at) || at.getTime() < RESULTS_BACKFILL_UNTIL,
   },
   // Market hours: 09:30 to 15:15 IST, every 15 minutes, weekdays. The Worker starts news and quotes (GitHub's own `schedule:` lines hardly fire, so
   // news.yml and quotes.yml have none: a test and `tools/gates/workflow_triggers.py` keep it so), in market hours only.
@@ -74,7 +81,7 @@ export const SCHEDULE: readonly Entry[] = [
     group: "quotes",
     workflow: "quotes.yml",
     cron: "5,20,35,50 4-9 * * 1-5",
-    due: inMarketHours,
+    due: (at) => QUOTES_SOURCE_WORKS && inMarketHours(at),
   },
 ];
 

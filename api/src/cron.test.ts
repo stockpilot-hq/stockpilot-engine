@@ -45,15 +45,12 @@ async function dispatchedOn(group: string, day: string) {
   return github.dispatched.map((d) => d.inputs?.scheduled?.slice(11, 16));
 }
 
-it("on a weekday the Worker dispatches news and quotes every 15 minutes through market hours", async () => {
+it("on a weekday the Worker dispatches news every 15 minutes through market hours, and no quotes run while their source refuses runners", async () => {
   const news = await dispatchedOn("news", "2026-12-08"); // Tuesday
   expect(news).toHaveLength(24);
   expect(news[0]).toBe("04:00"); // 09:30 IST
   expect(news.at(-1)).toBe("09:45"); // 15:15 IST
-  const quotes = await dispatchedOn("quotes", "2026-12-08");
-  expect(quotes).toHaveLength(24);
-  expect(quotes[0]).toBe("04:05"); // 09:35 IST
-  expect(quotes.at(-1)).toBe("09:50"); // 15:20 IST
+  expect(await dispatchedOn("quotes", "2026-12-08")).toEqual([]); // QUOTES_SOURCE_WORKS is false (#535)
 });
 
 it("on a weekend the Worker dispatches no news or quotes run", async () => {
@@ -95,7 +92,10 @@ it("runs results daily in a results season and weekly (Saturday) otherwise", asy
   expect((await fire("results", "2026-11-03T11:30:00Z")).map((d) => d.workflow)).toEqual([
     "results.yml",
   ]); // Tuesday, in season
-  expect(await fire("results", "2026-12-08T11:30:00Z")).toEqual([]); // Tuesday, off season
+  expect(await fire("results", "2027-03-09T11:30:00Z")).toEqual([]); // Tuesday, off season, after the backfill
+  expect((await fire("results", "2026-12-08T11:30:00Z")).map((d) => d.workflow)).toEqual([
+    "results.yml",
+  ]); // Tuesday, off season, but inside the first-pass backfill (daily until 24 Dec)
   expect((await fire("results", "2026-12-12T11:30:00Z")).map((d) => d.workflow)).toEqual([
     "results.yml",
   ]); // Saturday, off season
@@ -117,9 +117,7 @@ it("market hours are 09:30 to 15:30 IST, Monday to Friday", () => {
 
 it("news and quotes are dispatched by the Worker in market hours only", async () => {
   expect((await fire("news", "2026-12-08T05:00:00Z")).map((d) => d.workflow)).toEqual(["news.yml"]);
-  expect((await fire("quotes", "2026-12-08T05:05:00Z")).map((d) => d.workflow)).toEqual([
-    "quotes.yml",
-  ]);
+  expect(await fire("quotes", "2026-12-08T05:05:00Z")).toEqual([]); // paused: Yahoo refuses runners (#535)
   for (const g of ["news", "quotes"]) {
     expect(await fire(g, "2026-12-08T11:00:00Z")).toEqual([]); // 16:30 IST
     expect(await fire(g, "2026-12-08T02:00:00Z")).toEqual([]); // 07:30 IST

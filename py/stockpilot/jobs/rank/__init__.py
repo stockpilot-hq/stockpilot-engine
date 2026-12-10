@@ -5,7 +5,7 @@ sector strength series) and a `rank` section on every ranked stock's payload (th
 and the rank is rebuilt on every run from the newest priced day. A Job on the platform (ADR 0018).
 
 Red flags (`flags`) cap a stock's rank, never zero it: a flagged stock holds no better than place `flags.CAP`, so it never reaches the candidates.
-The Ideas screen ships only the top `TOP`: public Jobs never see what the owner holds, so the browser removes held stocks and shows 20 to 30.
+The Ideas screen ships only the top `TOP`: public Jobs never see what the owner holds, so the browser removes held stocks and shows the first 30 that are left.
 
 Each run replays every Family over the whole price history (`backtest`). A Family counts toward the rank while it has an evidence grade
 and has not failed that past-data test; the others vote in the shadow rank only, shown beside the rank and never in it. A stock needs a
@@ -27,7 +27,7 @@ AFTER = ("prices_nse", "master", "indices", "flows")
 SOURCES: list = []
 OUTPUT = Output(table="rank", key=(), columns={"date": "date"})
 
-TOP = 40  # the candidates the Ideas screen ships, each with figures and one sentence; the browser removes held ones and shows 20 to 30
+TOP = 60  # the candidates the Ideas screen ships, each with figures and one sentence; the browser removes held ones and shows the first 30 that are left
 SERIES_EVERY, SERIES_DAYS = 5, 252  # the sector strength series: a point a week for a year
 TAIL_ROWS = 200  # the newest rows of a stock the flags read (sixty days and the last, with room for a second series a day)
 

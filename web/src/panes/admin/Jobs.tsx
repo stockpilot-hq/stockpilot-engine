@@ -11,6 +11,8 @@ const stateOf = (j: AdminJob) =>
   j.requested_at ? "requested" : j.status === "none" ? "never" : j.status;
 // Red first, then the ones that have not answered, so what needs a look is at the top; the registry's order otherwise.
 const ORDER = { red: 0, requested: 1, skipped: 2, never: 3, ok: 4 } as const;
+/** Inside a state the newest run comes first (an old failure no longer sits above a new one). */
+const byNewest = (a: AdminJob, b: AdminJob) => (b.at ?? "").localeCompare(a.at ?? "");
 
 /** What the last run did: "No change" for an unchanged run, never "0 rows". A failed run has no count. */
 function countText(j: AdminJob, t: (k: string) => string): string | null {
@@ -90,7 +92,7 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
 
 export function Jobs({ jobs, again }: { jobs: AdminJob[]; again: () => void }) {
   const t = useWords();
-  const sorted = [...jobs].sort((a, b) => ORDER[stateOf(a)] - ORDER[stateOf(b)]);
+  const sorted = [...jobs].sort((a, b) => ORDER[stateOf(a)] - ORDER[stateOf(b)] || byNewest(a, b));
   return (
     <section className="ad-sec">
       <h2 className="ad-h">{t("console.jobs")}</h2>

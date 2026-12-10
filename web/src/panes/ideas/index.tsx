@@ -1,5 +1,5 @@
 // Ideas (it was "Worth following"): the night's best candidates by price momentum, best first, each with one plain sentence. The screen holds the
-// top 40 for everyone (red-flagged stocks are capped below them); the owner's held stocks are taken out here and 20 to 30 show.
+// top 60 for everyone (red-flagged stocks are capped below them); the owner's held stocks are taken out here and 30 show.
 // Read from the `ideas` screen, built by the rank Job. With no ranking yet the screen says it is being built.
 import type { IdeasPayload, OwnerData } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";

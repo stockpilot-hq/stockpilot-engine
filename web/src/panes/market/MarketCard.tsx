@@ -59,18 +59,27 @@ function Rs({ v }: { v: number }) {
 }
 
 /** The 44 by 22 trend line of the last 30 days; nothing when the Jobs sent fewer than two closes. */
-function Trend({ closes, name }: { closes: readonly number[]; name: string }) {
+function Trend({
+  closes,
+  name,
+  wide = false,
+}: {
+  closes: readonly number[];
+  name: string;
+  wide?: boolean;
+}) {
   const t = useWords();
   const points = trendPoints(closes);
   if (!points) return null;
   return (
     <svg
-      className="mk-trend"
+      className={wide ? "mk-trend wide" : "mk-trend"}
       data-testid="trend"
       data-tone={trendTone(closes)}
       viewBox="0 0 44 22"
-      width="44"
-      height="22"
+      preserveAspectRatio={wide ? "none" : undefined}
+      width={wide ? undefined : 44}
+      height={wide ? undefined : 22}
       role="img"
       aria-label={t("mk.card.trend").replace("{name}", name)}
     >
@@ -181,13 +190,22 @@ function Line2({ s }: { s: Sections }) {
   );
 }
 
+/** Indices beyond the four headline ones that the open card lists. */
+const MORE_INDICES = 6;
+/** Movers and sectors the open card lists on each side. */
+const SHORT_LIST = 5;
+
 function Indices({ s }: { s: Sections["indices"] }) {
   const t = useWords();
-  const list = indicesBiggestFirst(s?.indices ?? []);
+  const all = s?.indices ?? [];
+  const head = cardIndices(all);
+  const shown = new Set(head.map((c) => c.level.name));
+  // The four headline indices get a chart; of the rest only the six that moved most, so the card stays short.
+  const list = indicesBiggestFirst(all.filter((i) => !shown.has(i.name))).slice(0, MORE_INDICES);
   return (
     <section className="mk-block" data-testid="detail-indices">
       <h3>{t("mk.idx.title")}</h3>
-      {list.length === 0 ? (
+      {head.length + list.length === 0 ? (
         <p className="mk-none">{t("mk.idx.none")}</p>
       ) : (
         <>
@@ -199,6 +217,20 @@ function Indices({ s }: { s: Sections["indices"] }) {
               {t("mk.idx.missing").replace("{days}", s.missing_days.map(shortDay).join(", "))}
             </p>
           ) : null}
+          <div className="mk-icards mk-heads">
+            {head.map((c) => (
+              <div key={c.id} className="mk-icard" data-testid="index-card">
+                <span className="mk-nm">{c.short}</span>
+                <b className="num">{c.level.close === null ? "–" : level(c.level.close, 2)}</b>
+                {c.level.change_pct === null ? null : (
+                  <span className={`num ${tone(c.level.change_pct)}`}>
+                    {pct(c.level.change_pct, 2)}
+                  </span>
+                )}
+                <Trend closes={c.level.trend} name={c.short} wide />
+              </div>
+            ))}
+          </div>
           <div className="mk-icards">
             {list.map((i: IndexLevel) => (
               <div key={i.name} className="mk-icard" data-testid="index-card">
@@ -281,6 +313,7 @@ function Movers({ s }: { s: MarketMovers | undefined }) {
         <ul className="mk-rows">
           {[...rows]
             .sort((a, b) => Math.abs(b.change_pct) - Math.abs(a.change_pct))
+            .slice(0, SHORT_LIST)
             .map((m) => (
               <li key={m.symbol} title={t("mk.mv.traded").replace("{n}", level(m.turnover_cr))}>
                 <span>{m.name ?? m.symbol}</span>
@@ -311,7 +344,9 @@ function Movers({ s }: { s: MarketMovers | undefined }) {
 
 function SectorsBlock({ s }: { s: MarketSector | undefined }) {
   const t = useWords();
-  const list = sectorsBestFirst(s?.sectors ?? []);
+  const ranked = sectorsBestFirst(s?.sectors ?? []);
+  // The strongest three and the weakest three; the card says the order, the rest are in the sector list.
+  const list = ranked.length > 6 ? [...ranked.slice(0, 3), ...ranked.slice(-3)] : ranked;
   return (
     <section className="mk-block" data-testid="detail-sector">
       <h3>{t("mk.sector.title")}</h3>
