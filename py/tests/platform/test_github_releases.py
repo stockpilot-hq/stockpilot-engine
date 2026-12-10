@@ -84,3 +84,16 @@ def test_a_failed_call_names_the_call_so_the_report_says_which_url_gave_the_404(
         store.get("raw-n2-2024", "a.bin")
     assert err.value.code == 404
     assert "GET" in str(err.value) and "/releases/download/raw-n2-2024/a.bin" in str(err.value) and "404" in str(err.value)
+
+
+def test_an_asset_deleted_after_the_listing_reads_as_absent_not_as_a_failure():
+    fake = FakeGithub()
+    store = releases(fake)
+    store.put("model", "a.json", b"1")
+    store.put("model", "b.json", b"2")
+    other = releases(fake)  # a second process deletes it behind this store's cached listing
+    other.put("model", "a.json", b"3")
+    assert store.get("model", "a.json") == b"3"  # a stale link is re-listed once
+    for rid in fake.assets:
+        fake.assets[rid].pop("b.json", None)
+    assert store.get("model", "b.json") is None

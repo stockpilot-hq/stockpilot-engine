@@ -176,9 +176,16 @@ class GithubReleases:
         a = self._assets(tag).get(name)
         if a is None:
             return None
-        if a.get("browser_download_url"):
-            return self._call("GET", a["browser_download_url"], accept="application/octet-stream")
-        return self._call("GET", a["url"], accept="application/octet-stream")
+        try:
+            return self._call("GET", a.get("browser_download_url") or a["url"], accept="application/octet-stream")
+        except GithubError as e:
+            if e.code != 404:
+                raise
+        self._cache.pop(tag, None)  # the listing is stale (a long run, or another writer replaced the file): list again once
+        a = self._assets(tag).get(name)
+        if a is None:
+            return None
+        return self._call("GET", a.get("browser_download_url") or a["url"], accept="application/octet-stream")
 
     def put(self, tag: str, name: str, data: bytes) -> None:
         rid = self._release(tag, create=True)
