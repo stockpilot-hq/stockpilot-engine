@@ -110,7 +110,7 @@ def test_a_full_read_of_nse_1994_to_2026_and_bse_2006_to_2026_uses_fewer_than_20
     assert len(fake.api_calls) == len(NSE + BSE)  # one release lookup per release, nothing else
 
 
-@pytest.mark.parametrize("code", [403, 429])
+@pytest.mark.parametrize("code", [403, 429, 502, 503, 504])
 def test_a_refused_call_backs_off_and_the_run_completes(code):
     fake = FakeGithub()
     sleeps: list[float] = []
