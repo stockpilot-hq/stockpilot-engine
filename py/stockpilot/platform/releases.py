@@ -174,7 +174,7 @@ class GithubReleases:
 
     def get(self, tag: str, name: str) -> bytes | None:
         a = self._assets(tag).get(name)
-        if a is None:
+        if a is None or a.get("state", "uploaded") != "uploaded":  # a "starter" is an upload cut off midway: listed, never downloadable
             return None
         try:
             return self._call("GET", a.get("browser_download_url") or a["url"], accept="application/octet-stream")
