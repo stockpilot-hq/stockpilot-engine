@@ -53,7 +53,27 @@ def _headers(h) -> dict:
     return out
 
 
+BROWSER_HOSTS = ("yahoo.com",)  # answer 429 to a script's TLS from a runner (#535) and 200 to a browser's: these hosts go through curl_cffi
+
+
+def _browser_transport(req: Request) -> Response:
+    """One GET that presents Chrome's TLS fingerprint (what `yfinance` does); the same Response as `urllib_transport`."""
+    from curl_cffi import requests as browser
+
+    try:
+        res = browser.get(req.url, headers=dict(req.headers), impersonate="chrome", timeout=60, allow_redirects=True)
+    except Exception as e:  # timeout, reset: treated as a refusal that retries
+        return Response(599, str(e).encode())
+    out = {k.lower(): v for k, v in res.headers.items()}
+    if cookies := res.headers.get_list("set-cookie"):
+        out["set-cookie"] = "\n".join(cookies)
+    return Response(res.status_code, res.content, out)
+
+
 def urllib_transport(req: Request) -> Response:
+    host = urlsplit(req.url).hostname or ""
+    if any(host == h or host.endswith("." + h) for h in BROWSER_HOSTS):
+        return _browser_transport(req)
     r = urllib.request.Request(req.url, headers={"user-agent": "stockpilot-job", **req.headers})
     try:
         with urllib.request.urlopen(r, timeout=60) as res:
