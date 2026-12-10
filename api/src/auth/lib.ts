@@ -16,6 +16,9 @@ export type AuthEnv = {
   SP_ENV?: string;
   /** The checking robot's key (a Worker secret). Unset or under 32 characters: no bot sign-in. */
   SP_BOT_KEY?: string;
+  /** The site's public origins, comma separated (a plain Worker variable). A cookie-carrying write whose Origin is one of them counts as same-site: the public
+   *  address sits in front of the Worker, which sees its own address, so its Origin would never match the request's. Unset: only the request's own origin. */
+  SITE_ORIGINS?: string;
   /** Google OAuth client id (public, a plain Worker variable). Unset: no Google button. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_BRIDGE_URL?: string;
@@ -38,6 +41,13 @@ const EMAIL = /^[^\s@,&?=<>"'#%+]+@[^\s@,&?=<>"'#%+]+\.[^\s@,&?=<>"'#%+]+$/;
 export const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 const enc = new TextEncoder();
+
+/** The origins in `SITE_ORIGINS`, trimmed, without a trailing slash. */
+export const siteOrigins = (env: AuthEnv): string[] =>
+  (env.SITE_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
 
 /** Local development (Node, tests) sets SP_ENV=dev: guards let everyone in as the owner. The Worker never does. */
 export const devMode = (env: AuthEnv) => env.SP_ENV === "dev";

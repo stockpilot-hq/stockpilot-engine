@@ -42,3 +42,7 @@ Owner steps, none required until the first account runs out:
 - Set the repo variable `MODEL_ACCOUNT` (Settings → Variables) to `1` or `2` to pick the account.
 
 A run from a branch other than `main` has no token, so `model_read` and `news_tag` make no calls. The summary of such a dry run still says `model_read: would read N stocks`, from the same selection a real run uses (a dry run holds no door key, so it cannot read the holdings and watchlist; its N counts the top Ideas and triggered stocks only).
+
+## Reading production from a cloud session
+
+The `stockpilot` environment allows `stockpilotgn.pages.dev` and holds the bot key as a saved credential for that host (the proxy sends it as `Authorization: Bearer`; `SP_PROD_URL` names the site). Sign in with `curl -c jar -X POST $SP_PROD_URL/login/bot` (no header of your own), then read `/api/...` with `-b jar`. A bot session lasts an hour. A write sends `Origin: $SP_PROD_URL`; the Worker lists that origin in `SITE_ORIGINS` (`wrangler.account2.toml`), because it sees its own address behind the public one. Remove any test row you write.

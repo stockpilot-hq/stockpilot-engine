@@ -34,6 +34,7 @@ import {
   sha256hex,
   signBotSession,
   signSession,
+  siteOrigins,
   TOKEN,
 } from "./lib";
 import { sendLink } from "./mail";
@@ -76,9 +77,10 @@ export default function routes(ctx: Ctx) {
   app.use("*", async (c, next) => {
     if (!SAFE.has(c.req.method) && readCookie(c.req.raw, cookieName(env))) {
       const origin = c.req.header("Origin");
+      // The site is served under its public address (SITE_ORIGINS) in front of the Worker, which sees its own address: both are this site.
       const same =
         origin !== undefined && origin !== "null"
-          ? origin === new URL(c.req.url).origin
+          ? origin === new URL(c.req.url).origin || siteOrigins(env).includes(origin)
           : c.req.header("Sec-Fetch-Site") === "same-origin";
       if (!same) return c.json({ error: "cross_site" }, 403);
     }

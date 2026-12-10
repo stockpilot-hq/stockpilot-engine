@@ -37,5 +37,7 @@ binding = "SCREENS"
 
 [vars]
 CF_WORKER_NAME = "stockpilot-app"
+# The address the site is served under; its writes carry this Origin while the Worker sees its own address (api/src/auth/lib.ts, siteOrigins).
+SITE_ORIGINS = "https://stockpilotgn.pages.dev"
 # Public OAuth client id for "Continue with Google" (no client secret exists; the ID token comes back by form post).
 GOOGLE_CLIENT_ID = "310506800177-dh3o0m5dtgbfiv7659hdqvhra0hfid35.apps.googleusercontent.com"
