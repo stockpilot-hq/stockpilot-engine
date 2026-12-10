@@ -97,3 +97,13 @@ def test_an_asset_deleted_after_the_listing_reads_as_absent_not_as_a_failure():
     for rid in fake.assets:
         fake.assets[rid].pop("b.json", None)
     assert store.get("model", "b.json") is None
+
+
+def test_an_upload_cut_off_midway_reads_as_absent_and_is_replaced_by_the_next_put():
+    fake = FakeGithub()
+    store = releases(fake)
+    store.put("model", "a.json", b"1")
+    store._cache["model"]["a.json"]["state"] = "starter"
+    assert store.get("model", "a.json") is None
+    store.put("model", "a.json", b"2")
+    assert store.get("model", "a.json") == b"2"
