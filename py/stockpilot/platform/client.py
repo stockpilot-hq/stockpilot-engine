@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import json
 import threading
 import time
@@ -80,7 +81,7 @@ def urllib_transport(req: Request) -> Response:
             return Response(res.status, res.read(), _headers(res.headers))
     except urllib.error.HTTPError as e:
         return Response(e.code, e.read() or b"", _headers(e.headers))
-    except OSError as e:  # timeout, reset: treated as a refusal that retries
+    except (OSError, http.client.HTTPException) as e:  # timeout, reset, a body cut off midway: treated as a refusal that retries
         return Response(599, str(e).encode())
 
 
