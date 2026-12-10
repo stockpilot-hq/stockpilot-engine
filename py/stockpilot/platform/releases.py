@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ASSETS_PER_PAGE = 100  # GitHub lists at most this many assets in a release answer or a page; a release with that many may have more
+RETRY_CODES = (403, 429, 502, 503, 504)  # refused for rate, or GitHub briefly unable to answer
 RETRIES = 6  # a call refused with 403 or 429 is retried this many times, waiting longer each time
 MAX_WAIT = 900.0  # seconds; the longest single wait (GitHub's hourly limit is waited out by the next run, not by one call)
 
@@ -83,7 +84,7 @@ class DirReleases:
 class GithubReleases:
     """The same interface over the GitHub REST API (releases and assets). Needs GITHUB_TOKEN with contents:write.
     Many runners write one release at once, so an existing release or asset is done: GitHub's 422 for a duplicate is never a failure.
-    A call GitHub refuses with 403 or 429 is retried after the wait it names (`Retry-After`, or the rate-limit reset when none is
+    A call GitHub refuses with 403 or 429, or answers with 502, 503 or 504, is retried after the wait it names (`Retry-After`, or the rate-limit reset when none is
     left), else after a growing wait. A release is one call and carries its assets; files are read from their download URLs, which
     are not API calls."""
 
@@ -114,7 +115,7 @@ class GithubReleases:
             try:
                 return self._send(method, url, body, ctype, accept)
             except urllib.error.HTTPError as e:
-                if e.code not in (403, 429) or attempt == RETRIES:
+                if e.code not in RETRY_CODES or attempt == RETRIES:
                     raise GithubError(method, e) from e
                 self._sleep(self._wait(e, attempt))
 
