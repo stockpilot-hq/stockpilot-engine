@@ -1,0 +1,41 @@
+name: yf-spike
+on:
+  push:
+    branches: [claude/yf-spike]
+    paths: [.github/workflows/yf-spike.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: pip install -q yfinance curl_cffi
+      - name: probe
+        run: |
+          python - <<'PY'
+          import time, yfinance as yf
+          from curl_cffi import requests as cr
+          print("yfinance", yf.__version__)
+          # 1. raw crumb as the engine does it
+          s = cr.Session(impersonate="chrome")
+          r = s.get("https://fc.yahoo.com", allow_redirects=True); print("fc.yahoo.com", r.status_code, bool(s.cookies))
+          r = s.get("https://query1.finance.yahoo.com/v1/test/getcrumb"); print("crumb (impersonated)", r.status_code, len(r.text))
+          crumb = r.text if r.status_code == 200 else None
+          if crumb:
+              syms = ",".join(f"{x}.NS" for x in ["RELIANCE","TCS","INFY","HDFCBANK","SBIN"])
+              q = s.get("https://query2.finance.yahoo.com/v7/finance/quote", params={"symbols": syms, "crumb": crumb}); print("v7 quote", q.status_code, q.text[:0])
+          # 2. yfinance library
+          for sym in ["RELIANCE.NS","TCS.NS","INFY.NS"]:
+              try:
+                  i = yf.Ticker(sym).info
+                  print(sym, "info keys", len(i), {k: (k in i) for k in ["trailingPE","marketCap","volume","epsTrailingTwelveMonths"]})
+              except Exception as e:
+                  print(sym, "ERR", type(e).__name__, str(e)[:120])
+              time.sleep(1)
+          try:
+              d = yf.download(["RELIANCE.NS","TCS.NS","INFY.NS","SBIN.NS"], period="1d", interval="15m", progress=False)
+              print("download rows", len(d))
+          except Exception as e:
+              print("download ERR", type(e).__name__, str(e)[:120])
+          PY
