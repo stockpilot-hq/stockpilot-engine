@@ -35,3 +35,23 @@ def test_a_browser_transport_failure_is_a_retryable_refusal(monkeypatch):
 
     monkeypatch.setattr(browser, "get", boom)
     assert client._browser_transport(Request("https://query1.finance.yahoo.com/x")).status == 599
+
+
+def test_a_body_cut_off_midway_is_a_refusal_that_retries_not_a_crash(monkeypatch):
+    import http.client
+
+    class Cut:
+        status = 200
+        headers = Message()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            raise http.client.IncompleteRead(b"x" * 10, 1)
+
+    monkeypatch.setattr(client.urllib.request, "urlopen", lambda *a, **k: Cut())
+    assert client.urllib_transport(Request("https://example.org/f")).status == 599
