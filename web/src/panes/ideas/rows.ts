@@ -7,7 +7,7 @@ import {
 } from "@stockpilot/contract";
 import type { StockView } from "../_kit/types";
 
-/** The candidates this owner sees, best first: held stocks out, 20 to 30 shown. `rank` is the place among them, from 1. */
+/** The candidates this owner sees, best first: held stocks out, 30 shown. `rank` is the place among them, from 1. */
 export function ideaRows(r: IdeasRanking, owner: OwnerData): StockView[] {
   return ideasFor(r.top, owner).map(
     (c: IdeaCandidate, i): StockView => ({

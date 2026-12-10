@@ -186,7 +186,7 @@ def test_the_sector_strength_series_is_each_sector_index_over_the_nifty_a_point_
 def test_the_ideas_screen_carries_the_top_forty_each_with_one_plain_sentence(built):
     _, body, _ = built
     top = body["top"]
-    assert rank.TOP == 40 and 20 <= len(top) <= rank.TOP
+    assert rank.TOP == 60 and 20 <= len(top) <= rank.TOP
     for t in top:
         why = t["why"]
         assert re.search("[ঀ-৿]", why["bn"]) and why["en"].endswith(".") and why["en"].count(".") == 1
@@ -206,7 +206,7 @@ def test_the_ideas_screen_and_a_rank_for_every_ranked_stock_are_kept_for_the_scr
 def test_a_full_market_still_fits_one_screen_under_200_kb(built):
     _, body, _ = built
     dump = lambda x: len(json.dumps(x, ensure_ascii=False, separators=(",", ":")))  # noqa: E731
-    assert dump(body["top"]) / len(body["top"]) * rank.TOP + dump(body["families"]) + dump(body["sector_strength"]) < 200_000  # the screen is the top 40, not every ranked stock
+    assert dump(body["top"]) / len(body["top"]) * rank.TOP + dump(body["families"]) + dump(body["sector_strength"]) < 200_000  # the screen is the top 60, not every ranked stock
 
 
 def test_the_job_names_what_it_reads_and_runs_after_it(real_run):

@@ -191,7 +191,6 @@ function show(
 const cards = () => screen.getAllByTestId("stock-row");
 const nameOf = (c: Element) => c.querySelector("[data-part=name]")?.textContent;
 const names = () => cards().map(nameOf);
-const lineOf = (c: Element) => c.querySelector(".lline")?.textContent ?? null;
 const cardStories = (c: Element) =>
   [...c.querySelectorAll("[data-testid=card-story]")].map((x) => x.textContent);
 const cardMore = (c: Element) => c.querySelector(".mk-more")?.textContent ?? null;
@@ -229,9 +228,9 @@ describe("market card", () => {
     expect(text).toContain("Sorted by: best to worst move today");
     // the larger net flow (DII) is listed before FII
     expect(text.indexOf("Indian funds")).toBeLessThan(text.indexOf("Foreign investors"));
-    // indices: the biggest move (IT, +2.1) is first among the cards
+    // indices: the four headline indices come first, each with its chart
     const first = within(body).getAllByTestId("index-card")[0];
-    expect(first?.textContent).toContain("Nifty IT");
+    expect(first?.textContent).toContain("Nifty 50");
     fireEvent.click(head);
     expect(screen.queryByTestId("card-body")).toBeNull();
   });
@@ -323,7 +322,11 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
   it("one card per stock, strongest top story first, with price, role, verdict and day move", async () => {
     show({ ...sections, news: news(stories) });
     await screen.findAllByTestId("stock-row");
-    expect(names()).toEqual(["AAA Works Limited", "BBB Works Limited", "CCC Works Limited"]);
+    // a stock with no story gets no card, only the count line after the cards
+    expect(names()).toEqual(["AAA Works Limited", "BBB Works Limited"]);
+    expect(screen.getByTestId("yours-quiet").textContent).toBe(
+      "1 of your stocks have no news today.",
+    );
     const a = cards()[0] as HTMLElement;
     expect(a.textContent).toContain("Holding");
     expect(a.textContent).toContain("Trim"); // the call is Buy, but the one stock held is over the size cap: the word its pane shows (#541)
@@ -353,7 +356,6 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     expect(metas[2]).toContain("Mixed");
     expect(cardStories(cards()[1] as Element)).toEqual(["Story b1"]);
     expect(cardMore(cards()[1] as Element)).toBeNull();
-    expect(lineOf(cards()[2] as Element)).toBe("No news about this stock today.");
   });
 
   it("tags the first story of a card or feed 'Big story' only when it has the top weight", async () => {
@@ -399,7 +401,7 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     expect(screen.getAllByText("Sorted by: strongest story first.").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Latest" }));
     expect(screen.getAllByText("Sorted by: newest story first.").length).toBeGreaterThan(0);
-    expect(names()).toEqual(["BBB Works Limited", "AAA Works Limited", "CCC Works Limited"]);
+    expect(names()).toEqual(["BBB Works Limited", "AAA Works Limited"]);
     expect(cardStories(cards()[1] as Element)).toEqual(["Story a1", "Story a2", "Story a3"]);
   });
 
@@ -491,13 +493,13 @@ describe("Archive", () => {
 
   it("keeps a story older than 2 trading days out of Today", async () => {
     show({ ...sections, news: news([story("fresh"), old]) }, { overlays });
-    await screen.findAllByTestId("stock-row");
+    await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     expect(feedHeadlines("india")).toEqual(["Story fresh"]);
   });
 
   it("lists archived days newest first with their date, and searches them", async () => {
     show({ ...sections, news: news([story("fresh")]) }, { overlays });
-    await screen.findAllByTestId("stock-row");
+    await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(screen.getAllByTestId("story-title")).toHaveLength(2));
     const days = [...document.querySelectorAll(".lp-group")];
@@ -516,7 +518,7 @@ describe("Archive", () => {
 
   it("opens an archived story in the pane", async () => {
     show({ ...sections, news: news([story("fresh")]) }, { overlays });
-    await screen.findAllByTestId("stock-row");
+    await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(screen.getAllByTestId("story-title")).toHaveLength(2));
     fireEvent.click(screen.getByText("Oil slips"));
@@ -525,7 +527,7 @@ describe("Archive", () => {
 
   it("says so when the archive holds nothing", async () => {
     show({ ...sections, news: news([story("fresh")]) });
-    await screen.findAllByTestId("stock-row");
+    await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect((await screen.findByTestId("archive-empty")).textContent).toBe(
       "No stories in the archive yet.",
@@ -536,7 +538,7 @@ describe("Archive", () => {
 describe("Bengali", () => {
   it("speaks Bengali on the card, the toggle and the sections", async () => {
     show({ ...sections, news: news([story("a1", { stocks: [tag("AAA")] })]) }, { lang: "bn" });
-    await screen.findAllByTestId("stock-row");
+    await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     expect(screen.getByRole("button", { name: "সর্বশেষ" })).toBeTruthy();
     expect(screen.getByTestId("card-line2").textContent).toContain("নিট");
     expect(screen.getByText("আজ বিশ্বের কোনো খবর নেই।")).toBeTruthy();

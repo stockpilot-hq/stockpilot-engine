@@ -197,6 +197,21 @@ it("Admin shows Jobs and Limits, with no feedback chips or board and no feedback
   );
 });
 
+it("lists a newer failure above an older one", async () => {
+  const red = (name: string, at: string) =>
+    job(name, { status: "red", rows: null, at, detail: "x" });
+  await mount(
+    adminServer([
+      red("rank", "2026-11-26T08:20:00+05:30"),
+      red("master", "2026-11-28T08:20:00+05:30"),
+      job("prices_nse", { status: "ok", rows: 1, at: "2026-11-29T08:10:00+05:30" }),
+    ]),
+  );
+  const cards = await screen.findAllByTestId("admin-job");
+  expect(cards[0]?.textContent).toContain("28 Nov");
+  expect(cards[1]?.textContent).toContain("26 Nov");
+});
+
 // A key the word table lacks shows as itself (`console.job.quotes`); no Job of the registry may reach the screen that way.
 const KEY = /\b[a-z][a-z0-9_]*\.[a-z0-9_]+(\.[a-z0-9_]+)*\b/;
 const everyState = (name: string) => [

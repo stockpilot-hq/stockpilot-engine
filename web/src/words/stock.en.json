@@ -162,5 +162,13 @@
   "newsH": "News about this stock",
   "nv.share": "This is not a company share (a fund or a bond, say), so we give no view.",
   "nv.thin": "This share trades too thinly for us to give a view.",
-  "nv.head": "We have no view on this stock yet."
+  "nv.head": "We have no view on this stock yet.",
+  "g.flags": "Red flags",
+  "g.m.flags": "Cautions the ranking found: a thinly traded stock, one on the exchange's surveillance list, an unusual jump in volume, or very low delivery.",
+  "g.sector": "Sector",
+  "g.m.sector": "The sector the exchange files this company under.",
+  "flag.thin": "Thin trading",
+  "flag.surveillance": "On surveillance list",
+  "flag.volume": "Unusual volume",
+  "flag.delivery": "Low delivery"
 }

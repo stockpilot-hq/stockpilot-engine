@@ -48,6 +48,14 @@ def test_a_verdict_change_makes_a_mark_with_the_old_and_new_word():
     assert [(i["kind"], i["from"], i["to"], i["run"]) for i in items(s2)] == [("verdict", "Hold", "Buy", "r2")]
 
 
+def test_a_stock_getting_or_losing_its_first_view_is_not_a_change_of_call():
+    none, isin = "No view yet", "INE000AAA000"
+    s1 = next_state(None, screens([stock(isin, none, None)]), "r1")
+    s2 = next_state(s1, screens([stock(isin, "Hold")], day="2026-12-05"), "r2")
+    s3 = next_state(s2, screens([stock(isin, none, None)], day="2026-12-06"), "r3")
+    assert items(s3) == []
+
+
 def test_a_chance_move_of_eight_points_makes_a_mark_and_seven_does_not():
     assert MOVE_POINTS == 8
     s1 = next_state(None, screens([stock("INE000AAA000", chance=0.50), stock("INE000BBB000", chance=0.50)]), "r1")

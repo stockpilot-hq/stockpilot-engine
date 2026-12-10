@@ -188,17 +188,30 @@ function todayEntries(
     lens.heldQuantity(x) !== null ? ("hold" as const) : ("watch" as const);
   const cards = stockCards(fresh, owner, rows, order);
   const yours = t("mk.news.yours");
-  const out: Entry[] = cards.length
-    ? cards.map((card) => ({
-        id: card.symbol,
-        kind: "card" as const,
-        bare: true,
-        group: "yours",
-        groupLabel: yours,
-        groupNote: note,
-        card,
-      }))
-    : [line("yours", "yours", yours, t("mk.news.none.yours"), note)];
+  // Only stocks with a story get a card; the rest are one line, so India and World come up under the stocks that have news.
+  const withNews = cards.filter((c) => c.stories.length > 0);
+  const quiet = cards.length - withNews.length;
+  const out: Entry[] = withNews.map((card) => ({
+    id: card.symbol,
+    kind: "card" as const,
+    bare: true,
+    group: "yours",
+    groupLabel: yours,
+    groupNote: note,
+    card,
+  }));
+  if (cards.length === 0) out.push(line("yours", "yours", yours, t("mk.news.none.yours"), note));
+  else if (quiet > 0)
+    out.push(
+      line(
+        "quiet",
+        "yours",
+        yours,
+        t("mk.news.quiet").replace("{n}", String(quiet)),
+        note,
+        "yours-quiet",
+      ),
+    );
   for (const region of ["india", "world"] as const) {
     const label = t(`mk.news.${region}`);
     const ranked = feedStories(fresh, region, owner, news.sectors, order);

@@ -52,9 +52,11 @@ async function send(method: "POST" | "DELETE", url: string, body: unknown, undo:
     });
     if (!res.ok) throw new Error(String(res.status));
     saved();
-  } catch {
+  } catch (e) {
     undo();
-    s.toast = { text: failedText, undo: () => {} };
+    // The answer's number rides on the words, so a failure on a real phone says what the server said.
+    const code = e instanceof Error && /^\d{3}$/.test(e.message) ? ` (${e.message})` : "";
+    s.toast = { text: failedText + code, undo: () => {} };
     emit();
   }
 }

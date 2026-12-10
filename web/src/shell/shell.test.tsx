@@ -96,8 +96,8 @@ describe("C-007-1 each rail item opens its screen", () => {
       Array.from(nav?.querySelectorAll("a.nav") ?? []).map(
         (a) => a.getAttribute("aria-label") ?? a.textContent,
       );
-    expect(labels(rail).slice(0, 4)).toEqual(["Today", "Watchlist", "Ideas", "Market & News"]);
-    expect(labels(bar)).toEqual(["Today", "Watchlist", "Ideas", "Market & News", "More"]);
+    expect(labels(rail).slice(0, 4)).toEqual(["Watchlist", "Ideas", "Market & News", "Holdings"]);
+    expect(labels(bar)).toEqual(["Watchlist", "Ideas", "Market & News", "Holdings", "More"]);
   });
   it("Worth following is gone from the words: the tab is Ideas, at /ideas", async () => {
     const router = await open("/ideas");

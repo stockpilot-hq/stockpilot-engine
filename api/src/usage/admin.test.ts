@@ -23,7 +23,7 @@ it("admin overview parses, a red Job needs you, a click writes one count", async
   expect(AdminOverview.parse(await (await app.request("/api/admin")).json()).usage[0]?.n).toBe(2);
 });
 
-it("a received ask shows in Needs you", async () => {
+it("a received ask stays out of Needs you (the Feedback screen lists it)", async () => {
   const { app, db } = await makeApp();
   await app.request("/api/admin");
   await db
@@ -32,7 +32,7 @@ it("a received ask shows in Needs you", async () => {
     )
     .run();
   const o = AdminOverview.parse(await (await app.request("/api/admin")).json());
-  expect(o.needs_you.some((n) => n.kind === "feedback")).toBe(true);
+  expect(o.needs_you.some((n) => n.kind === "feedback")).toBe(false);
 });
 
 it("admin overview lists keys by name and date only", async () => {

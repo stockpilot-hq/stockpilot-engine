@@ -104,6 +104,21 @@
 .mk-trend[data-tone="dn"] polyline {
   stroke: var(--loss);
 }
+/* The open card's headline index: the line spans the card's width under its figures. */
+.mk-trend.wide {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  width: 100%;
+  height: 36px;
+  margin-top: var(--sp-1);
+}
+.mk-trend.wide polyline {
+  vector-effect: non-scaling-stroke;
+}
+.mk-icards.mk-heads {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  margin-bottom: var(--sp-2);
+}
 .mk-nm {
   font-size: var(--fs-note);
   color: var(--text-2);
@@ -203,8 +218,6 @@
   padding: var(--sp-3);
   border-top: 1px solid var(--line-2);
   background: var(--c1);
-  max-height: min(560px, 62vh);
-  overflow: auto;
 }
 .mk-block {
   padding: var(--sp-3);
