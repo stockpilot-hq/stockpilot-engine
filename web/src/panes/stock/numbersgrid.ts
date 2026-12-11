@@ -92,8 +92,8 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
           },
   });
 
-  const pe = val?.pe ?? res?.valuation?.pe ?? n?.pe ?? null;
-  const peDay = val?.as_of ?? res?.valuation?.price_on ?? n?.as_of;
+  const pe = val?.pe ?? res?.valuation?.pe ?? null;
+  const peDay = val?.as_of ?? res?.valuation?.price_on;
   const medians = [val?.own?.median, val?.sector?.median].filter((x): x is number => x != null);
   const peBar: Bar | null =
     pe === null
@@ -175,11 +175,9 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
       ),
       spec("pe", pe === null ? null : `${pe.toFixed(0)}x`, { bar: peBar, on: peDay }),
       spec("peInd", val?.sector ? `${val.sector.median.toFixed(0)}x` : null, { on: val?.as_of }),
-      spec(
-        "eps",
-        res?.valuation ? money(res.valuation.eps_ttm, 1) : n?.eps == null ? null : money(n.eps, 1),
-        { on: res?.valuation?.price_on ?? n?.as_of },
-      ),
+      spec("eps", res?.valuation ? money(res.valuation.eps_ttm, 1) : null, {
+        on: res?.valuation?.price_on,
+      }),
       spec("pb", ratio(n?.pb, "x"), { on: n?.as_of, stale: n?.stale }),
       spec("bv", n?.book_value == null ? null : money(n.book_value), filing),
       spec("dy", ratio(n?.dividend_yield_pct, "%"), { on: n?.as_of, stale: n?.stale }),

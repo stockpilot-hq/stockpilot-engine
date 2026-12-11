@@ -16,7 +16,7 @@ class Model:
         self.tables = {"events": events, "news_tags": list(tags), "master": list(master)}
 
     def rows(self, table, columns=None, since=None, as_of=None):
-        return self.tables[table]
+        return self.tables.get(table, [])
 
     def table(self, name, columns):
         """A table as Arrow: these stories come with no prices, so `prices_raw` is empty."""

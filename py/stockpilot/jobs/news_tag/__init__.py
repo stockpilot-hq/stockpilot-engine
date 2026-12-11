@@ -18,7 +18,7 @@ from datetime import date, datetime, time, timedelta
 
 from stockpilot.io.clock import IST, ist_now, ist_text
 from stockpilot.jobs.events import for_haiku, with_kinds
-from stockpilot.jobs.stock_chart import head_of, stocks_by_symbol
+from stockpilot.jobs.prices_nse import PRICED_SERIES
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
@@ -209,15 +209,21 @@ def _sectors_named(stories: list[dict], by_isin: dict[str, dict]) -> dict[str, l
     return {sec: sorted(s["symbol"] for s in by_isin.values() if s["sector"] == sec) for sec in sorted(named)}
 
 
+QUOTE_DAYS = 10  # the last close of a stock is looked for this far back (a long holiday weekend and a halted stock still find one)
+
+
 def _quotes(model, symbols: set[str]) -> dict[str, dict]:
-    """{symbol: {close, prev_close, as_of}} for the given stocks: the last close the cards of stocks we neither hold nor watch show (the owner's own rows carry theirs)."""
-    names = {r["isin"]: r["name"] for r in model.rows("master", ["isin", "name"])}
-    out = {}
-    for symbol, rows in stocks_by_symbol(model):
-        if symbol in symbols:
-            h = head_of(rows, names, symbol)
-            out[symbol] = {"close": h["close"], "prev_close": h["prev_close"], "as_of": h["as_of"]}
-    return out
+    """{symbol: {close, prev_close, as_of}} for the given stocks: the last close the cards of stocks we neither hold nor watch show (the owner's own rows
+    carry theirs). Reads only the last `QUOTE_DAYS` days of `prices_raw`, whose `prev_close` is the exchange's own (the stock head's rule)."""
+    since = (ist_now().date() - timedelta(days=QUOTE_DAYS)).isoformat()
+    rank = {s: i for i, s in enumerate(PRICED_SERIES)}
+    best: dict[str, tuple] = {}
+    for r in model.rows("prices_raw", ["date", "symbol", "series", "close", "prev_close"], since=since):
+        if r["symbol"] in symbols and r["series"] in rank and r["close"]:
+            key = (r["date"], -rank[r["series"]])
+            if r["symbol"] not in best or key > best[r["symbol"]][0]:
+                best[r["symbol"]] = (key, r)
+    return {sym: {"close": r["close"], "prev_close": r["prev_close"] or None, "as_of": str(r["date"])} for sym, (_, r) in best.items()}
 
 
 def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], sectors: dict[str, str], now: datetime, quotes=None) -> dict:

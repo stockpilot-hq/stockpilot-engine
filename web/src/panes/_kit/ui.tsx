@@ -193,15 +193,7 @@ export function StockRow({
   const t = useWords();
   const shown = st.change && !changeSeen(st.symbol, st.change) ? st.change : null;
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: a click anywhere on the card opens the stock; the header button is the keyboard route
-    // biome-ignore lint/a11y/noStaticElementInteractions: same
-    <div
-      className={`k-lrowwrap srow role-${relation}`}
-      data-testid="stock-row"
-      onClick={(e) => {
-        if (onClick && !(e.target as Element).closest("button, a")) onClick();
-      }}
-    >
+    <div className={`k-lrowwrap srow role-${relation}`} data-testid="stock-row">
       <button
         type="button"
         className={`lrow${shown ? " is-changed" : ""}`}
