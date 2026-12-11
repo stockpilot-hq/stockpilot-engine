@@ -51,6 +51,8 @@ export type StockCard = {
   rule?: { word: string };
   /** Every story that names the stock, in the order the toggle asks for. */
   stories: CardStory[];
+  /** The last close the news section carries for a stock we have no list row for. */
+  quote?: { close: number; prev_close: number | null; as_of: string };
 };
 
 const ROLE_RANK = { hold: 0, watch: 1, other: 2 } as const;

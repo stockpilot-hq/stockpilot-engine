@@ -52,13 +52,14 @@ describe("chart maths", () => {
     expect(wheelZoom({ ctrlKey: true, metaKey: false, deltaY: -100 })).toBeLessThan(1);
     expect(wheelZoom({ ctrlKey: false, metaKey: true, deltaY: 100 })).toBeGreaterThan(1);
   });
-  it("offers the approved ranges only: 1M, 6M, 1Y, 5Y (RULES 21)", () => {
-    expect(RANGES).toEqual(["1M", "6M", "1Y", "5Y"]);
+  it("offers the approved ranges and Max: 1M, 6M, 1Y, 5Y, Max (RULES 21)", () => {
+    expect(RANGES).toEqual(["1M", "6M", "1Y", "5Y", "Max"]);
   });
   it("starts every range at the right day, never before listing", () => {
     expect(rangeStart("1Y", dates)).toBe("2025-11-27");
     expect(rangeStart("6M", dates)).toBe("2026-05-27");
     expect(rangeStart("1M", dates)).toBe("2026-11-26");
+    expect(rangeStart("Max", dates)).toBe(dates[0]); // the whole history held
     expect(rangeStart("5Y", dates)).toBe("2025-11-27"); // first date on or after 5 years back
   });
   it("widens the band with time and rejects a broken one", () => {

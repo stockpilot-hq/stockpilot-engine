@@ -143,6 +143,13 @@ export const MarketNews = z.object({
   ranked_at: z.string(),
   stories: z.array(NewsStory).max(400),
   sectors: z.record(z.string(), z.array(z.string())),
+  /** The last close of every stock a story names, so a card for a stock we do not hold or watch shows a price. Absent on older sections. */
+  prices: z
+    .record(
+      z.string(),
+      z.object({ close: z.number(), prev_close: z.number().nullable(), as_of: IsoDate }),
+    )
+    .optional(),
 });
 export type MarketNews = z.infer<typeof MarketNews>;
 
