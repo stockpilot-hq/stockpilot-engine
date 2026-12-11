@@ -22,7 +22,7 @@ export function paneVisible(pane: { flag?: string }, flags: Record<string, boole
 export const BANNER_PREFIX = "banner.";
 export const bannerKey = (screen: string, section?: string) =>
   section ? `${BANNER_PREFIX}${screen}.${section}` : `${BANNER_PREFIX}${screen}`;
-/** The four tabs (Today, Watchlist, Ideas, Market & News), the stock pane, Feedback and Marks are live; every other screen starts bannered. */
+/** The four tabs (Watchlist, Ideas, News, Holdings), the stock pane, Feedback and Marks are live; every other screen starts bannered. */
 export const LIVE_SCREENS = [
   "today",
   "watchlist",
