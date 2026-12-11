@@ -1,5 +1,6 @@
 """Jobs start by hand only until launch (#297): no workflow has a schedule, and a Job's reusable workflow
 never asks for more permission than its caller grants (#269)."""
+import re
 import sys
 from pathlib import Path
 
@@ -44,7 +45,7 @@ def test_a_nested_job_asking_for_more_permission_than_its_caller_gives_fails():
 
 
 LOCK = {"group": "model-writes", "cancel-in-progress": False}
-MORNING = {"on": {"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None}, "permissions": {"contents": "write"}, "concurrency": LOCK}
+MORNING = {"on": {"workflow_dispatch": None}, "permissions": {"contents": "write"}, "concurrency": LOCK}
 
 
 def morning(step="uv run python -m stockpilot.platform --jobs rank", **over):
@@ -52,20 +53,19 @@ def morning(step="uv run python -m stockpilot.platform --jobs rank", **over):
     return {"morning.yml": yaml.safe_dump({"name": "morning", **{**MORNING, **over}, "jobs": {"a": job}})}
 
 
-def test_morning_may_have_the_07_40_schedule_and_writes_through_the_door():
+def test_morning_is_dispatched_by_the_worker_and_writes_through_the_door():
     assert wt.check(morning()) == []
 
 
-def test_morning_fails_on_another_time_wider_permissions_cloudflare_or_a_production_read():
-    assert any("07:40" in p for p in wt.check(morning(on={"schedule": [{"cron": "0 3 * * *"}], "workflow_dispatch": None})))
+def test_morning_fails_on_a_github_schedule_wider_permissions_cloudflare_or_a_production_read():
+    assert any("schedule" in p for p in wt.check(morning(on={"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None})))
     assert wt.check(morning(permissions={"contents": "write", "actions": "write"}))
     assert any("Cloudflare" in p for p in wt.check(morning(step="echo ${{ secrets.CF_API_TOKEN }}")))
-    assert any("reads production" in p for p in wt.check(morning(step="curl $U/api/status")))
+    assert any("production" in p for p in wt.check(morning(step="curl $U/api/status")))
 
 
 def test_morning_needs_dispatch_and_nothing_else():
-    assert wt.check(morning(on={"schedule": [{"cron": "10 2 * * *"}]}))
-    assert wt.check(morning(on={"schedule": [{"cron": "10 2 * * *"}], "workflow_dispatch": None, "push": {"branches": ["main"]}}))
+    assert wt.check(morning(on={"workflow_dispatch": None, "push": {"branches": ["main"]}}))
 
 
 NEWS = {"on": {"workflow_dispatch": None}, "permissions": {"contents": "write"},
@@ -161,13 +161,13 @@ def test_a_workflow_that_only_fetches_or_plans_needs_no_lock():
         assert problems(_run_yml(step), "model-writes") == []
 
 
-def test_the_only_github_timer_is_the_morning_run_the_worker_dispatches_news_and_quotes():
+def test_no_workflow_has_a_github_timer_the_worker_dispatches_morning_news_and_quotes():
     crons = {}
     for p in WORKFLOWS.glob("*.y*ml"):
         found = wt._crons(yaml.safe_load(p.read_text()))
         if found:
             crons[p.name] = found
-    assert crons == {"morning.yml": ["10 2 * * *"]}
+    assert crons == {}
 
 
 def test_no_job_workflow_has_a_schedule():
@@ -277,3 +277,9 @@ def test_the_contracts_job_kinds_are_the_registry():
     assert "config/jobs.json" in jobs_ts and 'z.enum([' not in jobs_ts.split("JobKind")[1].split("export type")[0]
     folders = sorted(p.name for p in (ROOT / "py/stockpilot/jobs").iterdir() if p.is_dir() and not p.name.startswith("__"))
     assert folders == sorted(registry)
+
+
+def test_every_workflow_the_worker_cron_dispatches_is_held_to_no_production_reads():
+    cron = (ROOT / "api/src/cron.ts").read_text()
+    dispatched = set(re.findall(r'workflow: "([a-z]+\.yml)"', cron))
+    assert dispatched == wt.CRON_DISPATCHED

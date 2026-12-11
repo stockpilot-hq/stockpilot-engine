@@ -43,9 +43,6 @@ A candidate that judgement did not turn into a call, shown with the reason and w
 The self-contained set of facts handed to judgement for one run.
 _Avoid_: prompt, context, packet
 
-**Fact sheet**:
-One stock's entry in the brief: precomputed numbers, flags and its base rate.
-
 **Base rate**:
 How often stocks with this setup, in this market health, beat the Nifty over the horizon in the backtest.
 _Avoid_: prior, historical accuracy
@@ -57,10 +54,6 @@ _Avoid_: confidence, score
 **Runner**:
 Whichever model performs judgement on a brief.
 _Avoid_: agent, LLM, bot
-
-**Skeptic**:
-A second, independent judgement that tries to knock down a borderline call.
-_Avoid_: reviewer, critic
 
 **Call**:
 A dated, logged recommendation on one stock or fund: buy, add, hold, trim, sell or switch, with probability, levels and reasons.
@@ -76,9 +69,6 @@ _Avoid_: disagreement flag, conflict
 
 **Horizon**:
 The period a call is judged over; positional, one to six months.
-
-**Unproven**:
-The label on calls until enough have been scored to judge the system.
 
 **Track record**:
 Every scored call and the system's hit rate and calibration. The owners see it; judgement never does.
@@ -103,10 +93,6 @@ _Avoid_: news trade, headline buy
 The per-person list of decision-relevant changes (call changed, chance moved 5 points or more, list entry or exit, level crossed, asked-for forecast ready) that drives yellow dots, the tab badge and the "What changed" strip.
 _Avoid_: notifications, alerts
 
-**Starting chance**:
-The forecast's chance that a stock beats the Nifty, from a smoothed base rate of similar past setups and a calibrated model. The analyst moves it only within fixed limits and explains each move.
-_Avoid_: prior, score
-
 ## Portfolio
 
 **Holding**:
@@ -124,9 +110,6 @@ The holdings as Zerodha reported them at one sync.
 A read of the account from Zerodha, started by an owner on the dashboard.
 _Avoid_: login, refresh
 
-**Trade feed**:
-Trades learned from broker emails between syncs.
-
 **Watchlist**:
 The stocks the owners want watched, edited on the dashboard. Always analysed, whatever the screen says.
 
@@ -142,15 +125,9 @@ The mix across asset classes and market caps the owners approved, against which 
 **Run**:
 One execution of a scheduled job, archived with its brief, calls and dashboard.
 
-**Request**:
-(v1) A job an owner asked for from a dashboard button, queued in KV. In v2 this is a **Job**.
-
 **Job start**:
 A button press (Analyse, Refresh) or an Admin Try again makes the Worker dispatch the `run.yml` workflow with the Job's name and subject (`api/src/dispatch.ts`). There is no run queue, key or lock in the database (gone, v4.1 #451): a second press starts a second run, and the workflow's own concurrency group runs them one at a time. How a run ended reaches Admin through the Job's health report.
 _Avoid_: queue, run key, job_runs, Job runtime
-
-**Tick**:
-(Gone, v3.2.) The Worker's 5-minute timer and its duties queue. The Worker runs no duty; a Job starts only by `workflow_dispatch`, by hand, from a button or from the Worker's cron (v4 #518, `api/src/cron.ts`), which only *dispatches* GitHub runs and does no work itself.
 
 **Door**:
 A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job health door (a Job's report of how it ended), the model gate, the screen-store door, the ingest door (kept records: the owner's trades) and the bench door. A request carries a signature made with a shared key.
@@ -178,10 +155,6 @@ Running a Job again: dispatch `run.yml` for it (Admin's Try again, or by hand). 
 The stocks the owners hold (the newest snapshot of each source) or watch, read through the Worker's signed `/api/ingest/tracked` (`platform/tracked.py`; symbols and ISINs only, no account, quantity or price). A Job that knows them keeps them out of every public record and log: the summary counts, never names. Unknown in a dry run or a local run.
 _Avoid_: portfolio stocks, owned stocks
 
-**Daily tier**:
-The tier of a Model view read every day: a tracked stock or a top Idea. One word for both, so the public record never says which stocks are held or watched. Read before the tiers a trigger picks (`action`, `ideas`, `changed`) and before the run's cap cuts anything.
-_Avoid_: priority tier, portfolio tier
-
 **Recompute**:
 The call of a Tracked stock made again in market hours when something moved since its last forecast: its price 2%, a story or filing tagged to it, its sector 2% or the Nifty 1.5% further than at its last recompute (`recompute` Job, `jobs/recompute/triggers.py`; at most 25 stocks a run). It runs the partial `stock_call` at the live price and writes each result as an **Overlay call**. A stock with no view keeps the morning's call.
 _Avoid_: live call, intraday call, refresh (that is the News refresh)
@@ -201,12 +174,6 @@ _Avoid_: test run, preview run
 **Limits**:
 The free-tier daily allowances the build stays inside: Workers KV 1,000 writes and 100,000 reads, D1 5,000,000 rows read and 100,000 rows written, all reset at 00:00 UTC. Admin's Limits card shows today's use. The **Quota guard** holds a publish that would take KV writes past 90% of its limit; it reads the usage from Cloudflare's analytics, directly with the analytics token or through the Worker's signed `/api/ingest/kv-usage` (ADR 0020).
 _Avoid_: quota (the guard's word for the hold), caps
-
-**Vault**:
-The encrypted copy of all private data, kept in the repo and opened with one password.
-
-**Self-heal**:
-The chain that turns a failure into a retry, an issue, an automated fix and an Approve button.
 
 ## Data and ranking (v3.3)
 
@@ -242,10 +209,6 @@ _Avoid_: silver, feature store
 What a screen reads: one envelope per key (`market`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; served by `GET /api/payload/:key` with an ETag (ADR 0013, ADR 0019).
 _Avoid_: gold, view
 
-**Stock payload**:
-(Gone, v4.1 #429.) The old per-stock files of the dataset `payload_stock`. A stock's sections live in its Stock shard.
-_Avoid_: stock file, chart file
-
 **Stock shard**:
 The screen `stock-NN` (`stock-NNN` from shard 100) that holds every section of the stocks whose symbol hashes to that number (crc32 modulo 192), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
 _Avoid_: stock bundle, chunk
@@ -270,7 +233,7 @@ The date a fact became known to us. Every revisable row carries it, so a past da
 _Avoid_: as-of, valid-from
 
 **Quarterly results**:
-What a company filed with the exchange for one quarter (NSE's integrated financial filing): revenue, profit and basic earnings per share, consolidated before standalone and the latest revision over the original. The `results` Job keeps one row per stock and quarter and feeds the `results` section of the Stock payload.
+What a company filed with the exchange for one quarter (NSE's integrated financial filing): revenue, profit and basic earnings per share, consolidated before standalone and the latest revision over the original. The `results` Job keeps one row per stock and quarter and feeds the `results` section of the Stock shard.
 _Avoid_: financials, earnings report
 
 **Price-to-earnings**:
@@ -288,10 +251,6 @@ _Avoid_: split table, dividend history, corporate events
 **With-dividend series**:
 The chart's `tr` close: the split- and bonus-adjusted close with each dividend added back on its ex-date, ending on the real close, so it shows what holding the stock earned. Only a stock that paid a dividend has one. The content check also holds the adjusted series to a 40% daily-jump limit (a demerger or rights issue on the day explains one) and, when a run holds Yahoo's adjusted closes (`prices_yahoo`), to Yahoo's within 3%.
 _Avoid_: total-return column, adj close
-
-**Unmapped prices**:
-The table `prices_unmapped`: price rows the prices Job could not give an ISIN (a delisted name nobody can place), kept in a side file with an empty ISIN instead of dropped (ADR 0012: delisted names are kept). A run fails when they are over 2% of its stock rows.
-_Avoid_: orphan prices, dropped rows
 
 **Master list**:
 The table, built by one Job, that maps every alias of an instrument to its ISIN (ADR 0014). Each row has a **Kind** and a **Board**.
@@ -329,16 +288,12 @@ _Avoid_: alert, warning
 One public happening that can move a stock: a news story or an exchange filing, one row in the append-only `events` table, listing every source that told it (ADR 0025), kept forever (ADR 0027), with a source kind (filing, wire, blog) and a region (india, world). Shown as news of the day and never counted as a flag (ADR 0016).
 _Avoid_: spike, alert
 
-**News score**:
-How high a story ranks: source weight (filing 3, wire 2, blog 1) x closeness (holding 4, watchlist 3, sector 2, else 1) x fade x the number of sources that told it. The Job publishes weight, agreement and fade; the browser adds closeness, because Jobs never see owner data. Fade halves in 12 hours; a large story close to a holding or watched stock fades in a straight line over 7 days. A story that touches only a sector carries a grey mark and no direction.
-_Avoid_: importance, relevance
-
 **News archive**:
 Every kept news story, browsable by day and by stock. By day: one Overlay per day that holds news (`news.<day>`, every story of the day, faded as at the day's end so a finished day never changes) and one listing the days (`news-days`); a day is written again only when its stories change. By stock: the stock pane's `news` section keeps up to 40 stories of 180 days, the newest ten shown and the rest behind "Older stories". Shown as Market's Past news.
 _Avoid_: news log
 
 **News refresh**:
-The 15-minute run of the `events` and `news_tag` Jobs in market hours (`news.yml`, 09:30 to 15:15 IST, weekdays). It fetches the feeds again, tags only stories not yet tagged (at most 40 a run), and writes the `news-latest` Overlay (Market's news section as it stands, with `ranked_at`, the time Market & News shows as "Updated") through the signed door when a story arrived. It writes no screen and no run pointer, and keeps no raw file.
+The 15-minute run of the `events` and `news_tag` Jobs in market hours (`news.yml`, 09:30 to 15:15 IST, weekdays). It fetches the feeds again, tags only stories not yet tagged (at most 40 a run), and writes the `news-latest` Overlay (Market's news section as it stands, with `ranked_at`, the time News shows as "Updated") through the signed door when a story arrived. It writes no screen and no run pointer, and keeps no raw file.
 _Avoid_: news tick, news poll
 
 **Live prices**:
@@ -366,16 +321,3 @@ _Avoid_: fund verdict, fund rating
 **Switch (fund)**:
 Selling a held fund and buying another fund in the same category. Only called when the line shows the tax, the exit load and the yearly cost saved.
 _Avoid_: rebalance, churn
-
-**Fund base rate**:
-How often a fund in a given quartile of its group over 3 years stayed above its category's middle fund over the next 12 months, measured on the AMFI NAVs held, with its sample size and the average yearly cost of those funds. Absent when history is too short.
-_Avoid_: persistence, hit rate
-
-**Category middle**:
-The median 12-month (or window) return of the Direct plan, Growth option funds in one AMFI category.
-_Avoid_: benchmark, peer average
-
-**SIP schedule**:
-The monthly amount and day of a fund's systematic investment, read from past buys in the trades table. Absent when no pattern is found; then no amount is suggested.
-_Avoid_: mandate
-

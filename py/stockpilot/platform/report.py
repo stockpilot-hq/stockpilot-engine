@@ -53,9 +53,9 @@ def render(reports: list[JobReport]) -> str:
 
 
 def timing_line(scheduled: str, started: datetime) -> str:
-    """When the run was due and when it began, in IST. `scheduled` is the ISO time the Worker's cron passed (empty: GitHub's own schedule or a hand dispatch)."""
+    """When the run was due and when it began, in IST. `scheduled` is the ISO time the Worker's cron passed (empty: a hand dispatch)."""
     if not scheduled:
-        return f"scheduled: not given (GitHub's schedule or by hand), started {ist_text(started)}"
+        return f"scheduled: not given (by hand), started {ist_text(started)}"
     due = datetime.fromisoformat(scheduled.replace("Z", "+00:00"))
     late = (started - due).total_seconds() / 60
     return f"scheduled {ist_text(due)}, started {ist_text(started)} ({late:.1f} minutes late)"

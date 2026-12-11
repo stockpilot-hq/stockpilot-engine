@@ -26,7 +26,7 @@ fi
 
 The owner then adds the environment variable `SP_BOT_KEY` (the bot session key, used to sign in to preview) in Settings → Environments. Sessions run in Auto mode so they don't stop for permission prompts.
 
-## Two things that stopped earlier sessions
+## What stopped earlier sessions
 
 - **Pull requests:** `gh pr create` is refused in cloud sessions. Open one with `gh api repos/stockpilot-hq/stockpilot-engine/pulls -f title=... -f head=... -f base=main -f body=...`.
 - **The privacy check scans PR titles and bodies, not just code.** Company names, tickers and rupee amounts in a PR body fail it. Describe changes by Job, screen and count, and never by stock.
