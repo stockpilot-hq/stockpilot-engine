@@ -8,9 +8,9 @@ export type Ohlc = {
   volume: number;
 };
 export type Point = { time: string; value: number };
-export type RangeId = "1M" | "6M" | "1Y" | "5Y";
-/** The approved ranges (RULES 21). 5D and 1W were dropped: on daily prices they looked the same. */
-export const RANGES: RangeId[] = ["1M", "6M", "1Y", "5Y"];
+export type RangeId = "1M" | "6M" | "1Y" | "5Y" | "Max";
+/** The approved ranges (RULES 21) and Max, the whole history held. 5D and 1W were dropped: on daily prices they looked the same. */
+export const RANGES: RangeId[] = ["1M", "6M", "1Y", "5Y", "Max"];
 
 const parse = (s: string) => new Date(`${s}T00:00:00Z`);
 export const addDays = (s: string, n: number) => {

@@ -213,7 +213,7 @@
 }
 .mk-body {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-3);
   align-items: start; /* a block is as tall as its own content, never stretched to its neighbour's */
   padding: var(--sp-3);
@@ -224,6 +224,11 @@
 .mk-col {
   display: grid;
   gap: var(--sp-3);
+}
+@media (min-width: 900px) {
+  .mk-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); /* Flows and Sectors beside Movers, which has the room to put Up and Down side by side */
+  }
 }
 .mk-block {
   padding: var(--sp-3);
@@ -397,9 +402,6 @@
   font-weight: 600;
   text-decoration: none;
   overflow-wrap: anywhere;
-}
-.mk-title:hover {
-  text-decoration: underline;
 }
 .mk-meta {
   display: flex;

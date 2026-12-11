@@ -101,6 +101,14 @@ const line = (
   testid,
 });
 
+/** A stock with no list row: bare, with the last close the news section carries for it. */
+function quotedView(c: StockCard) {
+  const v = bareView(c.symbol, c.name);
+  return c.quote
+    ? { ...v, price: c.quote.close, prev: c.quote.prev_close, priceOn: c.quote.as_of }
+    : v;
+}
+
 /** A stock the news names (the approved card, RULES 10-17): the shared stock row's header, then every story that names it, strongest first,
  *  each with its source, time and whether it is good or bad for the stock. A headline opens the stock, so its card stays the chosen one. */
 function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
@@ -109,7 +117,7 @@ function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
   const big = bigStoryId(c.stories.map((x) => x.story));
   return (
     <StockRow
-      st={c.row ? rowOf(c.row, c.rule) : bareView(c.symbol, c.name)}
+      st={c.row ? rowOf(c.row, c.rule) : quotedView(c)}
       relation={c.role}
       active={ctx.selected}
       onClick={ctx.choose}
@@ -178,6 +186,7 @@ function todayEntries(
   const roleOf = (x: StoryStock) =>
     lens.heldQuantity(x) !== null ? ("hold" as const) : ("watch" as const);
   const cards = stockCards(fresh, owner, rows, order);
+  for (const c of cards) if (!c.row) c.quote = news.prices?.[c.symbol];
   const yours = t("mk.news.yours");
   // Only stocks with a story get a card; the rest are one line, so India and World come up under the stocks that have news.
   const withNews = cards.filter((c) => c.stories.length > 0);

@@ -622,15 +622,29 @@
   background: none;
   overflow: visible;
 }
+/* each section is its own card on a tinted ground, with an accent bar on its title, so the parts of the pane read apart */
 .sk > .sk-sec,
 .sk-low > .sk-sec {
-  border: 0;
-  border-top: 1px solid var(--line-2);
-  border-radius: 0;
-  background: none;
-  padding: var(--sp-3) 0;
-  gap: var(--sp-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  background: var(--c1);
+  padding: var(--sp-4);
+  margin: 0 0 var(--sp-3);
+  gap: var(--sp-2);
   overflow: visible;
+}
+.sk-sec > h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.sk-sec > h3::before {
+  content: "";
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--primary);
+  flex: none;
 }
 .sk-sec > h3,
 .sk-ct {

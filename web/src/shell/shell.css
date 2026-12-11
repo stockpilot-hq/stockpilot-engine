@@ -402,6 +402,10 @@ ul {
   border-radius: var(--r-card);
   scrollbar-gutter: stable;
 }
+/* an overlay scrollbar (Firefox, macOS) floats over the content's right edge: the pane keeps clear of it */
+.lp-pane {
+  padding-inline-end: var(--sp-3);
+}
 /* a table has no pane beside it: it takes the whole width and the page scrolls */
 .lp[data-view="table"] {
   grid-template-columns: minmax(0, 1fr);
