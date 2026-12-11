@@ -690,6 +690,9 @@ ul {
     overflow: visible;
     scrollbar-gutter: auto;
   }
+  .lp-pane {
+    padding-inline-end: 0; /* the page scrolls here, not the pane: no scrollbar to keep clear of */
+  }
   /* one scroll for the page: tools and group heads scroll with it instead of covering it */
   .lp-top,
   .lp-group {
