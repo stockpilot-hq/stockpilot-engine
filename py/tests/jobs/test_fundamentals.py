@@ -163,3 +163,44 @@ def test_the_summary_shares_count_stocks_only_not_etfs(after_run):
     store, rep = after_run
     listed = sum(1 for r in read_table(store, "master") if r["kind"] == "stock" and r["nse_symbol"] and r["delisted_on"] is None)
     assert rep.notes["stocks"] == f"{listed} listed"
+
+
+def test_a_figure_the_filings_could_not_give_is_taken_from_yahoos_quote_and_one_they_gave_is_kept():
+    from datetime import date
+
+    quote = {"day": date(2026, 12, 3), "market_cap": 4.2e9, "pe": 18.0, "eps": -0.5, "pb": 2.2}
+    got = {"week52_high": (9.0, None, date(2026, 12, 3))}
+    assert fundamentals.fill_from_yahoo(got, quote) == {"market_cap", "pe", "eps", "pb"}
+    assert got["pe"] == (18.0, None, date(2026, 12, 3)) and got["eps"][0] == -0.5 and got["week52_high"][0] == 9.0
+    filed = {"pe": (30.0, None, date(2026, 11, 1))}
+    assert fundamentals.fill_from_yahoo(filed, quote) == {"market_cap", "eps", "pb"} and filed["pe"][0] == 30.0
+    assert fundamentals.fill_from_yahoo({}, None) == set() and fundamentals.fill_from_yahoo({}, {"day": date(2026, 12, 3), "pe": None}) == set()
+
+
+def test_the_numbers_section_carries_pe_and_eps_whoever_gave_them():
+    from datetime import date
+
+    day = date(2026, 12, 3)
+    fields = {n: {"number": v, "text": None, "as_of": day, "stale": 0} for n, v in (("market_cap", 4.2e9), ("pe", 18.0), ("eps", -0.5), ("pb", 2.2))}
+    body = fundamentals.numbers_of(fields, "ANAWIL")
+    assert body["market_cap_cr"] == 420.0 and body["pe"] == 18.0 and body["eps"] == -0.5 and body["pb"] == 2.2
+
+
+def test_a_stock_with_filings_keeps_its_own_figures_whatever_the_quotes_table_says(after_run, tmp_path):
+    from datetime import date
+
+    from stockpilot.jobs import quotes
+    from stockpilot.platform.publish import publish_table
+
+    store, _ = after_run
+    tcs = next(r for r in read_table(store, "master") if r["nse_symbol"] == "TCS")
+    copy = DirReleases(tmp_path / "yq")
+    shutil.copytree(store.root, copy.root, dirs_exist_ok=True)
+    row = {"symbol": "TCS", "isin": tcs["isin"], "close": 100.0, "prev_close": 99.0, "day": date(2026, 12, 3), "at": "2026-12-03T15:00:00+05:30",
+           "market_cap": 1.0, "pe": 1.0, "eps": 1.0, "pb": 1.0}
+    publish_table(copy, quotes.OUTPUT, [row], known_from=DAY)
+    [rep] = run([Job.from_module("fundamentals", fundamentals)], releases=copy, env=REAL_ENV, start=DAY, end=DAY, sleep=lambda s: None)
+    assert rep.ok, rep.error
+    t = figures(copy, "TCS")
+    assert {t[n]["source"] for n in ("market_cap", "pe", "eps", "pb") if n in t} == {"filings"}
+    assert t["pe"]["number"] != 1.0 and t["market_cap"]["number"] != 1.0
