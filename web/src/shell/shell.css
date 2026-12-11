@@ -156,10 +156,11 @@ ul {
   align-items: center;
   gap: var(--sp-3);
   min-height: 44px;
-  padding: 0 var(--sp-4);
+  padding: 0 var(--sp-3);
   border-radius: var(--r-chip);
   color: var(--text-2);
   font-weight: 600;
+  white-space: nowrap;
   text-decoration: none;
   transition:
     background-color 0.15s var(--ease),
@@ -366,11 +367,11 @@ ul {
   }
 }
 
-/* list and pane: the list is 34% of the width, never under 340px (so a name fits on one or two lines at 980) nor over 460px; the pane
+/* list and pane: the list is 30% of the width, never under 320px nor over 420px; the pane
    takes the rest. Each column scrolls on its own. */
 .lp {
   display: grid;
-  --lp-split: clamp(340px, 34%, 460px) minmax(0, 1fr); /* the one place the split is set */
+  --lp-split: clamp(320px, 30%, 420px) minmax(0, 1fr); /* the one place the split is set */
   grid-template-columns: var(--lp-split);
   gap: var(--sp-4);
   height: calc(100dvh - var(--topbar) - 2 * var(--sp-5));
@@ -401,10 +402,6 @@ ul {
   border: 1px solid var(--line-2);
   border-radius: var(--r-card);
   scrollbar-gutter: stable;
-}
-/* an overlay scrollbar (Firefox, macOS) floats over the content's right edge: the pane keeps clear of it */
-.lp-pane {
-  padding-inline-end: var(--sp-3);
 }
 /* a table has no pane beside it: it takes the whole width and the page scrolls */
 .lp[data-view="table"] {
@@ -500,6 +497,7 @@ ul {
 /* the pane is the stock's own stack of cards (or a story): no second card around it */
 .lp-pane {
   padding: 0;
+  padding-inline-end: var(--sp-3); /* an overlay scrollbar (Firefox, macOS) floats over the right edge: the cards stop short of it */
   background: transparent;
   border: 0;
 }
