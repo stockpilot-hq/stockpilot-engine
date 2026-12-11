@@ -18,6 +18,13 @@ class Model:
     def rows(self, table, columns=None, since=None, as_of=None):
         return self.tables[table]
 
+    def table(self, name, columns):
+        """A table as Arrow: these stories come with no prices, so `prices_raw` is empty."""
+        import pyarrow as pa
+
+        rows = self.tables.get(name, [])
+        return pa.table({c: [r.get(c) for r in rows] for c in columns})
+
 
 MASTER = [{"isin": i["isin"], "kind": "stock", "series": "EQ", "nse_symbol": i["symbol"], "name": i["name"], "delisted_on": None, "industry": i["sector"]}
           for i in BY_ISIN.values()]

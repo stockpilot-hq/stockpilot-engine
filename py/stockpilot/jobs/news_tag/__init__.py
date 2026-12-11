@@ -29,7 +29,7 @@ from stockpilot.prompts import load
 from . import rank
 
 AFTER = ("events", "prices_nse", "master")  # the stories, the price day the stock sections join, the master list
-READS = ("master", "events", "news_tags")
+READS = ("master", "events", "news_tags", "prices_raw")
 SOURCES: list = []
 KIND = "news_tag"  # the model kind (py/stockpilot/model/kinds.py)
 
