@@ -30,7 +30,9 @@ def quote_urls(symbols: list[str], window: Window):
 SOURCES = [Source("y7", batch_urls=quote_urls, policy=POLICY, signin=signin, private=True)]
 READS = ("master",)
 
-COLUMNS = {"symbol": "string", "isin": "string", "close": "float64", "prev_close": "float64", "day": "date", "at": "string"}
+COLUMNS = {"symbol": "string", "isin": "string", "close": "float64", "prev_close": "float64", "day": "date", "at": "string",
+           # what Yahoo's quote says of the company, for a stock with no filing of its own (an SME stock files half-yearly): `fundamentals` reads them
+           "market_cap": "float64", "pe": "float64", "eps": "float64", "pb": "float64"}
 OUTPUT = Output(table="quotes", key=("isin",), columns=COLUMNS)
 
 
@@ -43,6 +45,11 @@ def _quotes(body: bytes) -> list[dict]:
 
 def _number(v) -> float | None:
     return round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+
+
+def _figure(v) -> float | None:
+    """A number that may be negative (earnings per share of a loss-making company)."""
+    return round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def _listed(master) -> dict[str, str]:
@@ -62,7 +69,8 @@ def transform(raw, tables):
                 continue
             at = datetime.fromtimestamp(moment, IST)
             rows[listed[symbol]] = {"symbol": symbol, "isin": listed[symbol], "close": close, "prev_close": _number(q.get("regularMarketPreviousClose")),
-                            "day": at.date(), "at": ist_text(at)}
+                            "day": at.date(), "at": ist_text(at), "market_cap": _number(q.get("marketCap")), "pe": _number(q.get("trailingPE")),
+                            "eps": _figure(q.get("epsTrailingTwelveMonths")), "pb": _number(q.get("priceToBook"))}
     if not rows:
         raise RuntimeError(f"quotes: no quote came back for any of the {len(listed)} listed stocks; the table is unchanged")
     return list(rows.values())
@@ -73,7 +81,9 @@ def also(rows, raw, tables) -> Extra:
     listed = _listed(tables["master"])
     asked = -(-len(listed) // BATCH)
     throttled = len(raw.get("y7", [])) < asked
-    return Extra(notes={"skipped": f"{len(listed) - len(rows)} of {len(listed)} quotes skipped" + (" (throttled)" if throttled else "")})
+    have = {name: sum(1 for r in rows if r.get(name) is not None) for name in ("market_cap", "pe", "eps", "pb")}
+    return Extra(notes={"skipped": f"{len(listed) - len(rows)} of {len(listed)} quotes skipped" + (" (throttled)" if throttled else ""),
+                        "company_figures": ", ".join(f"{n} {c}" for n, c in have.items())})
 
 
 def overlays(model) -> dict[str, dict]:

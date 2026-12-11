@@ -333,6 +333,13 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
     expect(cards()[1]?.textContent).toContain("Watching");
   });
 
+  it("opens the stock when the card is clicked anywhere, not only on its header or a headline", async () => {
+    show({ ...sections, news: news(stories) });
+    await screen.findAllByTestId("stock-row");
+    fireEvent.click(cards()[1] as HTMLElement);
+    expect(selectedName()).toBe(nameOf(cards()[1] as Element));
+  });
+
   it("is the shared stock row: the same header parts as Today, Watchlist and Ideas, with its stories under it", async () => {
     show({ ...sections, news: news(stories) });
     await screen.findAllByTestId("stock-row");

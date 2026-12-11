@@ -16,6 +16,8 @@ from stockpilot.platform.job import Extra, Output, Section
 from . import figures, valuation
 
 SOURCE = "filings"
+YAHOO = "yahoo"  # a figure the filings could not give (a stock with no filing, as an SME stock that files half-yearly) comes from Yahoo's quote, read from the `quotes` table
+YAHOO_FIGURES = ("market_cap", "pe", "eps", "pb")
 AFTER = ("results", "prices_nse", "master", "shareholding", "corporate_actions")
 SOURCES: list = []
 READS = ("master", "shareholding")
@@ -61,6 +63,21 @@ def _quarters(results: list[dict], listed: dict[str, str]) -> dict[str, list[dic
     return out
 
 
+def _yahoo(model) -> dict[str, dict]:
+    """{isin: the newest Yahoo quote's company figures}; empty before the quotes Job has run."""
+    rows = model.rows("quotes", ["isin", "day", *YAHOO_FIGURES])
+    return {r["isin"]: r for r in rows if r.get("isin") and any(r.get(n) is not None for n in YAHOO_FIGURES)}
+
+
+def fill_from_yahoo(got: dict, quote: dict | None) -> set[str]:
+    """Add to `got` (name -> (number, text, as_of)) each company figure the filings gave no value for and Yahoo's quote holds; returns the names added.
+    A figure the filings gave stays, whatever the quote says."""
+    filled = {name for name in YAHOO_FIGURES if quote and name not in got and quote.get(name) is not None}
+    for name in filled:
+        got[name] = (quote[name], None, quote["day"])
+    return filled
+
+
 def transform(raw, tables):
     listed = _listed(tables["master"], KINDS)
     kind_of = {r["isin"]: r["kind"] for r in tables["master"]}
@@ -69,6 +86,7 @@ def transform(raw, tables):
     industry = {r["isin"]: r["industry"] for r in tables["master"] if r.get("industry")}
     actions = actions_by_isin(tables.model)
     priced = {isin: (symbol, rows) for isin, symbol, rows in stocks_by_isin(tables.model) if isin in listed}
+    yahoo = _yahoo(tables.model)
     rows: list[dict] = []
     for isin, symbol in sorted(listed.items(), key=lambda kv: kv[1]):
         days = one_per_day(priced[isin][1]) if isin in priced else []
@@ -78,11 +96,13 @@ def transform(raw, tables):
             [a["ex_date"] for a in acts if a["kind"] in ("split", "bonus")],
             [(a["ex_date"], a["amount"]) for a in acts if a["kind"] == "dividend" and a.get("amount")],
             promoters.get(isin), industry.get(isin))
+        got = dict(got or {})
+        filled = fill_from_yahoo(got, yahoo.get(isin) if kind_of[isin] == "stock" else None)
         if got and kind_of[isin] == "etf":
             got = {name: fig for name, fig in got.items() if name.startswith("week52")}  # a fund has no earnings, balance sheet or promoters
         if got:
             got["kind"] = (None, kind_of[isin], max(as_of for _, _, as_of in got.values()))
-        rows += [{"isin": isin, "symbol": symbol, "field": name, "number": number, "text": text, "source": SOURCE, "as_of": as_of, "stale": 0}
+        rows += [{"isin": isin, "symbol": symbol, "field": name, "number": number, "text": text, "source": YAHOO if name in filled else SOURCE, "as_of": as_of, "stale": 0}
                  for name, (number, text, as_of) in got.items()]
     return rows
 
@@ -137,7 +157,7 @@ def numbers_of(fields: dict[str, dict], symbol: str) -> dict | None:
             "week52": {"low": low, "high": high} if low is not None and high is not None else None,
             "pb": num("pb"), "book_value": num("book_value"), "profit_margin_pct": num("profit_margin"),
             "operating_margin_pct": num("operating_margin"), "debt_to_equity": round(de / 100, 2) if de is not None else None,
-            "dividend_yield_pct": num("dividend_yield"), "filings_as_of": filings_as_of,
+            "dividend_yield_pct": num("dividend_yield"), "pe": num("pe"), "eps": num("eps"), "filings_as_of": filings_as_of,
             "stale": _dated(fields, (*priced, *filed))[1]}
 
 
