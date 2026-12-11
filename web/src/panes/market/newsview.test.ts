@@ -129,6 +129,33 @@ describe("stock cards", () => {
       ["AAA", "Trim"],
     ]);
   });
+  it("makes a card for a stock the news names that we neither hold nor watch, with every story that names it", () => {
+    const named = [
+      story("o1", { stocks: [stock("ZZZ")] }),
+      story("o2", { stocks: [stock("ZZZ", "bad")] }),
+      story("o3", { stocks: [stock("ZZZ"), stock("AAA")] }),
+      story("o4", { stocks: [stock("ZZZ")] }),
+    ];
+    const cards = stockCards(named, owner, rows, "ranked");
+    const z = cards.find((c) => c.symbol === "ZZZ");
+    expect(z?.role).toBe("other");
+    expect(z?.name).toBe("ZZZ Works");
+    expect(z?.stories).toHaveLength(4);
+    expect(cards.find((c) => c.symbol === "AAA")?.stories).toHaveLength(1);
+  });
+  it("ranks cards and their stories by severity (size x weight x sources x fade), a held stock first among equals", () => {
+    const big = (sym: string, size: "small" | "large") => ({ ...stock(sym), size });
+    const list = [
+      story("s1", { stocks: [big("ZZZ", "small")] }),
+      story("s2", { stocks: [big("ZZZ", "large")], weight: 1 }),
+      story("s3", { stocks: [big("AAA", "small")] }),
+      story("s4", { stocks: [big("YYY", "small")] }),
+    ];
+    const cards = stockCards(list, owner, rows, "ranked");
+    // ZZZ's large story: 3 x 1 x 1 x max(0.5, 0.9) = 2.7; the small ones: 1 x 2 x 1 x 0.5 = 1
+    expect(cards.map((c) => c.symbol)).toEqual(["ZZZ", "AAA", "YYY", "BBB"]);
+    expect(cards[0]?.stories.map((s) => s.story.id)).toEqual(["s2", "s1"]);
+  });
   it("carries the direction the story has for that stock", () => {
     const c = stockCards(stories, owner, rows, "ranked").find((x) => x.symbol === "BBB");
     expect(c?.stories[0]?.direction).toBe("bad");

@@ -135,13 +135,13 @@ export const NewsStory = z.object({
 });
 export type NewsStory = z.infer<typeof NewsStory>;
 
-/** `market.news`: the newest 100 stories of the newest story's day and the two before it, newest first, India's and the world's.
+/** `market.news`: the stories of the newest story's day and the two before it, newest first, India's and the world's: every one that names a stock (up to 300) and the newest 100 others.
  *  `as_of` is that newest story's day; null when no story is held. `ranked_at` is the moment `fade` was read at. `sectors` lists the
  *  stocks of every sector a story names. `today.news` is the same shape: only the stories that name a stock, with no sectors. */
 export const MarketNews = z.object({
   as_of: IsoDate.nullable(),
   ranked_at: z.string(),
-  stories: z.array(NewsStory).max(100),
+  stories: z.array(NewsStory).max(400),
   sectors: z.record(z.string(), z.array(z.string())),
 });
 export type MarketNews = z.infer<typeof MarketNews>;

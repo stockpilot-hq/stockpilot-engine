@@ -37,7 +37,8 @@ TAG_DAYS = 14  # a story is tagged while it is fresh: only the last 14 days (a 1
 MAX_TAGGED_PER_RUN = 300  # newest first: 30 calls a run
 LIMIT_ENV = "NEWS_TAG_LIMIT"  # the 15-minute refresh (#446) lowers it: 24 runs a day x 4 calls
 MARKET_DAYS = 3  # the Market & News tiles: the newest story's day and the two before it
-MARKET_TILES = 100  # the owner's cap (29 Nov 2026)
+MARKET_TILES = 100  # the owner's cap (29 Nov 2026): the newest stories that name no stock
+MARKET_STOCK_TILES = 300  # every story that names a stock is kept (the Market & News cards list all of a stock's stories), up to this many
 STOCK_DAYS = 180  # a stock keeps its stories this long; older ones are in the news archive, by day (#458)
 STOCK_STORIES = 40  # per stock: the stock pane shows the newest few and the older ones under "older stories" (#458)
 DAY_STORIES = 500  # a day of the archive holds at most this many stories (a busy day is a few hundred)
@@ -208,9 +209,13 @@ def _sectors_named(stories: list[dict], by_isin: dict[str, dict]) -> dict[str, l
 
 
 def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], sectors: dict[str, str], now: datetime) -> dict:
-    """The `market.news` section: the newest story's day and the two before it, newest first, at most 100 tiles, each with the numbers the
+    """The `market.news` section: the newest story's day and the two before it, newest first: every story that names a stock (up to 300) and the newest 100 others, each with the numbers the
     browser ranks by (`rank.py`) and, under `sectors`, the stocks of every sector the tiles name. `now` is the moment the fade is read at."""
-    shown = _newest_first(_recent(rows, MARKET_DAYS))[:MARKET_TILES]
+    recent = _newest_first(_recent(rows, MARKET_DAYS))
+    names_stock = [bool(by_isin.keys() & {t["isin"] for t in tags.get(r["id"], [])}) for r in recent]
+    named = [r for r, n in zip(recent, names_stock) if n][:MARKET_STOCK_TILES]
+    other = [r for r, n in zip(recent, names_stock) if not n][:MARKET_TILES]
+    shown = _newest_first(named + other)
     stories = [_story(r, tags.get(r["id"], []), by_isin, sectors.get(r["id"], ""), now) for r in shown]
     return {"as_of": shown[0]["published_at"][:10] if shown else None, "ranked_at": ist_text(now), "stories": stories,
             "sectors": _sectors_named(stories, by_isin)}

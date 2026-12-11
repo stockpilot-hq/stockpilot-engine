@@ -154,10 +154,12 @@ function Head({ symbol }: { symbol: string }) {
                 <Role symbol={h.symbol} isin={h.isin} />
                 <span className="sk-sx">{[h.symbol, h.exchange].join(" · ")}</span>
                 <span className="sk-sp" />
-                <span className="sk-price num">{money(now.close)}</span>
-                {day === null ? null : (
-                  <span className={`sk-pmv num ${day >= 0 ? "up" : "dn"}`}>{pct(day)}</span>
-                )}
+                <span className="sk-pq">
+                  <span className="sk-price num">{money(now.close)}</span>
+                  {day === null ? null : (
+                    <span className={`sk-pmv num ${day >= 0 ? "up" : "dn"}`}>{pct(day)}</span>
+                  )}
+                </span>
               </div>
               <div className="sk-ph2">
                 <VerdictChip symbol={symbol} isin={h.isin} verdict={call?.verdict ?? null} />

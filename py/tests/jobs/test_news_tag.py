@@ -16,7 +16,6 @@ from stockpilot.platform import Job, run
 from stockpilot.platform.releases import DirReleases
 
 DAY = "2026-12-03"
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 MASTER = [
     {"isin": "ISIN-A", "nse_symbol": "ALFA", "name": "Alfa Motors Limited", "series": "EQ", "kind": "stock", "delisted_on": None},
     {"isin": "ISIN-B", "nse_symbol": "BETA", "name": "Beta Bank Limited", "series": "EQ", "kind": "stock", "delisted_on": None},
@@ -197,15 +196,18 @@ def test_a_filing_is_not_a_story_and_is_never_tagged():
     assert "f1" not in ask.briefs[0]
 
 
-def test_market_news_on_the_recorded_data_still_shows_the_indian_stories_the_events_table_replaced(ran):
-    """The golden file is the section as the news_feed table built it, dumped before that table was replaced. The world's stories now
-    share the 100 tiles, so only the golden's own days are compared, and every Indian story of them must be one the golden held."""
-    store, _ = ran
-    section = screen(store, "market")["body"]["sections"]["news"]
-    golden = json.loads((FIXTURES / "market_news_before_events.json").read_text())
-    keys = ("title", "link", "source", "source_count", "published_at", "thumbnail")
-    key = lambda s: tuple(s[k] for k in keys)
-    assert len(section["stories"]) == 100
-    held = {key(s) for s in golden["stories"]}
-    indian = [s for s in section["stories"] if s["region"] == "india" and s["published_at"][:10] <= golden["as_of"]]
-    assert indian and all(key(s) in held for s in indian)
+def test_the_market_section_keeps_every_story_that_names_a_stock_even_when_newer_ones_fill_the_cap():
+    """An old story that names a stock must not fall off for the 100 newer ones that name none: the cards list all of a stock's stories."""
+    from datetime import datetime
+    from stockpilot.io.clock import IST
+
+    by_isin = {"INE1": {"isin": "INE1", "symbol": "ALFA", "name": "Alfa", "sector": None}}
+    def row(sid, hour):
+        return {"id": sid, "title": sid, "url": f"https://n.example/{sid}", "source": "S", "sources": "S", "published_at": f"2026-12-04T{hour:02d}:00:00+05:30",
+                "thumbnail": "", "source_kind": "wire", "region": "india"}
+    rows = [row(f"x{i}", 12 + i // 60 % 10) | {"published_at": f"2026-12-04T{12 + i // 60:02d}:{i % 60:02d}:00+05:30"} for i in range(120)] + [row("old", 1)]
+    tags = {"old": [{"isin": "INE1", "direction": "bad", "size": "large", "why_en": "w", "why_bn": "w"}]}
+    section = news_tag.build_section(rows, tags, by_isin, {}, datetime(2026, 12, 4, 23, 0, tzinfo=IST))
+    ids = [s["id"] for s in section["stories"]]
+    assert "old" in ids
+    assert len(ids) == 101

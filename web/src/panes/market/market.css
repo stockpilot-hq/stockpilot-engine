@@ -215,9 +215,15 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: var(--sp-3);
+  align-items: start; /* a block is as tall as its own content, never stretched to its neighbour's */
   padding: var(--sp-3);
   border-top: 1px solid var(--line-2);
   background: var(--c1);
+}
+/* Flows and Sectors stack in one column beside Movers, so the two columns end near the same height and no block holds empty space */
+.mk-col {
+  display: grid;
+  gap: var(--sp-3);
 }
 .mk-block {
   padding: var(--sp-3);
@@ -225,7 +231,7 @@
   background: var(--surface);
   border: 1px solid var(--line-2);
 }
-.mk-block:first-child {
+.mk-body > .mk-block:first-child {
   grid-column: 1 / -1;
 }
 .mk-block h3,
@@ -237,6 +243,15 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
   gap: var(--sp-2);
+}
+/* the eight further indices fill whole rows (4 across, then 2), so no lone tile is left beside empty space */
+.mk-icards:not(.mk-heads) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 760px) {
+  .mk-icards:not(.mk-heads) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .mk-icard {
   display: grid;
@@ -520,10 +535,4 @@
 .mk-cardnews .mk-meta {
   line-height: 18px;
   align-items: center;
-}
-.srow .mk-more {
-  margin: 0;
-  padding: 0 var(--sp-4) var(--sp-2);
-  font-size: var(--fs-note);
-  color: var(--text-2);
 }

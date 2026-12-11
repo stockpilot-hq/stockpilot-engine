@@ -141,7 +141,8 @@ export function CrossingNote({ c }: { c: Crossing }) {
   );
 }
 
-export type RowRole = "hold" | "watch" | "idea";
+/** `other`: a stock the news names that we neither hold nor watch; its row has no role chip. */
+export type RowRole = "hold" | "watch" | "idea" | "other";
 
 /** The star of a stock: on and off the watchlist, the same on every screen. */
 function Star({ st }: { st: StockView }) {
@@ -218,11 +219,13 @@ export function StockRow({
             <span className="lsym" data-part="symbol">
               {st.symbol}
             </span>
-            <span className={`lchip role ${relation}`} data-part="role">
-              {t(
-                `_kit.role${relation === "hold" ? "Hold" : relation === "watch" ? "Watch" : "Idea"}`,
-              )}
-            </span>
+            {relation === "other" ? null : (
+              <span className={`lchip role ${relation}`} data-part="role">
+                {t(
+                  `_kit.role${relation === "hold" ? "Hold" : relation === "watch" ? "Watch" : "Idea"}`,
+                )}
+              </span>
+            )}
             {st.noCall ? (
               <span className="lchip call watch" data-part="call" data-testid="rank-chip">
                 #{st.rank ?? "–"}
