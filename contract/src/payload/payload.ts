@@ -597,10 +597,6 @@ export const StockNumbers = z.object({
   operating_margin_pct: z.number().nullable().optional(),
   debt_to_equity: z.number().nullable().optional(),
   dividend_yield_pct: z.number().nullable().optional(),
-  /** Price over earnings and earnings per share over the last twelve months: the filings' where the stock has them, else Yahoo's quote (a stock that files
-   *  no quarterly result, as an SME stock). The Key numbers grid uses the results and valuation sections first and these when they have none. */
-  pe: z.number().nullable().optional(),
-  eps: z.number().nullable().optional(),
   filings_as_of: IsoDate.nullable().optional(),
   stale: z.boolean(),
 });

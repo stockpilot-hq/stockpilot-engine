@@ -211,3 +211,19 @@ def test_the_market_section_keeps_every_story_that_names_a_stock_even_when_newer
     ids = [s["id"] for s in section["stories"]]
     assert "old" in ids
     assert len(ids) == 101
+
+
+def test_the_quote_of_a_named_stock_is_its_newest_close_with_the_exchanges_previous_close():
+    from datetime import date
+
+    class Prices:
+        def rows(self, table, columns=None, since=None, as_of=None):
+            assert table == "prices_raw" and since
+            day = lambda d: date(2026, 12, d)  # noqa: E731
+            return [{"date": day(9), "symbol": "ALFA", "series": "EQ", "close": 10.0, "prev_close": 9.0},
+                    {"date": day(10), "symbol": "ALFA", "series": "EQ", "close": 11.0, "prev_close": 10.0},
+                    {"date": day(10), "symbol": "BETA", "series": "EQ", "close": 5.0, "prev_close": None},
+                    {"date": day(10), "symbol": "OTHER", "series": "EQ", "close": 1.0, "prev_close": 1.0}]
+
+    got = news_tag._quotes(Prices(), {"ALFA", "BETA", "GONE"})
+    assert got == {"ALFA": {"close": 11.0, "prev_close": 10.0, "as_of": "2026-12-10"}, "BETA": {"close": 5.0, "prev_close": None, "as_of": "2026-12-10"}}

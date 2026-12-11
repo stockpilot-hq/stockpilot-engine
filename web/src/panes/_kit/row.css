@@ -1,7 +1,6 @@
 /* The one stock row (StockRow): the approved card header of prototypes/market-news/final.html, then at most one short line.
    A card with a 3px rail in the role colour; the chosen row is filled and ringed. Tokens only. */
 .srow {
-  cursor: pointer; /* a click anywhere on the card opens the stock */
   --rail: var(--hold);
   position: relative;
   margin: var(--sp-2);

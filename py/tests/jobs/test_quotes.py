@@ -105,8 +105,7 @@ def test_every_listed_stock_is_quoted_twenty_to_a_call_and_a_delisted_one_is_not
     assert sorted(s for b in yahoo.batches for s in b) == names
     rows = {r["symbol"]: r for r in read_table(store, "quotes")}
     assert len(rows) == 45
-    assert rows["S03"] == {"symbol": "S03", "isin": "X3", "close": 103.0, "prev_close": 102.0, "day": date(2026, 12, 7), "at": "2026-12-07T11:30:00+05:30",
-                           "market_cap": None, "pe": None, "eps": None, "pb": None}
+    assert rows["S03"] == {"symbol": "S03", "isin": "X3", "close": 103.0, "prev_close": 102.0, "day": date(2026, 12, 7), "at": "2026-12-07T11:30:00+05:30"}
 
 
 def test_a_symbol_with_an_ampersand_is_asked_for_by_its_url_escaped_name(store):
@@ -242,23 +241,3 @@ def test_a_throttled_run_with_no_quote_names_the_429(store):
     put_master(store, names)
     rep = go(store, Yahoo(everyone(names), fail_after=0))
     assert not rep.ok and "HTTP 429" in rep.error and "stopped" in rep.error
-
-
-def test_a_quote_carries_the_company_figures_yahoo_holds_and_a_loss_keeps_its_negative_eps(store):
-    put_master(store, ["S00", "S01"])
-    full = {"symbol": "S00.NS", "regularMarketPrice": 100.0, "regularMarketPreviousClose": 99.0, "regularMarketTime": epoch(11, 30),
-            "marketCap": 1.5e9, "trailingPE": 25.5, "epsTrailingTwelveMonths": 3.92, "priceToBook": 4.1}
-    loss = {"symbol": "S01.NS", "regularMarketPrice": 50.0, "regularMarketPreviousClose": 51.0, "regularMarketTime": epoch(11, 30),
-            "marketCap": 2.0e8, "epsTrailingTwelveMonths": -1.2}
-
-    def transport(req):
-        if "/v7/finance/quote" not in req.url:
-            return Yahoo({})(req)
-        return Response(200, json.dumps({"quoteResponse": {"result": [full, loss], "error": None}}).encode())
-
-    rep = go(store, transport)
-    assert rep.ok, rep.error
-    rows = {r["symbol"]: r for r in read_table(store, "quotes")}
-    assert (rows["S00"]["market_cap"], rows["S00"]["pe"], rows["S00"]["eps"], rows["S00"]["pb"]) == (1.5e9, 25.5, 3.92, 4.1)
-    assert (rows["S01"]["pe"], rows["S01"]["eps"], rows["S01"]["pb"]) == (None, -1.2, None)
-    assert "market_cap 2" in rep.notes["company_figures"]
