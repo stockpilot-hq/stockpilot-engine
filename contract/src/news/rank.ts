@@ -60,6 +60,19 @@ export function rankNews(
     .sort((a, b) => b.score - a.score || b.story.published_at.localeCompare(a.story.published_at));
 }
 
+const SIZE_WEIGHT = { small: 1, medium: 2, large: 3 } as const satisfies Record<
+  StoryStock["size"],
+  number
+>;
+
+/** How hard a story hits one stock it names: the model's size for that stock (small 1, medium 2, large 3) x the source weight x the sources
+ *  that told it x its fade. Closeness to the owner is left out: a big story on a stock we do not follow still outranks a small one on ours.
+ *  A large story fades slowly (a straight line over a week) as it does in `rankNews`. */
+export function severity(story: NewsStory, x: StoryStock): number {
+  const fade = x.size === "large" ? Math.max(story.fade, story.slow_fade) : story.fade;
+  return SIZE_WEIGHT[x.size] * story.weight * story.source_count * fade;
+}
+
 export type NewsSections = { yours: RankedStory[]; india: RankedStory[]; world: RankedStory[] };
 
 /** Market & News: the stories that touch us (a holding, a watched stock or a sector we hold), then the rest of India's, then the world's. */

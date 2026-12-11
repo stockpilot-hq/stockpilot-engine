@@ -1,5 +1,5 @@
-// Market & News, the news part (L1) in the list-and-pane frame: the list holds one card per stock we hold or watch with up to 3 two-line
-// stories (source, time, good or bad for it), then India and World as feeds; the pane shows the picked stock (the stock pane) or the picked story. "Strongest first" (default)
+// Market & News, the news part (L1) in the list-and-pane frame: the list holds one card per stock we hold or watch with every two-line
+// story (source, time, good or bad for it), then India and World as feeds; the pane shows the picked stock (the stock pane) or the picked story. "Strongest first" (default)
 // or "Latest" orders every list; each list says which. Stories older than 2 trading days are in the Archive tab. An empty section shows one
 // short line and stays. Every 15 minutes in market hours the refresh writes the latest-news overlay; the pane shows it when it is newer
 // than the screen's own section, and its chip says when the list was last updated.
@@ -101,15 +101,11 @@ const line = (
   testid,
 });
 
-/** A card shows this many stories, then "+N more". */
-const CARD_STORIES = 3;
-
-/** A stock of ours (the approved card, RULES 10-17): the shared stock row's header, then up to 3 stories, each with its source, time and
- *  whether it is good or bad for the stock, then "+N more". The rest are in the stock's own pane. A headline opens the stock, so its card stays
- *  the chosen one. */
+/** A stock the news names (the approved card, RULES 10-17): the shared stock row's header, then every story that names it, strongest first,
+ *  each with its source, time and whether it is good or bad for the stock. A headline opens the stock, so its card stays the chosen one. */
 function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
   const t = useWords();
-  const shown = c.stories.slice(0, CARD_STORIES);
+  const shown = c.stories;
   const big = bigStoryId(c.stories.map((x) => x.story));
   return (
     <StockRow
@@ -131,11 +127,6 @@ function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
             />
           ))}
         </ul>
-      ) : null}
-      {c.stories.length > CARD_STORIES ? (
-        <p className="mk-more">
-          {t("mk.news.more").replace("{n}", String(c.stories.length - CARD_STORIES))}
-        </p>
       ) : null}
     </StockRow>
   );

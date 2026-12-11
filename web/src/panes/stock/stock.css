@@ -668,6 +668,13 @@
 .sk-sp {
   flex: 1 1 0;
 }
+/* the price and its day move wrap as one: a narrow header drops both to the next line, never the move alone */
+.sk-pq {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
 .sk-price {
   font-size: 1.5rem;
   line-height: 28px;

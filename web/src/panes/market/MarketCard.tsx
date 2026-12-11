@@ -191,7 +191,7 @@ function Line2({ s }: { s: Sections }) {
 }
 
 /** Indices beyond the four headline ones that the open card lists. */
-const MORE_INDICES = 6;
+const MORE_INDICES = 8;
 /** Movers and sectors the open card lists on each side. */
 const SHORT_LIST = 5;
 
@@ -408,9 +408,13 @@ function Card({ s }: { s: Sections }) {
       {open ? (
         <div className="mk-body" data-testid="card-body">
           <Indices s={s.indices} />
-          <Flows s={s.flows} />
-          <Movers s={s.movers} />
-          <SectorsBlock s={s.sector} />
+          <div className="mk-col">
+            <Flows s={s.flows} />
+            <SectorsBlock s={s.sector} />
+          </div>
+          <div className="mk-col">
+            <Movers s={s.movers} />
+          </div>
         </div>
       ) : null}
     </div>
