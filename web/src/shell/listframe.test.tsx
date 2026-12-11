@@ -75,8 +75,8 @@ it("a table takes the whole width: the pane is not drawn beside it", () => {
   expect(container.querySelector(".lp")?.getAttribute("data-view")).toBe("table");
 });
 
-it("sets the split in one variable: the list a third of the width, never under 340px nor over 460px", () => {
+it("sets the split in one variable: the list 30% of the width, never under 320px nor over 420px", () => {
   const css = readFileSync(`${__dirname}/shell.css`, "utf8");
-  expect(css).toMatch(/--lp-split:\s*clamp\(340px,\s*34%,\s*460px\)\s*minmax\(0,\s*1fr\)/);
+  expect(css).toMatch(/--lp-split:\s*clamp\(320px,\s*30%,\s*420px\)\s*minmax\(0,\s*1fr\)/);
   expect(css.match(/--lp-split:/g)).toHaveLength(1);
 });

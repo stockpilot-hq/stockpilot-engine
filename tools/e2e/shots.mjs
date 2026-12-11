@@ -1,4 +1,4 @@
-// Screenshots of the five screens (Today, Watchlist, Stock, Portfolio = Holdings, Market & News) at 1440 px dark and
+// Screenshots of the five screens (Today, Watchlist, Stock, Portfolio = Holdings, News) at 1440 px dark and
 // light and 400 px light, on the real-size invented seed (about 75 held, 40 watched; api/src/previewseed, SEED=large).
 //   pnpm --filter @stockpilot/web build && NODE_PATH=$(npm root -g) node tools/e2e/shots.mjs <folder>
 import { spawn } from "node:child_process";

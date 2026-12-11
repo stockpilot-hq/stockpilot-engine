@@ -121,8 +121,8 @@
       "section": "tabs",
       "_why": "#375: the four tabs, in this order, in the rail at desktop width and in the bottom bar on a phone; Worth following is gone",
       "selector": "nav.rail:visible, nav.bar:visible",
-      "expect": ["Watchlist.*Ideas.*Market & News.*Holdings"],
-      "expect_bn": ["ওয়াচলিস্ট.*আইডিয়া.*বাজার ও খবর.*হোল্ডিংস"],
+      "expect": ["Watchlist.*Ideas.*News.*Holdings"],
+      "expect_bn": ["ওয়াচলিস্ট.*আইডিয়া.*খবর.*হোল্ডিংস"],
       "forbid": [
         "Later",
         "sample",

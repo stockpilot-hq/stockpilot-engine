@@ -3,7 +3,7 @@
 import type { Pane } from "../areas";
 
 export type LayoutRow = { rail: string[]; hidden?: string[] };
-/** The four tabs: Watchlist, Ideas, Market & News, Holdings (the `today` pane). On a phone they are the bottom bar. */
+/** The four tabs: Watchlist, Ideas, News, Holdings (the `today` pane). On a phone they are the bottom bar. */
 export const TABS = ["watchlist", "ideas", "market", "today"] as const;
 const isTab = (p: Pane) => (TABS as readonly string[]).includes(p.id);
 /** Screens that exist as routes but never sit in the rail. Portfolio is hidden: holdings still feed Holdings (the `today` pane) and keep owned stocks out of Ideas. */

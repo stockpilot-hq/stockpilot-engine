@@ -1,5 +1,5 @@
 {
-  "title": "Market and news",
+  "title": "News",
   "idx.asOf": "Closing figures of {day}.",
   "idx.missing": "No index close yet for {days}. The numbers above are the last day we have.",
   "idx.title": "Indices",
