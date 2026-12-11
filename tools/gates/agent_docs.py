@@ -12,14 +12,14 @@ from pathlib import Path
 AGENT_DOCS = ["CLAUDE.md", "AGENTS.md", "GLOSSARY.md", "docs/handoff.md", "docs/agents/*.md", "web/src/**/README.md", "py/**/README.md"]
 CODE_DIRS = ["py/stockpilot", "api/src", "web/src", "contract/src", "adapters/src", "money", "tools", "config", "schemas", ".github"]
 OPTIONAL = {"GLOSSARY-MAP.md"}  # docs/agents/domain.md: read it only "if it exists"
-_EXT = re.compile(r"\.(md|ts|tsx|py|ya?ml|toml|json|css|sql|txt|sh)$")
+_EXT = re.compile(r"\.(md|ts|tsx|js|mjs|py|ya?ml|toml|jsonl?|css|html|svg|csv|sql|txt|sh)$")
 _TOP = {"api", "web", "py", "contract", "adapters", "money", "tools", "config", "schemas", "docs", "checks", "fixtures", ".github", ".claude"}
 
 
 def _is_path(token: str) -> bool:
     if token.startswith(("http", "/", "~", "-")) or any(c in token for c in "<>*{}$=()|\"' "):
         return False
-    return bool(_EXT.search(token)) or token.endswith("/") or token.split("/")[0] in _TOP
+    return bool(_EXT.search(token)) or token.endswith("/") or ("/" in token and token.split("/")[0] in _TOP)
 
 
 def missing_paths(text: str, files: list[str]) -> list[str]:
@@ -27,12 +27,12 @@ def missing_paths(text: str, files: list[str]) -> list[str]:
     names = {Path(f).name for f in files}
     out = []
     for m in re.finditer(r"`([^`\s]+)`", text):
-        token = m.group(1).rstrip(",.:;")
+        token = re.sub(r":\d+(-\d+)?$", "", m.group(1).rstrip(",.:;"))
         if not _is_path(token) or token in OPTIONAL:
             continue
         bare = token.rstrip("/")
         found = (
-            any(f == bare or f.startswith(bare + "/") or f.endswith("/" + bare) or f.endswith(bare) and bare.startswith(".") for f in files)
+            any(f == bare or f.startswith(bare + "/") or f.endswith("/" + bare) or (bare.startswith(".") and len(bare) > 4 and f.endswith(bare)) for f in files)
             or ("/" not in bare and bare in names)
         )
         if not found and token not in out:

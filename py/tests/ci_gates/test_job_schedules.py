@@ -1,5 +1,6 @@
 """Jobs start by hand only until launch (#297): no workflow has a schedule, and a Job's reusable workflow
 never asks for more permission than its caller grants (#269)."""
+import re
 import sys
 from pathlib import Path
 
@@ -276,3 +277,9 @@ def test_the_contracts_job_kinds_are_the_registry():
     assert "config/jobs.json" in jobs_ts and 'z.enum([' not in jobs_ts.split("JobKind")[1].split("export type")[0]
     folders = sorted(p.name for p in (ROOT / "py/stockpilot/jobs").iterdir() if p.is_dir() and not p.name.startswith("__"))
     assert folders == sorted(registry)
+
+
+def test_every_workflow_the_worker_cron_dispatches_is_held_to_no_production_reads():
+    cron = (ROOT / "api/src/cron.ts").read_text()
+    dispatched = set(re.findall(r'workflow: "([a-z]+\.yml)"', cron))
+    assert dispatched == wt.CRON_DISPATCHED

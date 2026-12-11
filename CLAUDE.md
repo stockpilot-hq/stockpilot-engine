@@ -20,8 +20,8 @@ The app has no users until the owner says it's live, so production holds nothing
 - **What spends them on a timer:** the Worker's cron (`api/src/cron.ts`, the only schedule) dispatches four runs:
   - **morning:** daily.
   - **weekly:** Saturday.
-  - **results:** daily in a results season.
-  - **news and quotes:** each every 15 minutes in market hours, about 23 runs each a weekday. A news or quotes run writes only the overlays that changed, under the quota guard.
+  - **results:** daily in a results season, Saturday otherwise (daily until the first backfill ends).
+  - **news and quotes:** each every 15 minutes in market hours, 24 runs each a weekday. A news or quotes run writes only the overlays that changed, under the quota guard.
 - Sessions never check their work on production: local database first, then preview. PR checks never touch Cloudflare. Estimate rows before any bulk run.
 
 ## Design rules

@@ -233,7 +233,7 @@ The date a fact became known to us. Every revisable row carries it, so a past da
 _Avoid_: as-of, valid-from
 
 **Quarterly results**:
-What a company filed with the exchange for one quarter (NSE's integrated financial filing): revenue, profit and basic earnings per share, consolidated before standalone and the latest revision over the original. The `results` Job keeps one row per stock and quarter and feeds the `results` section of the Stock payload.
+What a company filed with the exchange for one quarter (NSE's integrated financial filing): revenue, profit and basic earnings per share, consolidated before standalone and the latest revision over the original. The `results` Job keeps one row per stock and quarter and feeds the `results` section of the Stock shard.
 _Avoid_: financials, earnings report
 
 **Price-to-earnings**:

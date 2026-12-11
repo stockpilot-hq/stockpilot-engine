@@ -39,6 +39,7 @@ PRODUCTION_READ = re.compile(
 MANUAL = {"run.yml", "deploy.yml", "measure.yml", "weekly.yml", "results.yml"}  # weekly and results (#518) are dispatched by the Worker cron, never by a GitHub schedule
 MEASURE = {"measure.yml"}  # #415: the one production measurement; by hand, reads production once, holds only the two account2 secrets
 MEASURE_SECRETS = {"SP_BOT_KEY", "CLOUDFLARE_API_TOKEN"}
+CRON_DISPATCHED = MORNING | NEWS | QUOTES | {"weekly.yml", "results.yml"}  # every workflow api/src/cron.ts dispatches (a test keeps the two equal)
 DEPLOY = {"deploy.yml"}  # #400: also starts when ci finishes on main (workflow_run), the only event besides dispatch
 
 
@@ -208,12 +209,12 @@ def check(files):
     problems = []
     docs = {name: yaml.safe_load(text) or {} for name, text in files.items()}
     for name, doc in sorted(docs.items()):
-        if "schedule" not in _triggers(doc) and name not in MORNING | NEWS | QUOTES:  # the Worker's cron dispatches those three: timed runs too
+        if "schedule" not in _triggers(doc) and name not in CRON_DISPATCHED:  # the Worker's cron times these too
             continue
         for target in [name, *sorted(_calls(doc))]:
             hit = _production_reads(docs[target]) if target in docs else None
             if hit:
-                problems.append(f"{name}: runs on a schedule and reads production ({hit!r} in {target})")
+                problems.append(f"{name}: is timed (schedule or the Worker's cron) and reads production ({hit!r} in {target})")
     for name, text in sorted(files.items()):
         doc = docs[name]
         got = _triggers(doc)

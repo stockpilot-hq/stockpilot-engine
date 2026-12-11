@@ -45,3 +45,7 @@ def test_the_repos_agent_docs_name_only_paths_that_exist():
 
 def test_every_glossary_term_is_used_in_the_code():
     assert ad.repo_unused_terms(ROOT) == []
+
+
+def test_a_line_number_after_a_path_is_ignored_and_a_bare_folder_word_is_not_a_path():
+    assert ad.missing_paths("see `api/src/cron.ts:42` and the `checks` folder", FILES) == []

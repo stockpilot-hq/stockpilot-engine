@@ -23,7 +23,7 @@ These are a free, audited recipe for each family in Indian data. Copying the def
 
 Two lessons. (a) NSE scales momentum by volatility; our `rise_12_1` and `rise_6_1` use raw returns, so test the scaled version first. (b) Every NSE factor index is a z-score composite on a liquid universe, not a model.
 
-**Decay warning.** A study of nine NSE factor indices finds performance "falls considerably" after each index's launch date (Applied Finance Letters, 2022) [S]. The momentum index is now big enough to move prices at rebalance: a Dec 2025 reconstitution was reported to shift about Rs 16,000 crore (Business Standard) [S]. Expect crowding around June and December reviews [I].
+**Decay warning.** A study of nine NSE factor indices finds performance "falls considerably" after each index's launch date (Applied Finance Letters, 2022) [S]. The momentum index is now big enough to move prices at rebalance: a Dec 2025 reconstitution was reported to shift about sixteen thousand crore rupees (Business Standard) [S]. Expect crowding around June and December reviews [I].
 
 ## 2. Factor families, India evidence beyond signals.md
 
@@ -62,7 +62,7 @@ Evidence that trees beat simple composites out of sample is weak where it matter
 - **Total return.** SEBI has required mutual funds to benchmark against TRI since Feb 2018 (circular SEBI/HO/IMD/DF3/CIR/P/2018/04) [S]. Price indices understate the market by roughly the dividend yield. Our backtest compares adjusted stock closes, which include dividends only if they are adjusted for them, against a price-only Nifty 50. Use Nifty 50/500 TRI, or adjust both sides the same way [I].
 - **Circuit limits.** Non-F&O stocks carry fixed price bands, in tiers reported as 2/5/10/20% [S: secondary source]. F&O stocks have dynamic bands starting at 10% (SEBI, May 2024) [S]. A stock locked at its upper circuit cannot be bought at the close. The backtest must skip fills on days when close equals the band limit with thin volume, or it will book returns no one could get [I].
 - **Illiquid small caps.** Most published Indian anomaly returns live in stocks with little traded value (Avramov et al.'s point, applied here) [I]. Keep the existing `LIQUIDITY_FLOOR` and add a surveillance-list (ASM/GSM) exclusion for Ideas.
-- **SME segment.** NSE Emerge and BSE SME trade in large price-linked lots, with a Rs 2 lakh minimum application since 2025; SEBI's Oct 2026 draft proposes one-share lots, not yet final [S]. Exclude SME series (bhavcopy series SM/ST) from Ideas until the lot rules change [I].
+- **SME segment.** NSE Emerge and BSE SME trade in large price-linked lots, with a two-lakh-rupee minimum application since 2025; SEBI's Oct 2026 draft proposes one-share lots, not yet final [S]. Exclude SME series (bhavcopy series SM/ST) from Ideas until the lot rules change [I].
 
 ## 5. Recommended order to add families
 
