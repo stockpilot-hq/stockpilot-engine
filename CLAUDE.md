@@ -28,7 +28,7 @@ The app has no users until the owner says it's live, so production holds nothing
 
 - **Outside services sit behind ports.** Each port has at least two adapters, and the local or in-memory adapter is the test fixture. Examples: the screen store (ADR 0020) and the raw store (ADR 0022).
 - **Jobs build screens; the Worker serves them.** The Worker filters a built screen by owner data and never composes public data per request.
-- **Agent-facing text states only what the code and git can't tell you, and what will still be true next week.** Dated plans, handoffs and retros go in their issue or PR, not in docs. CI checks that every backticked path in an agent doc exists, and that every glossary term is used in the code.
+- **Agent-facing text states only what the code and git can't tell you, and what will still be true next week.** Dated plans, handoffs and retros go in their issue or PR, not in docs. CI checks that every backticked path in an agent doc exists.
 
 ## How work flows
 
