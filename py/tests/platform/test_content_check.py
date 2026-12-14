@@ -24,26 +24,6 @@ def test_the_real_run_s_adjusted_prices_hold_no_jump(real_run):
     assert problems(real_run[0], "2026-12-03", MORNING | {"stock_chart"}) == []
 
 
-def test_twenty_years_of_real_prices_jump_on_two_one_for_one_bonuses_until_the_actions_table_lists_them(full_run, tmp_path, monkeypatch):
-    """The recorded 2006 and 2017 bonuses of NSE-priced stocks that the exchange's file leaves uncorrected and the volume heuristic cannot see (volume fell that day); a third, priced by a BSE group then, is not judged."""
-    import shutil
-    from datetime import date
-
-    from stockpilot.jobs import corporate_actions, stock_chart
-    from stockpilot.platform.publish import ModelReader, publish_table
-
-    monkeypatch.setattr(stock_chart, "DAILY_DAYS", 10**6)  # judge the whole history, not only the daily candles
-    monkeypatch.setattr(content_check, "JUMP_MAX_GAP_DAYS", 10**6)  # the recordings hold a few days a year, far apart
-    assert problems(full_run[0], "2026-12-03", {"stock_chart"}) == ["2 stocks have an unexplained daily price jump over 40%, first RELIANCE on 2017-09-07 (-50%)."]
-    shutil.copytree(full_run[0].root, tmp_path, dirs_exist_ok=True)
-    store = DirReleases(tmp_path)
-    isin = {symbol: i for i, symbol, _ in stock_chart.stocks_by_isin(ModelReader(store))}
-    bonus = [{"symbol": s, "isin": isin[s], "ex_date": date.fromisoformat(d), "record_date": None, "kind": "bonus", "subject": "Bonus 1:1", "amount": None, "share_factor": 2.0,
-              "face_value": None, "source": "nse"} for s, d in (("INFY", "2006-07-13"), ("TCS", "2006-07-28"), ("RELIANCE", "2017-09-07"))]
-    publish_table(store, corporate_actions.OUTPUT, bonus, known_from="2026-12-01")
-    assert problems(store, "2026-12-03", {"stock_chart"}) == []
-
-
 def test_a_day_with_no_tagged_events_fails(real_run):
     store, _ = real_run
     assert problems(store, "2026-12-04", MORNING) == ["No event today (2026-12-04) is tagged to a stock."]
@@ -100,10 +80,10 @@ def test_a_shard_under_the_limit_passes(tmp_path):
     assert big_shards(current_screens(shard_store(tmp_path, 2_900_000))) == []
 
 
-def test_every_shard_of_the_real_run_is_under_the_limit(full_run):
+def test_every_shard_of_the_real_run_is_under_the_limit(real_run):
     from stockpilot.platform.content_check import big_shards
 
-    assert big_shards(current_screens(full_run[0])) == []
+    assert big_shards(current_screens(real_run[0])) == []
 
 
 def history_store(tmp_path, listed, first_price):

@@ -141,18 +141,9 @@ def test_tags_of_a_story_that_left_the_feed_are_dropped():
 
 @pytest.fixture(scope="module")
 def ran(real_run, tmp_path_factory):
-    src, _ = real_run
-    dst = tmp_path_factory.mktemp("news_tag_run")
-    shutil.copytree(src.root, dst, dirs_exist_ok=True)
-    store = DirReleases(dst)
-    mp = pytest.MonkeyPatch()
-    mp.setattr(news_tag, "asker", lambda: fake.answer)
-    jobs = [Job.from_module("news_tag", news_tag)]  # `events` already ran in the recorded run
-    try:
-        reports = run(jobs, releases=store, env=REAL_ENV, start=REAL_START, end=DAY)
-    finally:
-        mp.undo()
-    return store, reports
+    """A copy of the store the recorded run left, with the news_tag Job's table (tagged by the fake model): (store, reports). A copy, since tests publish from it."""
+    shutil.copytree(real_run[0].root, root := tmp_path_factory.mktemp("news_tag_run"), dirs_exist_ok=True)
+    return DirReleases(root), [real_run[1]["news_tag"]]
 
 
 def test_the_job_runs_and_keeps_one_row_per_tagged_story(ran):

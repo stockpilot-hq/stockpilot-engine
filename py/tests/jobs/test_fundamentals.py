@@ -16,14 +16,10 @@ DAY = "2026-12-03"
 
 
 @pytest.fixture(scope="module")
-def after_run(real_run, tmp_path_factory):
-    """The fundamentals Job run on a copy of the store the recorded run left (so no other test sees its table): (store, report)."""
-    src, _ = real_run
-    root = tmp_path_factory.mktemp("fundamentals")
-    shutil.copytree(src.root, root, dirs_exist_ok=True)
-    store = DirReleases(root)
-    [rep] = run([Job.from_module("fundamentals", fundamentals)], releases=store, env=REAL_ENV, start=DAY, end=DAY, sleep=lambda s: None)
-    return store, rep
+def after_run(real_run):
+    """The store the recorded run left, with the fundamentals Job's table and report: (store, report). Tests that change it copy it first."""
+    store, reports = real_run
+    return store, reports["fundamentals"]
 
 
 def figures(store, symbol):

@@ -36,6 +36,18 @@ def by_title(store, start):
     return next(r for r in news(store).values() if r["title"].startswith(start))
 
 
+@pytest.fixture(scope="module")
+def few_days(real_run, tmp_path_factory):
+    """The events Job over the last three recorded days only, on the master list of the recorded run: what a rule about one story or filing needs."""
+    from stockpilot.jobs import master
+
+    store = DirReleases(tmp_path_factory.mktemp("few_days"))
+    publish_table(store, master.OUTPUT, read_table(real_run[0], "master"), known_from=DAY)
+    [rep] = run([Job.from_module("events", events)], releases=store, env=REAL_ENV, start="2026-12-01", end=DAY)
+    assert rep.ok, rep.error
+    return store
+
+
 # ---- the recorded run ----
 
 def test_the_recorded_window_becomes_events_with_the_allowed_filing_subjects_only(real_run):
@@ -49,8 +61,8 @@ def test_the_recorded_window_becomes_events_with_the_allowed_filing_subjects_onl
     assert [(k, kinds.count(k)) for k in sorted(set(kinds))] == [("board_meeting", 52), ("buy_back", 1), ("management", 43), ("orders", 26), ("results", 11)]
 
 
-def test_an_nse_filing_carries_its_isin_time_text_and_filing_link(real_run):
-    store, _ = real_run
+def test_an_nse_filing_carries_its_isin_time_text_and_filing_link(few_days):
+    store = few_days
     [r] = [r for r in filings(store).values() if r["title"] == "Saksoft Limited: Change in Management"]
     assert re.fullmatch(r"IN[A-Z0-9]{10}", r["isins"]) and r["filing_kind"] == "management" and r["source"] == "nse"
     assert r["published_at"] == "2026-12-03T19:12:01+05:30"
@@ -58,8 +70,8 @@ def test_an_nse_filing_carries_its_isin_time_text_and_filing_link(real_run):
     assert r["url"].endswith("SAKSOFT_03122026191146_IntimationtoSEforresignationofSMPfinalsigned.pdf") and r["text_ref"] == r["url"]
 
 
-def test_every_event_row_carries_known_from_the_run_day_and_an_empty_type(real_run):
-    store, _ = real_run
+def test_every_event_row_carries_known_from_the_run_day_and_an_empty_type(few_days):
+    store = few_days
     rows = table(store).values()
     assert rows and {str(r["known_from"]) for r in rows} == {DAY}
     assert {r["type"] for r in rows} == {""}
@@ -82,8 +94,8 @@ def test_every_filing_is_kept_raw_whether_or_not_its_subject_is_allowed(real_run
     assert raw.get("raw-b2-2026", name).count(b"<item>") == 11165
 
 
-def test_a_publisher_story_keeps_its_link_time_source_and_thumbnail(real_run):
-    store, _ = real_run
+def test_a_publisher_story_keeps_its_link_time_source_and_thumbnail(few_days):
+    store = few_days
     mint = by_title(store, "AI breakthrough rattles Bitcoin")
     assert mint["source"] == "Mint"
     assert mint["url"].startswith("https://www.livemint.com/market/stock-market-news/ai-breakthrough-rattles-bitcoin")
@@ -95,20 +107,20 @@ def test_a_publisher_story_keeps_its_link_time_source_and_thumbnail(real_run):
     assert bl["source"] == "BusinessLine" and bl["thumbnail"].startswith("https://bl-i.thgim.com/public/incoming/")
 
 
-def test_a_google_story_takes_its_publisher_as_source_and_has_no_thumbnail(real_run):
-    store, _ = real_run
+def test_a_google_story_takes_its_publisher_as_source_and_has_no_thumbnail(few_days):
+    store = few_days
     r = by_title(store, "Is the middle-class being taxed unfairly?")
     assert r["source"] == "Scroll.in" and r["thumbnail"] == "" and not r["title"].endswith("Scroll.in")
     assert r["url"].startswith("https://news.google.com/rss/articles/")
 
 
-def test_a_feed_that_is_months_stale_adds_no_story(real_run):
-    store, _ = real_run
+def test_a_feed_that_is_months_stale_adds_no_story(few_days):
+    store = few_days
     assert not [r for r in news(store).values() if r["source"] == "Moneycontrol"]  # its recorded answer is 2024's
 
 
-def test_a_story_carried_by_two_feeds_is_one_event_with_two_sources(real_run):
-    store, _ = real_run
+def test_a_story_carried_by_two_feeds_is_one_event_with_two_sources(few_days):
+    store = few_days
     got = list(news(store).values())
     assert len({r["id"] for r in got}) == len(got)
     many = [r for r in got if len(r["sources"].split("|")) > 1]
@@ -117,8 +129,8 @@ def test_a_story_carried_by_two_feeds_is_one_event_with_two_sources(real_run):
     assert len(titles) == len(set(titles))
 
 
-def test_every_story_is_https_with_a_time_and_only_known_stocks(real_run):
-    store, _ = real_run
+def test_every_story_is_https_with_a_time_and_only_known_stocks(few_days):
+    store = few_days
     master = {r["isin"] for r in pq.read_table(io.BytesIO(store.get("model", "master.parquet"))).to_pylist()}
     for r in news(store).values():
         assert r["url"].startswith("https://") and (r["thumbnail"] == "" or r["thumbnail"].startswith("https://"))
@@ -126,8 +138,8 @@ def test_every_story_is_https_with_a_time_and_only_known_stocks(real_run):
         assert set(filter(None, r["isins"].split("|"))) <= master
 
 
-def test_no_quote_page_becomes_a_story(real_run):
-    store, _ = real_run
+def test_no_quote_page_becomes_a_story(few_days):
+    store = few_days
     assert not [r["title"] for r in news(store).values() if rss.is_quote_page(r["title"])]
 
 
@@ -364,8 +376,8 @@ def test_a_filing_event_stays_a_filing_when_a_story_joins_it():
     assert event["source_kind"] == "filing"
 
 
-def test_world_stories_and_filings_carry_their_source_kind_and_region(real_run):
-    store, _ = real_run
+def test_world_stories_and_filings_carry_their_source_kind_and_region(few_days):
+    store = few_days
     assert {r["source_kind"] for r in filings(store).values()} == {"filing"} and {r["region"] for r in filings(store).values()} == {"india"}
     mint = by_title(store, "AI breakthrough rattles Bitcoin")
     assert (mint["source_kind"], mint["region"]) == ("wire", "india")
@@ -376,8 +388,8 @@ def test_world_stories_and_filings_carry_their_source_kind_and_region(real_run):
     assert (ftse["source"], ftse["region"]) == ("The Times", "world") and ftse["published_at"] == "2026-12-04T22:05:00+05:30"
 
 
-def test_a_story_two_world_sources_told_is_one_event_and_a_blog_joined_by_a_wire_is_a_wire(real_run):
-    store, _ = real_run
+def test_a_story_two_world_sources_told_is_one_event_and_a_blog_joined_by_a_wire_is_a_wire(few_days):
+    store = few_days
     fed = by_title(store, "Fed holds rates steady")
     assert fed["sources"] == "CNBC|Reuters" and fed["source"] == "CNBC" and fed["source_kind"] == "wire"
     oil = by_title(store, "Oil slips as OPEC+")
@@ -390,8 +402,8 @@ def test_a_story_only_a_blog_told_is_a_blog():
     assert event["source_kind"] == "blog"
 
 
-def test_only_stories_that_can_touch_a_stock_go_to_haiku(real_run):
-    store, _ = real_run
+def test_only_stories_that_can_touch_a_stock_go_to_haiku(few_days):
+    store = few_days
     infy = by_title(store, "Infosys wins $1.5 billion")
     assert infy["region"] == "world" and infy["isins"] and events.for_haiku(infy)
     assert not events.for_haiku(by_title(store, "Oil slips as OPEC+"))

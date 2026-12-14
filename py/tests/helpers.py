@@ -15,6 +15,8 @@ REAL = Path(__file__).parent / "fixtures" / "real"
 REAL_START, REAL_END = "2025-05-02", "2026-12-03"  # the first day the recent set answers; the last trading day before recording
 REAL_ENV = {"STOCKPILOT_REPLAY": str(REAL)}
 REAL_SYMBOLS = json.loads((REAL / "PLAN.json").read_text())["symbols"]  # the stocks the per-stock recordings (filing indexes, XBRL files) hold
+RESULTS_START = "2024-12-03"  # the results backfill reads the filing indexes from here, for the five long-history stocks
+RESULTS_SYMBOLS = ["HDFCBANK", "INFY", "ITC", "RELIANCE", "TCS"]
 LONG_START, LONG_END = "2006-01-02", "2025-05-01"  # the long-history recordings (5 stocks): every day before the recent set
 
 PRICE_COLS = ["date", "symbol", "exchange", "series", "open", "high", "low", "close", "prev_close",

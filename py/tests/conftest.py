@@ -1,5 +1,6 @@
 """Fixtures shared by several test files; a file that needs something different defines its own `db`."""
 import fcntl
+import os
 import pickle
 import shutil
 
@@ -12,7 +13,9 @@ def built_once(tmp_path_factory, name, build):
     tests need besides the files (picklable); returns (root, that)."""
     from pathlib import Path
 
-    shared = Path(tmp_path_factory.getbasetemp()).parent
+    shared = Path(tmp_path_factory.getbasetemp())
+    if os.environ.get("PYTEST_XDIST_WORKER"):
+        shared = shared.parent  # a worker's own temp folder sits inside the run's folder
     root, done = shared / f"built_{name}", shared / f"built_{name}.done"
     with open(shared / f"built_{name}.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -23,21 +26,44 @@ def built_once(tmp_path_factory, name, build):
 
 
 @pytest.fixture(scope="session")
-def real_run(tmp_path_factory):
+def real_run(tmp_path_factory, request):
     """The platform Jobs run once over the whole recorded window on the real recordings: (releases, reports by Job name)."""
-    from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS, real_transport
+    from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS, RESULTS_START, RESULTS_SYMBOLS, real_transport
 
     from stockpilot.jobs import events, flows, indices, master, movers, prices_nse, rank, results, stock_call, stock_chart, stock_list
+    from stockpilot.jobs import fundamentals, news_tag
+    from stockpilot.model import fake
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
 
     def build(root):
-        mods = dict(stock_list=stock_list, rank=rank, stock_call=stock_call, stock_chart=stock_chart, prices_nse=prices_nse, master=master, indices=indices, events=events, flows=flows, movers=movers, results=results)  # out of order on purpose: the platform runs each Job after what it reads
-        reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=DirReleases(root), env={}, start=REAL_START, end=REAL_END, symbols=REAL_SYMBOLS, sleep=lambda s: None, transport=real_transport())  # the recordings plus the old index's date-range answers made from them (helpers.real_transport)
-        return {r.name: r for r in reports}
+        mods = dict(stock_list=stock_list, rank=rank, stock_call=stock_call, stock_chart=stock_chart, prices_nse=prices_nse, master=master, indices=indices, events=events, flows=flows, movers=movers, results=results, news_tag=news_tag, fundamentals=fundamentals)  # out of order on purpose: the platform runs each Job after what it reads
+        asked, inner = [], real_transport()  # the recordings plus the old index's date-range answers made from them (helpers.real_transport)
 
-    root, reports = built_once(tmp_path_factory, "real_run", build)
+        def counting(req):
+            asked.append(req.url)
+            return inner(req)
+
+        mp = pytest.MonkeyPatch()
+        mp.setattr(news_tag, "asker", lambda: fake.answer)  # the fake model tags the stories
+        try:
+            reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=DirReleases(root), env={}, start=REAL_START, end=REAL_END, symbols=REAL_SYMBOLS, sleep=lambda s: None, transport=counting)
+        finally:
+            mp.undo()
+        by_name = {r.name: r for r in reports}
+        asked.clear()  # then the results backfill of the five long-history stocks, as production does it: the old index back to 2020 and two years of the integrated filing
+        [backfill] = run([Job.from_module("results", results)], releases=DirReleases(root), env={}, start=RESULTS_START, end=REAL_END, symbols=RESULTS_SYMBOLS, sleep=lambda s: None, transport=counting)
+        return {**by_name, "results_backfill": backfill}, asked
+
+    root, (reports, asked) = built_once(tmp_path_factory, "real_run", build)
+    request.config.real_run_asked = asked
     return DirReleases(root), reports
+
+
+@pytest.fixture(scope="session")
+def real_run_asked(real_run, request):
+    """The URLs the results backfill of the recorded run asked for, in order."""
+    return request.config.real_run_asked
 
 
 @pytest.fixture(scope="session")
@@ -57,43 +83,36 @@ def with_master(real_run):
 
 
 @pytest.fixture(scope="session")
-def long_run(tmp_path_factory, with_master):
-    """prices_nse over every recorded day before the recent set (old and new bhavcopy, the five long-history stocks): (releases, report)."""
-    from helpers import LONG_END, LONG_START, REAL_ENV
-
-    from stockpilot.jobs import prices_nse
-    from stockpilot.platform import Job, run
-    from stockpilot.platform.releases import DirReleases
-
-    def build(root):
-        store = DirReleases(root)
-        with_master(store)
-        [rep] = run([Job.from_module("prices_nse", prices_nse)], releases=store, env=REAL_ENV, start=LONG_START, end=LONG_END)
-        return rep
-
-    root, rep = built_once(tmp_path_factory, "long_run", build)
-    return DirReleases(root), rep
-
-
-@pytest.fixture(scope="session")
-def full_run(tmp_path_factory, long_run):
-    """The backfill, then the recent window, as production runs them: the long-history recordings first, then the recent set on top.
-    Returns (releases, reports by Job name)."""
+def full_run(tmp_path_factory, real_run, with_master):
+    """The recorded run with its price backfill on top, as production runs them (the recent window and `master` first, the long-history recordings
+    after): the old and new bhavcopy of the five long-history stocks, then every chart built again over the whole history. Returns (releases, reports
+    by Job name; the backfill's own report is `prices_nse_long`)."""
     from helpers import LONG_END, LONG_START, REAL_END, REAL_ENV, REAL_START
 
     from stockpilot.jobs import master, prices_nse, stock_chart
     from stockpilot.platform import Job, run
+    from stockpilot.platform.publish import MODEL_TAG
     from stockpilot.platform.releases import DirReleases
 
     def build(root):
-        shutil.copytree(long_run[0].root, root, dirs_exist_ok=True)  # the backfill is the long run
+        shutil.copytree(real_run[0].root, root, dirs_exist_ok=True)
         store = DirReleases(root)
-        mods = dict(prices_nse=prices_nse, master=master, stock_chart=stock_chart)
-        reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END)
-        return {r.name: r for r in reports}
+        for name in [n for n in store.assets(MODEL_TAG) if n.startswith("master.")]:
+            (root / MODEL_TAG / name).unlink()
+        with_master(store)  # the master list of the recent window, known from the day before it, so the old symbols of the backfill resolve
+        [long] = run([Job.from_module("prices_nse", prices_nse)], releases=store, env=REAL_ENV, start=LONG_START, end=LONG_END)
+        mods = dict(master=master, stock_chart=stock_chart)  # the recent window again on top of the backfill, as the next morning's run does
+        reports = {r.name: r for r in run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END)}
+        return {**reports, "prices_nse": real_run[1]["prices_nse"], "prices_nse_long": long}
 
     root, reports = built_once(tmp_path_factory, "full_run", build)
     return DirReleases(root), reports
+
+
+@pytest.fixture(scope="session")
+def long_run(full_run):
+    """The backfill's prices (the long-history recordings): (releases, the backfill's report). The recent window sits on top, as in production."""
+    return full_run[0], full_run[1]["prices_nse_long"]
 
 
 def pytest_collection_modifyitems(config, items):

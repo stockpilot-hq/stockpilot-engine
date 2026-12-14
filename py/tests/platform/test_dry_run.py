@@ -47,7 +47,20 @@ def test_a_dry_run_writes_nothing_to_releases_or_the_door_and_prints_its_usage(r
     assert code == 0
     assert remote.puts == before
     assert "dry run: nothing was published" in out
-    assert "KV writes 79 (a real run would write this many)" in out  # counted at the fake screen store, never sent
+    from stockpilot.platform.screens import publish_screens
+
+    class Puts:
+        def __init__(self):
+            self.n = 0
+
+        def put(self, key, body):
+            self.n += 1
+
+    shutil.copytree(remote.root, tmp_path / "sent")
+    sink = Puts()
+    publish_screens(DirReleases(tmp_path / "sent"), sink, "run-1")  # the same store published for real: the writes the dry run counts
+    expected = sink.n
+    assert f"KV writes {expected} (a real run would write this many)" in out  # counted at the fake screen store, never sent
     assert "model calls 0" in out and "minutes " in out
 
 
