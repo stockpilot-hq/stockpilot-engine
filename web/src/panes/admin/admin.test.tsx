@@ -78,8 +78,8 @@ it("links the morning email's owner and reader copies in both languages for prev
   expect(hrefs).toEqual([
     "/api/email/preview/owner?lang=en",
     "/api/email/preview/owner?lang=bn",
-    "/api/email/preview/father?lang=en",
-    "/api/email/preview/father?lang=bn",
+    "/api/email/preview/reader?lang=en",
+    "/api/email/preview/reader?lang=bn",
   ]);
 });
 

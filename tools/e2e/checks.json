@@ -770,9 +770,9 @@
     },
     {
       "screen": "email",
-      "section": "father-en",
+      "section": "reader-en",
       "_why": "#384: the reader's copy in plain words: the line, each call with its first reason, the market and the filings; no Job lines and no holdings day",
-      "path": "/api/email/preview/father?lang=en",
+      "path": "/api/email/preview/reader?lang=en",
       "selector": "body",
       "expect": [
         "Morning, \\d{4}-\\d{2}-\\d{2}",
@@ -793,9 +793,9 @@
     },
     {
       "screen": "email",
-      "section": "father-bn",
+      "section": "reader-bn",
       "_why": "#384: the reader's Bengali copy",
-      "path": "/api/email/preview/father?lang=bn",
+      "path": "/api/email/preview/reader?lang=bn",
       "selector": "body",
       "expect": [
         "সুপ্রভাত, \\d{4}-\\d{2}-\\d{2}",

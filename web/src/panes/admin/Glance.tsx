@@ -76,7 +76,7 @@ function MorningEmail() {
         {t("admin.email.heading")} <span className="k-note">{t("admin.email.note")}</span>
       </h2>
       <ul className="ad-keys">
-        {(["owner", "father"] as const).map((who) => (
+        {(["owner", "reader"] as const).map((who) => (
           <li key={who} className="ad-key">
             <b>{t(`admin.email.${who}`)}</b>
             {(["en", "bn"] as const).map((lang) => (

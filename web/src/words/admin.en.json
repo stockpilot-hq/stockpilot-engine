@@ -24,7 +24,7 @@
   "email.heading": "Morning email",
   "email.note": "The page the sender fetches at 08:45. Open each copy to check it.",
   "email.owner": "Owner copy",
-  "email.father": "Reader copy",
+  "email.reader": "Reader copy",
   "email.en": "English",
   "email.bn": "Bengali",
   "sec.stock.numbers": "Key numbers",
