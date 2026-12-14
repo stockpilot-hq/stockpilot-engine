@@ -145,5 +145,5 @@ export function kiteFromEnv(
       loginBase: env.KITE_LOGIN_BASE,
       fetch: f,
     });
-  return env.SP_ENV === "preview" || env.SP_ENV === "dev" ? fakeKite() : undefined;
+  return env.SP_ENV === "dev" ? fakeKite() : undefined;
 }

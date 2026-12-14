@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { AreaModule, BuildInfo, Registry } from "../src/app";
+import type { AreaModule, Registry } from "../src/app";
 import type { Migration } from "./run";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -36,18 +36,6 @@ export function migrationFiles(root = repoRoot): Migration[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const tomlDb = (file: string) =>
-  /database_id\s*=\s*"([^"]+)"/.exec(readFileSync(file, "utf8"))?.[1] ?? "";
-/** The config being deployed: `WRANGLER_CONFIG` (e.g. wrangler.account2.toml) or wrangler.toml. A file name only, never a path. */
-export function deployedConfig(env: Record<string, string | undefined> = process.env): string {
-  const name = env.WRANGLER_CONFIG;
-  return name && /^wrangler(\.[a-z0-9-]+)?\.toml$/.test(name) ? name : "wrangler.toml";
-}
-export function buildInfo(root = repoRoot, config = deployedConfig()): BuildInfo {
-  const pick = (f: string) => (existsSync(join(root, f)) ? tomlDb(join(root, f)) : "");
-  return { productionDb: pick(config), previewDb: pick("wrangler.preview.toml") };
-}
-
 /** The live registry for Node and tests. */
 export async function loadRegistry(root = repoRoot): Promise<Registry> {
   const areas: AreaModule[] = [];
@@ -60,7 +48,7 @@ export async function loadRegistry(root = repoRoot): Promise<Registry> {
     const c = await load("checks.ts");
     areas.push({ name, routes: r.default, checks: c.default });
   }
-  return { areas, migrations: migrationFiles(root), buildInfo: buildInfo(root) };
+  return { areas, migrations: migrationFiles(root) };
 }
 
 /** Writes api/src/generated/registry.ts (for the Worker) and api/.generated/migrations/ (for wrangler). */
@@ -86,7 +74,6 @@ export const registry: Registry = {
 ${entries.join("\n")}
   ],
   migrations: ${JSON.stringify(migrationFiles(root), null, 2)},
-  buildInfo: ${JSON.stringify(buildInfo(root))},
 };
 export const version = ${JSON.stringify(version)};
 `,

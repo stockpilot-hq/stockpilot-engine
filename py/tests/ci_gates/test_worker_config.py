@@ -3,7 +3,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-CONFIGS = ["wrangler.toml", "wrangler.account2.toml", "wrangler.preview.toml"]
+CONFIGS = ["wrangler.toml", "wrangler.account2.toml"]
 
 
 def load(name):
@@ -14,7 +14,7 @@ def test_no_config_has_a_queue_and_only_production_has_a_cron():
     for name in CONFIGS:
         cfg = load(name)
         assert "queues" not in cfg, name
-        if name != "wrangler.account2.toml":  # a preview Worker with a cron would dispatch every run a second time
+        if name != "wrangler.account2.toml":  # a second Worker with a cron would dispatch every run twice
             assert "triggers" not in cfg, name
 
 

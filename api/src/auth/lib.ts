@@ -2,9 +2,8 @@
 //
 // Secrets (Worker secrets, never in git):
 //   SP_PEOPLE              JSON {"owner": "<email>", "father": "<email>"}: who may sign in, and where the link goes
-//   SP_COOKIE_KEY          32+ characters, signs production sessions; rotating it signs everybody out
-//   SP_PREVIEW_COOKIE_KEY  32+ characters, a different secret that signs preview sessions
-//   SP_ENV                 "preview" on previews; anything else (or unset) is production
+//   SP_COOKIE_KEY          32+ characters, signs sessions; rotating it signs everybody out
+//   SP_ENV                 "dev" in local development; unset on the Worker
 //   GOOGLE_BRIDGE_URL, GOOGLE_BRIDGE_KEY   the Apps Script send endpoint
 import type { Context } from "hono";
 import type { Ctx } from "../app";
@@ -12,7 +11,6 @@ import type { Ctx } from "../app";
 export type AuthEnv = {
   SP_PEOPLE?: string;
   SP_COOKIE_KEY?: string;
-  SP_PREVIEW_COOKIE_KEY?: string;
   SP_ENV?: string;
   /** The checking robot's key (a Worker secret). Unset or under 32 characters: no bot sign-in. */
   SP_BOT_KEY?: string;
@@ -52,20 +50,16 @@ export const siteOrigins = (env: AuthEnv): string[] =>
 /** Local development (Node, tests) sets SP_ENV=dev: guards let everyone in as the owner. The Worker never does. */
 export const devMode = (env: AuthEnv) => env.SP_ENV === "dev";
 
-export type Audience = "production" | "preview";
-export const audienceOf = (env: AuthEnv): Audience =>
-  env.SP_ENV === "preview" ? "preview" : "production";
+/** The second part of every session value. */
+const SCOPE = "production";
 
-/** The key that signs this deploy's sessions, or null when it is missing, short, or a preview reusing production's. */
+/** The key that signs sessions, or null when it is missing or short. */
 export function cookieKey(env: AuthEnv): string | null {
-  const key = audienceOf(env) === "preview" ? env.SP_PREVIEW_COOKIE_KEY : env.SP_COOKIE_KEY;
-  if (typeof key !== "string" || key.length < MIN_KEY) return null;
-  if (audienceOf(env) === "preview" && key === env.SP_COOKIE_KEY) return null;
-  return key;
+  const key = env.SP_COOKIE_KEY;
+  return typeof key === "string" && key.length >= MIN_KEY ? key : null;
 }
-/** Host-only (`__Host-` needs Secure, Path=/ and no Domain); previews use another name too. */
-export const cookieName = (env: AuthEnv) =>
-  audienceOf(env) === "preview" ? "__Host-sp_preview" : "__Host-sp";
+/** Host-only: `__Host-` needs Secure, Path=/ and no Domain. */
+export const COOKIE_NAME = "__Host-sp";
 
 const b64url = (bytes: ArrayBuffer | Uint8Array) => {
   let s = "";
@@ -138,12 +132,12 @@ export async function personForEmail(env: AuthEnv, email: string): Promise<strin
 
 // ---- sessions ----------------------------------------------------------------------------------------------------
 
-// Session value: v1.<audience>.<person>.<expires, unix seconds>.<HMAC-SHA256 of the first four parts>
+// Session value: v1.<scope>.<person>.<expires, unix seconds>.<HMAC-SHA256 of the first four parts>
 export async function signSession(env: AuthEnv, person: string, nowMs: number): Promise<string> {
   const key = cookieKey(env);
   if (!key) throw new Error("the cookie key is missing or too short");
   if (!PERSON.test(person)) throw new Error("bad person id");
-  const body = `v1.${audienceOf(env)}.${person}.${Math.floor(nowMs / 1000) + SESSION_SECONDS}`;
+  const body = `v1.${SCOPE}.${person}.${Math.floor(nowMs / 1000) + SESSION_SECONDS}`;
   return `${body}.${b64url(await crypto.subtle.sign("HMAC", await hmacKey(key), enc.encode(body)))}`;
 }
 
@@ -155,7 +149,7 @@ export async function verifySession(
   const key = cookieKey(env);
   if (!key) return null;
   const parts = value.split(".");
-  if (parts.length !== 5 || parts[0] !== "v1" || parts[1] !== audienceOf(env)) return null;
+  if (parts.length !== 5 || parts[0] !== "v1" || parts[1] !== SCOPE) return null;
   const person = parts[2] as string;
   if (!PERSON.test(person) || !/^\d{1,12}$/.test(parts[3] as string)) return null;
   const sig = unb64url(parts[4] as string);
@@ -191,7 +185,7 @@ export const botKeyOk = (env: AuthEnv, given: string) =>
 export async function signBotSession(env: AuthEnv, nowMs: number): Promise<string> {
   const key = cookieKey(env);
   if (!key) throw new Error("the cookie key is missing or too short");
-  const body = `v1.${audienceOf(env)}.${BOT}.${Math.floor(nowMs / 1000) + BOT_SECONDS}`;
+  const body = `v1.${SCOPE}.${BOT}.${Math.floor(nowMs / 1000) + BOT_SECONDS}`;
   return `${body}.${b64url(await crypto.subtle.sign("HMAC", await hmacKey(key), enc.encode(body)))}`;
 }
 
@@ -209,7 +203,7 @@ export function botBlocked(path: string): boolean {
 /** Who this request is, or null. A person no longer in SP_PEOPLE is signed out. The bot lives while SP_BOT_KEY is set. */
 export async function sessionPerson(ctx: Ctx, request: Request): Promise<string | null> {
   const env = authEnv(ctx);
-  const value = readCookie(request, cookieName(env));
+  const value = readCookie(request, COOKIE_NAME);
   if (!value) return null;
   const now = ctx.now().getTime();
   const person = await verifySession(env, value, now);
@@ -225,9 +219,9 @@ export async function sessionPerson(ctx: Ctx, request: Request): Promise<string 
 }
 
 const attrs = "Path=/; HttpOnly; Secure; SameSite=Lax";
-export const sessionCookie = (env: AuthEnv, value: string) =>
-  `${cookieName(env)}=${value}; Max-Age=${SESSION_SECONDS}; ${attrs}`;
-export const clearedCookie = (env: AuthEnv) => `${cookieName(env)}=; Max-Age=0; ${attrs}`;
+export const sessionCookie = (value: string) =>
+  `${COOKIE_NAME}=${value}; Max-Age=${SESSION_SECONDS}; ${attrs}`;
+export const clearedCookie = () => `${COOKIE_NAME}=; Max-Age=0; ${attrs}`;
 
 /** Where to go after sign-in: only a path on this site, never back to /login. */
 export function safeNext(next: unknown): string {

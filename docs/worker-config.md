@@ -8,7 +8,7 @@ The Worker reads these from its environment.
 | `CF_ACCOUNT_ID` | variable | dashboard | Cloudflare account that owns the Worker |
 | `CF_WORKER_NAME` | variable | `wrangler.toml` `[vars]` | The Worker's name (default `stockpilot-app`) |
 
-Never put a token in git. Preview (`wrangler.preview.toml`) leaves these unset on purpose.
+Never put a token in git.
 
 ## Sign-in settings
 

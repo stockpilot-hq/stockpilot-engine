@@ -2,18 +2,6 @@ import type { ProductionCheck } from "../app";
 
 const checks: ProductionCheck[] = [
   {
-    // Previews have their own database, never the production one.
-    id: "C-137-1",
-    async run(ctx) {
-      const b = ctx.registry.buildInfo;
-      if (!b?.productionDb || !b.previewDb)
-        return { ok: false, detail: "database ids are not in the build" };
-      return b.productionDb === b.previewDb
-        ? { ok: false, detail: "previews share the production database" }
-        : { ok: true, detail: "previews use their own database" };
-    },
-  },
-  {
     // After each promotion every production check has stored a result from this run.
     id: "C-159-2",
     last: true,

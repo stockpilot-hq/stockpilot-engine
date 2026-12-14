@@ -1,7 +1,7 @@
 // Production checks for sign-in. Nobody signs in to production by hand; these call the real routes.
 import { authLinks } from "../../drizzle/auth";
 import type { ProductionCheck } from "../app";
-import { audienceOf, authEnv, devMode, LINK_SECONDS, newToken, people, sha256hex } from "./lib";
+import { authEnv, COOKIE_NAME, devMode, LINK_SECONDS, newToken, people, sha256hex } from "./lib";
 
 const checks: ProductionCheck[] = [
   {
@@ -54,8 +54,7 @@ const checks: ProductionCheck[] = [
       const want = ["HttpOnly", "Secure", "SameSite=Lax", "Path=/", "Max-Age=31536000"];
       const lacks = want.filter((a) => !cookie.includes(a));
       if (/domain=/i.test(cookie)) lacks.push("no Domain");
-      if (!cookie.startsWith(audienceOf(env) === "preview" ? "__Host-sp_preview=" : "__Host-sp="))
-        lacks.push("the __Host- name");
+      if (!cookie.startsWith(`${COOKIE_NAME}=`)) lacks.push("the __Host- name");
       return lacks.length
         ? { ok: false, detail: `session cookie lacks ${lacks.join(", ")}` }
         : {
