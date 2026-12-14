@@ -1,8 +1,8 @@
 // Shared v3 pieces: the stock row, the meter, the section heading, the segmented switch.
 import { type ReactNode, useEffect, useState } from "react";
 import { dayMove, money, pct, shortDay } from "../../format";
-import type { Crossing } from "../../panekit/crossing";
-import { fill } from "../../panekit/freshness";
+import type { Crossing } from "../../panekit";
+import { fill } from "../../panekit";
 import { useWords } from "../../words";
 import { changeSeen } from "./changed";
 import { verdictKey } from "./stockbits";

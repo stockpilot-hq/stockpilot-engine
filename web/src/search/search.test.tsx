@@ -5,7 +5,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ID from "../../../py/tests/fixtures/public_ids.json";
-import { screenAnswers } from "../panekit/screenstub";
+import { screenAnswers } from "../panekit";
 import { loadSearch } from "./loadSearch";
 import { SearchBox } from "./SearchBox";
 

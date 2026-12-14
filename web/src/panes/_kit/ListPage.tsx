@@ -4,9 +4,7 @@
 import { ownerLens } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { clock, money, shortDay } from "../../format";
-import { AsOfLine } from "../../panekit/asof";
-import { fill } from "../../panekit/freshness";
-import { usePrices } from "../../panekit/overlay";
+import { AsOfLine, fill, usePrices } from "../../panekit";
 import { ListFrame } from "../../shell/ListFrame";
 import { PageHead } from "../../shell/PageHead";
 import { useWords } from "../../words";

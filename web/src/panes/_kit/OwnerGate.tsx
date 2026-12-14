@@ -3,7 +3,7 @@
 import type { OwnerData, StockListRow } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ownerDataKey } from "../../panekit/keys";
+import { ownerDataKey } from "../../panekit";
 import { useWords } from "../../words";
 import { useOwnerData } from "./ownerData";
 import { watch } from "./watch";

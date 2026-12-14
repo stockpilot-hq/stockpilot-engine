@@ -1,6 +1,6 @@
 // One mark as a plain sentence, in the person's language: "The call moved from Hold to Buy."
 import type { MarkChange } from "@stockpilot/contract";
-import { fill } from "../../panekit/freshness";
+import { fill } from "../../panekit";
 import { useWords } from "../../words";
 import { verdictKey, verdictOf } from "../_kit/stockbits";
 

@@ -1,17 +1,13 @@
+// The kit's one interface: outside code imports from here and from no other file of the kit (`src/kitBoundary.test.ts` holds it to that).
 export { AsOfLine } from "./asof";
 export { Banner, Bannered, useFlags } from "./Banner";
-export { Boundary } from "./Boundary";
-export { fetchPane, type PaneFetcher, PaneHttpError, PaneUpdating } from "./fetchPane";
-export { fill, freshness } from "./freshness";
+export { type Crossing, crossing, type Levels } from "./crossing";
+export { fetchPane, type PaneFetcher } from "./fetchPane";
+export { fill } from "./freshness";
+export { adminKey, feedbackKey, isPersistedKey, overlayKey, ownerDataKey, syncKey } from "./keys";
+export { type Price, priceNow, readOverlay, useOverlay, usePrices } from "./overlay";
 export { Pane, type PaneProps } from "./Pane";
-export { FreshnessChip, NumberSlot, PaneRow } from "./parts";
-export { readScreen, readScreenKept } from "./readScreen";
-export { installErrorReporting, reportError, resetReports } from "./report";
-export {
-  type Reading,
-  type ReadingState,
-  type ReadTarget,
-  useRefresh,
-  useRoute,
-  useScreen,
-} from "./screenReading";
+export { readScreenKept } from "./readScreen";
+export { installErrorReporting } from "./report";
+export { useRefresh, useRoute, useScreen } from "./screenReading";
+export { screenAnswers } from "./screenstub";

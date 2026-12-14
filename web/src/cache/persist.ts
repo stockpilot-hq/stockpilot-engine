@@ -2,7 +2,7 @@
 // Stored under the contract version, so a new contract never reads an old shape.
 import { CONTRACT_VERSION } from "@stockpilot/contract";
 import { dehydrate, hydrate, QueryClient } from "@tanstack/react-query";
-import { isPersistedKey } from "../panekit/keys";
+import { isPersistedKey } from "../panekit";
 
 export const CACHE_KEY = `sp-cache-${CONTRACT_VERSION}`;
 const MAX_AGE_MS = 7 * 24 * 3600 * 1000;

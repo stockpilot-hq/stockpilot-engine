@@ -1,7 +1,7 @@
 // Admin's data: one hook for every read and the one write helper the cards share.
 import { AdminLimits, type AdminOverview, type AdminState } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminKey } from "../../panekit/keys";
+import { adminKey } from "../../panekit";
 
 export type Monitor = Record<string, number | string>;
 

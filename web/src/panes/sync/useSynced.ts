@@ -1,7 +1,7 @@
 import type { SyncStatus } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
 import { stamp } from "../../format";
-import { syncKey } from "../../panekit/keys";
+import { syncKey } from "../../panekit";
 
 export const syncQuery = {
   queryKey: syncKey,

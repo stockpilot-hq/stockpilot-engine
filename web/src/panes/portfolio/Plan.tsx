@@ -3,8 +3,7 @@
 import { isBannered, type PlanMix, screenRoutes } from "@stockpilot/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { useFlags } from "../../panekit/Banner";
-import { useRefresh } from "../../panekit/screenReading";
+import { useFlags, useRefresh } from "../../panekit";
 import { useWords } from "../../words";
 
 const CLASSES = ["stocks", "equity_funds", "debt_funds", "gold", "foreign", "other_funds"];

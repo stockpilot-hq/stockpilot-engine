@@ -6,9 +6,12 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { discoverWords } from "../areas";
 import { CACHE_KEY, makeClient, persistClient } from "../cache/persist";
 import { WordsProvider } from "../words";
+import { AsOfLine } from "./asof";
 import { fetchPane, PaneUpdating } from "./fetchPane";
 import { freshness } from "./freshness";
-import { AsOfLine, NumberSlot, Pane, reportError, resetReports } from "./index";
+import { Pane } from "./Pane";
+import { NumberSlot } from "./parts";
+import { reportError, resetReports } from "./report";
 
 const words = discoverWords(
   {

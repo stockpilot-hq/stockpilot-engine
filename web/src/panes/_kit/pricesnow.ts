@@ -1,8 +1,7 @@
 // A list row's price now: the prices overlay's when it is of the row's price day or later, else the screen's own (ADR 0023). A live
 // quote also marks the row whose price has crossed a level that changes our view (ticket 450).
 import type { PricesOverlay } from "@stockpilot/contract";
-import { crossing } from "../../panekit/crossing";
-import { type Price, priceNow } from "../../panekit/overlay";
+import { crossing, type Price, priceNow } from "../../panekit";
 import type { StockView } from "./types";
 
 export function withPricesNow(rows: StockView[], overlay: PricesOverlay | null | undefined) {

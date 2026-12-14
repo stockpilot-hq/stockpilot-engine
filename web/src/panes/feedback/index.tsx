@@ -4,7 +4,7 @@ import { type FeedbackAsk, FeedbackList } from "@stockpilot/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Pane } from "../../areas";
-import { feedbackKey } from "../../panekit/keys";
+import { feedbackKey } from "../../panekit";
 import { PageHead } from "../../shell/PageHead";
 import { useWords } from "../../words";
 import { meta } from "./meta";

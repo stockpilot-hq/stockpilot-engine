@@ -2,8 +2,7 @@
 // read it through the same query, so they make one request between them.
 import { OWNER_DATA_PATH, OwnerData } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
-import { fetchPane } from "../../panekit/fetchPane";
-import { ownerDataKey } from "../../panekit/keys";
+import { fetchPane, ownerDataKey } from "../../panekit";
 
 export const readOwnerData = async (): Promise<OwnerData> =>
   OwnerData.parse((await fetchPane<unknown>(OWNER_DATA_PATH)).data);

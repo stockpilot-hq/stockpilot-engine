@@ -2,7 +2,7 @@
 import { type OwnerData, type StockListRow, stockIndex } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
-import { ownerDataKey } from "../../panekit/keys";
+import { ownerDataKey } from "../../panekit";
 import { useWords } from "../../words";
 import { useOwnerData } from "./ownerData";
 

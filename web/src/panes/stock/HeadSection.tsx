@@ -3,9 +3,7 @@
 
 import { ownerLens } from "@stockpilot/contract";
 import { clock, dayMove, money, pct, shortDay } from "../../format";
-import { Bannered } from "../../panekit";
-import { crossing } from "../../panekit/crossing";
-import { priceNow, usePrices } from "../../panekit/overlay";
+import { Bannered, crossing, priceNow, usePrices } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";

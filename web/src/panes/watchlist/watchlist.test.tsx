@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
-import { screenAnswers } from "../../panekit/screenstub";
+import { screenAnswers } from "../../panekit";
 import { WordsProvider } from "../../words";
 import pane from "./index";
 import { watchedRows } from "./rows";

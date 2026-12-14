@@ -2,7 +2,7 @@
 // never moves the rank. "Two views" marks a stock where the model's word is not the numbers' word.
 import type { StockCall, StockModelView } from "@stockpilot/contract";
 import { shortDay } from "../../format";
-import { fill } from "../../panekit/freshness";
+import { fill } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 

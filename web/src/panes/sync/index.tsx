@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Pane } from "../../areas";
-import { syncKey } from "../../panekit/keys";
+import { syncKey } from "../../panekit";
 import { useWords } from "../../words";
 import { meta } from "./meta";
 import { SyncDot } from "./SyncDot";

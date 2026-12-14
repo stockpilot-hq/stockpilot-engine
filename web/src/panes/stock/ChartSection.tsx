@@ -14,10 +14,7 @@ import {
 } from "../../charts/StockChart";
 import { callFromCall, type Ohlc, withLatestClose } from "../../charts/series";
 import { money, shortDay } from "../../format";
-import { Bannered } from "../../panekit";
-import { fill } from "../../panekit/freshness";
-import { usePrices } from "../../panekit/overlay";
-import { useRoute } from "../../panekit/screenReading";
+import { Bannered, fill, usePrices, useRoute } from "../../panekit";
 import { useWords } from "../../words";
 import { type YearView, yearView } from "./figures";
 import { noForecastReason } from "./noForecast";

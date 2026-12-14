@@ -6,7 +6,7 @@ import { screenRoutes } from "@stockpilot/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { money } from "../../format";
-import { useRefresh } from "../../panekit/screenReading";
+import { useRefresh } from "../../panekit";
 import { useWords } from "../../words";
 import { watch } from "../_kit/watch";
 import { SyncDot } from "../sync/SyncDot";

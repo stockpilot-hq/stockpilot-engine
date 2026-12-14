@@ -5,8 +5,7 @@ import {
   type StockEntry,
   stockScreenName,
 } from "@stockpilot/contract";
-import { useOverlay } from "../../panekit/overlay";
-import { useScreen } from "../../panekit/screenReading";
+import { useOverlay, useScreen } from "../../panekit";
 
 /** The call recomputed during the day, kept fresh; undefined until read, null when none is written. */
 export const useFreshCall = (symbol: string) => useOverlay(callOverlayName(symbol), CallOverlay);

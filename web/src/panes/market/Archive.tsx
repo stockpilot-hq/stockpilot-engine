@@ -9,8 +9,7 @@ import {
   newsDayOverlayName,
 } from "@stockpilot/contract";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { overlayKey } from "../../panekit/keys";
-import { readOverlay } from "../../panekit/overlay";
+import { overlayKey, readOverlay } from "../../panekit";
 import { archiveCutoff, searchStories } from "./newsview";
 
 /** A finished day never changes; the day list changes once a day at most. */

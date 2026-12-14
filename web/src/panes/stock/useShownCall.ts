@@ -2,7 +2,7 @@
 // call's own. The rule needs the owner's holdings and the stock list, so they are read only for a stock the owner holds; the Today pane has the
 // list in its cache already.
 import { ownerLens, shownCall } from "@stockpilot/contract";
-import { useScreen } from "../../panekit/screenReading";
+import { useScreen } from "../../panekit";
 import { useOwnerData } from "../_kit/ownerData";
 
 type Shown = ReturnType<typeof shownCall>;
