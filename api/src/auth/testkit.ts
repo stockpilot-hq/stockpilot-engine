@@ -8,13 +8,11 @@ import type { AuthEnv } from "./lib";
 export const OWNER = "owner@example.test";
 export const FATHER = "father@example.test";
 export const PROD_KEY = "p".repeat(40);
-export const PREVIEW_KEY = "v".repeat(40);
 
 export const authEnv = (over: AuthEnv = {}): AuthEnv => ({
   SP_PEOPLE: JSON.stringify({ owner: OWNER, father: FATHER }),
   SP_ENV: undefined,
   SP_COOKIE_KEY: PROD_KEY,
-  SP_PREVIEW_COOKIE_KEY: PREVIEW_KEY,
   GOOGLE_BRIDGE_URL: "https://bridge.example.test/exec",
   GOOGLE_BRIDGE_KEY: "bridge-key-0123456789",
   ...over,

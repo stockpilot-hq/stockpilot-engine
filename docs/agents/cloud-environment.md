@@ -1,6 +1,6 @@
 # Cloud environment
 
-All work runs in cloud sessions; there is no VM. Sessions start on the personal cloud environment `stockpilot`, which holds this repository, allows package managers, MCP servers, the preview host `stockpilot-app.stockpilotgn.workers.dev` and `stockpilotgn.pages.dev`, and runs this setup script when a container is built:
+All work runs in cloud sessions; there is no VM. Sessions start on the personal cloud environment `stockpilot`, which holds this repository, allows package managers, MCP servers, the hosts `stockpilot-app.stockpilotgn.workers.dev` and `stockpilotgn.pages.dev`, and runs this setup script when a container is built:
 
 ```bash
 #!/bin/bash

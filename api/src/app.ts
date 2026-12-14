@@ -39,8 +39,7 @@ export type AreaModule = {
   routes?: (ctx: Ctx) => Hono;
   checks?: ProductionCheck[];
 };
-export type BuildInfo = { productionDb: string; previewDb: string };
-export type Registry = { areas: AreaModule[]; migrations: Migration[]; buildInfo?: BuildInfo };
+export type Registry = { areas: AreaModule[]; migrations: Migration[] };
 
 export type Ctx = {
   d1: D1Like;
@@ -153,15 +152,10 @@ export function createApp(deps: {
   let ready: Promise<void> | undefined;
   const boot = async () => {
     await applyPending(deps.d1, deps.registry.migrations);
-    const deploy = await deps.d1
+    await deps.d1
       .prepare("insert or ignore into deploys (version, first_seen_at) values (?, ?)")
       .bind(version, istText(now()))
       .run();
-    // A preview is reseeded with the invented CI seed once per deploy (v3.2, #297): no nightly duty does it.
-    if ((deps.env as { SP_ENV?: string }).SP_ENV === "preview" && deploy.meta.changes > 0) {
-      const { seedScreens } = await import("./previewseed/screens");
-      await seedScreens(deps.d1, { now });
-    }
   };
   // Every answer says which contract it speaks, so a page left open on an older one can show "updating".
   app.use("*", async (c, next) => {

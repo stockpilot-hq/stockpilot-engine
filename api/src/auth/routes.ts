@@ -14,9 +14,9 @@ import {
   authEnv,
   BOT_SECONDS,
   botKeyOk,
+  COOKIE_NAME,
   clearedCookie,
   cookieKey,
-  cookieName,
   devMode,
   IP_LIMIT,
   IP_WINDOW_SECONDS,
@@ -75,7 +75,7 @@ export default function routes(ctx: Ctx) {
 
   // Strict headers on every answer; a cookie-carrying write must come from this site.
   app.use("*", async (c, next) => {
-    if (!SAFE.has(c.req.method) && readCookie(c.req.raw, cookieName(env))) {
+    if (!SAFE.has(c.req.method) && readCookie(c.req.raw, COOKIE_NAME)) {
       const origin = c.req.header("Origin");
       // The site is served under its public address (SITE_ORIGINS) in front of the Worker, which sees its own address: both are this site.
       const same =
@@ -141,7 +141,7 @@ export default function routes(ctx: Ctx) {
       headers: {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
-        "Set-Cookie": sessionCookie(env, value).replace(
+        "Set-Cookie": sessionCookie(value).replace(
           `Max-Age=${SESSION_SECONDS}`,
           `Max-Age=${BOT_SECONDS}`,
         ),
@@ -154,7 +154,7 @@ export default function routes(ctx: Ctx) {
     cookieKey(env) !== null && Object.keys(people(env)).length > 0 && !!env.GOOGLE_CLIENT_ID;
   const originOf = (c: { req: { url: string } }) => new URL(c.req.url).origin;
   // SameSite=None so the cookie rides Google's cross-site POST back to us; HttpOnly, Secure, host-only.
-  const nonceCookieName = `${cookieName(env)}_g`;
+  const nonceCookieName = `${COOKIE_NAME}_g`;
   const nonceCookie = (value: string, maxAge: number) =>
     `${nonceCookieName}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=None`;
   const nb64 = (text: string) =>
@@ -231,7 +231,7 @@ export default function routes(ctx: Ctx) {
       Location: safeNext(unnb64(nextB as string)),
       "Cache-Control": "no-store",
     });
-    headers.append("Set-Cookie", sessionCookie(env, value));
+    headers.append("Set-Cookie", sessionCookie(value));
     headers.append("Set-Cookie", nonceCookie("", 0));
     return new Response(null, { status: 303, headers });
   });
@@ -323,13 +323,13 @@ export default function routes(ctx: Ctx) {
       headers: {
         Location: safeNext(link.next),
         "Cache-Control": "no-store",
-        "Set-Cookie": sessionCookie(env, value),
+        "Set-Cookie": sessionCookie(value),
       },
     });
   });
 
   app.post("/logout", (c) => {
-    c.header("Set-Cookie", clearedCookie(env));
+    c.header("Set-Cookie", clearedCookie());
     c.header("Cache-Control", "no-store");
     return c.redirect("/login", 303);
   });
