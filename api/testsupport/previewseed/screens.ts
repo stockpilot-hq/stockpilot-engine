@@ -4,7 +4,7 @@
 // Run after `seedPreview`; running it again replaces its own rows. `now` is the clock (the seed is the same each day).
 
 import type { StockListRow } from "@stockpilot/contract";
-import { istDay, istText } from "../app";
+import { istDay, istText } from "../../src/app";
 import { marketWrite, marksWrite, type SeedNews, seedStories, stockSections } from "./detail";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
 import { companyRow, ideasWrite, listWrites } from "./lists";

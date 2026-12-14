@@ -7,7 +7,7 @@ import {
 } from "../documents/documents";
 import { OutsideIndiaLoad, OutsideIndiaLoadResponse } from "../lots/lots";
 import { IngestRequest, IngestResponse } from "./door";
-import { FlagMap, FlagWrite, FlagWriteResponse } from "./flags";
+import { FlagMap } from "./flags";
 import { HealthResponse } from "./health";
 import { Heartbeat, HeartbeatAck } from "./heartbeat";
 import { PingLatest, PingRow } from "./ping";
@@ -89,13 +89,6 @@ export const routes = {
     auth: "person",
     request: none,
     response: FlagMap,
-  }),
-  flag_write: route({
-    method: "POST",
-    path: "/api/flags",
-    auth: "secret",
-    request: FlagWrite,
-    response: FlagWriteResponse,
   }),
   whatsnew_post: route({
     method: "POST",

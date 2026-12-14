@@ -40,7 +40,7 @@ def test_300_opens_a_day_and_every_screen_names_known_routes():
 
 def test_every_d1_reading_person_route_is_in_the_file():
     listed = {p for r in BUDGET["routes"].values() for p in r["paths"]} | set(BUDGET["not_on_a_screen_open"]["paths"])
-    found = {m for f in sorted((ROOT / "api" / "src").glob("*/routes.ts")) for m in ROUTE.findall(f.read_text()) if m.startswith(("/api", "/kite"))}
+    found = {m for f in sorted([*(ROOT / "api" / "src").glob("*/routes.ts"), *(ROOT / "api" / "src" / "admin").glob("*.ts")]) if not f.name.endswith(".test.ts") and f.name != "overview.ts" for m in ROUTE.findall(f.read_text()) if m.startswith(("/api", "/kite"))}
     missing = sorted(found - listed)
     assert not missing, f"routes read D1 but have no line in config/daily-budget.json: {missing}"
     stale = sorted(listed - found)

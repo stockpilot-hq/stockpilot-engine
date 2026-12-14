@@ -1,17 +1,19 @@
-// Admin's backend: feature flags and the layout row.
+// Admin's flags and layout row. A flag is written through the person guard only; no route takes the shared secret for it.
 import { AdminLayout, type AdminState, FlagWrite } from "@stockpilot/contract";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { layout } from "../../drizzle/layout";
 import { type Ctx, istText } from "../app";
-import { getFlags, setFlag } from "../controls/controls";
+import { getFlags, setFlag } from "./controls";
 
 const json = async (c: { req: { json: () => Promise<unknown> } }) =>
   c.req.json().catch(() => undefined);
 
-export default function routes(ctx: Ctx) {
+export function stateRoutes(ctx: Ctx) {
   const app = new Hono();
   const db = drizzle(ctx.d1);
+
+  app.get("/api/flags", ctx.guard.person, async (c) => c.json({ flags: await getFlags(ctx) }));
 
   app.get("/api/admin/state", ctx.guard.person, async (c) => {
     const fl = await getFlags(ctx);

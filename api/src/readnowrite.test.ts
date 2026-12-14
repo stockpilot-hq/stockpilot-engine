@@ -4,9 +4,9 @@
 // (take it off the list) and if an unlisted route starts.
 import { expect, it } from "vitest";
 import { SqliteD1 } from "../../adapters/src/core";
+import { seedFull } from "../testsupport/previewseed/full";
+import { seedScreens } from "../testsupport/previewseed/screens";
 import { sign } from "./app";
-import { seedFull } from "./previewseed/full";
-import { seedScreens } from "./previewseed/screens";
 import { HEALTH, KEY, makeApp } from "./testkit";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");

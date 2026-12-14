@@ -1,5 +1,5 @@
 // The recorded whole-app run (spec 321, #330). On a fresh local database it:
-//   1. starts the local app (api/src/previewseed/local.ts, SEED=none) serving web/dist;
+//   1. starts the local app (api/testsupport/previewseed/local.ts, SEED=none) serving web/dist;
 //   2. runs the Jobs named in tools/e2e/jobs.json through the Job platform with STOCKPILOT_REPLAY=py/tests/fixtures/real
 //      (every request answers from a recording; none reaches the network) and sends their payloads to the app;
 //   3. opens every section named in tools/e2e/checks.json in Chromium at 1440 px and 400 px, in English and Bengali.
@@ -32,7 +32,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (f) => JSON.parse(readFileSync(join(root, "tools/e2e", f), "utf8"));
 const shots = process.env.SHOTS;
 const PORT = Number(process.env.PORT ?? 8791);
-const KEY = "k".repeat(40); // the local app's ingest key (api/src/previewseed/local.ts)
+const KEY = "k".repeat(40); // the local app's ingest key (api/testsupport/previewseed/local.ts)
 const SIZES = [
   ["1440px", 1440, 900],
   ["400px", 400, 800],
@@ -56,7 +56,7 @@ async function startApp(dir) {
     )
   )
     throw new Error(`something already answers on port ${PORT}; stop it or set PORT`);
-  const child = spawn("npx", ["tsx", "api/src/previewseed/local.ts"], {
+  const child = spawn("npx", ["tsx", "api/testsupport/previewseed/local.ts"], {
     cwd: root,
     env: { ...process.env, PORT: String(PORT), SEED: "none", SQLITE_PATH: join(dir, "app.db") },
     stdio: "ignore",

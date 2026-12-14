@@ -6,7 +6,6 @@ export const FlagWrite = z.object({
   key: z.string().regex(/^[a-z][a-z0-9_.-]*$/),
   enabled: z.boolean(),
 });
-export const FlagWriteResponse = z.object({ key: z.string(), enabled: z.boolean() });
 
 /** A flagged pane is hidden until its flag is switched on; an unflagged pane is always shown. */
 export function paneVisible(pane: { flag?: string }, flags: Record<string, boolean>): boolean {

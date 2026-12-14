@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { d1Bytes } from "./routes";
+import { d1Bytes } from "./monitor";
 
 const ctxWith = (prepare: (sql: string) => unknown) => ({ d1: { prepare } }) as never;
 

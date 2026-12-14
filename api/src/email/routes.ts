@@ -5,9 +5,9 @@
 import { todayView } from "@stockpilot/contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { jobHealthLines } from "../admin/jobhealth";
 import { type Ctx, istDay } from "../app";
 import { ownerOnly } from "../auth/lib";
-import { jobHealthLines } from "../health/jobhealth";
 import { readOwner } from "../screenstore/owner";
 import { readScreen } from "../screenstore/reader";
 import { MORNING_JOBS } from "./jobs";

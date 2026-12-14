@@ -1,5 +1,5 @@
 // The rail draws four tabs, always in this order, then every other screen (each behind its banner) in a lower group.
-// The D1 layout row (api/src/layout) may reorder or hide the lower group; the tabs are fixed. Unknown ids in the row are ignored.
+// The D1 layout row (api/src/admin) may reorder or hide the lower group; the tabs are fixed. Unknown ids in the row are ignored.
 import type { Pane } from "../areas";
 
 export type LayoutRow = { rail: string[]; hidden?: string[] };

@@ -7,8 +7,8 @@ import { fakeGithub } from "../../../adapters/src/github";
 import registry from "../../../config/jobs.json";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp, type Env } from "../app";
-import { memoryKv, writeHealth } from "../controls/controls";
 import { KEY, makeApp } from "../testkit";
+import { memoryKv, writeHealth } from "./controls";
 import { adminRoutes } from "./overview";
 
 const NAMES = Object.keys(registry);
@@ -49,7 +49,7 @@ async function withBot() {
   const github = fakeGithub();
   const reg = await loadRegistry();
   reg.areas = reg.areas.map((a) =>
-    a.name === "usage"
+    a.name === "admin"
       ? {
           ...a,
           routes: (ctx) =>

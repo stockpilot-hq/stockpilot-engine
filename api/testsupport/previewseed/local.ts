@@ -1,5 +1,5 @@
 // The whole app on a laptop with the invented screens data: `pnpm --filter @stockpilot/web build`, then
-// `SQLITE_PATH=... tsx api/src/previewseed/local.ts`. The same app as node.ts, with seedScreens run first.
+// `SQLITE_PATH=... tsx api/testsupport/previewseed/local.ts`. The same app as node.ts, with seedScreens run first.
 import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -7,8 +7,8 @@ import { bannerKey } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry, repoRoot } from "../../migrate/discover";
-import { createApp, type Env } from "../app";
-import { memoryKv } from "../controls/controls";
+import { memoryKv } from "../../src/admin/controls";
+import { createApp, type Env } from "../../src/app";
 import { seedFull } from "./full";
 import { seedScreens } from "./screens";
 

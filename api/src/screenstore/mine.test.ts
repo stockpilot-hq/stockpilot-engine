@@ -2,9 +2,14 @@
 // holds or watches, so a full-size day (about 5,900 stocks) is a small answer. Made-up data only.
 import { RUN_POINTER_KEY, type StockListRow, screenKey, screenShape } from "@stockpilot/contract";
 import { expect, it } from "vitest";
-import { memoryKv } from "../controls/controls";
-import { FULL_LIST, inventedEvents, inventedRow, listWrites } from "../previewseed/lists";
-import { DEMO_RUN } from "../previewseed/shards";
+import {
+  FULL_LIST,
+  inventedEvents,
+  inventedRow,
+  listWrites,
+} from "../../testsupport/previewseed/lists";
+import { DEMO_RUN } from "../../testsupport/previewseed/shards";
+import { memoryKv } from "../admin/controls";
 import { makeApp } from "../testkit";
 import { kvScreenStore } from "./store";
 

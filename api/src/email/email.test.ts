@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { EventRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { writeHealth } from "../controls/controls";
+import { writeHealth } from "../admin/controls";
 import { MORNING_JOBS } from "./jobs";
 import { world } from "./world";
 

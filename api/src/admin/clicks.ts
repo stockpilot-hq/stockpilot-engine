@@ -1,10 +1,9 @@
 // A click writes one count (story 107). Counts only: no user, no content.
 import { UsageHit } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { adminRoutes } from "../admin/overview";
 import { type Ctx, istDay } from "../app";
 
-export default function routes(ctx: Ctx) {
+export function clickRoutes(ctx: Ctx) {
   const app = new Hono();
   app.post("/api/usage", ctx.guard.person, async (c) => {
     const hit = UsageHit.safeParse(await c.req.json().catch(() => undefined));
@@ -17,7 +16,5 @@ export default function routes(ctx: Ctx) {
       .run();
     return c.json({ ok: true });
   });
-  // Admin's read and Try again ride in this area: a folder named admin would sort ahead of auth.
-  app.route("/", adminRoutes(ctx));
   return app;
 }

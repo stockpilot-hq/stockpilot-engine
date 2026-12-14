@@ -2,7 +2,7 @@
 // versions, each in English or Bengali: the owner's (every reason, the date of the holdings, the Jobs that did not run) and the
 // reader's (plain words: the line, each call with its first reason, the market and the filings).
 import type { TodayResponse } from "@stockpilot/contract";
-import type { HealthLine } from "../health/jobhealth";
+import type { HealthLine } from "../admin/jobhealth";
 
 export type Lang = "en" | "bn";
 export type Who = "owner" | "father";

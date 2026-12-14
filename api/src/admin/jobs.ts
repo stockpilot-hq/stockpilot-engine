@@ -4,8 +4,8 @@ import type { AdminJob } from "@stockpilot/contract";
 import type { GithubBot } from "../../../adapters/src/github";
 import registry from "../../../config/jobs.json";
 import { type Ctx, istText } from "../app";
-import { kvOf, readHealth } from "../controls/controls";
 import { startRun } from "../dispatch";
+import { kvOf, readHealth } from "./controls";
 
 const REQUESTED = "requested:";
 /** A request outlives a day at most: a Job that never answers stops showing as requested. */

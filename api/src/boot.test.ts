@@ -2,7 +2,7 @@
 // cause and retried, and pending migrations apply once the database answers.
 import { expect, it } from "vitest";
 import { SqliteD1 } from "../../adapters/src/core";
-import { memoryKv } from "./controls/controls";
+import { memoryKv } from "./admin/controls";
 import { makeApp } from "./testkit";
 
 const NOW = () => new Date("2026-11-29T06:00:00Z");

@@ -1,5 +1,5 @@
 // Drives the five release screens and Admin in a real browser (Chromium via Playwright) at desktop and phone width,
-// against the app run locally with the invented seed (api/src/previewseed). Not part of the CI gate (it needs a
+// against the app run locally with the invented seed (api/testsupport/previewseed). Not part of the CI gate (it needs a
 // browser and a web build); run it by hand before a release:
 //   pnpm --filter @stockpilot/web build && node tools/e2e/screens.mjs
 // Needs `playwright` resolvable (NODE_PATH=$(npm root -g) where it is installed globally). Exits 1 on any failure.
@@ -21,7 +21,7 @@ const check = (ok, what) => {
 };
 
 async function serve(port, seed) {
-  const child = spawn("npx", ["tsx", "api/src/previewseed/local.ts"], {
+  const child = spawn("npx", ["tsx", "api/testsupport/previewseed/local.ts"], {
     cwd: root,
     env: { ...process.env, PORT: String(port), SEED: seed ? "yes" : "none" },
     stdio: "ignore",

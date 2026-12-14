@@ -49,7 +49,7 @@ export async function healthParts(ctx: Ctx): Promise<HealthPart[]> {
   });
 }
 
-export default function routes(ctx: Ctx) {
+export function healthRoutes(ctx: Ctx) {
   const app = new Hono();
 
   app.post("/api/heartbeat", ctx.guard.ingest, async (c) => {

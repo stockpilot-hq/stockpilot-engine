@@ -3,8 +3,8 @@
 import { OutsideIndiaLoad } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
+import { replaceUnlessSame } from "../db/unchanged";
 import { changed } from "../ingest/routes";
-import { replaceUnlessSame } from "../writes/unchanged";
 
 export function lotsRoutes(ctx: Ctx) {
   const app = new Hono();

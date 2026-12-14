@@ -1,7 +1,7 @@
 import { AdminOverview } from "@stockpilot/contract";
 import { expect, it } from "vitest";
-import { writeHealth } from "../controls/controls";
 import { makeApp } from "../testkit";
+import { writeHealth } from "./controls";
 
 it("admin overview parses, a red Job needs you, a click writes one count", async () => {
   const { app, env } = await makeApp();

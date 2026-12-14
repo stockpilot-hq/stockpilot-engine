@@ -12,7 +12,7 @@ export const LayoutBody = z.object({
   hidden: z.array(z.string().min(1).max(40)).max(40).default([]),
 });
 
-export default function routes(ctx: Ctx) {
+export function layoutRoutes(ctx: Ctx) {
   const db = drizzle(ctx.d1);
   const app = new Hono();
   app.get("/api/layout", ctx.guard.person, async (c) => {

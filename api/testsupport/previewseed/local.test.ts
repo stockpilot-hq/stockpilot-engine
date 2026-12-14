@@ -1,7 +1,7 @@
 // The local database (pnpm dev:local): every migration applied, then the large seed, must leave a usable app;
 // a migration that renames a seeded column breaks here, not on someone's laptop.
 import { expect, it } from "vitest";
-import { makeApp } from "../testkit";
+import { makeApp } from "../../src/testkit";
 import { seedScreens } from "./screens";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");

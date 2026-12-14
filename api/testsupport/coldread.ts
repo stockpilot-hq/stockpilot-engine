@@ -1,10 +1,10 @@
 // What one route costs on a cold app over the full-size seed (about 8,000 stocks): rows read and sequential round
 // trips. Shared by the row budget test (budget.test.ts) and the round-trip test (roundtrips.test.ts).
 
-import { seedFull } from "../previewseed/full";
-import { seedScreens } from "../previewseed/screens";
-import { makeApp } from "../testkit";
-import { MeasuredD1 } from "./rowsread";
+import { MeasuredD1 } from "../src/db/rowsread";
+import { makeApp } from "../src/testkit";
+import { seedFull } from "./previewseed/full";
+import { seedScreens } from "./previewseed/screens";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");
 

@@ -8,7 +8,7 @@ import { type Ctx, istDay, istText } from "../app";
 
 export const ERRORS_PER_DAY = 500;
 
-export default function routes(ctx: Ctx) {
+export function errorRoutes(ctx: Ctx) {
   const app = new Hono();
   app.post("/api/errors", ctx.guard.person, async (c) => {
     const body = ErrorReport.safeParse(await c.req.json().catch(() => undefined));

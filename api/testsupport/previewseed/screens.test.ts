@@ -1,7 +1,7 @@
 // The invented screens seed feeds the real routes: the owner-data call carries the seeded watchlist.
 import type { OwnerData } from "@stockpilot/contract";
 import { expect, it } from "vitest";
-import { makeApp } from "../testkit";
+import { makeApp } from "../../src/testkit";
 import { seedScreens } from "./screens";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");

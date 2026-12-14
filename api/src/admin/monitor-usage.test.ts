@@ -1,6 +1,6 @@
 // The Cloudflare usage reader with a fake GraphQL fetch: D1 rows, Worker requests and KV reads and writes.
 import { expect, it } from "vitest";
-import { readCloudflareUsage } from "./usage";
+import { readCloudflareUsage } from "./monitor-usage";
 
 const ENV = { CF_ACCOUNT_ID: "acc", CF_ANALYTICS_TOKEN: "tok" };
 const answer = (account: unknown) => async () =>

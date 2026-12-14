@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { ping } from "../../drizzle/core";
 import { type Ctx, istText } from "../app";
 
-export default function routes(ctx: Ctx) {
+export function pingRoutes(ctx: Ctx) {
   const app = new Hono();
   app.post("/api/ping", ctx.guard.person, async (c) => {
     const row = {

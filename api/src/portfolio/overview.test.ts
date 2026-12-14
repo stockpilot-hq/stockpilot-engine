@@ -2,7 +2,7 @@
 // month's money, from the stocks' shard screens plus the owner's small tables. Made-up data only.
 import type { OverviewResponse } from "@stockpilot/contract";
 import { expect, it } from "vitest";
-import { seedScreens } from "../previewseed/screens";
+import { seedScreens } from "../../testsupport/previewseed/screens";
 import { makeApp } from "../testkit";
 
 const NOW = () => new Date("2026-11-28T06:00:00Z");

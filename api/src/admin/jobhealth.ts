@@ -5,8 +5,8 @@ import type { JobHealth } from "@stockpilot/contract";
 import { z } from "zod";
 import type { GithubBot } from "../../../adapters/src/github";
 import { type Ctx, istText } from "../app";
-import { readHealth, writeHealth } from "../controls/controls";
 import { PRIVATE_REPO } from "../dispatch";
+import { readHealth, writeHealth } from "./controls";
 
 type Where = Pick<Ctx, "d1" | "env" | "now">;
 

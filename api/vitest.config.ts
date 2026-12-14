@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     include: [
       "api/src/**/*.test.ts",
+      "api/testsupport/**/*.test.ts",
       "api/migrate/**/*.test.ts",
       "adapters/src/**/*.test.ts",
       "tools/**/*.test.ts",

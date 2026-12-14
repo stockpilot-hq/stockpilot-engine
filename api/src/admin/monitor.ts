@@ -49,7 +49,7 @@ export async function usageToday(ctx: Ctx) {
   };
 }
 
-export default function routes(ctx: Ctx) {
+export function monitorRoutes(ctx: Ctx) {
   const app = new Hono();
   app.get("/api/monitor", async (c) => c.json(await usageToday(ctx)));
   app.post("/api/monitor", ctx.guard.ingest, async (c) => {
