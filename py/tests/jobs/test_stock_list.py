@@ -12,18 +12,8 @@ DAY = "2026-12-03"
 
 
 @pytest.fixture(scope="module")
-def built():
-    from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS
-
-    from stockpilot.jobs import events, indices, master, prices_nse, rank, stock_call, stock_chart
-    from stockpilot.platform import Job, run
-    from stockpilot.platform.releases import DirReleases
-
-    store = DirReleases(tempfile.mkdtemp())
-    mods = dict(prices_nse=prices_nse, master=master, indices=indices, events=events, stock_chart=stock_chart, stock_call=stock_call,
-                rank=rank, stock_list=stock_list)
-    reports = {r.name: r for r in run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END,
-                                      symbols=REAL_SYMBOLS)}
+def built(real_run):
+    store, reports = real_run
     assert all(r.ok for r in reports.values()), {n: r.error for n, r in reports.items() if not r.ok}
     return store, {s.key: s.build([], ModelReader(store)) for s in stock_list.SECTIONS}
 
@@ -156,19 +146,22 @@ def test_a_row_carries_the_levels_that_change_its_view_from_the_same_forecast(bu
         assert (row["up_at"], row["down_at"]) == (None, None)
 
 
-def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_shards_after_a_rerun(monkeypatch, tmp_path):
+def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_shards_after_a_rerun(real_run, monkeypatch, tmp_path):
     """#541: the 7 Dec calls file was first written while the index held one day. The rerun's real calls replace those rows, so a list row, its
     stock shard and the pane's call history say one word; and a real call is never replaced by a later run."""
+    import shutil
+
     from helpers import REAL_END, REAL_ENV, REAL_START
 
-    from stockpilot.jobs import events, indices, master, prices_nse, rank, stock_call, stock_chart
+    from stockpilot.jobs import rank, stock_call, stock_chart
     from stockpilot.jobs.stock_call import method
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
     from stockpilot.platform.screens import stock_screens
 
+    shutil.copytree(real_run[0].root, tmp_path, dirs_exist_ok=True)  # the recorded run's prices, master and indices; the calls Jobs below are what this test reruns
     store = DirReleases(tmp_path)
-    mods = dict(prices_nse=prices_nse, master=master, indices=indices, events=events, stock_chart=stock_chart, stock_call=stock_call, rank=rank, stock_list=stock_list)
+    mods = dict(stock_chart=stock_chart, stock_call=stock_call, rank=rank, stock_list=stock_list)
 
     def go():
         reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END)

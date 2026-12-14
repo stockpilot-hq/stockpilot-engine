@@ -14,7 +14,7 @@ from stockpilot.model import fake
 from stockpilot.model.client import NoModelToken
 from stockpilot.platform import Job, run
 from stockpilot.platform.calls_history import CALLS, row
-from stockpilot.platform.publish import ModelReader, publish_table, read_table
+from stockpilot.platform.publish import MODEL_TAG, ModelReader, publish_table, read_table
 from stockpilot.platform.releases import DirReleases
 
 DAY, BEFORE = "2026-12-03", "2026-12-02"
@@ -73,6 +73,8 @@ def seeded(real_run, tmp_path):
     src, _ = real_run
     shutil.copytree(src.root, tmp_path, dirs_exist_ok=True)
     store = DirReleases(tmp_path)
+    for name in [n for n in store.assets(MODEL_TAG) if n.startswith("calls.")]:  # the recorded run's own calls: this test seeds the calls history itself
+        (tmp_path / MODEL_TAG / name).unlink()
     isins = sorted({r["isin"] for r in read_table(store, "prices_raw") if r["series"] == "EQ" and r["date"].isoformat() == DAY})[:3]
     rows = []
     for isin, today, before in ((isins[0], "Weak", "Hold"), (isins[1], "Hold", "Hold"), (isins[2], "Weak", "Hold")):

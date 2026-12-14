@@ -3,7 +3,6 @@ as its own `call.<SYMBOL>` overlay. Seam: the platform's `run` on the recorded y
 faked, the overlays seen at the screen-store sink, the quota guard on a fake usage reader. No network."""
 import json
 import shutil
-import tempfile
 from datetime import date
 
 import pytest
@@ -31,12 +30,13 @@ class Sink:
 
 
 @pytest.fixture(scope="module")
-def morning():
-    """The recorded year with the morning's calls: a store with prices, index, master and forecasts."""
+def morning(real_run, tmp_path_factory):
+    """The recorded year with the morning's calls: a copy of the shared recorded run, its forecasts made again with the method fitted thin."""
     mp = pytest.MonkeyPatch()
     mp.setattr(stock_call, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
-    store = DirReleases(tempfile.mkdtemp())
-    mods = {"prices_nse": prices_nse, "master": master, "indices": indices, "stock_call": stock_call}
+    shutil.copytree(real_run[0].root, root := tmp_path_factory.mktemp("morning"), dirs_exist_ok=True)
+    store = DirReleases(root)
+    mods = {"stock_call": stock_call}
     reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END)
     assert all(r.ok for r in reports), [r.error for r in reports]
     yield store
