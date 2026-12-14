@@ -38,7 +38,7 @@ The app has no users until the owner says it's live, so production holds nothing
 - **One spec is active at a time, and it is frozen.** A new idea goes through `/triage` into a milestone, never into the running spec. Each spec names the spec after it. When a spec has no tickets, the session cuts them with `/to-tickets` against the code as it is then; tickets are never cut ahead. A cloud session then runs `/implement-spec <spec issue>` as the skill says, on one integration branch, with one implementer subagent at a time (owner, 14 Dec).
 - **Merging:** each ticket gets automated checks and a fresh-subagent review. The same session merges once CI is green (auto-merge on the `gate` check).
 - **Deploy (ADR 0021):** a merge to `main` deploys by itself. `deploy.yml` applies migrations, deploys the Worker and runs one "site is up" request. It reruns no Job. A spec or ticket closes only when that check passes; its PR names it without a closing keyword.
-- **Git:** start from `origin/main` after `git fetch origin main`. Inside a worktree, run one plain command per call, because the sandbox refuses compound commands that name git.
+- **Git:** start from `origin/main` after `git fetch origin main`. Remote branches other than `main` and your own are leftovers: never take work from them. Inside a worktree, run one plain command per call, because the sandbox refuses compound commands that name git.
 - **Retros:** `/retro` only, once per finished spec. A retro adds no mechanism, timer or skill.
 - **Writing** any doc an agent reads: use the `writing-for-agents` skill. **Domain terms and decisions:** `domain-modeling` (`GLOSSARY.md`, `docs/adr/`, `docs/agents/domain.md`).
 

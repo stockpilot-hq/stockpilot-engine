@@ -3,6 +3,8 @@ name: ci
 on:
   push:
     branches: [main]
+    # A merge that changes only docs, Markdown or agent settings deploys nothing (deploy.yml follows this run).
+    paths-ignore: ['docs/**', '**/*.md', '.claude/**']
   pull_request:
   merge_group:
   workflow_dispatch:
