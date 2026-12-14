@@ -66,22 +66,15 @@ def full_run(tmp_path_factory, with_master):
     return store, {r.name: r for r in reports}
 
 
-# Tests that read the private tree (ops/, docs/, .github/), which the public code copy does not carry (publish.py allow list).
-# In the private repo they all run; in the public copy they skip with this message instead of failing.
-_NEEDS_PRIVATE_TREE = (
-    "tests/test_ops.py", "tests/test_wrangler_path.py", "tests/test_heartbeat.py", "tests/test_publish.py::test_public_workflows_exist",
-    "tests/test_publish.py::test_keep_alive_is_scheduled", "tests/jobs/test_vmjobs.py::test_the_timer_unit_is_a_oneshot",
-    "tests/sources/test_history.py::test_public_workflows_parse", "tests/verify/test_model_checks.py::test_the_real_baseline_table",
-    "tests/jobs/test_modelfix.py::test_the_batch_is_small_and_the_worst_case_job_fits_inside_the_unit_timeout",
-    "tests/test_publish.py::test_data_jobs_no_longer_live_in_the_private_workflows_folder",
-)
-
-
 def pytest_collection_modifyitems(config, items):
+    """Tests that read the repo's `.github/` tree skip when `py/` is run apart from the repo; in the repo they all run."""
+    from repo_root_tests import repo_root_tests
+
     root = config.rootpath
-    if (root / "ops").is_dir() and (root / "docs").is_dir():
+    if (root.parent / ".github").is_dir():
         return
-    skip = pytest.mark.skip(reason="needs ops/ and docs/, which are not in the public code copy")
+    named = tuple(f"tests/{name}" for name in repo_root_tests(root / "tests"))
+    skip = pytest.mark.skip(reason="needs the repo's .github/ beside py/")
     for item in items:
-        if item.nodeid.startswith(_NEEDS_PRIVATE_TREE):
+        if item.nodeid.startswith(named):
             item.add_marker(skip)

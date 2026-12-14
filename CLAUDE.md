@@ -54,4 +54,4 @@ The app has no users until the owner says it's live, so production holds nothing
 - **Privacy check:** the deny list is a CI secret, so push and read CI. Keep names, amounts, ISINs, PANs and held symbols out of every file, commit message and PR body.
 - **GitHub writes:** `gh api` REST calls work even when `gh auth status` fails. Give every call a `--jq`.
 - **Waiting on CI:** `ci` takes about 3 minutes and `deploy` up to 5. Watch the checks under a timeout; never guess with a sleep.
-- **Recorded fixtures:** `py/tests/fixtures/real/` is hidden from `rg` and `fd` by `.ignore`. Search it only deliberately: `rg --no-ignore <pattern> py/tests/fixtures/real/<subdir>`.
+- **Recorded fixtures:** `py/tests/fixtures/real/` holds one zip bundle per source per year (`<host>/<year>.zip`, a member per request named `<request hash>.<HTTP status>`), hidden from `rg` and `fd` by `.ignore`. Read them through `replay_transport`, or `unzip -p` a bundle.

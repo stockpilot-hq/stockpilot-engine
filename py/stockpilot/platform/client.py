@@ -9,8 +9,10 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
@@ -102,9 +104,47 @@ def door_transport(door) -> Transport:
     return answer
 
 
-def _path(root: Path, url: str) -> Path:
+def _member(url: str) -> tuple[str, str]:
+    """(source host, the request's name inside a bundle): a hash of its path and query."""
     u = urlsplit(url)
-    return root / u.netloc / hashlib.sha1((u.path + "?" + u.query).encode()).hexdigest()[:20]
+    return u.netloc, hashlib.sha1((u.path + "?" + u.query).encode()).hexdigest()[:20]
+
+
+class _Bundles:
+    """The recorded answers under `<root>/<host>/<year>.zip`: (host, request name) -> member. A member is named
+    `<request name>.<HTTP status>`, so the status lives inside the bundle. Where a request was recorded twice, the later wins.
+    One reader per root and set of files, shared by every transport over it, so a test that asks again does not re-index 14,000 answers."""
+
+    _shared: dict = {}
+    _shared_lock = threading.Lock()
+
+    @classmethod
+    def of(cls, root: Path) -> "_Bundles":
+        files = sorted(root.glob("*/*.zip"))
+        manifest = root / "MANIFEST.json"
+        files_and_manifest = files + ([manifest] if manifest.exists() else [])
+        stamp = (str(root.resolve()), tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files_and_manifest))
+        with cls._shared_lock:
+            if stamp not in cls._shared:
+                cls._shared = {stamp: cls(files, _refusals(root))}  # one root at a time is live; an older set of files is dropped
+            return cls._shared[stamp]
+
+    def __init__(self, files: list[Path], refused: dict[str, Response]):
+        self.refused = refused
+        self.lock = threading.Lock()
+        self.zips = {f: zipfile.ZipFile(f) for f in files}
+        self.index = {}
+        for f, z in self.zips.items():
+            for member in z.namelist():
+                self.index[(f.parent.name, member.rpartition(".")[0])] = (f, member)
+
+    def get(self, url: str) -> Response | None:
+        found = self.index.get(_member(url))
+        if found is None:
+            return None
+        f, member = found
+        with self.lock:
+            return Response(int(member.rpartition(".")[2]), self.zips[f].read(member))
 
 
 def _refusals(root: Path) -> dict[str, Response]:
@@ -122,32 +162,40 @@ def _refusals(root: Path) -> dict[str, Response]:
 
 
 def replay_transport(root: str | Path) -> Transport:
-    """Every request answers from recorded bytes under `<root>/<host>/<path-hash>`; no recording fails the run."""
+    """Every request answers from the recorded bundles under `<root>/<host>/<year>.zip`; no recording fails the run."""
     root = Path(root)
-    refused = _refusals(root)
+    bundles: list[_Bundles] = []
 
     def answer(req: Request) -> Response:
-        p = _path(root, req.url)
-        if not p.exists():
-            if req.url in refused:
-                return refused[req.url]
-            raise ReplayMiss(f"no recording for {req.url}")
-        status = int(p.with_name(p.name + ".status").read_text()) if p.with_name(p.name + ".status").exists() else 200
-        return Response(status, p.read_bytes())
+        for attempt in (0, 1):  # a miss looks again once, in case something was recorded since the files were first read
+            if attempt == 0 and bundles:
+                found = bundles[0]
+            else:
+                bundles[:] = [_Bundles.of(root)]
+                found = bundles[0]
+            res = found.get(req.url)
+            if res is not None:
+                return res
+            if req.url in found.refused:
+                return found.refused[req.url]
+        raise ReplayMiss(f"no recording for {req.url}")
 
     return answer
 
 
 def record_into(root: str | Path, inner: Transport) -> Transport:
-    """Wrap a transport so each answer is saved in the replay layout."""
+    """Wrap a transport so each answer is saved in the replay layout: appended to this year's bundle for its source."""
     root = Path(root)
+    lock = threading.Lock()
 
     def answer(req: Request) -> Response:
         res = inner(req)
-        p = _path(root, req.url)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(res.body)
-        p.with_name(p.name + ".status").write_text(str(res.status))
+        host, name = _member(req.url)
+        bundle = root / host / f"{datetime.now(timezone.utc).year}.zip"
+        with lock:
+            bundle.parent.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(bundle, "a", zipfile.ZIP_DEFLATED) as z:
+                z.writestr(f"{name}.{res.status}", res.body)
         return res
 
     return answer
