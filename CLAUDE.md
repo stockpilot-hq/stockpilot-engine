@@ -35,7 +35,7 @@ The app has no users until the owner says it's live, so production holds nothing
 - **Start here:** `docs/handoff.md`, one short note. Each session that finishes work overwrites it rather than adding a dated doc.
 - **Skills:** Matt Pocock's, vendored in `.claude/skills/`: `/to-spec` → `/to-tickets` → `/implement-spec`, plus `/triage`, `/grilling`, `/retro`. When asked to run one by name in any wording, read its `SKILL.md` and follow it exactly.
 - **Tracker:** this repo's GitHub Issues, the only tracker (`docs/agents/issue-tracker.md`, labels in `docs/agents/triage-labels.md`). The milestones are the only roadmap. Issues are public: no private data.
-- **One spec is active at a time, and it is frozen.** A new idea goes through `/triage` into a milestone, never into the running spec. A cloud session runs `/implement-spec <spec issue>` exactly as the skill says: one integration branch, implementers in parallel over the frontier.
+- **One spec is active at a time, and it is frozen.** A new idea goes through `/triage` into a milestone, never into the running spec. Each spec names the spec after it. When a spec has no tickets, the session cuts them with `/to-tickets` against the code as it is then; tickets are never cut ahead. A cloud session then runs `/implement-spec <spec issue>` as the skill says, on one integration branch, with one implementer subagent at a time (owner, 14 Dec).
 - **Merging:** each ticket gets automated checks and a fresh-subagent review. The same session merges once CI is green (auto-merge on the `gate` check).
 - **Deploy (ADR 0021):** a merge to `main` deploys by itself. `deploy.yml` applies migrations, deploys the Worker and runs one "site is up" request. It reruns no Job. A spec or ticket closes only when that check passes; its PR names it without a closing keyword.
 - **Git:** start from `origin/main` after `git fetch origin main`. Inside a worktree, run one plain command per call, because the sandbox refuses compound commands that name git.
@@ -45,7 +45,7 @@ The app has no users until the owner says it's live, so production holds nothing
 ## Cloud sessions
 
 - **Environment:** all work runs in cloud sessions; there is no VM. Setup and network: `docs/agents/cloud-environment.md`.
-- **Hooks** (`.claude/settings.json`): at start, the tracker, labels and handoff load for the skills; at every stop of the session or a subagent, each checkout and worktree is committed and pushed (`.claude/hooks/autosave.sh`). An autosave commit is `wip: autosave`; squash it away when the ticket merges.
+- **Hooks** (`.claude/settings.json`): at start, the tracker, labels and handoff load for the skills; at every stop of the session or a subagent, doc changes (Markdown anywhere, everything under `docs/`) in each checkout and worktree are committed and pushed (`.claude/hooks/autosave.sh`). Code is never autosaved.
 - **Setup:**
   - TypeScript: `pnpm install --frozen-lockfile`, then `pnpm gen` (needed before vitest and before the Python tests that import generated keys), then `pnpm lint` and `pnpm typecheck`.
   - Python: `uv sync --frozen --project py`, then `uv run --frozen --project py pytest -c py/pyproject.toml -q <paths>`.

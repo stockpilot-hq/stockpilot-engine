@@ -1,12 +1,14 @@
 #!/bin/bash
-# Cloud sessions only: commit and push every checkout of this repo (the main
-# one and every worktree) whenever the session or a subagent stops, so a
-# session that ends early never loses work. Always exits 0.
+# Cloud sessions only: whenever the session or a subagent stops, commit and
+# push the doc changes (Markdown anywhere, everything under docs/: grilling
+# notes, ADRs, research) in every checkout of this repo, worktrees included.
+# Code is never autosaved: it goes through /implement-spec. Always exits 0.
 [ "$CLAUDE_CODE_REMOTE" = "true" ] || exit 0
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 exec 9>"$(git rev-parse --git-common-dir)/autosave.lock"
 flock -w 30 9 || exit 0
 
+DOCS="docs :(glob)**/*.md"
 SECRETS='(^|/)(\.env[^/]*|\.dev\.vars[^/]*|[^/]*\.pem|[^/]*\.key|[^/]*credentials[^/]*)$'
 
 save() {
@@ -17,16 +19,16 @@ save() {
   for f in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD; do
     [ -e "$gd/$f" ] && return
   done
-  [ -n "$(git status --porcelain)" ] || { push "$dir"; return; }
+  [ -n "$(git status --porcelain -- $DOCS)" ] || return
   branch=$(git symbolic-ref --quiet --short HEAD)
   if [ -z "$branch" ] || [ "$branch" = main ]; then
     branch="autosave/$(date -u +%Y%m%d-%H%M%S)-$$"
     git switch -q -c "$branch" || return
   fi
-  git add -A
+  git add -A -- $DOCS
   git diff --cached --name-only | grep -E "$SECRETS" | xargs -r git reset -q --
   git diff --cached --quiet && return
-  git commit -q --no-verify -m "wip: autosave" || return
+  git commit -q --no-verify -m "docs: autosave [skip ci]" -- $DOCS || return
   push "$dir"
 }
 
