@@ -1,4 +1,4 @@
-import { stockScreenName } from "@stockpilot/contract";
+import { newsStory, stockScreenName, storyStock } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -36,35 +36,13 @@ const OPEN = Object.fromEntries(
   ["changed", "holding", "results", "news"].map((k) => [`banner.stock.${k}`, false]),
 );
 
-const story = (id: string, over: Record<string, unknown> = {}) => ({
-  id,
-  title: `Story ${id}`,
-  link: `https://news.example/${id}`,
-  source: "Wire",
-  source_count: 1,
+const DEMO = storyStock("DEMO", { isin: "INE000DEMO00", name: "Demo Ltd", sector: "Autos" });
+/** What a story of this stock's news Part shares: one day, one small tag on the stock. */
+const ABOUT_DEMO = {
   published_at: "2026-11-27T09:00:00+05:30",
-  thumbnail: "",
-  kind: "wire",
-  region: "india",
-  weight: 2,
-  fade: 0.5,
-  slow_fade: 0.9,
-  size: "small",
-  sector: null,
-  stocks: [
-    {
-      symbol: "DEMO",
-      isin: "INE000DEMO00",
-      name: "Demo Ltd",
-      sector: "Autos",
-      size: "small",
-      direction: "good",
-      why_en: "Orders rise.",
-      why_bn: "অর্ডার বাড়ছে।",
-    },
-  ],
-  ...over,
-});
+  size: "small" as const,
+  stocks: [DEMO],
+};
 
 /** The `news` Part of a stock's payload (the news_feed Job): only the stories that name the stock. */
 const newsPart = (stories: unknown[]) => ({
@@ -269,7 +247,8 @@ describe("stock pane", () => {
         calls: [],
         news: newsPart(
           Array.from({ length: 14 }, (_, n) =>
-            story(`n${n}`, {
+            newsStory(`n${n}`, {
+              ...ABOUT_DEMO,
               title: `Older ${n}`,
               published_at: `2026-11-${String(27 - n).padStart(2, "0")}T09:00:00+05:30`,
             }),
@@ -305,8 +284,9 @@ describe("stock pane", () => {
         calls: [line({})],
         results: resultsPart().body,
         news: newsPart([
-          story("n1", { title: "Demo wins order", source: "Wire" }),
-          story("n2", {
+          newsStory("n1", { ...ABOUT_DEMO, title: "Demo wins order", source: "Wire" }),
+          newsStory("n2", {
+            ...ABOUT_DEMO,
             title: "Brokers like Demo",
             source: "Daily",
             published_at: "2026-11-26T08:00:00+05:30",
@@ -476,7 +456,7 @@ describe("stock pane", () => {
 
   it("the parked sections draw nothing and ask for nothing (the news section is live)", async () => {
     serve({
-      ...stock({ head: HEAD, chart: CHART, news: newsPart([story("n1")]).body }),
+      ...stock({ head: HEAD, chart: CHART, news: newsPart([newsStory("n1", ABOUT_DEMO)]).body }),
       "/api/portfolio/trades": { trades: [] },
       "/api/owner-data": {
         watch: [],

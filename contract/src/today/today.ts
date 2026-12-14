@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CallChange } from "../calls/calls";
-import { EventRow, LevelFields, ListModelView } from "../payload/payload";
+import { EventRow } from "../screens/events";
+import { LevelFields, ListModelView } from "../screens/stock-list";
 
 const num = z.number().nullable();
 

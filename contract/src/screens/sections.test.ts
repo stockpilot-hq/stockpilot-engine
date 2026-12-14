@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { PAYLOAD_KEYS, PAYLOAD_SECTIONS, STOCK_SECTIONS } from "./payload";
+import { PAYLOAD_KEYS } from "./envelope";
+import { PAYLOAD_SECTIONS } from "./sections";
+import { STOCK_SECTIONS } from "./stock-sections";
 
 describe("the section registry (ADR 0026 C1)", () => {
   it("holds a schema for every section of every payload and of a stock, keyed `payload.section`", () => {

@@ -4,7 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MarketNews, type NewsStory, type StoryStock } from "../payload/payload";
+import { MarketNews, type NewsStory, type StoryStock } from "../screens/market";
 import type { OwnerData } from "../screens/screens";
 import { newsSections, rankNews } from "./rank";
 

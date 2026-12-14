@@ -4,7 +4,7 @@
 // so closeness is added here from the owner's data. Most news halves in 12 hours (`fade`). A large story close to a holding or a
 // watched stock fades in a straight line over 7 days (`slow_fade`) and so stays up for a week. A story that only touches a sector
 // has no direction and no stock: the screen marks it grey.
-import type { MarketNews, NewsStory, StoryStock } from "../payload/payload";
+import type { MarketNews, NewsStory, StoryStock } from "../screens/market";
 import type { OwnerData } from "../screens/screens";
 import { ownerLens } from "../today/view";
 

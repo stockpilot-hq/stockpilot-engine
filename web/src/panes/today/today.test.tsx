@@ -1,6 +1,6 @@
 // Today: the headline says what to do (or "Nothing to do today."), the calls sit grouped Sell, Trim and Buy with why each
 // is there, the holdings date shows, nothing sits under the list and pane, and a row opens its stock in the pane.
-import { stockScreenName } from "@stockpilot/contract";
+import { eventRow, stockListRow, stockScreenName, todayScreen } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,38 +20,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const row = (symbol: string, over: Record<string, unknown> = {}) => ({
-  symbol,
-  isin: `INE000${symbol}000`,
-  name: `${symbol} Mills`,
-  sector: null,
-  price: 250.5,
-  prev_close: 245,
-  price_on: "2026-11-27",
-  delivery_pct: null,
-  spark: [],
-  rank: null,
-  verdict: "Hold",
-  chance: 0.45,
-  stop_at: null,
-  call_on: "2026-11-27",
-  ...over,
-});
-const screenOf = (sections: Record<string, unknown>) => ({
-  key: "today",
-  as_of: "2026-11-27",
-  built_at: "2026-11-27T20:00:00+05:30",
-  hash: "t".repeat(64),
-  body: { version: 1, sections },
-});
-const base = screenOf({
+const DAY = "2026-11-27";
+const base = todayScreen({
   stocks: {
     as_of: "2026-11-27",
     stocks: [
-      row("AAA", { price: 79, stop_at: 80 }),
-      row("BBB", { price: 100 }),
-      row("CCC", { verdict: "Buy", chance: 0.62 }),
-      row("DDD", { verdict: "Buy", chance: 0.7 }), // nobody holds or watches it: never on Today
+      stockListRow("AAA", { verdict: "Hold", chance: 0.45, call_on: DAY, price: 79, stop_at: 80 }),
+      stockListRow("BBB", { verdict: "Hold", chance: 0.45, call_on: DAY, price: 100 }),
+      stockListRow("CCC", {
+        price: 250.5,
+        prev_close: 245,
+        call_on: DAY,
+        verdict: "Buy",
+        chance: 0.62,
+      }),
+      stockListRow("DDD", {
+        price: 250.5,
+        prev_close: 245,
+        call_on: DAY,
+        verdict: "Buy",
+        chance: 0.7,
+      }), // nobody holds or watches it: never on Today
     ],
   },
   events: {
@@ -59,34 +48,25 @@ const base = screenOf({
     since: "2026-11-25",
     missing_sources: [],
     events: [
-      {
-        id: "e1",
-        isin: "INE000AAA000",
-        source: "nse",
-        kind: "orders",
-        headline: "AAA Mills: Orders",
-        summary: "",
-        url: "https://example.test/f.pdf",
-        disclosed_at: "2026-11-27T10:00:00+05:30",
-      },
-      {
-        id: "e2",
-        isin: "INE000DDD000",
-        source: "nse",
-        kind: "orders",
-        headline: "DDD Mills: Orders",
-        summary: "",
-        url: "",
-        disclosed_at: "2026-11-27T09:00:00+05:30",
-      },
+      eventRow("AAA", { id: "e1" }),
+      eventRow("DDD", { id: "e2", url: "", disclosed_at: "2026-11-27T09:00:00+05:30" }),
     ],
   },
   indices: {
     as_of: "2026-11-27",
     missing_days: [],
     breadth: { advances: 0, declines: 0, unchanged: 0 },
+    week52: null,
     indices: [
-      { name: "Nifty 50", close: 25648.5, change_pct: 1.33, pe: null, pb: null, div_yield: null },
+      {
+        name: "Nifty 50",
+        close: 25648.5,
+        change_pct: 1.33,
+        pe: null,
+        pb: null,
+        div_yield: null,
+        trend: [],
+      },
     ],
   },
 });
@@ -205,10 +185,17 @@ describe("Today", () => {
   });
 
   it("raises a stock whose two views disagree in its own group, marked, and leaves the headline alone", async () => {
-    const two = { on: "2026-11-27", call: "buy", chance_pct: 66, two_views: true };
+    const two = { on: "2026-11-27", call: "buy" as const, chance_pct: 66, two_views: true };
     const stocks = [
-      ...(base.body.sections as { stocks: { stocks: unknown[] } }).stocks.stocks,
-      row("EEE", { verdict: "Weak", chance: 0.3, model_view: two }),
+      ...(base.body.sections.stocks?.stocks ?? []),
+      stockListRow("EEE", {
+        price: 250.5,
+        prev_close: 245,
+        call_on: DAY,
+        verdict: "Weak",
+        chance: 0.3,
+        model_view: two,
+      }),
     ];
     const watching = {
       ...mine,
@@ -223,7 +210,7 @@ describe("Today", () => {
         },
       ],
     };
-    show(screenOf({ ...base.body.sections, stocks: { as_of: "2026-11-27", stocks } }), watching);
+    show(todayScreen({ ...base.body.sections, stocks: { as_of: "2026-11-27", stocks } }), watching);
     await waitFor(() => expect(screen.getByText("EEE Mills")).toBeTruthy());
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Sell AAA. Trim BBB. Consider buying CCC.",
@@ -246,12 +233,28 @@ describe("Today", () => {
     const keepers = ["K1", "K2", "K3", "K4", "K5", "K6", "K7"];
     const waits = ["W1", "W2", "W3", "W4", "W5", "W6", "W7"];
     const list = [
-      row("AAA", { price: 79, stop_at: 80 }),
-      ...keepers.map((s) => row(s, { price: 100 })),
-      row("CCC", { verdict: "Buy", chance: 0.62 }),
-      ...waits.map((s, i) => row(s, { verdict: "Watch", chance: 0.58 - i * 0.01 })),
+      stockListRow("AAA", { verdict: "Hold", chance: 0.45, call_on: DAY, price: 79, stop_at: 80 }),
+      ...keepers.map((s) =>
+        stockListRow(s, { verdict: "Hold", chance: 0.45, call_on: DAY, price: 100 }),
+      ),
+      stockListRow("CCC", {
+        price: 250.5,
+        prev_close: 245,
+        call_on: DAY,
+        verdict: "Buy",
+        chance: 0.62,
+      }),
+      ...waits.map((s, i) =>
+        stockListRow(s, {
+          price: 250.5,
+          prev_close: 245,
+          call_on: DAY,
+          verdict: "Watch",
+          chance: 0.58 - i * 0.01,
+        }),
+      ),
     ];
-    const many = screenOf({ stocks: { as_of: "2026-11-27", stocks: list } });
+    const many = todayScreen({ stocks: { as_of: "2026-11-27", stocks: list } });
     const owner = {
       ...mine,
       held: [
@@ -318,7 +321,7 @@ describe("Today", () => {
 
     it("never says there is something to do for Keep and Closest alone, and a folded group's rows stay hidden", async () => {
       show(
-        screenOf({
+        todayScreen({
           stocks: {
             as_of: "2026-11-27",
             stocks: list.filter((r) => r.symbol !== "AAA" && r.symbol !== "CCC"),
@@ -339,13 +342,13 @@ describe("Today", () => {
 
     it("a quiet held stock shows its own call word in its row, as its pane does, not its group's word (#541)", async () => {
       show(
-        screenOf({
+        todayScreen({
           stocks: {
             as_of: "2026-11-27",
             stocks: keepers.map((k) =>
               k === "K1"
-                ? row(k, { price: 100, verdict: "Weak", chance: 0.3 })
-                : row(k, { price: 100 }),
+                ? stockListRow(k, { call_on: DAY, price: 100, verdict: "Weak", chance: 0.3 })
+                : stockListRow(k, { verdict: "Hold", chance: 0.45, call_on: DAY, price: 100 }),
             ),
           },
         }),
@@ -389,8 +392,19 @@ describe("Today", () => {
 
   it("says Nothing to do today when no call qualifies", async () => {
     show(
-      screenOf({
-        stocks: { as_of: "2026-11-27", stocks: [row("AAA")] },
+      todayScreen({
+        stocks: {
+          as_of: "2026-11-27",
+          stocks: [
+            stockListRow("AAA", {
+              verdict: "Hold",
+              chance: 0.45,
+              price: 250.5,
+              prev_close: 245,
+              call_on: DAY,
+            }),
+          ],
+        },
         events: { as_of: null, since: null, missing_sources: [], events: [] },
       }),
       { ...mine, held: [], watch: [] },

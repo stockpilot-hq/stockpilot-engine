@@ -1,6 +1,6 @@
 // Ideas for this owner: the night's candidates less what is held, shown 20 to 30 at a time. Pure: no screen, no fetch.
 import { describe, expect, it } from "vitest";
-import type { IdeaCandidate } from "../payload/payload";
+import type { IdeaCandidate } from "../screens/ideas";
 import type { OwnerData } from "../screens/screens";
 import { IDEAS_MAX, ideasFor } from "./ideas";
 

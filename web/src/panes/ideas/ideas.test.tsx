@@ -1,6 +1,6 @@
 // Ideas: the momentum list (rank, one sentence, price and day move) of the candidates the screen ships, less the owner's held stocks (20 to 30
 // shown), and the banner when no ranking exists yet.
-import type { IdeasPayload } from "@stockpilot/contract";
+import { type IdeasRanking, ideaCandidate, ideasScreen } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -23,21 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const row = (n: number, over: object = {}) => ({
-  symbol: `S${n}`,
-  isin: `INE${String(n).padStart(6, "0")}01`,
-  name: `Stock ${n}`,
-  sector: n === 1 ? "Power" : "",
-  close: 100 + n,
-  day: n === 1 ? 10 : null,
-  m6: 5,
-  m12: 10,
-  gap: 3,
-  shadow: n,
-  why: { key: "up", en: `Stock ${n} is up.`, bn: "ক" },
-  ...over,
-});
-const ranking = {
+const ranking: IdeasRanking = {
   as_of: "2026-12-03",
   universe: 30,
   ranked: 3,
@@ -56,15 +42,17 @@ const ranking = {
   ],
   sector_strength: { dates: [], series: [] },
   top: [
-    row(1, {
+    ideaCandidate(1, {
       name: "Alpha Ltd",
+      sector: "Power",
+      day: 10,
       why: {
         key: "high",
         en: "Up 16% in the year to a month ago, and at its 1-year high.",
         bn: "ক",
       },
     }),
-    row(2, {
+    ideaCandidate(2, {
       name: "Beta Ltd",
       why: {
         key: "up",
@@ -74,16 +62,11 @@ const ranking = {
     }),
   ],
 };
-const forty = { ...ranking, ranked: 400, top: Array.from({ length: 40 }, (_, i) => row(i + 1)) };
-const payload = (r: unknown): IdeasPayload =>
-  ({
-    key: "ideas",
-    as_of: "2026-12-03",
-    built_at: "2026-12-04T07:40:00+05:30",
-    hash: "h".repeat(64),
-    body: { version: 1, sections: r ? { ranking: r } : {} },
-  }) as never;
-
+const forty = {
+  ...ranking,
+  ranked: 400,
+  top: Array.from({ length: 40 }, (_, i) => ideaCandidate(i + 1)),
+};
 const owner = (held: object[] = []) => ({
   watch: [],
   held,
@@ -125,7 +108,7 @@ it("turns the candidates into rows in rank order, with no call behind them", () 
 });
 
 it("opens with one screen request and the owner call, and never reads the old payload route", async () => {
-  const fetchMock = mount(payload(ranking));
+  const fetchMock = mount(ideasScreen(ranking));
   await screen.findByText("Alpha Ltd");
   const urls = fetchMock.mock.calls.map(([u]) => String(u));
   const count = (prefix: string) => urls.filter((u) => u.startsWith(prefix)).length;
@@ -137,7 +120,7 @@ it("opens with one screen request and the owner call, and never reads the old pa
 const PARTS = ["name", "symbol", "role", "call", "price", "move", "star"];
 
 it("draws the shared stock row and puts the title in the page head above the list and pane", async () => {
-  mount(payload(ranking));
+  mount(ideasScreen(ranking));
   await screen.findAllByTestId("stock-row");
   // #545: the one stock row, and the pane level with the title (it starts where the list column starts)
   for (const r of screen.getAllByTestId("stock-row")) {
@@ -156,7 +139,7 @@ it("draws the shared stock row and puts the title in the page head above the lis
 });
 
 it("lists the best stocks by rank with their sentence, the funnel line and the price day", async () => {
-  mount(payload(ranking));
+  mount(ideasScreen(ranking));
   expect(await screen.findByText(/3 of 30 stocks ranked; the rest trade too thinly/)).toBeTruthy();
   expect((await screen.findByTestId("ideas-asof")).textContent).toBe("Prices as of 3 Dec 2026");
   expect(screen.getByText("Strongest momentum first")).toBeTruthy();
@@ -170,7 +153,7 @@ it("lists the best stocks by rank with their sentence, the funnel line and the p
 });
 
 it("has no table of every ranked stock: the screen ships only the candidates", async () => {
-  mount(payload(ranking));
+  mount(ideasScreen(ranking));
   await screen.findByText("Alpha Ltd");
   expect(screen.queryByRole("tab", { name: "Table" })).toBeNull();
 });
@@ -181,7 +164,7 @@ it("shows 30 of the 40 candidates, none held, with the held ones taken out and t
     isin: `INE${String(n).padStart(6, "0")}01`,
     quantity: 5,
   }));
-  mount(payload(forty), owner(held));
+  mount(ideasScreen(forty), owner(held));
   await screen.findByText("Stock 1");
   const chips = screen.getAllByTestId("rank-chip");
   expect(chips).toHaveLength(30);
@@ -191,6 +174,6 @@ it("shows 30 of the 40 candidates, none held, with the held ones taken out and t
 });
 
 it("says it is being built when no ranking exists yet", async () => {
-  mount(payload(null));
+  mount(ideasScreen(null));
   expect(await screen.findByTestId("banner-ideas")).toBeTruthy();
 });
