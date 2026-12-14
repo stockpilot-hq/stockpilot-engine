@@ -11,7 +11,7 @@ from helpers import REAL_END, REAL_ENV, REAL_START
 from stockpilot.io.schemas import check
 from stockpilot.jobs import events, indices, master, news_tag, prices_nse, quotes, recompute, stock_call
 from stockpilot.jobs.recompute import triggers
-from stockpilot.jobs.stock_call import method
+from stockpilot.analysis import method
 from stockpilot.platform import Job, run
 from stockpilot.platform.publish import publish_table, read_table
 from stockpilot.platform.quota import FakeKvUsage, QuotaGuard

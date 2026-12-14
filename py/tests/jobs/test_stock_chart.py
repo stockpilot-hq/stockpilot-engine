@@ -5,6 +5,7 @@ from datetime import date
 
 from helpers import list_stocks
 
+from stockpilot.platform import stock_panel
 from stockpilot.jobs import stock_chart
 from stockpilot.platform.publish import ModelReader, read_table
 
@@ -79,11 +80,6 @@ def test_the_head_carries_the_day_s_delivery_share_from_the_exchange_s_file(tmp_
     for symbol in ("AAA", "BBB"):
         last = prices_of(store, symbol)[-1]
         assert 0 < last["delivery_pct"] <= 100 and heads[symbol]["delivery_pct"] == last["delivery_pct"]
-
-
-def test_a_day_with_no_delivery_figure_gives_none_never_zero():
-    day = {**row("2026-12-03", 10.0, 10.0), "delivery_pct": None}
-    assert stock_chart.head_of([day], {"INE000A01010": "Abc Ltd"}, "ABC")["delivery_pct"] is None
 
 
 def test_every_listed_stock_has_both_sections(tmp_path):
@@ -220,56 +216,6 @@ def test_the_with_dividend_series_follows_the_weekly_fold_of_old_days():
     assert len(c["tr"]) == len(c["d"]) == 3
 
 
-def test_one_action_listed_twice_adjusts_once():
-    # the exchange can list a split under two subjects, or under a stock's old and new ISIN: same day, kind and size is one event
-    twice = {"INE000A01010": [action("2026-11-04", "split", 10.0)], "INE000A01011": [action("2026-11-04", "split", 10.0), action("2026-11-04", "dividend", amount=1.0)]}
-    got = stock_chart.actions_of([{"isin": "INE000A01010"}, {"isin": "INE000A01011"}], twice)
-    assert [(a["kind"], a["share_factor"], a["amount"]) for a in got] == [("split", 10.0, None), ("dividend", None, 1.0)]
-
-
-def test_a_stock_whose_isin_changed_finds_its_actions_under_the_old_isin_by_symbol():
-    # the stock's rows hold only its new ISIN (its old one's NSE rows end the day before, too far from its first BSE row to be one history),
-    # but the exchange listed the face-value split and bonus under the old ISIN and the same symbol
-    old = {"INE000A01010": [{**action("2026-11-04", "split", 2.0), "symbol": "ABC"}, {**action("2026-11-04", "bonus", 2.0), "symbol": "ABC"}]}
-    index = stock_chart.ActionIndex(old, {"ABC": old["INE000A01010"]})
-    got = stock_chart.actions_of([{"isin": "INE000A01099", "symbol": "ABC"}], index)
-    assert [(a["kind"], a["share_factor"]) for a in got] == [("split", 2.0), ("bonus", 2.0)]
-    assert stock_chart.actions_of([{"isin": "INE000A01099", "symbol": "XYZ"}], index) == []
-
-
-def test_actions_found_by_isin_and_by_symbol_count_once(tmp_path):
-    from datetime import date
-
-    from stockpilot.jobs import corporate_actions
-    from stockpilot.platform.publish import publish_table
-    from stockpilot.platform.releases import DirReleases
-
-    store = DirReleases(tmp_path)
-    r = {"symbol": "ABC", "isin": "INE000A01010", "ex_date": date(2026, 11, 4), "record_date": None, "kind": "split", "subject": "Split Rs 10 to Rs 1",
-         "amount": None, "share_factor": 10.0, "face_value": 10.0, "source": "nse"}
-    publish_table(store, corporate_actions.OUTPUT, [r], known_from="2026-11-01")
-    index = stock_chart.actions_by_isin(ModelReader(store))
-    assert len(stock_chart.actions_of([{"isin": "INE000A01010", "symbol": "ABC"}], index)) == 1
-    assert len(stock_chart.actions_of([{"isin": "INE000A01010", "symbol": "ABC"}, {"isin": "INE000A01099", "symbol": "ABC"}], index)) == 1
-    assert len(stock_chart.actions_of([{"isin": "INE000A01099", "symbol": "ABC"}], index)) == 1
-
-
-def test_the_corporate_actions_table_is_read_by_isin_and_empty_before_its_first_run(tmp_path):
-    from datetime import date
-
-    from stockpilot.jobs import corporate_actions
-    from stockpilot.platform.publish import publish_table
-    from stockpilot.platform.releases import DirReleases
-
-    store = DirReleases(tmp_path)
-    assert stock_chart.actions_by_isin(ModelReader(store)) == {}
-    r = {"symbol": "ABC", "isin": "INE000A01010", "ex_date": date(2026, 11, 4), "record_date": None, "kind": "split", "subject": "Split Rs 10 to Rs 1",
-         "amount": None, "share_factor": 10.0, "face_value": 10.0, "source": "nse"}
-    publish_table(store, corporate_actions.OUTPUT, [r], known_from="2026-11-01")
-    [a] = stock_chart.actions_by_isin(ModelReader(store))["INE000A01010"]
-    assert (a["kind"], a["share_factor"], str(a["ex_date"])) == ("split", 10.0, "2026-11-04")
-
-
 def test_the_averages_are_the_fifty_and_two_hundred_day_ones_of_the_adjusted_close():
     days = [row(f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}", 100.0 + i, 100.0 + i - 1) for i in range(210)]
     c = stock_chart.chart_of(days)
@@ -308,7 +254,7 @@ def test_the_chart_reads_only_the_nifty_and_the_sector_indices_from_the_index_le
 
     store = DirReleases(tmp_path)
     keep = {"Nifty 50", "Nifty IT"}
-    assert set(stock_chart.SECTOR_INDEX.values()) >= {"Nifty IT"}
+    assert set(stock_panel.SECTOR_INDEX.values()) >= {"Nifty IT"}
     rows = [{**{c: None for c in indices.OUTPUT.columns}, "date": date.fromisoformat(DAY), "index": n, "close": 100.0} for n in (*keep, "Nifty Midcap 100")]
     publish_table(store, indices.OUTPUT, rows, known_from=DAY)
     assert set(stock_chart.index_closes(ModelReader(store))) == keep

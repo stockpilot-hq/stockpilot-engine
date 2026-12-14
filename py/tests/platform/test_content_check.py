@@ -234,9 +234,9 @@ def test_a_move_after_a_long_weekend_still_is(tmp_path):
 
 
 def test_a_jump_older_than_the_daily_candles_is_not_judged(tmp_path, monkeypatch):
-    from stockpilot.jobs import stock_chart
+    from stockpilot.platform import stock_panel
 
-    monkeypatch.setattr(stock_chart, "DAILY_DAYS", 2)  # the chart's last two days are daily candles: the jump is two days before them
+    monkeypatch.setattr(stock_panel, "DAILY_DAYS", 2)  # the chart's last two days are daily candles: the jump is two days before them
     assert problems(price_store(tmp_path, [100.0, 150.0, 150.0, 150.0]), "2026-11-05", CHART) == []
     assert len(problems(price_store(tmp_path, [100.0, 100.0, 150.0, 150.0]), "2026-11-05", CHART)) == 1
 

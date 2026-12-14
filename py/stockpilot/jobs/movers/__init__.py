@@ -4,11 +4,11 @@ is built); no source of its own and no table of its own: the section is rebuilt 
 A Job on the platform (ADR 0018)."""
 from stockpilot.platform.job import Output, Section
 from stockpilot.platform.price_reader import PriceReader, quotes_of
+from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR
 
 AFTER = ("prices_nse", "master")
 SOURCES: list = []
 
-LIQUIDITY_FLOOR = 10_000_000.0  # rupees traded on the day: 1 crore
 SHOWN = 10
 
 OUTPUT = Output(table="movers", key=(), columns={"date": "date"})

@@ -8,58 +8,24 @@ range missed its coverage is refused, which fails the Job so Admin shows it."""
 from collections.abc import Iterable
 
 import numpy as np
-import pyarrow.compute as pc
 
 import json
 
-from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjustment, identity_by_symbol, stocks_by_symbol
-from stockpilot.platform.price_reader import one_per_day
+from stockpilot.analysis import method
 from stockpilot.platform.calls_history import MODEL_VERSION, place, row
 from stockpilot.platform.job import Output, Section
+from stockpilot.platform.stock_panel import identity_by_symbol, panel_of
 
-from . import calls, method
+from . import calls
 
 AFTER = ("prices_nse", "indices")
 SOURCES: list = []
 OUTPUT = Output(table="stock_call", key=(), columns={"date": "date"})
-BENCHMARK = "Nifty 50"
 SETTINGS = method.V2  # tests fit a thinner method on the recorded year
 
 
 def transform(raw):
     return []
-
-
-def panel_of(model, stocks: Iterable[tuple[str, list[dict]]] | None = None) -> method.Panel:
-    """Every stock still trading at the newest priced day as one adjusted-close matrix (days x stocks), with the Nifty 50 beside it.
-    `stocks` is `stocks_by_symbol`'s answer (a stream: one stock's rows alive at a time) when the caller wants to see each stock as it passes."""
-    per_symbol = {}
-    by_isin = actions_by_isin(model)
-    for symbol, rows in (stocks if stocks is not None else stocks_by_symbol(model)):
-        days = one_per_day(rows)
-        factor = adjustment(days, actions_of(rows, by_isin))
-        # only the numbers the model reads are kept, so twenty years of rows for 2,600 stocks never sit in memory as dicts
-        per_symbol[symbol] = ([str(d["date"]) for d in days], [d["close"] * f for d, f in zip(days, factor)], [d["turnover"] for d in days])
-    dates = sorted({d for days, _, _ in per_symbol.values() for d in days})
-    where = {d: i for i, d in enumerate(dates)}
-    close = np.full((len(dates), len(per_symbol)), np.nan)
-    value = np.full_like(close, np.nan)
-    for j, (days, c, v) in enumerate(per_symbol.values()):
-        at = [where[d] for d in days]
-        close[at, j], value[at, j] = c, v
-    return method.Panel(dates, list(per_symbol), close, value, _nifty(model, dates))
-
-
-def _nifty(model, dates: list[str]) -> np.ndarray:
-    """The Nifty 50 close on each trading day, filled forward over a day with no index file; NaN before its first day."""
-    t = model.table("index_levels", ["date", "index", "close"])
-    t = t.filter(pc.equal(t["index"], BENCHMARK))
-    level = {str(d): c for d, c in zip(t["date"].to_pylist(), t["close"].to_pylist())}
-    out, last = np.full(len(dates), np.nan), np.nan
-    for i, d in enumerate(dates):
-        last = level.get(d, last)
-        out[i] = last
-    return out
 
 
 def _with_a_year(panel: method.Panel) -> int:
@@ -104,7 +70,7 @@ def _bodies(panel: method.Panel, only: set[str] | None = None) -> dict[str, dict
         ready = _with_a_year(panel)
         if ready >= SETTINGS.min_stocks:  # a universe the forecast needs, yet it returned nothing: a missing input, not a young market
             have = int(np.isfinite(panel.bench).sum())
-            raise RuntimeError(f"{ready} stocks have a year of closes but the forecast returned nothing: the {BENCHMARK} has {have} of {len(panel.dates)} days in `index_levels`")
+            raise RuntimeError(f"{ready} stocks have a year of closes but the forecast returned nothing: the Nifty 50 has {have} of {len(panel.dates)} days in `index_levels`")
         return {s: calls.no_view(s, as_of) for s in panel.symbols}
     problem = method.refusal(f, SETTINGS)
     if problem:

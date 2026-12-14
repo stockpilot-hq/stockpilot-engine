@@ -154,7 +154,7 @@ def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_
     from helpers import REAL_END, REAL_ENV, REAL_START
 
     from stockpilot.jobs import rank, stock_call, stock_chart
-    from stockpilot.jobs.stock_call import method
+    from stockpilot.analysis import method
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
     from stockpilot.platform.screens import stock_screens

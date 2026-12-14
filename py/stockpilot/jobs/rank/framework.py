@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from stockpilot.jobs.stock_call.method import rank01
+from stockpilot.analysis.method import rank01
 
 MIN_SECTOR = 10  # a sector with fewer scored stocks than this says too little: its stocks are ranked against every stock
 

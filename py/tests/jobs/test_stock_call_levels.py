@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from stockpilot.jobs import stock_call
-from stockpilot.jobs.stock_call import calls, forecast_rows, method
+from stockpilot.analysis import method
+from stockpilot.jobs.stock_call import calls, forecast_rows
 from stockpilot.platform.calls_history import CALLS
 
 DAY = "2026-12-03"

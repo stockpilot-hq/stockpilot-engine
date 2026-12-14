@@ -9,37 +9,18 @@ from bisect import bisect_right
 from datetime import date
 from itertools import groupby
 
-import numpy as np
-import pyarrow as pa
-import pyarrow.compute as pc
-
-from stockpilot.platform.price_reader import PRICED_SERIES, one_per_day, quote_of
-from stockpilot.jobs.stock_chart.adjust import adjust, adjustment, split_ratio  # noqa: F401  (stock_call and the content check read these here)
 from stockpilot.platform.job import Output, Section
+from stockpilot.platform.price_reader import one_per_day
 from stockpilot.platform.publish import is_in
+from stockpilot.platform.stock_panel import (BENCHMARK, DAILY_DAYS, SECTOR_INDEX, actions_by_isin, actions_of, adjust, head_of, stocks_by_symbol)
 
 AFTER = ("prices_nse", "master", "indices")
 SOURCES: list = []
 OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 
-DAILY_DAYS = 260  # trading days kept as daily candles
 WEEKLY_DAYS = 250  # the trading days before those kept as weekly candles; older days are monthly
 MA_DAYS = {"ma50": 50, "ma200": 200}  # the 50- and 200-day averages, in trading days
-BENCHMARK = "Nifty 50"
-# The NSE sector index each Industry of the master list (the Nifty Total Market list's) belongs to; the others have no index of their own.
-# One table for the chart's sector line and the rank's sector families.
-SECTOR_INDEX = {
-    "Automobile and Auto Components": "Nifty Auto", "Capital Goods": "Nifty Capital Goods", "Chemicals": "Nifty Chemicals",
-    "Construction": "Nifty Construction", "Construction Materials": "Nifty Cement", "Consumer Durables": "Nifty Consumer Durables",
-    "Consumer Services": "Nifty Consumer Services", "Fast Moving Consumer Goods": "Nifty FMCG", "Financial Services": "Nifty Financial Services",
-    "Healthcare": "Nifty Healthcare Index", "Information Technology": "Nifty IT", "Media Entertainment & Publication": "Nifty Media",
-    "Metals & Mining": "Nifty Metal", "Oil Gas & Consumable Fuels": "Nifty Oil & Gas", "Power": "Nifty Power", "Realty": "Nifty Realty",
-    "Services": "Nifty Services Sector", "Telecommunication": "Nifty Telecommunications",
-}
 LAST_OF_WEEK = ("ma50", "ma200", "tr", "nf", "sx")  # the columns a weekly candle takes from the week's last day
-STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload
-COLUMNS = ["date", "isin", "symbol", "series", "exchange", "open", "high", "low", "close", "prev_close", "volume", "turnover", "delivery_pct"]
-INSTRUMENT_KINDS = ("stock", "etf")  # what a chart, call or rank covers: a fund (a scheme with a NAV) is its own screen
 
 
 def transform(raw):
@@ -133,114 +114,6 @@ def _folded(full: dict, daily_days: int, weekly_days: int) -> dict:
     return out
 
 
-HANDOVER_DAYS = 10  # an ISIN that ends and another that starts within this many days under one symbol are one stock (a face-value split)
-
-
-def _takes_over(run: list, head: list) -> bool:
-    """Whether the ISIN `run` carries on the stock that `head` (an ISIN, or ISINs already joined) ends: under the same symbol, it has a row within
-    `HANDOVER_DAYS` after the head's last day. Not its first row: a stock's new ISIN also holds the BSE days placed on it before the split (BSE's
-    older files carry no ISIN), which begin years earlier."""
-    end = head[2]
-    if run is head or run[2]["date"] < end["date"]:
-        return False
-    for part in run[0]:
-        days = part["date"].to_numpy(zero_copy_only=False)
-        i = int(np.searchsorted(days, np.datetime64(end["date"]), side="left"))
-        while i < len(days) and (days[i].astype("datetime64[D]").astype(object) - end["date"]).days <= HANDOVER_DAYS:
-            if part["symbol"][i].as_py() == end["symbol"]:
-                return True
-            i += 1
-    return False
-
-
-def stocks_by_isin(model):
-    """(isin, newest symbol, its rows oldest first), by symbol, for stocks still trading at the newest priced day. A renamed stock
-    is one history under its newest symbol (ADR 0024); so is a stock whose ISIN changed under the same symbol (the history then
-    reports the newest ISIN). Stocks and ETFs the master list holds, on any board (main, SME, BSE-only); a fund is a scheme with a NAV, not
-    a price to chart, call or rank."""
-    t = model.table("prices_raw", COLUMNS)
-    master = model.table("master", ["isin", "kind"])
-    stocks = master.filter(is_in(master["kind"], INSTRUMENT_KINDS))["isin"].to_pylist()
-    t = t.filter(pc.and_(is_in(t["series"], PRICED_SERIES), is_in(t["isin"], stocks)))
-    if t.num_rows == 0:
-        return
-    t = t.sort_by([("isin", "ascending"), ("date", "ascending")])
-    newest = pc.max(t["date"]).as_py()
-    isins = t["isin"].to_numpy(zero_copy_only=False)
-    edges = [0, *(np.flatnonzero(isins[1:] != isins[:-1]) + 1).tolist(), len(isins)]
-    runs = []  # one per ISIN: [slices, first row, last row]
-    for a, b in zip(edges, edges[1:]):
-        part = t.slice(a, b - a)
-        runs.append([[part], part.slice(0, 1).to_pylist()[0], part.slice(part.num_rows - 1).to_pylist()[0]])
-    runs.sort(key=lambda r: (r[2]["date"], r[1]["date"]))
-    heads: dict[int, list] = {}  # runs not yet taken over by a successor, by arrival order
-    ending_as: dict[str, list[int]] = {}  # the arrival orders of the heads whose last row is under this symbol: a successor can only take over one of these
-    for order, run in enumerate(runs):
-        symbols = {s for part in run[0] for s in pc.unique(part["symbol"]).to_pylist()}
-        before = next((h for h in sorted({i for s in symbols for i in ending_as.get(s, ())}) if _takes_over(run, heads[h])), None)
-        if before is not None:
-            head = heads.pop(before)
-            ending_as[head[2]["symbol"]].remove(before)
-            run[0], run[1] = head[0] + run[0], min(head[1], run[1], key=lambda r: r["date"])
-        heads[order] = run
-        ending_as.setdefault(run[2]["symbol"], []).append(order)
-    kept = list(heads.values())
-    for parts, first, last in sorted(kept, key=lambda r: r[2]["symbol"]):
-        if (newest - last["date"]).days <= STALE_DAYS:
-            rows = sorted(pa.concat_tables(parts).to_pylist(), key=lambda r: r["date"])
-            yield last["isin"], last["symbol"], rows
-
-
-def identity_by_symbol(model) -> dict[str, tuple[str, str]]:
-    """{newest symbol: (its newest ISIN, the exchange of its newest price)} for the stocks and ETFs `stocks_by_isin` yields: what a call or a
-    rank is keyed by, with no second lookup. A stock on both exchanges is priced from NSE when it can be, so its exchange is NSE."""
-    return {symbol: (isin, rows[-1].get("exchange") or "NSE") for isin, symbol, rows in stocks_by_isin(model)}
-
-
-def stocks_by_symbol(model):
-    """{newest symbol: rows} pairs, for the screens that are named by symbol."""
-    return ((symbol, rows) for _, symbol, rows in stocks_by_isin(model))
-
-
-ACTION_COLUMNS = ["isin", "symbol", "ex_date", "kind", "amount", "share_factor"]
-
-
-class ActionIndex(dict):
-    """{isin: that ISIN's `corporate_actions` rows}, with the same rows by symbol in `by_symbol`. The exchange lists an action under the ISIN and symbol
-    of its day: a stock whose ISIN changed has its older actions under the old one, which its price rows may not reach."""
-
-    def __init__(self, by_isin: dict[str, list[dict]] | None = None, by_symbol: dict[str, list[dict]] | None = None):
-        super().__init__(by_isin or {})
-        self.by_symbol = by_symbol or {}
-
-    @classmethod
-    def of(cls, rows) -> "ActionIndex":
-        index = cls()
-        for r in rows:
-            index.setdefault(r["isin"], []).append(r)
-            index.by_symbol.setdefault(r["symbol"], []).append(r)
-        return index
-
-
-def actions_by_isin(model) -> ActionIndex:
-    """The `corporate_actions` rows of every stock, by ISIN and by symbol (the newest revision of each; empty before the Job's first run)."""
-    return ActionIndex.of(model.rows("corporate_actions", ACTION_COLUMNS))
-
-
-def actions_of(rows: list[dict], index: dict[str, list[dict]]) -> list[dict]:
-    """The actions of a stock's whole history, found by every ISIN and every symbol its rows carry: a stock whose ISIN changed (a face-value split) holds
-    actions under both, and one whose old ISIN's prices are not part of its history holds them under the old ISIN and the same symbol. An action of a
-    reused symbol from before the stock's first day moves nothing (`adjust` ignores ex-dates on or before it). The exchange can list one event
-    twice (two subject wordings, or both ISINs), so the same day, kind and size counts once: adjusting twice would put a cliff the other way."""
-    by_symbol = getattr(index, "by_symbol", {})
-    seen: dict[tuple, dict] = {}
-    found = [a for isin in sorted({r["isin"] for r in rows}) for a in index.get(isin, [])]
-    found += [a for symbol in sorted({r["symbol"] for r in rows if r.get("symbol")}) for a in by_symbol.get(symbol, [])]
-    for a in found:
-        seen.setdefault((str(a["ex_date"]), a["kind"], a.get("share_factor"), a.get("amount")), a)
-    return list(seen.values())
-
-
 def index_closes(model) -> dict[str, dict[str, float]]:
     """{index name: {day: close}} for the Nifty 50 and the sector indices; {} before the indices' first run."""
     t = model.table("index_levels", ["date", "index", "close"])
@@ -263,14 +136,6 @@ def _chart(model) -> dict[str, dict]:
                          sector=closes.get(sector_index_of(industry.get(rows[-1]["isin"])) or ""))
         out[symbol] = {"as_of": chart["d"][-1], "symbol": symbol, **chart}
     return out
-
-
-def head_of(rows: list[dict], names: dict[str, str], symbol: str) -> dict:
-    """One stock's head from its `prices_raw` rows: the newest day's close, the close before it and the share of the day's
-    volume taken for delivery (None when the exchange's file gave none: never a zero)."""
-    last = quote_of(one_per_day(rows))
-    return {"as_of": str(last["date"]), "symbol": symbol, "name": names.get(last["isin"]) or symbol, "isin": last["isin"], "exchange": last.get("exchange") or "NSE",
-            "close": last["close"], "prev_close": last["prev_close"], "delivery_pct": last["delivery_pct"]}
 
 
 def _head(model) -> dict[str, dict]:

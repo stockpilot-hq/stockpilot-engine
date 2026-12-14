@@ -17,7 +17,7 @@ import pyarrow.compute as pc
 
 from stockpilot.jobs.analyse.brief import FACT_KEYS, build
 from stockpilot.jobs.news_tag import SEP
-from stockpilot.jobs.stock_chart import ACTION_COLUMNS, ActionIndex, COLUMNS as PRICE_COLUMNS, actions_of, adjustment
+from stockpilot.platform.stock_panel import ACTION_COLUMNS, ActionIndex, COLUMNS as PRICE_COLUMNS, actions_of, adjustment
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.platform.job import Extra, Output, Rows, Section

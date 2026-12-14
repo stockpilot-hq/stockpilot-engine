@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from stockpilot.jobs.rank import backtest, families, framework
-from stockpilot.jobs.stock_call import method
+from stockpilot.analysis import method
 
 nan = float("nan")
 

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from stockpilot.jobs.stock_call import method
+from stockpilot.analysis import method
 
 from .families import Context, family_scores, inputs_for
 from .framework import Family

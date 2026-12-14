@@ -6,6 +6,7 @@ import pyarrow as pa
 
 from helpers import list_stocks
 
+from stockpilot.platform import stock_panel
 from stockpilot.jobs import master, prices_nse, stock_chart
 from stockpilot.platform.aliases import alias_table, isin_on, with_isin
 from stockpilot.platform.publish import ModelReader, publish_table
@@ -65,7 +66,7 @@ def test_a_renamed_stock_is_one_chart_under_its_newest_symbol(tmp_path):
     resolved, _ = with_isin(HISTORY, alias_table(master_of(HISTORY)))
     publish_table(store, prices_nse.OUTPUT, resolved)
     list_stocks(store, ISIN, OTHER_ISIN)
-    stocks = {isin: (symbol, rows) for isin, symbol, rows in stock_chart.stocks_by_isin(ModelReader(store))}
+    stocks = {isin: (symbol, rows) for isin, symbol, rows in stock_panel.stocks_by_isin(ModelReader(store))}
     symbol, rows = stocks[ISIN]
     assert symbol == NEW and [str(r["date"]) for r in rows] == ["2005-01-03", "2012-01-02", "2016-01-04"]
 
@@ -75,7 +76,7 @@ def test_a_stock_whose_isin_changed_under_one_symbol_is_one_chart(tmp_path):
     rows = [price("2019-09-02", NEW, ISIN), price("2019-09-05", NEW, OTHER_ISIN), price("2019-09-06", NEW, OTHER_ISIN)]
     publish_table(store, prices_nse.OUTPUT, rows)
     list_stocks(store, ISIN, OTHER_ISIN)
-    [(isin, symbol, got)] = list(stock_chart.stocks_by_isin(ModelReader(store)))
+    [(isin, symbol, got)] = list(stock_panel.stocks_by_isin(ModelReader(store)))
     assert (isin, symbol, len(got)) == (OTHER_ISIN, NEW, 3)
 
 
@@ -86,19 +87,19 @@ def test_a_stock_whose_new_isin_also_holds_older_bse_rows_is_still_one_chart(tmp
     rows = [bse, price("2019-09-02", NEW, ISIN), price("2023-03-01", NEW, ISIN), price("2023-03-02", NEW, OTHER_ISIN), price("2023-03-03", NEW, OTHER_ISIN)]
     publish_table(store, prices_nse.OUTPUT, rows)
     list_stocks(store, ISIN, OTHER_ISIN)
-    [(isin, symbol, got)] = list(stock_chart.stocks_by_isin(ModelReader(store)))
+    [(isin, symbol, got)] = list(stock_panel.stocks_by_isin(ModelReader(store)))
     assert (isin, symbol) == (OTHER_ISIN, NEW) and sorted({r["isin"] for r in got}) == [ISIN, OTHER_ISIN]
 
 
 def test_the_stocks_of_a_full_market_are_joined_without_comparing_every_stock_to_every_other(tmp_path, monkeypatch):
     # ~2,600 listed stocks plus as many delisted ones: each ISIN is checked against the few stocks that share a symbol with it, never against all
     n, calls = 400, []
-    real = stock_chart._takes_over
-    monkeypatch.setattr(stock_chart, "_takes_over", lambda run, head: calls.append(1) or real(run, head))
+    real = stock_panel._takes_over
+    monkeypatch.setattr(stock_panel, "_takes_over", lambda run, head: calls.append(1) or real(run, head))
     store = DirReleases(tmp_path)
     isins = [f"INE{i:06d}A01" for i in range(n)]
     rows = [price(day, f"S{i}", isin) for i, isin in enumerate(isins) for day in ("2026-11-02", "2026-12-02")]
     publish_table(store, prices_nse.OUTPUT, rows)
     list_stocks(store, *isins)
-    assert len(list(stock_chart.stocks_by_isin(ModelReader(store)))) == n
+    assert len(list(stock_panel.stocks_by_isin(ModelReader(store)))) == n
     assert len(calls) <= 3 * n

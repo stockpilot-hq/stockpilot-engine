@@ -9,7 +9,7 @@ import pytest
 from helpers import list_stocks
 
 from stockpilot.jobs import prices_nse, rank, stock_call
-from stockpilot.jobs.stock_chart import identity_by_symbol
+from stockpilot.platform.stock_panel import identity_by_symbol
 from stockpilot.jobs.stock_call import calls as call_text
 from stockpilot.platform import calls_history as history
 from stockpilot.platform.publish import MODEL_TAG, ModelReader, publish_table, read_table

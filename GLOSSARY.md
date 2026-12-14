@@ -213,6 +213,10 @@ _Avoid_: gold, view
 The one in-process module (`py/stockpilot/platform/price_reader.py`) that works out a stock's price on a day from the `prices_raw` **Model table**, with two answers: daily bars over a window, and the latest close with the previous close. Its rules: the best series wins, one row per stock per day; an empty exchange previous close is the previous trading day's close; it sizes its own read window. SME and BSE-only stocks are priced like any other.
 _Avoid_: price helper, quote service
 
+**Stock panel**:
+The one in-process module (`py/stockpilot/platform/stock_panel/__init__.py`) over the **Model tables** that every Job and the content check ask about stocks, built on the **Price reader**. It owns split and bonus adjustment from the corporate actions table (ADR 0024), one row per stock per day, the liquidity floor, the stock lookups by ISIN and by symbol, and every stock's adjusted close as one days-by-stocks matrix beside the Nifty 50. Matching a **Stock ref** stays with `StockIndex`. No Job imports another Job for any of these, so a rule such as the rank runs on a small panel built in memory.
+_Avoid_: stock library, price helper
+
 **Stock shard**:
 The screen `stock-NN` (`stock-NNN` from shard 100) that holds every section of the stocks whose symbol hashes to that number (crc32 modulo 192), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
 _Avoid_: stock bundle, chunk

@@ -11,6 +11,8 @@ from .calls_history import NO_VIEW
 from .price_reader import STOCK_SERIES, one_per_day
 from .publish import ModelReader, table_years
 from .screens import _canonical, current_screens
+from . import stock_panel
+from .stock_panel import actions_by_isin, actions_of, adjust, stocks_by_isin
 
 FIRST_FILE = "1994-11-03"  # the exchange's first daily file: a stock listed before it can have no older price
 SHARD_MAX_BYTES = 3_000_000  # a stock shard past this is a slow first open: raise `stock_shards` in config/screens.json (each shard is a KV write per published run: `jobs."screen store"` in config/daily-budget.json)
@@ -141,16 +143,14 @@ def _plural(n: int, one: str, many: str) -> str:
 
 def first_jump(symbol: str, days: list[dict], close: list[float], actions: list[dict]) -> tuple[str, float] | None:
     """(day, step) of the first adjusted daily move over `JUMP_LIMIT` that no demerger or rights issue explains, among the days the chart shows as daily
-    candles (`stock_chart.DAILY_DAYS`: an older jump is history nobody decides on). A day counts only when it and the day before are NSE main-board rows
+    candles (`stock_panel.DAILY_DAYS`: an older jump is history nobody decides on). A day counts only when it and the day before are NSE main-board rows
     (`JUMP_SERIES`) at most `JUMP_MAX_GAP_DAYS` apart; a rights-entitlement ticker has none. `close` is the with-dividend close, so a dividend that moves
     the price is no jump. The day an ISIN hands over to its successor under the same symbol is not judged: the new identifier carries a unit split or
     consolidation the actions feed does not list."""
-    from stockpilot.jobs.stock_chart import DAILY_DAYS
-
     if RIGHTS_TICKER.search(symbol):
         return None
     moving = {str(a["ex_date"]) for a in actions if a["kind"] in JUMP_EXPLAINED_BY}
-    for i in range(max(1, len(days) - DAILY_DAYS), len(days)):
+    for i in range(max(1, len(days) - stock_panel.DAILY_DAYS), len(days)):
         before, day = days[i - 1], days[i]
         if before["series"] not in JUMP_SERIES or day["series"] not in JUMP_SERIES or (day["date"] - before["date"]).days > JUMP_MAX_GAP_DAYS or day["isin"] != before["isin"]:
             continue
@@ -161,11 +161,9 @@ def first_jump(symbol: str, days: list[dict], close: list[float], actions: list[
 
 
 def price_series(store) -> list[str]:
-    """The adjusted close of every stock, read as the chart reads it (`stock_chart.adjust`), held to two checks: no daily move over `JUMP_LIMIT`
+    """The adjusted close of every stock, read as the chart reads it (`stock_panel.adjust`), held to two checks: no daily move over `JUMP_LIMIT`
     that a demerger or rights issue does not explain, and, for a stock Yahoo answered for, no day more than `CROSS_TOLERANCE` from Yahoo's
     adjusted close (against our with-dividend series when the stock paid dividends, else our split-adjusted one)."""
-    from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjust, stocks_by_isin
-
     reader = ModelReader(store)
     by_isin = actions_by_isin(reader)
     yahoo: dict[str, dict[str, float]] = {}

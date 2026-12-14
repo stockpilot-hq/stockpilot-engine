@@ -13,8 +13,10 @@ import pytest
 
 sys.path.insert(0, "py/tests")
 
+from stockpilot.platform import stock_panel
 from stockpilot.jobs import stock_call
-from stockpilot.jobs.stock_call import calls, method
+from stockpilot.analysis import method
+from stockpilot.jobs.stock_call import calls
 from stockpilot.platform.publish import ModelReader, read_table
 
 DAY = "2026-12-03"
@@ -101,7 +103,7 @@ def recorded(real_run, tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def panel(recorded):
-    return stock_call.panel_of(recorded[1])
+    return stock_panel.panel_of(recorded[1])
 
 
 def adjusted_closes(store, symbol):

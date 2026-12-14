@@ -5,6 +5,7 @@ from datetime import date, datetime
 import pytest
 from helpers import list_stocks
 
+from stockpilot.platform import stock_panel
 from stockpilot.jobs import model_read, news_tag, stock_chart
 from stockpilot.jobs.prices_nse import OUTPUT
 from stockpilot.platform.publish import ModelReader, publish_table
@@ -30,5 +31,5 @@ def test_head_chart_news_card_and_model_read_show_one_previous_close(tmp_path, m
     head = built["head"]["AAA"]["prev_close"]
     chart = built["chart"]["AAA"]["c"][-2]
     card = news_tag._quotes(model, {"AAA"})["AAA"]["prev_close"]
-    read = model_read._day_prices(model.table("prices_raw", list(stock_chart.COLUMNS)), "2026-12-03")[ISIN][1]
+    read = model_read._day_prices(model.table("prices_raw", list(stock_panel.COLUMNS)), "2026-12-03")[ISIN][1]
     assert head == chart == card == read == 100.0

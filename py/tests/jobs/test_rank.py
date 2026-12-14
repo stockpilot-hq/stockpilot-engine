@@ -14,7 +14,7 @@ import pytest
 
 from stockpilot.jobs import rank
 from stockpilot.jobs.rank import framework
-from stockpilot.jobs.stock_call import method
+from stockpilot.analysis import method
 from stockpilot.platform import Job
 from stockpilot.platform.publish import ModelReader, is_in, read_table
 from stockpilot.platform.releases import DirReleases

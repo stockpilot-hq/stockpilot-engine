@@ -4,6 +4,7 @@ import io
 import json
 
 import pyarrow.parquet as pq
+from stockpilot.platform import stock_panel
 from stockpilot.platform.publish import read_table
 
 from stockpilot.jobs import movers
@@ -28,7 +29,7 @@ def test_the_last_recorded_day_gives_ten_and_ten_ranked_and_above_the_floor(real
     assert [m["change_pct"] for m in g] == sorted((m["change_pct"] for m in g), reverse=True)
     assert [m["change_pct"] for m in l] == sorted(m["change_pct"] for m in l)
     day = {p["symbol"]: p for p in prices if p["series"] in ("EQ", "BE") and p["date"].isoformat() == DAY}
-    assert all(day[m["symbol"]]["turnover"] >= movers.LIQUIDITY_FLOOR for m in g + l)
+    assert all(day[m["symbol"]]["turnover"] >= stock_panel.LIQUIDITY_FLOOR for m in g + l)
 
 
 def test_a_thin_stock_never_makes_the_list_however_far_it_moved():

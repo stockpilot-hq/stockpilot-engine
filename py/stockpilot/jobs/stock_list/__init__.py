@@ -3,7 +3,7 @@ with its last two closes, delivery share, sector, a month of closes, momentum ra
 picks the held and watched stocks out of it by ISIN. Built from `prices_raw`, `master` and the `calls` history (what `stock_call` and
 `rank` appended the same run), so it adds no model work of its own. A Job on the platform (ADR 0018)."""
 from stockpilot.jobs.model_read import two_views
-from stockpilot.jobs.stock_chart import head_of, stocks_by_symbol
+from stockpilot.platform.stock_panel import head_of, stocks_by_symbol
 from stockpilot.platform.price_reader import one_per_day
 from stockpilot.platform.job import Output, Section
 

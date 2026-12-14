@@ -13,12 +13,9 @@ year of closes and at least `LIQUIDITY_FLOOR` rupees of median daily turnover; o
 The closes are the chart's split-adjusted ones, so a split the exchange's file leaves uncorrected is no crash."""
 import numpy as np
 
-from stockpilot.jobs.movers import LIQUIDITY_FLOOR
-from stockpilot.jobs.stock_call import panel_of
-from stockpilot.jobs.stock_chart import head_of, identity_by_symbol, stocks_by_symbol
-from stockpilot.platform.price_reader import one_per_day
 from stockpilot.platform.calls_history import place, row
 from stockpilot.platform.job import Output, Section
+from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, head_of, identity_by_symbol, one_per_day, panel_of, stocks_by_symbol
 
 from . import backtest, flags
 from .families import FAMILIES, build_context, family_scores, inputs_for, score_stocks  # noqa: F401 - score_stocks: the vote over Families
