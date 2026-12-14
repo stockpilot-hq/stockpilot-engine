@@ -131,7 +131,7 @@ def test_the_scorecard_keeps_the_mechanical_and_the_model_calls_apart_each_with_
 
 def local_d1(path):
     db = sqlite3.connect(path)
-    for name in ("api/src/calls/migrations/20261128190000_calls.sql", "api/src/record/migrations/20261128210000_record.sql"):
+    for name in ("api/src/analyse/migrations/20261128190000_calls.sql", "api/src/analyse/migrations/20261128210000_record.sql"):
         db.executescript((REPO / name).read_text())
     return db
 

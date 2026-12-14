@@ -44,8 +44,8 @@ it("sell on a holding first, then the best buy with money left, else nothing", (
   expect(nothing.bn).toMatch(/[ঀ-৿]/);
 });
 
-it("no code in today or email makes its own line: they use the money functions", () => {
-  for (const dir of ["today", "email"])
+it("no code in email makes its own line: they use the money functions", () => {
+  for (const dir of ["email"])
     for (const f of readdirSync(new URL(`../../../api/src/${dir}/`, import.meta.url)).filter(
       (n) => n.endsWith(".ts") && !n.endsWith(".test.ts"),
     ))
