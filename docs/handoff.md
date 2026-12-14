@@ -12,7 +12,7 @@ Specs run one at a time, in this order:
 4. #566 v4.5 Web: words that format, one live price, one market clock (#588 to #590).
 5. #567 v4.6 Web: one screen-reading module, one list-row adapter (#591, #592, #599 to #601).
 
-Next step: `/to-tickets 594`, then `/implement-spec 594` in a cloud session, one implementer subagent at a time.
+#594 is ticketed (#603 to #611). The order of the specs and their tickets is under review with the owner (14 Dec): check this note again before `/implement-spec`.
 
 ## Notes
 

@@ -1,14 +1,6 @@
 # Cloud environment
 
-Spec sessions run on a cloud environment named `stockpilot-engine`. Each Claude account needs its own copy: environments don't cross accounts.
-
-If the account has none, the session creates it with `create_environment` (the owner approves the prompt once):
-
-- name `stockpilot-engine`, scope personal, repository `stockpilot-hq/stockpilot-engine`
-- package managers and MCP servers allowed
-- allowed host: `stockpilot-app.stockpilotgn.workers.dev` (preview)
-- `switch_session`: none; the next session is started on it
-- setup script:
+All work runs in cloud sessions; there is no VM. Sessions start on the personal cloud environment `stockpilot`, which holds this repository, allows package managers, MCP servers, the preview host `stockpilot-app.stockpilotgn.workers.dev` and `stockpilotgn.pages.dev`, and runs this setup script when a container is built:
 
 ```bash
 #!/bin/bash
@@ -24,7 +16,7 @@ if [ -d stockpilot-engine ]; then
 fi
 ```
 
-The owner then adds the environment variable `SP_BOT_KEY` (the bot session key, used to sign in to preview) in Settings → Environments. Sessions run in Auto mode so they don't stop for permission prompts.
+Change it with `update_environment` from a session running on it, never by a committed hook. Sessions run in Auto mode so they don't stop for permission prompts.
 
 ## What stopped earlier sessions
 
