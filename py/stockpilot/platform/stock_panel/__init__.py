@@ -4,7 +4,6 @@
 - stock lookups: `stocks_by_isin` and `stocks_by_symbol` (a renamed stock, or one whose ISIN changed under its symbol, is one history; ADR 0024),
   `identity_by_symbol`; matching a ref to a stock stays with `StockIndex`;
 - corporate actions: `actions_by_isin`, `actions_of`; split and bonus adjustment from them: `adjust`, `adjustment` (`adjust.py`);
-- one row per stock per day: `one_per_day`, `quote_of`, the price reader's rules, re-exported so a Job asks one place;
 - `panel_of`, every stock's adjusted close as one days x stocks matrix beside the Nifty 50, and `head_of`, a stock's newest close with its previous close;
 - the Ideas list's length (`IDEAS_TOP`), the liquidity floor (`LIQUIDITY_FLOOR`) and the sector index of each industry (`SECTOR_INDEX`).
 """
@@ -18,7 +17,7 @@ from stockpilot.analysis import method
 from stockpilot.platform.price_reader import PRICED_SERIES, one_per_day, quote_of
 from stockpilot.platform.publish import is_in
 
-from .adjust import Adjusted, adjust, adjustment, split_ratio  # noqa: F401
+from .adjust import adjust, adjustment  # noqa: F401 - adjust: the chart and content check read it here
 
 IDEAS_TOP = 60  # the candidates the Ideas screen ships, each with figures and one sentence; the browser removes held ones and shows the first 30 that are left
 LIQUIDITY_FLOOR = 10_000_000.0  # rupees traded on the day: 1 crore; a stock under it is not listed among movers and not ranked

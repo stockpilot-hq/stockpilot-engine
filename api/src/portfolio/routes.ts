@@ -24,7 +24,7 @@ export default function routes(ctx: Ctx) {
     );
   });
 
-  // Everything the Holdings screen draws, in one read. The month's money is the owner's alone (C-057-1).
+  // Everything the Holdings screen draws, in one read. The month's money is the owner's alone.
   app.get("/api/portfolio/overview", ctx.guard.person, async (c) => {
     const who = personOf(c);
     return c.json(
@@ -49,7 +49,7 @@ export default function routes(ctx: Ctx) {
     );
   });
 
-  // Budget and mix are the owner's alone, to read and to write (C-057-1): the father gets 403.
+  // Budget and mix are the owner's alone, to read and to write: the reader gets 403.
   // A write replaces the whole setting, in one batch, so a half-saved budget or mix cannot be read.
   app.put("/api/portfolio/budget", ownerOnly(ctx), async (c) => {
     const body = BudgetBody.safeParse(await c.req.json().catch(() => undefined));

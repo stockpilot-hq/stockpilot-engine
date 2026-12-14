@@ -1,5 +1,5 @@
 // Holdings: what is owned, how many, the price, the gain, and today's call. The last synced snapshot, with its
-// date: the father may skip a Sync, so the page says "as of" and never pretends the snapshot is live. One read
+// date: the reader may skip a Sync, so the page says "as of" and never pretends the snapshot is live. One read
 // (GET /api/portfolio/overview) carries the rows, the names and prices, the calls and the holdings outside India, so
 // the screen opens on one answer; a figure that is blank always says why.
 import { type OverviewResponse, type RawHolding, screenRoutes } from "@stockpilot/contract";

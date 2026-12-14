@@ -51,7 +51,7 @@ export function mapTrades(data: KiteData): RawTrade[] {
 
 export type Stored = { fetchedAt: string; holdings: number; trades: number; changes: number };
 
-/** Store a sync. Rows without an account or a source are rejected (C-068-1); nothing is half-written. */
+/** Store a sync. Rows without an account or a source are rejected; nothing is half-written. */
 export async function storeSync(ctx: Pick<Ctx, "d1" | "now">, data: KiteData): Promise<Stored> {
   const at = istText(ctx.now());
   const holdings = mapHoldings(data, at).map((h) => RawHoldingSchema.parse(h));

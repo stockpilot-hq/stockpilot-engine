@@ -1,4 +1,4 @@
-// The Sync control's yellow dot (R4). The father logs into Kite himself and may skip it, so on a trading day the
+// The Sync control's yellow dot (R4). The reader logs into Kite and may skip it, so on a trading day the
 // dot says "the holdings are from before today's open". Never on a weekend. (No market-holiday list is kept: a holiday weekday
 // shows the dot until the next sync, which the owner can ignore.)
 

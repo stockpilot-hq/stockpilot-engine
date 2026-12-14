@@ -1,23 +1,23 @@
-// Owner-only writes are refused for the father.
+// Owner-only writes are refused for the reader.
 import { afterEach, describe, expect, it } from "vitest";
-import { FATHER, makeAuthApp, OWNER } from "./testkit";
+import { makeAuthApp, OWNER, READER } from "./testkit";
 
 let restore = () => {};
 afterEach(() => restore());
 
 describe("owner-only writes", () => {
-  it("lets the owner write, refuses the father and a stranger", async () => {
+  it("lets the owner write, refuses the reader and a stranger", async () => {
     const t = await makeAuthApp();
     restore = t.bridge.restore;
     const owner = await t.signIn(OWNER);
-    const father = await t.signIn(FATHER, { "CF-Connecting-IP": "198.51.100.7" });
+    const reader = await t.signIn(READER, { "CF-Connecting-IP": "198.51.100.7" });
     const write = (cookie?: string) =>
       t.app.request("/api/me/owner-probe", {
         method: "POST",
         headers: { ...(cookie ? { cookie } : {}), origin: "http://localhost" },
       });
     expect((await write(owner?.cookie)).status).toBe(200);
-    expect((await write(father?.cookie)).status).toBe(403);
+    expect((await write(reader?.cookie)).status).toBe(403);
     expect((await write()).status).toBe(401);
   });
   it("refuses a cookie-carrying write that comes from another site", async () => {
@@ -34,7 +34,7 @@ describe("owner-only writes", () => {
     const t = await makeAuthApp();
     restore = t.bridge.restore;
     expect((await t.app.request("/api/ping")).status).toBe(401);
-    const s = await t.signIn(FATHER);
+    const s = await t.signIn(READER);
     expect(
       (await t.app.request("/api/ping", { headers: { cookie: s?.cookie ?? "" } })).status,
     ).toBe(200);

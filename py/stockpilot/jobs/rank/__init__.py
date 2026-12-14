@@ -15,7 +15,8 @@ import numpy as np
 
 from stockpilot.platform.calls_history import place, row
 from stockpilot.platform.job import Section
-from stockpilot.platform.stock_panel import IDEAS_TOP, LIQUIDITY_FLOOR, head_of, identity_by_symbol, one_per_day, panel_of, stocks_by_symbol
+from stockpilot.platform.price_reader import one_per_day
+from stockpilot.platform.stock_panel import IDEAS_TOP, LIQUIDITY_FLOOR, head_of, identity_by_symbol, panel_of, stocks_by_symbol
 
 from . import backtest, flags
 from .families import FAMILIES, build_context, family_scores, inputs_for, score_stocks  # noqa: F401 - score_stocks: the vote over Families

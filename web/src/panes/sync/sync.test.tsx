@@ -1,4 +1,4 @@
-// C-016-1 (unit side): the shell's synced time is read from the Sync status; C-070-2: the steps run to done.
+// The shell's synced time is read from the Sync status; the steps run to done.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";

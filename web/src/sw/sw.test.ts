@@ -1,5 +1,5 @@
 // @vitest-environment node
-// C-015: the manifest installs (name, start url, icons that exist) and the worker answers offline
+// The manifest installs (name, start url, icons that exist) and the worker answers offline
 // from what it kept.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

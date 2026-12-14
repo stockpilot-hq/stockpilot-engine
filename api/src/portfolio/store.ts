@@ -13,7 +13,7 @@ export const all = async (ctx: Ctx, sql: string, ...args: unknown[]): Promise<Ro
       .all()) as { results?: Row[] }
   ).results ?? [];
 
-/** The newest snapshot of each source, so a new Kite sync shows at once with no Job (C-059-2). */
+/** The newest snapshot of each source, so a new Kite sync shows at once with no Job. */
 export const latestHoldings = (ctx: Ctx) =>
   all(
     ctx,

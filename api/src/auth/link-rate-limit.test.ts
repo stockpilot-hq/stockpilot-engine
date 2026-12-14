@@ -39,7 +39,7 @@ describe("link rate limit", () => {
     for (let i = 0; i < 5; i++)
       await t.post(
         "/login",
-        { email: "father@example.test" },
+        { email: "reader@example.test" },
         { "CF-Connecting-IP": `198.51.100.${i}` },
       );
     expect(t.bridge.sent).toHaveLength(3);

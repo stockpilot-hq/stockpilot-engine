@@ -77,6 +77,11 @@ def latest_in(table: pa.Table, keys=None, as_of: str | None = None, by: str = "i
     return quotes_of(window.to_pylist(), by)
 
 
+def _wanted(by: str, columns: list[str] | None, default: list[str]) -> list[str]:
+    """The columns a read asks for: the ones the series rules need, the key, then `columns` or the caller's default, once each."""
+    return list(dict.fromkeys(["date", "series", "close", "prev_close", by, *(columns or default)]))
+
+
 class PriceReader:
     """Prices from the `prices_raw` model table, by `ModelReader` (the release store in production, a folder in tests)."""
 
@@ -87,7 +92,7 @@ class PriceReader:
 
     def bars(self, keys, since: str, until: str | None = None, columns: list[str] | None = None, by: str = "isin") -> dict[str, list[dict]]:
         """{stock: its daily bars from `since` to `until`, oldest first, one a day}, for the stocks in `keys`. `columns` adds to the ones the rules need."""
-        want = list(dict.fromkeys(["date", "series", "close", "prev_close", by, *(columns or ["isin", "symbol", "exchange"])]))
+        want = _wanted(by, columns, ["isin", "symbol", "exchange"])
         table = _window(self.model.table(self.TABLE, want, since), list(keys), by, since, until)
         rows = table.to_pylist()
         return {k: one_per_day(list(g)) for k, g in groupby(sorted(rows, key=lambda r: r[by]), key=lambda r: r[by])}
@@ -99,5 +104,5 @@ class PriceReader:
         if end is None:
             return {}
         since = (date.fromisoformat(end) - timedelta(days=LOOKBACK_DAYS)).isoformat()
-        want = list(dict.fromkeys(["date", "series", "close", "prev_close", by, *(columns or ["isin", "symbol", "exchange", "turnover"])]))
+        want = _wanted(by, columns, ["isin", "symbol", "exchange", "turnover"])
         return latest_in(self.model.table(self.TABLE, want, since), None if keys is None else list(keys), end, by)

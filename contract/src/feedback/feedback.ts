@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { IstTime } from "../core/time";
 
-/** What the father sees on each ask (story 93). `reviewed` and `not_planned` are the owner's; the rest follow the ticket. */
+/** What the reader sees on each ask (story 93). `reviewed` and `not_planned` are the owner's; the rest follow the ticket. */
 export const AskStatus = z.enum([
   "received",
   "reviewed",

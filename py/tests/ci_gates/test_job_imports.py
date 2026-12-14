@@ -1,4 +1,4 @@
-"""Jobs stand alone (#623): a Job imports no other Job, and the platform imports no Job. What two Jobs share lives outside both.
+"""Jobs stand alone: a Job imports no other Job, and the platform imports no Job. What two Jobs share lives outside both.
 The check reads import statements only; fixture packages in a temp folder prove it fails, and the repo itself must pass."""
 from pathlib import Path
 

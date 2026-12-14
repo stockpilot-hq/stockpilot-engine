@@ -137,7 +137,7 @@ describe("Feedback page", () => {
     expect(server.calls).toEqual([]);
   });
 
-  it("the father sees no Archive or Delete (they are the owner's)", async () => {
+  it("the reader sees no Archive or Delete (they are the owner's)", async () => {
     open("en", { asks: [ask("a", "done")] });
     await screen.findByText("note a");
     expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();

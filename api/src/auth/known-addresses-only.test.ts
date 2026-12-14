@@ -11,10 +11,10 @@ describe("only two addresses", () => {
     const t = await makeAuthApp();
     restore = t.bridge.restore;
     const a = await t.post("/login", { email: "stranger@example.test" });
-    const b = await t.post("/login", { email: "father@example.test" });
+    const b = await t.post("/login", { email: "reader@example.test" });
     expect(a.status).toBe(b.status);
     expect(await a.text()).toBe(await b.text());
-    expect(t.bridge.sent.map((m) => m.to)).toEqual(["father@example.test"]);
+    expect(t.bridge.sent.map((m) => m.to)).toEqual(["reader@example.test"]);
     expect(await t.signIn("stranger@example.test")).toBeNull();
   });
   it("refuses a session for a person who is not in the list, even correctly signed", async () => {

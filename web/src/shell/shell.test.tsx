@@ -1,6 +1,5 @@
-// SHELL checks that need no real browser: C-007-1 (rail items open their screens), C-010-1 (theme survives
-// a reload), C-011-1 (text size survives a reload), C-012-1 (arrows move the selection).
-// The two layout checks (C-013-1 pane stays put, C-014-1 no sideways scroll) need a real browser; see the PR.
+// Shell checks that need no real browser: rail items open their screens, the theme and text size survive a reload, arrows move
+// the selection. The layout checks (pane stays put, no sideways scroll) need a real browser.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -76,7 +75,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("C-007-1 each rail item opens its screen", () => {
+describe("each rail item opens its screen", () => {
   it("every rail link goes to its path and is marked current", async () => {
     const router = await open();
     const rail = screen.getAllByRole("navigation")[0] as HTMLElement;
@@ -124,7 +123,7 @@ describe("C-007-1 each rail item opens its screen", () => {
   });
 });
 
-describe("C-010-1 the theme switch survives a reload", () => {
+describe("the theme switch survives a reload", () => {
   it("dark stays dark after a reload, and there is no Auto choice", async () => {
     await open();
     expect(screen.queryByRole("button", { name: "Auto" })).toBeNull();
@@ -141,7 +140,7 @@ describe("C-010-1 the theme switch survives a reload", () => {
   });
 });
 
-describe("C-011-1 the text-size switch survives a reload", () => {
+describe("the text-size switch survives a reload", () => {
   it("A+ sets the size and keeps it after a reload", async () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: "A+" }));
@@ -152,7 +151,7 @@ describe("C-011-1 the text-size switch survives a reload", () => {
   });
 });
 
-describe("C-012-1 arrows move the selection", () => {
+describe("arrows move the selection", () => {
   it("down and up step through the list", async () => {
     await open();
     const current = () =>

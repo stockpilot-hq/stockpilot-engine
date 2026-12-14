@@ -1,7 +1,7 @@
 // Feedback: a note is stored as Received at once, and the owner's review moves it through the steps the page shows.
 import type { FeedbackList } from "@stockpilot/contract";
 import { expect, it } from "vitest";
-import { FATHER, makeAuthApp, OWNER } from "../auth/testkit";
+import { makeAuthApp, OWNER, READER } from "../auth/testkit";
 import { makeApp } from "../testkit";
 
 const json = (body: unknown) => ({
@@ -77,10 +77,10 @@ it("Delete removes the ask for the owner and 404s on an unknown one", async () =
   expect((await app.request("/api/feedback/nope/archive", { method: "POST" })).status).toBe(404);
 });
 
-it("Archive, Restore and Delete are the owner's: the father gets 403, a stranger 401", async () => {
+it("Archive, Restore and Delete are the owner's: the reader gets 403, a stranger 401", async () => {
   const t = await makeAuthApp();
   const owner = await t.signIn(OWNER);
-  const father = await t.signIn(FATHER);
+  const reader = await t.signIn(READER);
   const asOwner = { cookie: owner?.cookie ?? "", origin: "http://localhost" };
   const posted = await t.app.request("/api/feedback", {
     method: "POST",
@@ -88,13 +88,13 @@ it("Archive, Restore and Delete are the owner's: the father gets 403, a stranger
     body: JSON.stringify({ text: "Keep me" }),
   });
   const { id } = (await posted.json()) as { id: string };
-  const asFather = { cookie: father?.cookie ?? "", origin: "http://localhost" };
+  const asReader = { cookie: reader?.cookie ?? "", origin: "http://localhost" };
   for (const [method, path] of [
     ["POST", `/api/feedback/${id}/archive`],
     ["POST", `/api/feedback/${id}/restore`],
     ["DELETE", `/api/feedback/${id}`],
   ] as const) {
-    expect((await t.app.request(path, { method, headers: asFather })).status).toBe(403);
+    expect((await t.app.request(path, { method, headers: asReader })).status).toBe(403);
     expect((await t.app.request(path, { method })).status).toBe(401);
   }
   const list = await t.app.request("/api/feedback", { headers: asOwner });

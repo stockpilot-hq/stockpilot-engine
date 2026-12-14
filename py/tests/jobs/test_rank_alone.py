@@ -1,4 +1,4 @@
-"""rank on a small stock panel built in memory, with no other Job imported or run (#622). Seams: `import stockpilot.jobs.rank` and
+"""rank on a small stock panel built in memory, with no other Job imported or run. Seams: `import stockpilot.jobs.rank` and
 `rank.ranking_of(model)` over a model whose tables are plain row lists."""
 import subprocess
 import sys

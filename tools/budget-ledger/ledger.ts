@@ -1,5 +1,5 @@
 // The daily budget ledger check (ADR 0026, #399). Pure: it takes the ledger, the Job registry and the Worker's route paths,
-// and returns the problems. `checks/C-399-1.test.ts` feeds it the real files and synthetic ones.
+// and returns the problems. `ledger.test.ts` feeds it the real files and synthetic ones.
 
 /** The Cloudflare free limits for one day. A planned total may use at most `SHARE` of each. */
 export const FREE_LIMITS = {

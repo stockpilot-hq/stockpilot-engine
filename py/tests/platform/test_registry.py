@@ -75,7 +75,7 @@ def test_privacy_and_environment_come_from_the_registry():
     assert R.privacy("not_registered") == "private"  # unknown stays quiet
 
 
-# A derived view (#623) is its own kind: a section built from the model tables, with no source and no table of its own.
+# A derived view is its own kind: a section built from the model tables, with no source and no table of its own.
 def test_a_job_is_a_fetching_job_unless_the_registry_says_derived():
     assert R.Entry("a", **PUBLIC_NONE).kind == "job"
     assert R.problems(entries(a={"kind": "derived"}), modules={"a"}, after={}, declares={"a": frozenset()}) == []

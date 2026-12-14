@@ -1,4 +1,4 @@
-"""The import check (#623): a Job imports no other Job, and the platform imports no Job. What two Jobs share (a constant, a helper, a
+"""The import check: a Job imports no other Job, and the platform imports no Job. What two Jobs share (a constant, a helper, a
 source's polling policy) lives in a module outside both, and the platform loads Jobs by name (`registry`), never by import.
 It reads import statements only, relative ones resolved, so a check on a fixture tree and on the repo are the same call."""
 from __future__ import annotations

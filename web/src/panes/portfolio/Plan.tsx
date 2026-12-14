@@ -1,5 +1,5 @@
 // The plan card (owner only, behind the portfolio "plan" switch): what we own by asset class against the target mix.
-// It draws the `mix` of the Holdings screen's one read (GET /api/portfolio/overview); the father's answer has none.
+// It draws the `mix` of the Holdings screen's one read (GET /api/portfolio/overview); the reader's answer has none.
 import { isBannered, type PlanMix, screenRoutes } from "@stockpilot/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";

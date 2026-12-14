@@ -1,4 +1,4 @@
-// C-009-1: the build fails on any fixed word without Bengali. This runs over every real words file.
+// The build fails on any fixed word without Bengali. This runs over every real words file.
 import { describe, expect, it } from "vitest";
 import { assertWordsComplete, missingBengali, unusedWords, type WordFiles } from "../words/core";
 
