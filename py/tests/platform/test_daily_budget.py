@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import stockpilot.jobs as jobs_pkg
+from stockpilot.platform import registry
 
 ROOT = Path(__file__).resolve().parents[3]
 BUDGET = json.loads((ROOT / "config" / "daily-budget.json").read_text())
@@ -52,7 +53,7 @@ def platform_jobs():
     for m in pkgutil.iter_modules(jobs_pkg.__path__):
         if m.ispkg:
             mod = importlib.import_module(f"stockpilot.jobs.{m.name}")
-            if hasattr(mod, "SOURCES") and hasattr(mod, "OUTPUT"):
+            if registry.kind_of(m.name) == "derived" or (hasattr(mod, "SOURCES") and hasattr(mod, "OUTPUT")):
                 names.append(m.name)
     return names
 

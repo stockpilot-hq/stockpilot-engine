@@ -7,7 +7,7 @@ share counts is left out too: a split or bonus after the oldest of the four quar
 counts (the same rule as the valuation's own history, `valuation.py`). Money is rupees (the table keeps market value in rupees, as `numbers` reads it)."""
 from datetime import date, timedelta
 
-from stockpilot.jobs.results.section import four_in_a_row
+from stockpilot.analysis.quarters import four_in_a_row
 
 CRORE = 1e7
 WEEK52_DAYS = 365

@@ -33,8 +33,8 @@ def test_other_briefs_get_a_fixed_non_call_answer_so_the_code_only_call_stands(m
 
 
 def test_an_analyse_brief_gets_a_valid_bilingual_answer_that_keeps_the_codes_call(monkeypatch):
-    from stockpilot.jobs.analyse import answer as A
-    from stockpilot.jobs.analyse.brief import build, render
+    from stockpilot.model import answer as A
+    from stockpilot.model.brief import build, render
 
     monkeypatch.setenv("STOCKPILOT_FAKE_MODEL", "1")
     brief = build("ABC", "2026-12-03", history=[{"date": f"d{i}", "close": 100 + i} for i in range(80)], news=[],

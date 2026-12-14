@@ -13,17 +13,14 @@ from html import unescape
 
 from stockpilot.platform.job import Item, Policy, Source, Window
 
-from .merge import key_of
+from stockpilot.events.merge import key_of
+from stockpilot.sources.nse_policy import NSE_POLICY
 
 NSE_API = "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date={d}&to_date={d}"
 BSE_FEED = "https://www.bseindia.com/data/xml/announcements.xml"
 IST = timezone(timedelta(hours=5, minutes=30))
 NSE_DAYS = 28
 SUMMARY_CHARS = 280
-BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-           "Accept": "application/json, text/plain, */*", "Referer": "https://www.nseindia.in/"}
-NSE_POLICY = Policy(min_interval=1.1, retries=3, backoff=2.0, breaker=5, headers=BROWSER,
-                    reject=lambda r: "not JSON (a cookie or error page)" if r.body[:1] not in (b"[", b"{") else None)
 BSE_POLICY = Policy(min_interval=1.0, retries=3, backoff=2.0, breaker=5,
                     reject=lambda r: "not an RSS feed" if b"<rss" not in r.body[:2000].lower() else None)
 

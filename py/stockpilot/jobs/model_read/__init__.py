@@ -15,8 +15,9 @@ from datetime import date
 
 import pyarrow.compute as pc
 
-from stockpilot.jobs.analyse.brief import FACT_KEYS, build
-from stockpilot.jobs.news_tag import SEP
+from stockpilot.events.merge import SEP
+from stockpilot.model.brief import FACT_KEYS, build
+from stockpilot.model import two_views
 from stockpilot.platform.stock_panel import ACTION_COLUMNS, ActionIndex, COLUMNS as PRICE_COLUMNS, actions_of, adjustment
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
@@ -24,7 +25,7 @@ from stockpilot.platform.job import Extra, Output, Rows, Section
 from stockpilot.platform.price_reader import latest_in, one_per_day
 from stockpilot.platform.tracked import tracked
 
-from . import triggers, two_views, view
+from . import triggers, view
 
 AFTER = ("prices_nse", "master", "events", "news_tag", "stock_call", "rank")
 SOURCES: list = []

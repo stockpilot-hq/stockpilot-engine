@@ -10,6 +10,7 @@ from helpers import REAL_END, REAL_ENV, REAL_START
 
 from stockpilot.io.schemas import check
 from stockpilot.jobs import events, indices, master, news_tag, prices_nse, quotes, recompute, stock_call
+from stockpilot.analysis import stock_calls
 from stockpilot.jobs.recompute import triggers
 from stockpilot.analysis import method
 from stockpilot.platform import Job, run
@@ -33,7 +34,7 @@ class Sink:
 def morning(real_run, tmp_path_factory):
     """The recorded year with the morning's calls: a copy of the shared recorded run, its forecasts made again with the method fitted thin."""
     mp = pytest.MonkeyPatch()
-    mp.setattr(stock_call, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
+    mp.setattr(stock_calls, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
     shutil.copytree(real_run[0].root, root := tmp_path_factory.mktemp("morning"), dirs_exist_ok=True)
     store = DirReleases(root)
     mods = {"stock_call": stock_call}
@@ -48,7 +49,7 @@ def world(morning, tmp_path, monkeypatch):
     """A copy of the store with a quotes table: every stock at yesterday's close, except A and B up 5% and C down 3%. A, C and D are tracked."""
     shutil.copytree(morning.root, tmp_path, dirs_exist_ok=True)
     store = DirReleases(tmp_path)
-    monkeypatch.setattr(stock_call, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
+    monkeypatch.setattr(stock_calls, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
     closes = {r["isin"]: r["close"] for r in read_table(store, "prices_raw") if r["series"] == "EQ" and str(r["date"]) == REAL_END}
     stocks = sorted((r for r in read_table(store, "master") if r["kind"] == "stock" and r["nse_symbol"] and r["isin"] in closes), key=lambda r: r["nse_symbol"])[:6]
     a, b, c, d = stocks[:4]

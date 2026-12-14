@@ -11,7 +11,8 @@ import pyarrow.parquet as pq
 import pytest
 from helpers import ID, REAL_ENV
 from stockpilot.jobs import events
-from stockpilot.jobs.events import exchange, merge, rss, tags
+from stockpilot.events import merge
+from stockpilot.jobs.events import exchange, rss, tags
 from stockpilot.platform import Job, run
 from stockpilot.platform.publish import publish_table, read_table
 from stockpilot.platform.raw_store import RawStore

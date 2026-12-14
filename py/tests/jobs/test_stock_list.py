@@ -154,7 +154,7 @@ def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_
     from helpers import REAL_END, REAL_ENV, REAL_START
 
     from stockpilot.jobs import rank, stock_call, stock_chart
-    from stockpilot.analysis import method
+    from stockpilot.analysis import method, stock_calls
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
     from stockpilot.platform.screens import stock_screens
@@ -169,7 +169,7 @@ def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_
         return rows_of(stock_list.build([], ModelReader(store)))
 
     assert {r["verdict"] for r in go().values()} == {"No view yet"}  # the day's file is first written with no view
-    monkeypatch.setattr(stock_call, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
+    monkeypatch.setattr(stock_calls, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
     real = go()
     assert "No view yet" not in {r["verdict"] for r in real.values()}
     shards = {s: e for screen in stock_screens(store).values() for s, e in screen["body"]["stocks"].items()}

@@ -28,7 +28,7 @@ def load(names: list[str]) -> list[Job]:
 def split(names: list[str]) -> tuple[list[str], list[str]]:
     """(platform Jobs, runtime Jobs): a module that declares SOURCES runs on the platform; one that exports `run(ctx)` runs
     as a runtime Job (a Job with a subject, such as Analyse, or one that only calls out)."""
-    platform = [n for n in names if hasattr(importlib.import_module(f"stockpilot.jobs.{n}"), "SOURCES")]
+    platform = [n for n in names if registry.kind_of(n) == "derived" or hasattr(importlib.import_module(f"stockpilot.jobs.{n}"), "SOURCES")]
     return platform, [n for n in names if n not in platform]
 
 

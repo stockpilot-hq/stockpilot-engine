@@ -4,19 +4,12 @@ price-to-earnings figure and the plain sentences in English and Bengali. Only fi
 Price-to-earnings is the close over the last four quarters' basic EPS added up. It needs four quarters in a row on one basis
 (consolidated or standalone, never a mix) and a profit: a stock that lost money over the year has no price-to-earnings figure."""
 from datetime import date
-from itertools import pairwise
+
+from stockpilot.analysis.quarters import day as _day, four_in_a_row
 
 KEEP = 8  # quarters shown
 BN_MONTHS = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"]
 EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-
-def _day(d) -> date:
-    return d if isinstance(d, date) else date.fromisoformat(d)
-
-
-def _month_no(d: date) -> int:
-    return d.year * 12 + d.month
 
 
 def _rise(now, before) -> float | None:
@@ -68,15 +61,6 @@ def _quarter_sentences(q: dict) -> list[dict]:
         out.append({"key": key, "en": f"{head_en}, {'up' if rise >= 0 else 'down'} {n}% on the same quarter a year earlier.",
                     "bn": f"{head_bn}, এক বছর আগের একই ত্রৈমাসিকের চেয়ে {n}% {'বেশি' if rise >= 0 else 'কম'}।"})
     return out
-
-
-def four_in_a_row(rows: list[dict]) -> list[dict] | None:
-    """The newest four quarters when they are consecutive and share the newest one's basis; None otherwise. `rows` is newest first."""
-    four = rows[:4]
-    if len(four) < 4 or any(r["basis"] != four[0]["basis"] or r["eps"] is None for r in four):
-        return None
-    months = [_month_no(_day(r["period_end"])) for r in four]
-    return four if all(a - b == 3 for a, b in pairwise(months)) else None
 
 
 def _valuation(rows: list[dict], close: float, price_on: str) -> tuple[dict | None, list[dict]]:

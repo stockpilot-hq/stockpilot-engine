@@ -7,8 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_support import AnalyseWorker, DAY, door, good_answer, made_up_inputs  # noqa: E402
 
 from stockpilot.jobs.analyse import run  # noqa: E402
-from stockpilot.jobs.analyse.answer import code_only, verify  # noqa: E402
-from stockpilot.jobs.analyse.brief import build  # noqa: E402
+from stockpilot.model.answer import code_only, verify  # noqa: E402
+from stockpilot.model.brief import build  # noqa: E402
 from stockpilot.runtime import run_job  # noqa: E402
 
 D = made_up_inputs()

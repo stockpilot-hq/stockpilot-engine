@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from stockpilot.io.schemas import has_section_schema
+from stockpilot.platform.registry import kind_of
 
 
 @dataclass(frozen=True)
@@ -157,6 +158,10 @@ class Section:
             raise ValueError(f"section {self.key}.{self.section} has no schema in the contract (PAYLOAD_SECTIONS): add one and run `pnpm gen`")
 
 
+def _no_rows(raw) -> list[dict]:
+    return []
+
+
 @dataclass(frozen=True)
 class Job:
     name: str
@@ -181,7 +186,11 @@ class Job:
         return tuple(s for s in self.sections if s.stock)
 
     @classmethod
-    def from_module(cls, name: str, module) -> Job:
-        """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER, SECTIONS, READS and `also`)."""
-        sources = {s.name: s for s in module.SOURCES}
-        return cls(name, sources, module.transform, module.OUTPUT, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None), dict(getattr(module, "ARROW_READS", {})), getattr(module, "OVERLAYS", None), dict(getattr(module, "ARROW_DAYS", {})), getattr(module, "SYMBOL_BATCH", None))
+    def from_module(cls, name: str, module, kind: str | None = None) -> Job:
+        """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER, SECTIONS, READS and `also`). A derived view
+        (`kind="derived"`, which the registry says when none is given) declares none of the three: it has no source and writes no table, only its sections."""
+        if (kind or kind_of(name)) == "derived":
+            sources, transform, output = {}, _no_rows, Output(table=name, key=(), columns={"date": "date"})
+        else:
+            sources, transform, output = {s.name: s for s in module.SOURCES}, module.transform, module.OUTPUT
+        return cls(name, sources, transform, output, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None), dict(getattr(module, "ARROW_READS", {})), getattr(module, "OVERLAYS", None), dict(getattr(module, "ARROW_DAYS", {})), getattr(module, "SYMBOL_BATCH", None))

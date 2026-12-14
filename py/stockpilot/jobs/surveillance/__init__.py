@@ -9,7 +9,7 @@ A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT and REA
 import json
 from dataclasses import replace
 
-from stockpilot.jobs.events.exchange import NSE_POLICY
+from stockpilot.sources.nse_policy import NSE_POLICY
 from stockpilot.platform.aliases import alias_table, with_isin
 from stockpilot.platform.job import Extra, Item, Output, Source
 

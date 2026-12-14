@@ -9,22 +9,17 @@ from bisect import bisect_right
 from datetime import date
 from itertools import groupby
 
-from stockpilot.platform.job import Output, Section
+from stockpilot.platform.job import Section
 from stockpilot.platform.price_reader import one_per_day
 from stockpilot.platform.publish import is_in
 from stockpilot.platform.stock_panel import (BENCHMARK, DAILY_DAYS, SECTOR_INDEX, actions_by_isin, actions_of, adjust, head_of, stocks_by_symbol)
 
 AFTER = ("prices_nse", "master", "indices")
-SOURCES: list = []
-OUTPUT = Output(table="stock_chart", key=(), columns={"date": "date"})
 
 WEEKLY_DAYS = 250  # the trading days before those kept as weekly candles; older days are monthly
 MA_DAYS = {"ma50": 50, "ma200": 200}  # the 50- and 200-day averages, in trading days
 LAST_OF_WEEK = ("ma50", "ma200", "tr", "nf", "sx")  # the columns a weekly candle takes from the week's last day
 
-
-def transform(raw):
-    return []
 
 
 def iso_week(day: str) -> str:

@@ -16,7 +16,7 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
-from stockpilot.jobs.events.exchange import NSE_POLICY as NSE_JSON
+from stockpilot.sources.nse_policy import NSE_POLICY as NSE_JSON
 from stockpilot.platform.aliases import alias_table, with_isin
 from stockpilot.platform.job import Extra, Item, Output, Source, Window
 

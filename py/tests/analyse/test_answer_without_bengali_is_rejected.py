@@ -5,8 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_support import DAY, good_answer, made_up_inputs  # noqa: E402
 
-from stockpilot.jobs.analyse.answer import verify  # noqa: E402
-from stockpilot.jobs.analyse.brief import build  # noqa: E402
+from stockpilot.model.answer import verify  # noqa: E402
+from stockpilot.model.brief import build  # noqa: E402
 
 D = made_up_inputs()
 BRIEF = build("ABC", DAY, facts=D["facts"], history=D["history"], news=D["news"])

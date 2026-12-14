@@ -17,7 +17,8 @@ import re
 from datetime import date, datetime, time, timedelta
 
 from stockpilot.io.clock import IST, ist_now, ist_text
-from stockpilot.jobs.events import for_haiku, with_kinds
+from stockpilot.events.merge import SEP
+from stockpilot.events.rows import for_haiku, with_kinds
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
@@ -44,7 +45,6 @@ STOCK_DAYS = 180  # a stock keeps its stories this long; older ones are in the n
 STOCK_STORIES = 40  # per stock: the stock pane shows the newest few and the older ones under "older stories" (#458)
 DAY_STORIES = 500  # a day of the archive holds at most this many stories (a busy day is a few hundred)
 MAX_TOUCHES = 5
-SEP = "|"
 DIRECTIONS = ("good", "bad", "mixed")
 SIZES = ("small", "medium", "large")
 BENGALI = re.compile(r"[ঀ-৿]")

@@ -5,7 +5,7 @@ the newest forecast day is still shown with its date but marks nothing: it says 
 shared stock list both read this, so a pane and a list never disagree about a mark."""
 from datetime import date
 
-from stockpilot.jobs.analyse.brief import CALL_WORDS
+from stockpilot.model.brief import CALL_WORDS
 
 STALE_DAYS = 10
 READ_COLUMNS = ["date", "isin", "symbol", "call", "chance_pct", "code_call", "code_chance_pct", "summary_en", "summary_bn", "reasons_json",

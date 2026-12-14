@@ -3,8 +3,8 @@ Analyse prompt, and Analyse's checks on the answer. A refused, failed or missing
 unread until its next trigger. The view is the model's own, dated and kept apart from the mechanical call; it never changes rank or Ideas (ADR 0028)."""
 import json
 
-from stockpilot.jobs.analyse import answer as checks
-from stockpilot.jobs.analyse.brief import render
+from stockpilot.model import answer as checks
+from stockpilot.model.brief import render
 from stockpilot.model.client import NoModelToken
 from stockpilot.model.kinds import model_for
 from stockpilot.prompts import load

@@ -12,7 +12,7 @@ A Job on the platform (ADR 0018), in the weekly group (filings arrive in the qua
 import json
 from datetime import date, datetime, timedelta
 
-from stockpilot.jobs.events.exchange import NSE_POLICY
+from stockpilot.sources.nse_policy import NSE_POLICY
 from stockpilot.platform.aliases import alias_table, with_isin
 from stockpilot.platform.job import Extra, Item, Output, Section, Source, Window
 

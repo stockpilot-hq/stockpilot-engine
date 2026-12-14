@@ -15,6 +15,8 @@ import sqlite3
 import sys
 import tempfile
 
+from stockpilot.model.brief import HORIZON_DAYS
+
 from .aliases import alias_table, isin_on
 from .job import Output
 from .publish import ModelReader, publish_table, read_table
@@ -83,8 +85,6 @@ def scorecard(store, since: str | None = None, view: str | None = None) -> list[
 
 def _model_calls(store, since: str | None, scored: dict[str, dict]) -> list[dict]:
     """The model's reads as scorecard rows: its word, its chance (0..1) and the horizon its brief states."""
-    from stockpilot.jobs.analyse.brief import HORIZON_DAYS
-
     out = []
     for r in read_table(store, "model_views", since=since):
         day = str(r["date"])

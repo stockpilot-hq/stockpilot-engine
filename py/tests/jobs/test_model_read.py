@@ -8,7 +8,7 @@ import shutil
 import pytest
 from helpers import REAL_ENV, REAL_START
 from stockpilot.jobs import model_read
-from stockpilot.jobs.analyse.brief import build
+from stockpilot.model.brief import build
 from stockpilot.jobs.model_read import view
 from stockpilot.model import fake
 from stockpilot.model.client import NoModelToken

@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 from helpers import list_stocks
 
-from stockpilot.jobs import prices_nse, rank, stock_call
+from stockpilot.analysis import stock_calls
+from stockpilot.jobs import prices_nse, rank
 from stockpilot.platform.stock_panel import identity_by_symbol
-from stockpilot.jobs.stock_call import calls as call_text
+from stockpilot.analysis import calls as call_text
 from stockpilot.platform import calls_history as history
 from stockpilot.platform.publish import MODEL_TAG, ModelReader, publish_table, read_table
 from stockpilot.platform.releases import DirReleases
@@ -37,7 +38,7 @@ def forecast(symbol, day, chance=0.63):
 
 def test_a_forecast_body_becomes_one_row_keyed_by_isin_with_everything_it_said(tmp_path):
     model = priced(DirReleases(tmp_path), ("AAA", "INE001"))
-    [r] = stock_call.forecast_rows({"AAA": forecast("AAA", DAY1)}, model)
+    [r] = stock_calls.forecast_rows({"AAA": forecast("AAA", DAY1)}, model)
     assert (r["date"], r["isin"], r["symbol"], r["exchange"], r["kind"], r["horizon_days"]) == (DAY1, "INE001", "AAA", "NSE", "forecast", 63)
     assert (r["verdict"], r["chance"], r["could_rise_to"], r["sell_at_once_at"], r["base_cases"]) == ("Buy", 0.63, 120.0, 90.0, 800)
     assert (r["low"], r["likely"], r["high"], r["limited"]) == (90.0, 100.0, 120.0, 0)
@@ -64,14 +65,14 @@ def test_an_etf_on_the_master_list_gets_a_call_and_a_rank_like_a_stock(tmp_path)
     store = DirReleases(tmp_path)
     model = priced(store, ("GOLDETF", "INE000E01010"), kind="etf")
     assert set(identity_by_symbol(model)) == {"GOLDETF"}
-    [call] = stock_call.forecast_rows({"GOLDETF": forecast("GOLDETF", DAY1)}, model)
+    [call] = stock_calls.forecast_rows({"GOLDETF": forecast("GOLDETF", DAY1)}, model)
     assert (call["isin"], call["exchange"]) == ("INE000E01010", "NSE")
 
 
 def test_a_stock_priced_only_by_bse_is_called_and_ranked_on_bse(tmp_path):
     store = DirReleases(tmp_path)
     model = priced(store, ("ONLYBSE", "INE000B01010"), exchange="BSE", series="B")
-    [call] = stock_call.forecast_rows({"ONLYBSE": forecast("ONLYBSE", DAY1)}, model)
+    [call] = stock_calls.forecast_rows({"ONLYBSE": forecast("ONLYBSE", DAY1)}, model)
     [rk] = rank.rank_rows({"ONLYBSE": {"as_of": DAY1, "symbol": "ONLYBSE", "rank": 1, "of": 1, "score": 0.9}}, model)
     assert (call["exchange"], rk["exchange"], call["isin"]) == ("BSE", "BSE", "INE000B01010")
 
@@ -79,14 +80,14 @@ def test_a_stock_priced_only_by_bse_is_called_and_ranked_on_bse(tmp_path):
 def test_a_call_with_no_priced_stock_behind_it_stops_the_job_rather_than_losing_its_call(tmp_path):
     model = priced(DirReleases(tmp_path), ("AAA", "INE001"))
     with pytest.raises(RuntimeError, match="ZZZ"):
-        stock_call.forecast_rows({"ZZZ": forecast("ZZZ", DAY1)}, model)
+        stock_calls.forecast_rows({"ZZZ": forecast("ZZZ", DAY1)}, model)
 
 
 def test_two_runs_on_two_days_leave_two_dates_of_calls(tmp_path):
     store = DirReleases(tmp_path)
     model = priced(store, ("AAA", "INE001"))
     for day in (DAY1, DAY2):
-        publish_table(store, history.CALLS, stock_call.forecast_rows({"AAA": forecast("AAA", day)}, model))
+        publish_table(store, history.CALLS, stock_calls.forecast_rows({"AAA": forecast("AAA", day)}, model))
         publish_table(store, history.CALLS, rank.rank_rows({"AAA": {"as_of": day, "symbol": "AAA", "rank": 1, "of": 1, "score": 0.9}}, model))
     assert sorted(n for n in store.assets(MODEL_TAG) if n.startswith("calls.")) == [f"calls.{DAY1}.parquet", f"calls.{DAY2}.parquet"]
     assert sorted((str(r["date"]), r["kind"]) for r in read_table(store, "calls")) == [(DAY1, "forecast"), (DAY1, "rank"), (DAY2, "forecast"), (DAY2, "rank")]
@@ -95,8 +96,8 @@ def test_two_runs_on_two_days_leave_two_dates_of_calls(tmp_path):
 def test_the_scorecard_reader_returns_past_calls_with_their_score(tmp_path):
     store = DirReleases(tmp_path)
     model = priced(store, ("AAA", "INE001"), ("BBB", "INE002"))
-    publish_table(store, history.CALLS, stock_call.forecast_rows({"AAA": forecast("AAA", DAY1), "BBB": forecast("BBB", DAY1, 0.3)}, model))
-    publish_table(store, history.CALLS, stock_call.forecast_rows({"AAA": forecast("AAA", DAY2)}, model))
+    publish_table(store, history.CALLS, stock_calls.forecast_rows({"AAA": forecast("AAA", DAY1), "BBB": forecast("BBB", DAY1, 0.3)}, model))
+    publish_table(store, history.CALLS, stock_calls.forecast_rows({"AAA": forecast("AAA", DAY2)}, model))
     publish_table(store, history.SCORES, [{"date": "2027-03-05", "call_id": f"NSE:AAA:{DAY1}:63", "isin": "INE001", "beat": 1,
                                            "stock_ret": 0.1, "nifty_ret": 0.04, "equal_ret": 0.05}])
     got = history.scorecard(store)
@@ -113,7 +114,7 @@ def test_the_scorecard_keeps_the_mechanical_and_the_model_calls_apart_each_with_
 
     store = DirReleases(tmp_path)
     model = priced(store, ("AAA", "INE001"))
-    publish_table(store, history.CALLS, stock_call.forecast_rows({"AAA": forecast("AAA", DAY1)}, model))
+    publish_table(store, history.CALLS, stock_calls.forecast_rows({"AAA": forecast("AAA", DAY1)}, model))
     read = {c: None for c in model_read.COLUMNS}
     publish_table(store, model_read.OUTPUT, [{**read, "date": DAY1, "isin": "INE001", "symbol": "AAA", "call": "buy", "chance_pct": 70, "code_call": "watch"}])
     publish_table(store, history.SCORES, [
@@ -199,7 +200,7 @@ def test_later_runs_and_the_scorecard_cope_with_imported_calls_that_have_no_isin
     store = DirReleases(tmp_path / "store")
     history.import_d1(store, db, MASTER, history.price_days(store))
     model = priced(store, ("AAA", "INE001"))
-    publish_table(store, history.CALLS, stock_call.forecast_rows({"AAA": forecast("AAA", DAY1)}, model))
+    publish_table(store, history.CALLS, stock_calls.forecast_rows({"AAA": forecast("AAA", DAY1)}, model))
     got = history.scorecard(store)
     assert [(c["date"], c["symbol"], c["isin"]) for c in got] == [(DAY1, "AAA", "INE001"), ("2026-11-21", "AAA", "INE001"), ("2026-11-21", "OLDSYM", "")]
     assert next(c for c in got if c["symbol"] == "OLDSYM")["score"]["beat"] == 1

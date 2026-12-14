@@ -1,11 +1,11 @@
 """rank: the method framework with six Families (ADR 0016, `families`) ranking the stocks on the master list that pass the liquidity
-floor. It feeds the `ideas` payload (the top `TOP` candidates, each with figures and one sentence, the Families' past-data results and the
+floor. It feeds the `ideas` payload (the top `IDEAS_TOP` candidates, each with figures and one sentence, the Families' past-data results and the
 sector strength series) and a `rank` section on every ranked stock's payload (the Watchlist's order). Built from the model tables `prices_raw`,
 `master`, `index_levels`, `flows` and `surveillance` (the exchange's ASM and GSM lists; none yet is no flag); no source and no table of its own,
 and the rank is rebuilt on every run from the newest priced day. A Job on the platform (ADR 0018).
 
 Red flags (`flags`) cap a stock's rank, never zero it: a flagged stock holds no better than place `flags.CAP`, so it never reaches the candidates.
-The Ideas screen ships only the top `TOP`: public Jobs never see what the owner holds, so the browser removes held stocks and shows the first 30 that are left.
+The Ideas screen ships only the top `IDEAS_TOP`: public Jobs never see what the owner holds, so the browser removes held stocks and shows the first 30 that are left.
 
 Each run replays every Family over the whole price history (`backtest`). A Family counts toward the rank while it has an evidence grade
 and has not failed that past-data test; the others vote in the shadow rank only, shown beside the rank and never in it. A stock needs a
@@ -14,24 +14,18 @@ The closes are the chart's split-adjusted ones, so a split the exchange's file l
 import numpy as np
 
 from stockpilot.platform.calls_history import place, row
-from stockpilot.platform.job import Output, Section
-from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, head_of, identity_by_symbol, one_per_day, panel_of, stocks_by_symbol
+from stockpilot.platform.job import Section
+from stockpilot.platform.stock_panel import IDEAS_TOP, LIQUIDITY_FLOOR, head_of, identity_by_symbol, one_per_day, panel_of, stocks_by_symbol
 
 from . import backtest, flags
 from .families import FAMILIES, build_context, family_scores, inputs_for, score_stocks  # noqa: F401 - score_stocks: the vote over Families
 from .framework import ranks_of, vote
 
 AFTER = ("prices_nse", "master", "indices", "flows")
-SOURCES: list = []
-OUTPUT = Output(table="rank", key=(), columns={"date": "date"})
 
-TOP = 60  # the candidates the Ideas screen ships, each with figures and one sentence; the browser removes held ones and shows the first 30 that are left
 SERIES_EVERY, SERIES_DAYS = 5, 252  # the sector strength series: a point a week for a year
 TAIL_ROWS = 200  # the newest rows of a stock the flags read (sixty days and the last, with room for a second series a day)
 
-
-def transform(raw):
-    return []
 
 
 def _why(m12: float, gap: float) -> dict:
@@ -126,7 +120,7 @@ def _ideas(_rows, model) -> dict:
     r = ranking_of(model)
     top = [{"symbol": s["symbol"], "isin": s["isin"], "name": s["name"], "sector": s["sector"], "close": s["close"], "day": _round(s["day"]),
             "m6": _round(s["m6"], 1), "m12": _round(s["m12"], 1), "gap": _round(s["gap"], 1), "shadow": s["shadow"], "why": _why(s["m12"], s["gap"])}
-           for s in r["stocks"][:TOP]]
+           for s in r["stocks"][:IDEAS_TOP]]
     return {"as_of": r["as_of"], "universe": r["universe"], "ranked": len(r["stocks"]), "families": r["families"],
             "sector_strength": r["sector_strength"], "top": top}
 

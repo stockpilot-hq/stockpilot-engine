@@ -6,7 +6,7 @@
 - corporate actions: `actions_by_isin`, `actions_of`; split and bonus adjustment from them: `adjust`, `adjustment` (`adjust.py`);
 - one row per stock per day: `one_per_day`, `quote_of`, the price reader's rules, re-exported so a Job asks one place;
 - `panel_of`, every stock's adjusted close as one days x stocks matrix beside the Nifty 50, and `head_of`, a stock's newest close with its previous close;
-- the liquidity floor (`LIQUIDITY_FLOOR`) and the sector index of each industry (`SECTOR_INDEX`).
+- the Ideas list's length (`IDEAS_TOP`), the liquidity floor (`LIQUIDITY_FLOOR`) and the sector index of each industry (`SECTOR_INDEX`).
 """
 from collections.abc import Iterable
 
@@ -20,6 +20,7 @@ from stockpilot.platform.publish import is_in
 
 from .adjust import Adjusted, adjust, adjustment, split_ratio  # noqa: F401
 
+IDEAS_TOP = 60  # the candidates the Ideas screen ships, each with figures and one sentence; the browser removes held ones and shows the first 30 that are left
 LIQUIDITY_FLOOR = 10_000_000.0  # rupees traded on the day: 1 crore; a stock under it is not listed among movers and not ranked
 BENCHMARK = "Nifty 50"
 STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload

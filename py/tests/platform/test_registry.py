@@ -73,3 +73,32 @@ def test_privacy_and_environment_come_from_the_registry():
     assert R.privacy("documents") == "private" and R.privacy("analyse") == "public"
     assert R.environment_for(["rank", "analyse"]) == "models" and R.environment_for(["rank"]) == "none"
     assert R.privacy("not_registered") == "private"  # unknown stays quiet
+
+
+# A derived view (#623) is its own kind: a section built from the model tables, with no source and no table of its own.
+def test_a_job_is_a_fetching_job_unless_the_registry_says_derived():
+    assert R.Entry("a", **PUBLIC_NONE).kind == "job"
+    assert R.problems(entries(a={"kind": "derived"}), modules={"a"}, after={}, declares={"a": frozenset()}) == []
+
+
+def test_an_unknown_kind_fails():
+    assert any("kind" in p for p in R.problems(entries(a={"kind": "view"}), modules={"a"}, after={}))
+
+
+def test_a_derived_view_declaring_sources_a_transform_or_an_output_fails():
+    found = R.problems(entries(a={"kind": "derived"}), modules={"a"}, after={}, declares={"a": frozenset({"SOURCES", "transform"})})
+    assert len(found) == 1 and "SOURCES" in found[0] and "transform" in found[0]
+
+
+def test_a_derived_view_loads_with_no_source_no_rows_and_the_sections_it_declares():
+    from types import SimpleNamespace
+
+    from stockpilot.platform.job import Job
+
+    job = Job.from_module("view", SimpleNamespace(AFTER=("prices_nse",), SECTIONS=()), kind="derived")
+    assert job.sources == {} and job.after == ("prices_nse",) and job.transform({}) == [] and job.output.table == "view"
+
+
+def test_the_repo_derived_views_are_the_built_only_jobs():
+    kinds = {n: e.kind for n, e in R.entries().items()}
+    assert sorted(n for n, k in kinds.items() if k == "derived") == ["movers", "rank", "stock_call", "stock_chart", "stock_list"]

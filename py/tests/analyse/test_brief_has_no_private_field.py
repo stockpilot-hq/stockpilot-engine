@@ -7,7 +7,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyse_support import DAY, made_up_inputs  # noqa: E402
 
-from stockpilot.jobs.analyse.brief import PrivateField, build, check_public, render  # noqa: E402
+from stockpilot.model.brief import PrivateField, build, check_public, render  # noqa: E402
 
 
 def keys(node):

@@ -2,20 +2,15 @@
 the `movers` section of the `market` payload. Built from the model table `prices_raw` (names from the master list when it
 is built); no source of its own and no table of its own: the section is rebuilt from the newest priced day on every run.
 A Job on the platform (ADR 0018)."""
-from stockpilot.platform.job import Output, Section
+from stockpilot.platform.job import Section
 from stockpilot.platform.price_reader import PriceReader, quotes_of
 from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR
 
 AFTER = ("prices_nse", "master")
-SOURCES: list = []
 
 SHOWN = 10
 
-OUTPUT = Output(table="movers", key=(), columns={"date": "date"})
 
-
-def transform(raw):
-    return []
 
 
 def build_section(prices: list[dict], names: dict[str, str]) -> dict:
