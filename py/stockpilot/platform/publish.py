@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -84,6 +85,53 @@ def _files(store, table: str, since: str | None = None) -> list[bytes]:
     return [store.get(MODEL_TAG, n) for period, n in parts if not since or period >= since[:len(period)]]
 
 
+def manifest_name(table: str) -> str:
+    return f"{table}.manifest.json"
+
+
+class MissingManifest(Exception):
+    """A published model table has no manifest: `write_manifests` (the backfill step) has not been run on this store."""
+
+
+def _manifest_bytes(files: dict[str, dict]) -> bytes:
+    newest = max((f["last"] for f in files.values() if f.get("last")), default=None)
+    return json.dumps({"newest": newest, "files": files}, sort_keys=True, indent=1).encode()
+
+
+def _span(days) -> dict:
+    days = sorted(d.isoformat() for d in days)
+    return {"first": days[0], "last": days[-1]} if days else {}
+
+
+def _write_manifest(store, table: str, spans: dict[str, dict]) -> None:
+    """The manifest sits with the table: the newest day, and per file the first and last day it holds. `spans` are the files this run wrote;
+    the files it did not touch keep their entries. Written only when it changed."""
+    name = manifest_name(table)
+    old = store.get(MODEL_TAG, name)
+    files = {**(json.loads(old)["files"] if old else {}), **spans}
+    data = _manifest_bytes(files)
+    if data != old:
+        store.put(MODEL_TAG, name, data)
+
+
+def write_manifests(store) -> list[str]:
+    """The one backfill step: a manifest for every model table already published, made from its parquet files. Returns the tables done."""
+    names = [n for n in store.assets(MODEL_TAG) if n.endswith(".parquet")]
+    tables: dict[str, list[str]] = {}
+    for n in names:
+        stem = n.removesuffix(".parquet")
+        head, _, tail = stem.rpartition(".")
+        tables.setdefault(head if head and (tail.isdigit() or _DATE.fullmatch(tail)) else stem, []).append(n)
+    for table, parts in sorted(tables.items()):
+        spans = {}
+        for n in parts:
+            raw = store.get(MODEL_TAG, n)
+            t = pq.read_table(io.BytesIO(raw), columns=["date"] if "date" in pq.read_schema(io.BytesIO(raw)).names else [])
+            spans[n] = _span(set(pc.unique(t["date"]).to_pylist())) if t.num_columns else {}
+        _write_manifest(store, table, spans)
+    return sorted(tables)
+
+
 def _by_key(rows: list[dict], output: Output) -> dict:
     return {tuple(r[c] for c in output.key): r for r in rows}
 
@@ -153,6 +201,7 @@ def publish_table(store, output: Output, rows: list[dict], known_from: str | Non
     else:
         files = {f"{output.table}.parquet": rows}
     have, written, digest = store.assets(MODEL_TAG), False, hashlib.sha256()
+    spans = {name: _span({_cell(r["date"], "date") for r in part}) if "date" in output.columns else {} for name, part in files.items()}
     for name, part in files.items():
         data = to_parquet(part, output)
         sha = hashlib.sha256(data).hexdigest()
@@ -160,6 +209,7 @@ def publish_table(store, output: Output, rows: list[dict], known_from: str | Non
         if name not in have or have[name].sha256 != sha:
             store.put(MODEL_TAG, name, data)
             written = True
+    _write_manifest(store, output.table, spans)
     return Published(written, digest.hexdigest(), len(rows))
 
 
@@ -222,6 +272,15 @@ class ModelReader:
             keep = latest(full.to_pylist(), identity, as_of)
             parts.append(pa.Table.from_pylist(keep, schema=full.schema).select(columns or full.column_names))
         return pa.concat_tables(parts, promote_options="default") if parts else pa.table({c: [] for c in columns or []})
+
+    def newest(self, table: str) -> str | None:
+        """The newest day a model table has rows for, read from its manifest alone (no table file is fetched); None before the table is published."""
+        raw = self.store.get(MODEL_TAG, manifest_name(table))
+        if raw is None:
+            if table_published(self.store, table):
+                raise MissingManifest(table)
+            return None
+        return json.loads(raw)["newest"]
 
     def rows(self, table: str, columns: list[str] | None = None, since: str | None = None, as_of: str | None = None) -> list[dict]:
         return self.table(table, columns, since, as_of).to_pylist()

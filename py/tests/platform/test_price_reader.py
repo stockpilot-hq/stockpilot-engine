@@ -91,3 +91,11 @@ def test_bars_cover_the_window_asked_for(tmp_path):
     assert {k: [str(b["date"]) for b in v] for k, v in bars.items()} == {MAIN: [D3], SME: [D3]}
 
 
+
+
+def test_the_latest_close_fetches_no_year_file_before_its_window(tmp_path):
+    store = DirReleases(tmp_path)
+    publish_table(store, OUTPUT, [bar(MAIN, "2024-12-30", 90.0, 89.0), bar(MAIN, D3, 102.0, 100.0)])
+    store.reads.clear()
+    assert PriceReader(ModelReader(store)).latest([MAIN])[MAIN]["close"] == 102.0
+    assert sorted(name for _, name in store.reads) == ["prices_raw.2026.parquet", "prices_raw.manifest.json"]

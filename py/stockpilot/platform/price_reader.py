@@ -95,7 +95,7 @@ class PriceReader:
     def latest(self, keys=None, as_of: str | None = None, by: str = "isin", columns: list[str] | None = None) -> dict[str, dict]:
         """{stock: its newest quote on or before `as_of`}: the best series' row of its newest day, its `prev_close` filled by the previous-close
         rule. `keys` None means every stock priced. The newest day of the table when `as_of` is None."""
-        end = as_of or next(iter(reversed(self.model.days(self.TABLE))), None)
+        end = as_of or self.model.newest(self.TABLE)
         if end is None:
             return {}
         since = (date.fromisoformat(end) - timedelta(days=LOOKBACK_DAYS)).isoformat()

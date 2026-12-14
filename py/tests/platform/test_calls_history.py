@@ -89,7 +89,7 @@ def test_two_runs_on_two_days_leave_two_dates_of_calls(tmp_path):
     for day in (DAY1, DAY2):
         publish_table(store, history.CALLS, stock_calls.forecast_rows({"AAA": forecast("AAA", day)}, model))
         publish_table(store, history.CALLS, rank.rank_rows({"AAA": {"as_of": day, "symbol": "AAA", "rank": 1, "of": 1, "score": 0.9}}, model))
-    assert sorted(n for n in store.assets(MODEL_TAG) if n.startswith("calls.")) == [f"calls.{DAY1}.parquet", f"calls.{DAY2}.parquet"]
+    assert sorted(n for n in store.assets(MODEL_TAG) if n.startswith("calls.") and n.endswith(".parquet")) == [f"calls.{DAY1}.parquet", f"calls.{DAY2}.parquet"]
     assert sorted((str(r["date"]), r["kind"]) for r in read_table(store, "calls")) == [(DAY1, "forecast"), (DAY1, "rank"), (DAY2, "forecast"), (DAY2, "rank")]
 
 

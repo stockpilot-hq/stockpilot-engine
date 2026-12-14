@@ -14,7 +14,7 @@ def row(day, who="A", what="x"):
 def test_each_date_is_its_own_file(tmp_path):
     s = DirReleases(tmp_path)
     publish_table(s, OUT, [row("2026-12-03"), row("2026-12-04"), row("2026-12-04", "B")])
-    assert sorted(s.assets(MODEL_TAG)) == ["said.2026-12-03.parquet", "said.2026-12-04.parquet"]
+    assert sorted(n for n in s.assets(MODEL_TAG) if n.endswith(".parquet")) == ["said.2026-12-03.parquet", "said.2026-12-04.parquet"]
     assert [(r["date"].isoformat(), r["who"]) for r in read_table(s, "said")] == [("2026-12-03", "A"), ("2026-12-04", "A"), ("2026-12-04", "B")]
 
 
@@ -30,7 +30,7 @@ def test_a_new_day_touches_no_earlier_file(tmp_path):
     publish_table(s, OUT, [row("2026-12-03")])
     before = s.puts
     publish_table(s, OUT, [row("2026-12-04")])
-    assert s.puts - before == 1
+    assert s.puts - before == 2  # the day's file and the manifest
     assert publish_table(s, OUT, [row("2026-12-04")]).written is False
 
 
