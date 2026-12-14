@@ -1,7 +1,7 @@
 import { type Colour, type HealthPart, Heartbeat, PARTS } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { githubFromEnv } from "../../../adapters/src/github";
-import { checkResults, heartbeats } from "../../drizzle/core";
+import { heartbeats } from "../../drizzle/core";
 import { type Ctx, istText, rawBody } from "../app";
 import { JobOutcome, recordJobResult } from "./jobhealth";
 
@@ -94,25 +94,15 @@ export default function routes(ctx: Ctx) {
 
   app.get("/api/health", ctx.guard.secret, async (c) => {
     const parts = await healthParts(ctx);
-    const checks = (await ctx.db.select().from(checkResults).orderBy(checkResults.checkId)).map(
-      (r) => ({
-        id: r.checkId,
-        ok: r.ok,
-        at: r.at,
-        detail: r.detail,
-      }),
-    );
     const worst = parts.reduce<Colour>(
       (w, p) => (RANK[p.status] > RANK[w] ? p.status : w),
       "green",
     );
-    const overall: Colour = checks.some((k) => !k.ok) ? "red" : worst;
     return c.json({
       at: istText(ctx.now()),
       version: ctx.version,
-      overall,
+      overall: worst,
       parts,
-      checks,
     });
   });
 

@@ -1,4 +1,4 @@
-// Discovery by folder: every `api/src/<area>/` may hold `routes.ts`, `checks.ts` and
+// Discovery by folder: every `api/src/<area>/` may hold `routes.ts` and
 // `migrations/*.sql`. The Worker gets them as a generated static module (a bundle cannot scan
 // folders); Node and the tests scan the same folders live.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,9 +15,7 @@ export function areaNames(root = repoRoot): string[] {
     readdirSync(srcDir(root), { withFileTypes: true })
       .filter((d) => d.isDirectory() && d.name !== "generated")
       .map((d) => d.name)
-      .filter((n) =>
-        ["routes.ts", "checks.ts", "migrations"].some((f) => existsSync(join(srcDir(root), n, f))),
-      )
+      .filter((n) => ["routes.ts", "migrations"].some((f) => existsSync(join(srcDir(root), n, f))))
       // `auth` first whatever its neighbours are called: its guard must be installed before any route reads it.
       .sort((a, b) => (a === "auth" ? -1 : b === "auth" ? 1 : a < b ? -1 : a > b ? 1 : 0))
   );
@@ -45,8 +43,7 @@ export async function loadRegistry(root = repoRoot): Promise<Registry> {
         ? await import(pathToFileURL(join(srcDir(root), name, f)).href)
         : {};
     const r = await load("routes.ts");
-    const c = await load("checks.ts");
-    areas.push({ name, routes: r.default, checks: c.default });
+    areas.push({ name, routes: r.default });
   }
   return { areas, migrations: migrationFiles(root) };
 }
@@ -58,8 +55,7 @@ export function writeGenerated(root = repoRoot, version = "dev"): void {
   const entries = names.map((n, i) => {
     const has = (f: string) => existsSync(join(srcDir(root), n, f));
     if (has("routes.ts")) imports.push(`import r${i} from "../${n}/routes";`);
-    if (has("checks.ts")) imports.push(`import c${i} from "../${n}/checks";`);
-    return `  { name: ${JSON.stringify(n)}, routes: ${has("routes.ts") ? `r${i}` : "undefined"}, checks: ${has("checks.ts") ? `c${i}` : "undefined"} },`;
+    return `  { name: ${JSON.stringify(n)}, routes: ${has("routes.ts") ? `r${i}` : "undefined"} },`;
   });
   const out = join(srcDir(root), "generated");
   mkdirSync(out, { recursive: true });

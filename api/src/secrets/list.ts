@@ -1,4 +1,4 @@
-// The secrets list: every secret the system holds (names only, never values). The test C-127-1
+// The secrets list: every secret the system holds (names only, never values). The tracker test
 // keeps it equal to the `secrets:` block of config/stockpilot.yaml.
 export const SECRET_NAMES = [
   "CLAUDE_CODE_OAUTH_TOKEN",

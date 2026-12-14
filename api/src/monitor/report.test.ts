@@ -2,16 +2,8 @@
 import { expect, it } from "vitest";
 import { makeApp } from "../testkit";
 
-const results = async (signed: Awaited<ReturnType<typeof makeApp>>["signed"]) =>
-  (
-    (await (await signed("POST", "/api/checks/run")).json()) as {
-      results: { id: string; ok: boolean; detail: string }[];
-    }
-  ).results;
-
 it("monitor reports size, reads and writes as the scheduler sends them", async () => {
   const t = await makeApp({ now: () => new Date("2026-11-28T10:00:00+05:30") });
-  expect((await results(t.signed)).find((r) => r.id === "C-119-2")?.ok).toBe(true);
   expect(
     (await t.signed("POST", "/api/monitor", { d1_reads: 1200, d1_writes: 80, build_minutes: 3 }))
       .status,

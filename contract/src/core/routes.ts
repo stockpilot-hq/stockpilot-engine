@@ -11,7 +11,7 @@ import { FlagMap, FlagWrite, FlagWriteResponse } from "./flags";
 import { HealthResponse } from "./health";
 import { Heartbeat, HeartbeatAck } from "./heartbeat";
 import { PingLatest, PingRow } from "./ping";
-import { ChecksRunResponse, WhatsNewList, WhatsNewPost, WhatsNewStored } from "./status";
+import { WhatsNewList, WhatsNewPost, WhatsNewStored } from "./status";
 
 export type Route = {
   method: "GET" | "POST";
@@ -96,13 +96,6 @@ export const routes = {
     auth: "secret",
     request: FlagWrite,
     response: FlagWriteResponse,
-  }),
-  checks_run: route({
-    method: "POST",
-    path: "/api/checks/run",
-    auth: "ingest",
-    request: none,
-    response: ChecksRunResponse,
   }),
   whatsnew_post: route({
     method: "POST",
