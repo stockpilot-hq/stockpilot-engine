@@ -7,9 +7,8 @@ import re
 from collections import Counter
 from datetime import date, timedelta
 
-from stockpilot.jobs.prices_nse import STOCK_SERIES
-
 from .calls_history import NO_VIEW
+from .price_reader import STOCK_SERIES, one_per_day
 from .publish import ModelReader, table_years
 from .screens import _canonical, current_screens
 
@@ -165,7 +164,7 @@ def price_series(store) -> list[str]:
     """The adjusted close of every stock, read as the chart reads it (`stock_chart.adjust`), held to two checks: no daily move over `JUMP_LIMIT`
     that a demerger or rights issue does not explain, and, for a stock Yahoo answered for, no day more than `CROSS_TOLERANCE` from Yahoo's
     adjusted close (against our with-dividend series when the stock paid dividends, else our split-adjusted one)."""
-    from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjust, one_per_day, stocks_by_isin
+    from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjust, stocks_by_isin
 
     reader = ModelReader(store)
     by_isin = actions_by_isin(reader)

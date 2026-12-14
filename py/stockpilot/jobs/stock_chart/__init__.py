@@ -13,7 +13,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from stockpilot.jobs.prices_nse import PRICED_SERIES
+from stockpilot.platform.price_reader import PRICED_SERIES, one_per_day, quote_of
 from stockpilot.jobs.stock_chart.adjust import adjust, adjustment, split_ratio  # noqa: F401  (stock_call and the content check read these here)
 from stockpilot.platform.job import Output, Section
 from stockpilot.platform.publish import is_in
@@ -70,13 +70,6 @@ def _mean(close: list[float], window: int) -> list[float | None]:
             total -= close[i - window]
         out.append(_r(total / window) if i >= window - 1 else None)
     return out
-
-
-def one_per_day(rows: list[dict]) -> list[dict]:
-    """Oldest first, one row a day: the main series wins over trade-for-trade, and those over an SME or BSE group, when a stock has both on a day."""
-    rank = {s: i for i, s in enumerate(PRICED_SERIES)}
-    ordered = sorted((r for r in rows if r["close"] and r["close"] > 0 and r["series"] in rank), key=lambda r: (str(r["date"]), rank[r["series"]]))
-    return [next(g) for _, g in groupby(ordered, key=lambda r: str(r["date"]))]
 
 
 def sector_index_of(industry: str | None) -> str | None:
@@ -275,11 +268,9 @@ def _chart(model) -> dict[str, dict]:
 def head_of(rows: list[dict], names: dict[str, str], symbol: str) -> dict:
     """One stock's head from its `prices_raw` rows: the newest day's close, the close before it and the share of the day's
     volume taken for delivery (None when the exchange's file gave none: never a zero)."""
-    days = one_per_day(rows)
-    last = days[-1]
-    prev = last["prev_close"] or (days[-2]["close"] if len(days) > 1 else None)
+    last = quote_of(one_per_day(rows))
     return {"as_of": str(last["date"]), "symbol": symbol, "name": names.get(last["isin"]) or symbol, "isin": last["isin"], "exchange": last.get("exchange") or "NSE",
-            "close": last["close"], "prev_close": prev, "delivery_pct": last["delivery_pct"]}
+            "close": last["close"], "prev_close": last["prev_close"], "delivery_pct": last["delivery_pct"]}
 
 
 def _head(model) -> dict[str, dict]:

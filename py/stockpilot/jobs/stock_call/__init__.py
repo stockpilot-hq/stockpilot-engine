@@ -12,7 +12,8 @@ import pyarrow.compute as pc
 
 import json
 
-from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjustment, identity_by_symbol, one_per_day, stocks_by_symbol
+from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjustment, identity_by_symbol, stocks_by_symbol
+from stockpilot.platform.price_reader import one_per_day
 from stockpilot.platform.calls_history import MODEL_VERSION, place, row
 from stockpilot.platform.job import Output, Section
 

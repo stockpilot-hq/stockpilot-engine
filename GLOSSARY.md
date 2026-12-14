@@ -209,6 +209,10 @@ _Avoid_: silver, feature store
 What a screen reads: one envelope per key (`market`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; served by `GET /api/payload/:key` with an ETag (ADR 0013, ADR 0019).
 _Avoid_: gold, view
 
+**Price reader**:
+The one in-process module (`py/stockpilot/platform/price_reader.py`) that works out a stock's price on a day from the `prices_raw` **Model table**, with two answers: daily bars over a window, and the latest close with the previous close. Its rules: the best series wins, one row per stock per day; an empty exchange previous close is the previous trading day's close; it sizes its own read window. SME and BSE-only stocks are priced like any other.
+_Avoid_: price helper, quote service
+
 **Stock shard**:
 The screen `stock-NN` (`stock-NNN` from shard 100) that holds every section of the stocks whose symbol hashes to that number (crc32 modulo 192), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
 _Avoid_: stock bundle, chunk

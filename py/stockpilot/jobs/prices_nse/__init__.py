@@ -12,6 +12,7 @@ from datetime import date, datetime
 
 from stockpilot.platform.aliases import alias_table, with_isin
 from stockpilot.platform.job import Extra, Item, Output, Policy, Source, Window
+from stockpilot.platform.price_reader import BSE_GROUPS, STOCK_SERIES
 
 ARCHIVES = "https://nsearchives.nseindia.com"
 NEW_FORMAT_FROM = date(2024, 7, 8)  # the first day NSE publishes the UDiFF bhavcopy; every earlier day is the old format
@@ -20,11 +21,6 @@ FIRST_DAY = "1994-11-03"  # the exchange's first trading day: a first run with n
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 BAD_ROW_SHARE = 0.001  # old files carry a few bad prints; the run fails only when more than this share of rows breaks an order check
 UNMAPPED_MAX_SHARE = 0.02  # a run fails when more than this share of its rows has no ISIN (#435)
-STOCK_SERIES = ("EQ", "BE")  # rolling and trade-for-trade segments, best first; SME, bonds and gold bonds are other things
-SME_SERIES = ("SM", "ST", "SZ")  # NSE Emerge, in NSE's own bhavcopy
-BSE_GROUPS = ("A", "B", "T", "X", "XT", "Z", "ZP", "P", "R", "TS", "M", "MT", "MS")  # BSE's stock groups (not bonds, funds or government securities); M, MT and MS are its SME platform
-BSE_SME_GROUPS = ("M", "MT", "MS")
-PRICED_SERIES = STOCK_SERIES + SME_SERIES + BSE_GROUPS  # every series a chart, call or rank may use, best first: one row a day per stock is the first of these it has
 BSE_URL = "https://www.bseindia.com/download/BhavCopy/Equity"
 BSE_UDIFF_FROM = date(2024, 7, 8)  # the first day BSE publishes the UDiFF file; every earlier day is the legacy zip
 BSE_FIRST_DAY = "2006-03-01"  # the earliest day the recordings show BSE answering with a file (earlier days are the stub page)

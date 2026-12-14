@@ -60,3 +60,15 @@ def test_keeps_only_ten_each_side_and_names_come_from_the_master_list():
 
 def test_no_prices_is_empty():
     assert movers.build_section([], {}) == {"as_of": None, "floor_cr": 1, "gainers": [], "losers": [], "unnamed": 0}
+
+
+def test_an_sme_stock_and_a_bse_only_stock_above_the_floor_are_listed_like_any_other():
+    prices = [row("MAIN", 110.0, 100.0), row("SMECO", 120.0, 100.0, series="SM"), row("ONLYBSE", 90.0, 100.0, series="X"),
+              row("THINSME", 150.0, 100.0, series="SM", turnover=9_999_999.0)]
+    body = movers.build_section(prices, {})
+    assert [m["symbol"] for m in body["gainers"]] == ["SMECO", "MAIN"] and [m["symbol"] for m in body["losers"]] == ["ONLYBSE"]
+
+
+def test_a_stock_with_no_previous_close_moves_from_the_previous_days_close():
+    prices = [row("FRESH", 100.0, 100.0, date="2026-12-02"), row("FRESH", 110.0, None)]
+    assert [(m["symbol"], m["change_pct"]) for m in movers.build_section(prices, {})["gainers"]] == [("FRESH", 10.0)]
