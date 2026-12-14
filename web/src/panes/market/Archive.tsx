@@ -9,6 +9,7 @@ import {
   newsDayOverlayName,
 } from "@stockpilot/contract";
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { overlayKey } from "../../panekit/keys";
 import { readOverlay } from "../../panekit/overlay";
 import { archiveCutoff, searchStories } from "./newsview";
 
@@ -24,7 +25,7 @@ export function useArchive(
   query: string,
 ): { pending: boolean; days: ArchiveDay[] } {
   const daysQ = useQuery({
-    queryKey: ["overlay", NEWS_DAYS_OVERLAY],
+    queryKey: overlayKey(NEWS_DAYS_OVERLAY),
     queryFn: () => readOverlay(NEWS_DAYS_OVERLAY, NewsDays),
     staleTime: KEEP_MS,
     retry: false,
@@ -35,7 +36,7 @@ export function useArchive(
     .slice(0, MAX_DAYS);
   const reads = useQueries({
     queries: days.map((d) => ({
-      queryKey: ["overlay", newsDayOverlayName(d.day)],
+      queryKey: overlayKey(newsDayOverlayName(d.day)),
       queryFn: () => readOverlay(newsDayOverlayName(d.day), NewsDay),
       staleTime: KEEP_MS,
       retry: false,

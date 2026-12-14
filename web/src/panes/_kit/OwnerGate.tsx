@@ -3,8 +3,9 @@
 import type { OwnerData, StockListRow } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ownerDataKey } from "../../panekit/keys";
 import { useWords } from "../../words";
-import { OWNER_KEY, useOwnerData } from "./ownerData";
+import { useOwnerData } from "./ownerData";
 import { watch } from "./watch";
 
 export function OwnerGate({
@@ -28,7 +29,7 @@ export function OwnerGate({
     watch.load(
       q.data,
       list,
-      () => void qc.invalidateQueries({ queryKey: OWNER_KEY }),
+      () => void qc.invalidateQueries({ queryKey: ownerDataKey }),
       say.current("watchlist.saveFailed"),
     );
     setStored(true);

@@ -2,8 +2,9 @@
 // (`marks_seen` in the owner-data call). Opening a stock, or "mark all seen", records the newest run seen and refreshes the owner data.
 import { type MarkChange, type MarksSeen, newestRun, unseenMarks } from "@stockpilot/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ownerDataKey } from "../../panekit/keys";
 import { readScreenFor } from "../../panekit/readScreen";
-import { OWNER_KEY, useOwnerData } from "../_kit/ownerData";
+import { useOwnerData } from "../_kit/ownerData";
 
 export type MarkStock = { isin: string; symbol: string; name: string; marks: MarkChange[] };
 
@@ -50,7 +51,7 @@ export function useMarkSeen() {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: OWNER_KEY }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ownerDataKey }),
   });
   return {
     stock: (isin: string, items: readonly MarkChange[]) => {

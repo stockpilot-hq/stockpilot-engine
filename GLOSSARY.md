@@ -209,6 +209,10 @@ _Avoid_: silver, feature store
 What a screen reads: one envelope per key (`market`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; served by `GET /api/payload/:key` with an ETag (ADR 0013, ADR 0019).
 _Avoid_: gold, view
 
+**Screen reading**:
+The web kit's one way to read a Screen payload or a route: a hook by screen name, a hook by route and one to refresh either, each giving the data with its state (loading, updating, stale or failed). It owns every cache key, so readers of one screen share one request and one refresh updates them all; a failed refresh keeps the last answer and shows stale.
+_Avoid_: pane query, fetch hook
+
 **Price reader**:
 The one in-process module (`py/stockpilot/platform/price_reader.py`) that works out a stock's price on a day from the `prices_raw` **Model table**, with two answers: daily bars over a window, and the latest close with the previous close. Its rules: the best series wins, one row per stock per day; an empty exchange previous close is the previous trading day's close; it sizes its own read window. SME and BSE-only stocks are priced like any other.
 _Avoid_: price helper, quote service

@@ -3,15 +3,14 @@
 import { OWNER_DATA_PATH, OwnerData } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
 import { fetchPane } from "../../panekit/fetchPane";
-
-export const OWNER_KEY = ["owner-data"] as const;
+import { ownerDataKey } from "../../panekit/keys";
 
 export const readOwnerData = async (): Promise<OwnerData> =>
   OwnerData.parse((await fetchPane<unknown>(OWNER_DATA_PATH)).data);
 
 export const useOwnerData = () =>
   useQuery({
-    queryKey: OWNER_KEY,
+    queryKey: ownerDataKey,
     queryFn: readOwnerData,
     retry: 1,
     retryDelay: 300,

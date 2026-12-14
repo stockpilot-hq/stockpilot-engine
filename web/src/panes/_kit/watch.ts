@@ -2,8 +2,9 @@
 import { type OwnerData, type StockListRow, stockIndex } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
+import { ownerDataKey } from "../../panekit/keys";
 import { useWords } from "../../words";
-import { OWNER_KEY, useOwnerData } from "./ownerData";
+import { useOwnerData } from "./ownerData";
 
 type S = {
   star: Set<string>;
@@ -156,7 +157,7 @@ export function useStarsLoaded() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: load once; the words only matter if the read fails
   useEffect(() => {
     if (q.data && !s.loaded)
-      watch.load(q.data, [], () => void qc.invalidateQueries({ queryKey: OWNER_KEY }));
+      watch.load(q.data, [], () => void qc.invalidateQueries({ queryKey: ownerDataKey }));
   }, [q.data]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: say it once per failure
   useEffect(() => {

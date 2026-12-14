@@ -1,6 +1,6 @@
 # Wiring a pane to real data (see `panes/watchlist/index.tsx`)
 
-1. Read a stored screen: `<Pane<TodayScreen> screen="today" …>` from `web/src/panekit` (`readScreen`, ADR 0020); the answer is checked against `SCREENS` in `contract/src/screens/screens.ts`. A screen that depends on the owner (stars, holdings) wraps its body in `OwnerGate` (`panes/_kit`), which adds the one owner-data call and joins it to the screen by ISIN. Any other route reads through `route={screenRoutes.x}`.
+1. Read a stored screen: `<Pane<TodayScreen> screen="today" …>` from `web/src/panekit` (`readScreen`, ADR 0020); the answer is checked against `SCREENS` in `contract/src/screens/screens.ts`. A screen that depends on the owner (stars, holdings) wraps its body in `OwnerGate` (`panes/_kit`), which adds the one owner-data call and joins it to the screen by ISIN. Any other route reads through `route={screenRoutes.x}`. Outside a `Pane`, read with `useScreen`, `useRoute` and `useRefresh` (Screen reading, `panekit/screenReading.ts`); never write a cache key.
 2. Give `updatedAt` (the screen's IST time; for a day-only `as_of`, pass `${day}T15:30:00+05:30`) and `windowHours`; the chip turns amber past the window. Never invent a time.
 3. `Pane` draws loading, empty (`isEmpty`), stale (last answer kept, refresh failed), failed (with Try again) and the calm "updating" state. Do not hand-roll these.
 4. Every number gets its plain sentence: use the shared formatters in `web/src/format.ts` (`money`, `lakh`, `pct`).

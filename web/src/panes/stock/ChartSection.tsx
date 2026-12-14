@@ -1,12 +1,10 @@
 // The price chart with the call's levels and our own buys and sells.
 import {
-  routePath,
   type StockCall,
   type StockChart as StockChartBody,
   screenRoutes,
   type TradesResponse,
 } from "@stockpilot/contract";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
   type ChartExtras,
@@ -17,9 +15,9 @@ import {
 import { callFromCall, type Ohlc, withLatestClose } from "../../charts/series";
 import { money, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
-import { fetchPane } from "../../panekit/fetchPane";
 import { fill } from "../../panekit/freshness";
 import { usePrices } from "../../panekit/overlay";
+import { useRoute } from "../../panekit/screenReading";
 import { useWords } from "../../words";
 import { type YearView, yearView } from "./figures";
 import { noForecastReason } from "./noForecast";
@@ -37,20 +35,6 @@ export function barsOfChart(c: Omit<StockChartBody, "as_of">): Ohlc[] {
       volume: c.v[i] ?? 0,
     };
   });
-}
-
-/** An owner-data read (trades) through the same cache key the <Pane> uses, so a second reader costs no second request. */
-function useOwnerRead<T>(route: (typeof screenRoutes)[keyof typeof screenRoutes]) {
-  const qc = useQueryClient();
-  const path = routePath(route);
-  return useQuery({
-    queryKey: ["pane", path],
-    queryFn: async () => {
-      const got = await fetchPane<T>(path, qc.getQueryData(["pane", path]));
-      return { ...got, data: route.response.parse(got.data) as T };
-    },
-    retry: false,
-  }).data?.data;
 }
 
 /** Our buys and sells of this stock, for the chart's markers: sell-side rows and buy-side rows only. */
@@ -104,7 +88,7 @@ function ChartBody({
   /** The one line said under the chart when no cone is drawn. */
   whyNoForecast: string;
 }) {
-  const tr = useOwnerRead<TradesResponse>(screenRoutes.stockTrades);
+  const tr = useRoute<TradesResponse>(screenRoutes.stockTrades).data;
   const prices = usePrices();
   const latest = prices?.prices[symbol];
   const bars = useMemo(

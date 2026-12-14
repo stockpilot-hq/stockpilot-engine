@@ -1,9 +1,10 @@
 // The plan card (owner only, behind the portfolio "plan" switch): what we own by asset class against the target mix.
 // It draws the `mix` of the Holdings screen's one read (GET /api/portfolio/overview); the father's answer has none.
 import { isBannered, type PlanMix, screenRoutes } from "@stockpilot/contract";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useFlags } from "../../panekit/Banner";
+import { useRefresh } from "../../panekit/screenReading";
 import { useWords } from "../../words";
 
 const CLASSES = ["stocks", "equity_funds", "debt_funds", "gold", "foreign", "other_funds"];
@@ -12,7 +13,7 @@ const fill = (s: string, v: Record<string, string | number>) =>
 
 function Mix({ mix }: { mix: PlanMix }) {
   const t = useWords();
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState<Record<string, number>>({});
   const rows = mix.rows;
@@ -30,7 +31,7 @@ function Mix({ mix }: { mix: PlanMix }) {
     },
     onSuccess: () => {
       setEdit(false);
-      return qc.invalidateQueries({ queryKey: ["pane", screenRoutes.overview.path] });
+      return refresh({ route: screenRoutes.overview });
     },
   });
   return (

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { z } from "zod";
 import { freshOverlay } from "./crossing";
 import { fetchPane, type PaneFetcher, PaneHttpError } from "./fetchPane";
+import { overlayKey } from "./keys";
 
 /** The overlay `name`, checked against `schema`; null while nothing is written. Any other failure throws. */
 export async function readOverlay<S extends z.ZodType>(
@@ -29,7 +30,7 @@ export const OVERLAY_POLL_MS = 60_000;
 /** The overlay `name`, kept fresh while the screen is open. `undefined` until read; `null` when none is written. */
 export function useOverlay<S extends z.ZodType>(name: string, schema: S, pollMs = OVERLAY_POLL_MS) {
   return useQuery({
-    queryKey: ["overlay", name],
+    queryKey: overlayKey(name),
     queryFn: () => readOverlay(name, schema),
     refetchInterval: pollMs,
     staleTime: pollMs / 2,
