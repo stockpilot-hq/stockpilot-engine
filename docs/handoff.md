@@ -2,16 +2,17 @@
 
 The current state, for the next session. Overwrite this file when you finish work; don't add dated docs.
 
-## Queue (owner, 11 Dec 2026)
+## Queue (owner, 14 Dec 2026)
 
 Specs run one at a time, in this order:
 
-1. #564 v4.3 Reliable sources: one outbound call, an adapter per source, health per source (tickets #568 to #577).
-2. #565 v4.4 One forecast: a code-driven score for every liquid stock, Ideas as its top 25, an honest replay and a live scorer (#578 to #587). It builds on #574 (price reader).
-3. #566 v4.5 Web: words that format, one live price, one market clock (#588 to #590).
-4. #567 v4.6 Web: one screen-reading module, one list-row adapter (#591, #592).
+1. #594 v4.2.1 Clean base and KV budget: fast content out of the stock shards, one write door for KV, Job health in the database, dead code and tables deleted, owner marks. Production KV writes passed the free 1,000 a day on 7 Dec.
+2. #564 v4.3 Reliable sources: one outbound call, an adapter per source, health per source (tickets #568 to #577, plus #595 fast tests and #596 one runner).
+3. #565 v4.4 One forecast: a code-driven score for every liquid stock, Ideas as its top 25, an honest replay and a live scorer (#578 to #587). It builds on #574 (price reader), #597 (the stock panel) and #598 (read each table once a run).
+4. #566 v4.5 Web: words that format, one live price, one market clock (#588 to #590).
+5. #567 v4.6 Web: one screen-reading module, one list-row adapter (#591, #592, #599 to #601).
 
-Next step: `/implement-spec 564` in a cloud session.
+Next step: `/to-tickets 594`, then `/implement-spec 594` in a cloud session, one implementer subagent at a time.
 
 ## Notes
 
