@@ -1,5 +1,5 @@
-// Every cache key of the screen-reading module, in one shape: `[kind, ...parts]`. Only `screenReading.ts` and the readers of the
-// owner-data call and overlays name them; nothing else writes a key, so a typo cannot make a silent second request.
+// Every cache key of the screen-reading module, in one shape: `[kind, ...parts]`. Only this file writes a key (a reader names one
+// through these); nothing else writes a key, so a typo cannot make a silent second request.
 import type { AnyScreenName } from "@stockpilot/contract";
 
 /** A stored screen read for its pane: shared by every reader of the screen. */
@@ -11,6 +11,11 @@ export const runKey = (name: AnyScreenName, run: string) => ["screen", name, run
 export const ownerDataKey = ["owner-data"] as const;
 export const overlayKey = (name: string) => ["overlay", name] as const;
 export const flagsKey = ["flags"] as const;
+/** One Admin read: the overview, the state, the limits card, the monitor. */
+export const adminKey = (part: "overview" | "state" | "limits" | "monitor") =>
+  ["admin", part] as const;
+export const feedbackKey = ["feedback"] as const;
+export const syncKey = ["sync"] as const;
 
 /** The persisted-cache rule: screen and route reads are saved for the next open; nothing else is. */
 export const isPersistedKey = (key: readonly unknown[]) => key[0] === "pane";

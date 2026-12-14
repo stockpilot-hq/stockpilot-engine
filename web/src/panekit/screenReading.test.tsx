@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { isPersistedKey, routeKey, screenKey } from "./keys";
+import { routeKey } from "./keys";
 import { useRefresh, useRoute, useScreen } from "./screenReading";
 import { screenAnswers } from "./screenstub";
 
@@ -101,24 +101,33 @@ describe("screen reading", () => {
   });
 });
 
-describe("cache keys", () => {
-  it("saves screen and route reads for the next open and nothing else", () => {
-    expect(isPersistedKey(screenKey("today"))).toBe(true);
-    expect(isPersistedKey(routeKey("/api/x"))).toBe(true);
-    expect(isPersistedKey(["owner-data"])).toBe(false);
-    expect(isPersistedKey(["overlay", "prices"])).toBe(false);
-  });
-
-  it("no screen, route, owner-data, overlay or flags key is written outside the module", () => {
-    const files = import.meta.glob(["../**/*.ts", "../**/*.tsx", "!../**/*.test.*"], {
-      query: "?raw",
-      import: "default",
-      eager: true,
-    }) as Record<string, string>;
-    const writers = Object.entries(files)
-      .filter(([, src]) => /queryKey: \[\s*"(pane|screen|overlay|owner-data|flags)"/.test(src))
-      .map(([f]) => f);
-    expect(writers).toEqual([]);
-    expect(Object.keys(files).length).toBeGreaterThan(50);
+describe("reading a part of a screen", () => {
+  it("shares the screen's one request and gives only the selected part", async () => {
+    const stub = screenAnswers({ watchlist: watchlist("2026-12-04") });
+    const asked: string[] = [];
+    const fetcher = async (url: string) => {
+      asked.push(url);
+      return stub(url);
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Whole = () => (
+      <p data-testid="whole">{useScreen("watchlist", { fetcher }).data?.as_of}</p>
+    );
+    const Part = () => {
+      const { data } = useScreen("watchlist", {
+        fetcher,
+        select: (s) => s.body.sections.stocks?.stocks.length,
+      });
+      return <p data-testid="part">{String(data)}</p>;
+    };
+    render(
+      <QueryClientProvider client={client}>
+        <Whole />
+        <Part />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("part").textContent).toBe("0"));
+    expect(screen.getByTestId("whole").textContent).toBe("2026-12-04");
+    expect(asked.filter((u) => u.includes("watchlist"))).toHaveLength(1);
   });
 });

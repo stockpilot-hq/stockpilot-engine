@@ -28,6 +28,9 @@ export type ReadOptions = {
   enabled?: boolean;
 };
 
+/** Read only a part of the answer: the request and the cache are the whole one's. */
+export type ReadSelect<T, U> = ReadOptions & { select?: (data: T) => U };
+
 /** What a refresh names: a screen, or a route (with the params that fill its path). */
 export type ReadTarget =
   | { screen: AnyScreenName }
@@ -48,7 +51,7 @@ function stateOf(q: { data: unknown; error: unknown; isError: boolean }): Readin
 const retryOnce = (n: number, err: unknown) => !(err instanceof PaneUpdating) && n < 1;
 
 /** Read a screen or a route by its target: the one reader `useScreen`, `useRoute` and `Pane` all draw from. */
-export function useReading<T>(target: ReadTarget, opts: ReadOptions = {}): Reading<T> {
+export function useReading<T, U = T>(target: ReadTarget, opts: ReadSelect<T, U> = {}): Reading<U> {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: keyOf(target),
@@ -63,7 +66,7 @@ export function useReading<T>(target: ReadTarget, opts: ReadOptions = {}): Readi
         ? got
         : { ...got, data: (route.response as z.ZodType).parse(got.data) as T };
     },
-    select: (held) => held.data,
+    select: (held) => (opts.select ? opts.select(held.data) : (held.data as unknown as U)),
     retry: retryOnce,
     retryDelay: 300,
     refetchInterval: opts.refetchMs,
@@ -73,8 +76,10 @@ export function useReading<T>(target: ReadTarget, opts: ReadOptions = {}): Readi
 }
 
 /** The screen `name` as this owner draws it, with its state. */
-export const useScreen = <N extends AnyScreenName>(name: N, opts?: ReadOptions) =>
-  useReading<ScreenOf<N>>({ screen: name }, opts);
+export const useScreen = <N extends AnyScreenName, U = ScreenOf<N>>(
+  name: N,
+  opts?: ReadSelect<ScreenOf<N>, U>,
+) => useReading<ScreenOf<N>, U>({ screen: name }, opts);
 
 /** A route's answer, with its state. Given a contract route the answer is checked against it; a bare path is taken as it comes. */
 export const useRoute = <T>(
