@@ -10,15 +10,15 @@ Done: #594 v4.2.1 Clean base. Superseded on 15 Dec: #613, #564, #566, #565 (thei
 
 ### #640 v4.3 Budget and sources (account 1)
 
-1. Run `/to-tickets #640` against the code as it is then, with blocking edges into #641 where its Implementation Decisions name them. The owner pre-approves a breakdown that follows the spec: check the skill's three questions yourself.
+1. Do the spec's **Before the first ticket** steps. Its 19 tickets (#643–#661) are cut, with native blocking edges.
 2. Run `/implement-spec #640`, one implementer subagent at a time; merge to `main` at each phase boundary the spec names.
 3. When the deploy check passes after the last merge, close the spec and overwrite this section.
 
 ### #641 v4.4 Web and forecast (account 2)
 
-1. Run `/to-tickets #641` as above; its live-price, Forecast and dated-fundamentals tickets are blocked by tickets of #640.
+1. Do the spec's **Before the first ticket** steps, including the real-data check. Its 25 tickets (#662–#686) are cut; #671, #676 and #678 are blocked by tickets of #640.
 2. Run `/implement-spec #641`, one implementer subagent at a time; web and Replay tickets first.
-3. Real price history is in the raw store's `history-prices` release; the loader ticket brings it local. A ticket that needs real data it cannot find stops and reports; it never measures on the made-up seed.
+3. Real history comes from the `model` and `history-prices` releases and `data/nifty50_tri.csv`; #672 brings the releases local. A ticket that needs real data it cannot find stops and reports; it never measures on the made-up seed.
 4. When the deploy check passes after the last merge, close the spec and overwrite this section.
 
 ## Pending owner actions (from #594)
