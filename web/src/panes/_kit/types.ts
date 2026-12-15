@@ -18,11 +18,11 @@ export type StockView = {
   price: number | null;
   prev: number | null;
   priceOn: string | null;
-  /** The IST time of the live quote the price is, when it is one (else it is a close of `priceOn`). Set by `withPricesNow`. */
+  /** The IST time of the live quote the price is, when it is one (else it is a close of `priceOn`). Set by Live price (`useLiveRows`). */
   priceAt?: string;
   /** The prices at which our view moves up or down a step; absent or null when the call has none. */
   levels?: Levels | null;
-  /** The level the live price has reached, or null (the yellow mark). Set by `withPricesNow`. */
+  /** The level the live price has reached, or null (the yellow mark). Set by Live price (`useLiveRows`). */
   crossing?: Crossing | null;
   /** The share of the price day's volume taken for delivery (percent); null when we hold none. */
   delivery?: number | null;

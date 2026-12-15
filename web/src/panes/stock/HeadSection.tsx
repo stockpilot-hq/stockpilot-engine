@@ -2,8 +2,7 @@
 // The watch star and its two siblings sit under it.
 
 import { ownerLens, shownCall } from "@stockpilot/contract";
-import { dayMove } from "../../format";
-import { Bannered, crossing, priceNow, usePrices } from "../../panekit";
+import { Bannered, type Levels, useLivePrice } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useT, v } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";
@@ -101,10 +100,48 @@ function VerdictChip({
   );
 }
 
+/** The price and the day's move beside the name: the stock's Live price. */
+function HeadPrice({ symbol, levels }: { symbol: string; levels: Levels | null }) {
+  const t = useT();
+  const live = useLivePrice(symbol, levels);
+  if (!live) return null;
+  return (
+    <span className="sk-pq">
+      <span className="sk-price num">{t("fig.money", { v: v.money(live.price) })}</span>
+      {live.move === null ? null : (
+        <span className={`sk-pmv num ${live.move >= 0 ? "up" : "dn"}`}>
+          {t("fig.signedPct", { v: v.signedPct(live.move) })}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Under the call: whether the price is live or the close, with its time, and the crossing mark. */
+function HeadPriceNote({ symbol, levels }: { symbol: string; levels: Levels | null }) {
+  const t = useT();
+  const live = useLivePrice(symbol, levels);
+  if (!live) return null;
+  return (
+    <>
+      <p className="sk-pl">
+        {live.at
+          ? t("stock.d.priceLive", { time: v.time(live.at) })
+          : t("stock.d.priceOn", { day: v.day(live.asOf) })}
+      </p>
+      {live.crossing ? (
+        <p className="sk-pl">
+          <CrossingDot />
+          <CrossingNote c={live.crossing} />
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 function Head({ symbol }: { symbol: string }) {
   const t = useT();
   const lang = getLang();
-  const prices = usePrices();
   return (
     <Section
       bare
@@ -124,9 +161,6 @@ function Head({ symbol }: { symbol: string }) {
           );
         const call = e.call && shownCall({ verdict: e.call.verdict }).hasView ? e.call : null;
         const line = callLine(e, lang, t("stock.nv.head"));
-        const now = priceNow(h, symbol, prices);
-        const day = dayMove(now.close, now.prev_close);
-        const crossed = crossing(now, e.call);
         return (
           <>
             <header className="sk-ph">
@@ -135,14 +169,7 @@ function Head({ symbol }: { symbol: string }) {
                 <Role symbol={h.symbol} isin={h.isin} />
                 <span className="sk-sx">{[h.symbol, h.exchange].join(" · ")}</span>
                 <span className="sk-sp" />
-                <span className="sk-pq">
-                  <span className="sk-price num">{t("fig.money", { v: v.money(now.close) })}</span>
-                  {day === null ? null : (
-                    <span className={`sk-pmv num ${day >= 0 ? "up" : "dn"}`}>
-                      {t("fig.signedPct", { v: v.signedPct(day) })}
-                    </span>
-                  )}
-                </span>
+                <HeadPrice symbol={symbol} levels={e.call ?? null} />
               </div>
               <div className="sk-ph2">
                 <VerdictChip symbol={symbol} isin={h.isin} verdict={call?.verdict ?? null} />
@@ -152,17 +179,7 @@ function Head({ symbol }: { symbol: string }) {
                   </span>
                 ) : null}
               </div>
-              <p className="sk-pl">
-                {"at" in now && now.at
-                  ? t("stock.d.priceLive", { time: v.time(now.at) })
-                  : t("stock.d.priceOn", { day: v.day(now.as_of) })}
-              </p>
-              {crossed ? (
-                <p className="sk-pl">
-                  <CrossingDot />
-                  <CrossingNote c={crossed} />
-                </p>
-              ) : null}
+              <HeadPriceNote symbol={symbol} levels={e.call ?? null} />
             </header>
             <Actions symbol={h.symbol} name={h.name} isin={h.isin} />
           </>

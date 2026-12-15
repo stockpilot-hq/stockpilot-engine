@@ -1,5 +1,5 @@
 // The list row: every screen's stock rows come from here, so one stock reads the same everywhere. One adapter takes any contract stock shape
-// (the shared list's row, a Today call, an idea, a news quote) and returns the row the kit draws, its call word the Shown call's.
+// (the shared list's row, a Today call, an idea, a stock known by name) and returns the row the kit draws, its call word the Shown call's.
 import {
   type IdeaCandidate,
   listChange,
@@ -12,9 +12,6 @@ import {
 } from "@stockpilot/contract";
 import type { StockView } from "./types";
 
-/** The last close the news section carries for a stock the shared list does not hold. */
-export type NewsQuote = { close: number; prev_close: number | null; as_of: string };
-
 /** The contract stock shapes a list draws. */
 export type ListShape =
   /** A row of the shared stock list; `rule` is the portfolio rule's word where one acts on the stock (`ruleCalls`). */
@@ -23,8 +20,8 @@ export type ListShape =
   | { kind: "call"; call: TodayCall | TodayListed }
   /** An Ideas candidate at its `place` among the ideas shown (from 1), priced on the ranking's day `asOf`: it has no call. */
   | { kind: "idea"; idea: IdeaCandidate; place: number; asOf: string | null }
-  /** A stock known by name alone (a watched stock the screen holds no row for), with the news section's last close where it has one. */
-  | { kind: "quote"; symbol: string; name: string; quote?: NewsQuote | null };
+  /** A stock known by name alone (a watched stock the screen holds no row for): its price comes from Live price. */
+  | { kind: "named"; symbol: string; name: string };
 
 const BARE = {
   sector: "",
@@ -103,17 +100,7 @@ export function listRow(shape: ListShape): StockView {
         priceOn: shape.asOf,
       };
     }
-    case "quote": {
-      const q = shape.quote;
-      return {
-        ...BARE,
-        id: shape.symbol,
-        symbol: shape.symbol,
-        name: shape.name,
-        price: q?.close ?? null,
-        prev: q?.prev_close ?? null,
-        priceOn: q?.as_of ?? null,
-      };
-    }
+    case "named":
+      return { ...BARE, id: shape.symbol, symbol: shape.symbol, name: shape.name };
   }
 }
