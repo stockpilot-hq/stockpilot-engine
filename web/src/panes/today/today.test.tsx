@@ -185,50 +185,6 @@ describe("Today", () => {
     for (const c of chips) expect(c).not.toMatch(/\D0$/);
   });
 
-  it("raises a stock whose two views disagree in its own group, marked, and leaves the headline alone", async () => {
-    const two = { on: "2026-11-27", call: "buy" as const, chance_pct: 66, two_views: true };
-    const stocks = [
-      ...(base.body.sections.stocks?.stocks ?? []),
-      stockListRow("EEE", {
-        price: 250.5,
-        prev_close: 245,
-        call_on: DAY,
-        verdict: "Weak",
-        chance: 0.3,
-        model_view: two,
-      }),
-    ];
-    const watching = {
-      ...mine,
-      watch: [
-        ...mine.watch,
-        {
-          id: "EEE",
-          kind: "stock",
-          name: null,
-          isin: "INE000EEE000",
-          added_at: "2026-11-02T10:00:00+05:30",
-        },
-      ],
-    };
-    show(todayScreen({ ...base.body.sections, stocks: { as_of: "2026-11-27", stocks } }), watching);
-    await waitFor(() => expect(screen.getByText("EEE Mills")).toBeTruthy());
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Sell AAA. Trim BBB. Consider buying CCC.",
-    );
-    const heads = [...document.querySelectorAll(".lgh b")].map((b) => b.textContent);
-    expect(heads).toEqual(["Sell", "Trim", "Buy", "Two views"]);
-    expect(document.body.textContent).toContain(
-      "Our model says buy (66 in 100); our numbers say Weak.",
-    );
-    // the one line under the row says it, in plain words: no pill, no second line
-    const lines = [...document.querySelectorAll(".lline")].map((e) => e.textContent ?? "");
-    expect(lines.filter((l) => l.startsWith("Two views"))).toHaveLength(1);
-    expect(document.querySelectorAll('[data-testid="stock-row"] .lline')).toHaveLength(
-      document.querySelectorAll(".lline").length,
-    );
-  });
-
   describe("groups and folding", () => {
     // AAA breaks its stop (Sell); K1..K7 are held and quiet (Keep); CCC is a Buy; W1..W7 are watched and short of a buy.
     const keepers = ["K1", "K2", "K3", "K4", "K5", "K6", "K7"];

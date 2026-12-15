@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { AnalyseStored } from "../analyse/analyse";
 import { IsoDate, IstTime } from "../core/time";
 import type { StockScreenName } from "../keys/keys";
 import { MarksSeen } from "../marks/marks";
@@ -16,11 +15,11 @@ import {
   StockFacts,
   StockFilings,
   StockHead,
-  StockModelView,
   StockNews,
   StockNumbers,
   StockPromoters,
   StockRank,
+  StockReasons,
   StockResults,
   StockShardCall,
   StockShardHead,
@@ -76,7 +75,7 @@ export const StockEntry = z.object({
   filings: StockFilings.optional(),
   promoters: StockPromoters.optional(),
   valuation: StockValuation.optional(),
-  view: StockModelView.optional(),
+  reasons: StockReasons.optional(),
 });
 export type StockEntry = z.infer<typeof StockEntry>;
 
@@ -152,10 +151,6 @@ export const OVERLAY_SHAPES = {
   news_latest: NewsLatest,
   calls: CallsOverlay,
 } as const satisfies Record<string, z.ZodType>;
-
-/** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run stored. The stock pane reads it from here and nowhere else (#448). */
-export const AnalyseOverlay = AnalyseStored;
-export type AnalyseOverlay = AnalyseStored;
 
 /** The run pointer: the newest publish, and per screen the run whose address holds its content now. A publish writes only the screens that
  *  changed (#502), so an unchanged one stays where an older run put it; a pointer without the list (before #502) holds every screen at `run`. */

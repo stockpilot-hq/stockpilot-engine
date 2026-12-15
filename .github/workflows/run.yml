@@ -7,8 +7,8 @@
 # from any branch; the `models` environment (the model token) is main only, so a dry run from another branch makes no model calls.
 # The one workflow every Job starts from (ADR 0026 B2): `jobs` is a Job or group named in config/jobs.json, and the platform refuses
 # a name that is not there. A Job that needs the model token (its `environment` in the registry) runs in the protected `models`
-# environment, main only. The Analyse button and the Documents upload dispatch it too, with `subject`. Jobs that read nothing
-# through the platform (Analyse, Documents) skip the fetch legs. The summary goes through the signed door when the key is set.
+# environment, main only. The Documents upload dispatches it too, with `subject`. Jobs that read nothing
+# through the platform (Documents) skip the fetch legs. The summary goes through the signed door when the key is set.
 name: run
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ on:
         description: Jobs and groups to run, comma separated (names in config/jobs.json, such as morning)
         default: prices_nse
       subject:
-        description: A Job's subject (Analyse - the stock's symbol; Documents - the upload id)
+        description: A Job's subject (Documents - the upload id)
         default: ""
       day:
         description: A runtime Job's day, YYYY-MM-DD (empty = today, IST)

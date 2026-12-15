@@ -304,7 +304,7 @@ it("a Job that never ran says what starts it and when", async () => {
     adminServer([
       job("fundamentals", { group: "weekly" }),
       job("forecast", { group: "morning" }),
-      job("analyse", { group: "on_demand" }),
+      job("documents", { group: "on_demand" }),
       job("quotes", { group: "quotes" }),
       job("results", { group: "results" }),
     ]),

@@ -4,13 +4,13 @@ import { ENGINE_REPO, RUN_WORKFLOW, startRun } from "./dispatch";
 
 it("starts a Job by dispatching run.yml in the engine repo", async () => {
   const github = fakeGithub();
-  await startRun(github, { jobs: "analyse", subject: "ABC" });
+  await startRun(github, { jobs: "documents", subject: "ABC" });
   expect(github.dispatched).toEqual([
     {
       repo: ENGINE_REPO,
       workflow: RUN_WORKFLOW,
       ref: "main",
-      inputs: { jobs: "analyse", subject: "ABC" },
+      inputs: { jobs: "documents", subject: "ABC" },
     },
   ]);
 });

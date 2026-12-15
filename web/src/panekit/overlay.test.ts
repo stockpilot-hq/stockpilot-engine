@@ -1,6 +1,6 @@
 // readOverlay(name, schema): one overlay bundle, checked against its contract shape (ADR 0023). An overlay not written yet
 // is `null`, not an error: the screen stands as it is.
-import { analyseOverlayName, PRICES_OVERLAY, PricesOverlay } from "@stockpilot/contract";
+import { newsMonthOverlayName, PRICES_OVERLAY, PricesOverlay } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
 import { PaneHttpError } from "./fetchPane";
 import { readOverlay } from "./overlay";
@@ -16,8 +16,8 @@ describe("readOverlay", () => {
     };
     expect(await readOverlay(PRICES_OVERLAY, PricesOverlay, fetcher)).toEqual(prices);
     expect(asked).toEqual(["/api/pointer/overlay/prices"]);
-    await readOverlay(analyseOverlayName("M&M"), PricesOverlay, fetcher);
-    expect(asked[1]).toBe("/api/pointer/overlay/analyse.M-and-M");
+    await readOverlay(newsMonthOverlayName("2026-12"), PricesOverlay, fetcher);
+    expect(asked[1]).toBe("/api/pointer/overlay/news.2026-12");
   });
 
   it("is null while nothing is written, and an error on any other failure", async () => {

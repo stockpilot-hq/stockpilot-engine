@@ -4,36 +4,16 @@
 // rules (`money` holdcalls); the morning email reads the same screen through `todayView`.
 import { type HoldCall, todayCalls as holdCalls } from "../../../money/src/callline/holdcalls";
 import { NO_VIEW } from "../calls/calls";
-import { type RuleWord, shownCall } from "../calls/shown";
+import type { RuleWord } from "../calls/shown";
 import type { EventRow } from "../screens/events";
 import type { TodayScreen } from "../screens/list-screens";
 import type { OwnerData } from "../screens/screens";
 import { listChange, type StockListRow } from "../screens/stock-list";
-import type { ModelCall } from "../screens/stock-sections";
 import { type StockRef, stockIndex } from "../stocks/stockref";
 import { marketLine } from "./marketline";
 import type { TodayCall, TodayListed, TodayResponse } from "./today";
 
-const MODEL_WORDS: Record<ModelCall, { en: string; bn: string }> = {
-  buy: { en: "buy", bn: "কিনুন" },
-  watch: { en: "wait and watch", bn: "অপেক্ষা করুন" },
-  avoid: { en: "avoid", bn: "এড়িয়ে চলুন" },
-};
-/** Why a stock is raised for its two views: the model's word and the numbers' word, side by side. */
-function twoViewsWhy(s: StockListRow) {
-  const m = s.model_view;
-  if (!m) return [];
-  const word = MODEL_WORDS[m.call];
-  const shown = shownCall({ verdict: s.verdict });
-  return [
-    {
-      en: `Our model says ${word.en} (${m.chance_pct} in 100); our numbers say ${shown.word ?? NO_VIEW}.`,
-      bn: `আমাদের মডেল বলছে ${word.bn} (১০০-তে ${m.chance_pct}); আমাদের হিসাব বলছে ${shown.wordBn ?? NO_VIEW}।`,
-    },
-  ];
-}
-
-/** The order of the action groups; inside a group a stock with two views comes first, then the code's own order. */
+/** The order of the action groups. */
 const ACTION_ORDER = ["sell", "trim", "buy"];
 
 export function ownerLens(owner: OwnerData) {
@@ -61,9 +41,7 @@ export function picked(list: readonly StockListRow[], owner: OwnerData): StockLi
   );
 }
 
-/** Today's calls for the stocks the owner holds or watches: Sell and Trim for what is held, Buy for what has a Buy call and money left.
- * A stock whose two views disagree is marked and raised above the other calls of its group; one that is no call (a Keep, a Closest to a
- * buy, or none at all) is lifted into the `two_views` group, so it is not lost in a folded group or left off Today. */
+/** Today's calls for the stocks the owner holds or watches: Sell and Trim for what is held, Buy for what has a Buy call and money left. */
 export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
   const lens = ownerLens(owner);
   const mine = picked(list, owner);
@@ -103,7 +81,6 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     delivery_pct: s.delivery_pct,
     rank: s.rank,
     change: listChange(s),
-    model_view: s.model_view ?? null,
     up_at: s.up_at ?? null,
     down_at: s.down_at ?? null,
     why,
@@ -112,28 +89,16 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     rowOf(by.get(c.symbol) as StockListRow, c.action, c.chance, c.why as TodayCall["why"]) as
       | TodayCall
       | TodayListed;
-  const marked = (symbol: string) => by.get(symbol)?.model_view?.two_views === true;
   const calls = (made.calls.map(call) as TodayCall[])
     .map((c, i) => ({ c, i }))
     .sort(
-      (a, b) =>
-        ACTION_ORDER.indexOf(a.c.action) - ACTION_ORDER.indexOf(b.c.action) ||
-        Number(marked(b.c.symbol)) - Number(marked(a.c.symbol)) ||
-        a.i - b.i,
+      (a, b) => ACTION_ORDER.indexOf(a.c.action) - ACTION_ORDER.indexOf(b.c.action) || a.i - b.i,
     )
     .map(({ c }) => c);
-  const isCall = new Set(calls.map((c) => c.symbol));
-  const hiddenNow = new Set(mine.filter(lens.isHidden).map((s) => s.symbol));
-  const twoViews = mine
-    .filter((s) => marked(s.symbol) && !isCall.has(s.symbol) && !hiddenNow.has(s.symbol))
-    .map((s) => rowOf(s, "two_views", s.chance, twoViewsWhy(s)) as TodayListed)
-    .sort((a, b) => Number(b.held) - Number(a.held) || a.symbol.localeCompare(b.symbol));
-  const lifted = new Set(twoViews.map((c) => c.symbol));
   return {
     calls,
-    keeps: (made.keeps.map(call) as TodayListed[]).filter((c) => !lifted.has(c.symbol)),
-    closest: (made.closest.map(call) as TodayListed[]).filter((c) => !lifted.has(c.symbol)),
-    two_views: twoViews,
+    keeps: made.keeps.map(call) as TodayListed[],
+    closest: made.closest.map(call) as TodayListed[],
     line: made.line,
   };
 }
@@ -174,7 +139,7 @@ const NO_STOCKS: StockListRow[] = [];
 export function todayView(screen: TodayScreen | null, owner: OwnerData): TodayResponse {
   const sections = screen?.body.sections ?? {};
   const list = sections.stocks?.stocks ?? NO_STOCKS;
-  const { calls, keeps, closest, two_views, line } = todayCalls(list, owner);
+  const { calls, keeps, closest, line } = todayCalls(list, owner);
   const days = list
     .filter((s) => calls.some((c) => c.symbol === s.symbol))
     .map((s) => s.call_on ?? "");
@@ -183,7 +148,6 @@ export function todayView(screen: TodayScreen | null, owner: OwnerData): TodayRe
     calls,
     keeps,
     closest,
-    two_views,
     as_of: days.reduce<string | null>((a, d) => (d && (!a || d > a) ? d : a), null),
     holdings_as_of: owner.held_as_of,
     events: {

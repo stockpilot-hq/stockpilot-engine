@@ -53,11 +53,6 @@ def stock_screen_name(symbol: str) -> str:
     return _stock_screen(stock_shard(symbol))
 
 
-def analyse_overlay_name(symbol: str) -> str:
-    """The overlay of one stock's Analyse result: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`)."""
-    return f"analyse.{symbol.upper().replace('&', '-and-')}"
-
-
 CALLS_OVERLAY = "calls"  # the overlay of the day's recomputed calls, keyed by stock; the client's `CALLS_OVERLAY` (contract/src/screens)
 NEWS_DAYS_OVERLAY = "news-days"  # the overlay listing the days that have news; the client's `NEWS_DAYS_OVERLAY` (contract/src/keys)
 NEWS_LATEST_OVERLAY = "news-latest"  # the overlay of the latest news, rewritten every 15 minutes in market hours (#446); the client's `NEWS_LATEST_OVERLAY`
@@ -165,6 +160,15 @@ def _bundle_row(entry: dict) -> dict | None:
 
 def _screen(key: str, as_of: str, body: dict) -> dict:
     return {"key": key, "as_of": as_of, "hash": hashlib.sha256(_canonical(body)).hexdigest(), "body": body}
+
+
+def stock_sections(store, section: str) -> dict[str, dict]:
+    """One section of every stock as the shards hold it now, whole (symbol -> body): what a Job built after the Job of that section reads back."""
+    out = {}
+    for n in range(STOCK_SHARDS):
+        raw = store.get(MODEL_TAG, _shard_file(n))
+        out.update({s: e[section] for s, e in (json.loads(raw) if raw else {}).items() if section in e})
+    return out
 
 
 def stock_screens(store) -> dict[str, dict]:

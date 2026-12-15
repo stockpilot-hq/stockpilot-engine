@@ -58,7 +58,6 @@ export function listRow(shape: ListShape): StockView {
         priceOn: s.price_on,
         delivery: s.delivery_pct,
         change: listChange(s),
-        model: s.model_view ?? null,
         rank: s.rank,
         levels: { up_at: s.up_at, down_at: s.down_at },
       };
@@ -79,7 +78,6 @@ export function listRow(shape: ListShape): StockView {
         priceOn: c.price_on,
         delivery: c.delivery_pct,
         change: c.change ?? null,
-        model: c.model_view ?? null,
         rank: c.rank,
         levels: { up_at: c.up_at, down_at: c.down_at },
       };

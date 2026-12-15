@@ -7,7 +7,7 @@ export const PRIVATE_REPO = "stockpilot-hq/stockpilot";
 /** The one workflow every Job starts from (ADR 0026 B2). */
 export const RUN_WORKFLOW = "run.yml";
 
-/** Dispatch `run.yml` for a Job or group named in `config/jobs.json`; `subject` is a Job's subject (Analyse: the symbol; Documents: the upload id). */
+/** Dispatch `run.yml` for a Job or group named in `config/jobs.json`; `subject` is a Job's subject (Documents: the upload id). */
 export async function startRun(
   github: GithubBot,
   run: { jobs: string; subject?: string },

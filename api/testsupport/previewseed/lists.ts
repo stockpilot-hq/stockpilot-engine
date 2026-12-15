@@ -46,8 +46,6 @@ export function inventedRow(i: number, day: string, isin: string): StockListRow 
     down_at: called ? r2(price * 0.92) : null,
     call_on: called ? day : null,
     change: null,
-    model_view:
-      i % 5 === 0 ? { on: day, call: "watch", chance_pct: 40 + (i % 30), two_views: false } : null,
   };
 }
 
@@ -90,15 +88,6 @@ export function companyRow(c: SeededCompany, k: number, day: string): StockListR
       called && k % 5 === 0
         ? { since: day, from_verdict: "Watch", from_chance: r2((c.chance ?? 0.5) - 0.12) }
         : null,
-    model_view:
-      k % 3 === 2
-        ? null
-        : {
-            on: day,
-            call: (["buy", "watch", "avoid"] as const)[k % 3] as "buy",
-            chance_pct: 35 + ((k * 3) % 50),
-            two_views: k % 4 === 0,
-          },
   };
 }
 

@@ -139,7 +139,7 @@ def record_body(cards: list[dict], as_of: str | None) -> dict:
 
 
 def _section(_rows, model) -> dict:
-    return record_body(calls_history.scorecard(model.store, view="mechanical"), model.newest("prices_raw"))
+    return record_body(calls_history.scorecard(model.store), model.newest("prices_raw"))
 
 
 SECTIONS = (Section("record", "scores", _section),)

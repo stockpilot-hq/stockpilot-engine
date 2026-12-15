@@ -520,18 +520,10 @@ describe("the header (RULES 19)", () => {
     show({
       chart: bars(30),
       call: CALL,
-      view: {
+      reasons: {
         as_of: "2026-12-04",
         symbol: "DEMO",
-        call: "watch",
-        chance_pct: 50,
-        code_call: "watch",
-        code_chance_pct: 50,
-        summary_en: "Wait for a calmer price before adding.",
-        summary_bn: "আরও শান্ত দামের অপেক্ষা করুন।",
-        reasons: [],
-        risks: [],
-        two_views: false,
+        reasons: [{ text_en: "Wait for a calmer price.", text_bn: "অপেক্ষা করুন।" }],
         model: "m",
       },
     });
@@ -556,31 +548,21 @@ describe("Our view (RULES 22)", () => {
     const rest = within(screen.getByTestId("stock-call-why")).getAllByRole("listitem");
     expect(rest.map((li) => li.textContent)).toEqual(["It could rise to about ₹130."]);
   });
-  it("leads with our call's first sentence even when the model has read the stock", async () => {
+  it("leads with our call's first sentence even when the model has given reasons", async () => {
     show({
       chart: bars(30),
       call: TWO,
-      view: {
+      reasons: {
         as_of: "2026-12-04",
         symbol: "DEMO",
-        call: "watch",
-        chance_pct: 50,
-        code_call: "watch",
-        code_chance_pct: 50,
-        summary_en: "Wait for a calmer price.",
-        summary_bn: "অপেক্ষা করুন।",
-        reasons: [],
-        risks: [],
-        two_views: false,
+        reasons: [{ text_en: "Wait for a calmer price.", text_bn: "অপেক্ষা করুন।" }],
         model: "m",
       },
     });
     expect((await screen.findByTestId("stock-call-lead")).textContent).toBe(
       "Our model gives it a 55 in 100 chance.",
     );
-    expect(screen.getByTestId("stock-model-view").textContent).toContain(
-      "Wait for a calmer price.",
-    );
+    expect(screen.getByTestId("stock-reasons").textContent).toContain("Wait for a calmer price.");
   });
   it("a stock with no view shows the reason box and no lead", async () => {
     show({ chart: bars(30), call: NO_VIEW });

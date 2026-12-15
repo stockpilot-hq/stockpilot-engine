@@ -86,7 +86,6 @@ describe("a list row", () => {
       verdict: null,
       strength: null,
       change: null,
-      model: null,
     });
   });
 

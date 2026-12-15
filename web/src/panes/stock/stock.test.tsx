@@ -526,52 +526,33 @@ describe("the call section", () => {
     expect(body).not.toContain("Limited evidence");
   });
 
-  const viewPart = (body: Record<string, unknown> = {}) => ({
+  const reasonsPart = (body: Record<string, unknown> = {}) => ({
     as_of: "2026-11-26",
     symbol: "DEMO",
-    call: "avoid",
-    chance_pct: 35,
-    code_call: "watch",
-    code_chance_pct: 50,
-    summary_en: "Weak: it fell below its 200 day average.",
-    summary_bn: "দুর্বল: ২০০ দিনের গড়ের নিচে।",
     reasons: [{ text_en: "Sales are slowing.", text_bn: "বিক্রি কমছে।" }],
-    risks: [{ text_en: "Prices can fall further.", text_bn: "দাম আরও পড়তে পারে।" }],
-    two_views: true,
     model: "haiku",
     ...body,
   });
 
-  it("shows the model's dated read beside the mechanical call, with the two views mark when they disagree", async () => {
-    serve({ ...routes, ...stock({ call: callPart({}).body, view: viewPart() }) });
+  it("shows the model's dated reasons under the call, and no second view of its own", async () => {
+    serve({ ...routes, ...stock({ call: callPart({}).body, reasons: reasonsPart() }) });
     show();
-    const model = await screen.findByTestId("stock-model-view");
-    const text = model.textContent ?? "";
-    expect(text).toContain("Avoid");
-    expect(text).toContain("35%");
-    expect(text).toContain("Weak: it fell below its 200 day average.");
+    const text = (await screen.findByTestId("stock-reasons")).textContent ?? "";
     expect(text).toContain("Sales are slowing.");
-    expect(text).toContain("Prices can fall further.");
-    expect(text).toContain("Read on 26 Nov");
-    expect(screen.getByTestId("two-views-mark").textContent).toContain("Two views");
-    // The mechanical call is still there, beside it and unchanged.
+    expect(text).toContain("Written on 26 Nov");
+    // The one call is still there, and nothing beside it says another word or chance.
     expect(screen.getByTestId("stock-call").textContent).toContain("Buy");
     expect(screen.getByTestId("stock-call").textContent).toContain("63%");
+    expect(screen.queryByTestId("stock-model-view")).toBeNull();
+    expect(screen.queryByTestId("two-views-mark")).toBeNull();
+    expect(document.body.textContent).not.toContain("Two views");
   });
 
-  it("draws no two views mark when the model agrees, and nothing at all for a stock the model has not read", async () => {
-    serve({
-      ...routes,
-      ...stock({ call: callPart({}).body, view: viewPart({ call: "watch", two_views: false }) }),
-    });
-    show();
-    expect(await screen.findByTestId("stock-model-view")).toBeTruthy();
-    expect(screen.queryByTestId("two-views-mark")).toBeNull();
-    cleanup();
+  it("shows no reasons for a stock the model has not explained", async () => {
     serve({ ...routes, ...stock({ call: callPart({}).body }) });
     show();
     await screen.findByTestId("stock-call");
-    expect(screen.queryByTestId("stock-model-view")).toBeNull();
+    expect(screen.queryByTestId("stock-reasons")).toBeNull();
   });
 
   it("says limited evidence when few cases stand behind the chance", async () => {

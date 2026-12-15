@@ -12,11 +12,11 @@ import {
   StockFacts,
   StockFilings,
   StockHead,
-  StockModelView,
   StockNews,
   StockNumbers,
   StockPromoters,
   StockRank,
+  StockReasons,
   StockResults,
   StockValuation,
 } from "./stock-sections";
@@ -49,5 +49,5 @@ export const PAYLOAD_SECTIONS = {
   "stock.filings": StockFilings,
   "stock.promoters": StockPromoters,
   "stock.valuation": StockValuation,
-  "stock.view": StockModelView,
+  "stock.reasons": StockReasons,
 } as const satisfies Record<string, z.ZodType>;

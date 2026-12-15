@@ -264,23 +264,12 @@ export function stockSections(
   const mine = stories.filter((s) => s.stocks.some((x) => x.symbol === c.symbol));
   if (mine.length) out.news = { as_of: day, symbol: c.symbol, stories: mine.slice(0, 40) };
   if (c.chance !== null && k % 3 === 0) {
-    const pct = Math.round(c.chance * 100);
-    const word = (p: number) => (p >= 60 ? "buy" : p >= 45 ? "watch" : "avoid") as "buy";
-    const mpct = Math.min(95, pct + (k % 2 ? 12 : -10));
-    out.view = {
+    out.reasons = {
       as_of: day,
       symbol: c.symbol,
-      call: word(mpct),
-      chance_pct: mpct,
-      code_call: word(pct),
-      code_chance_pct: pct,
-      summary_en: `${c.name} has steady orders, but its costs are rising.`,
-      summary_bn: "অর্ডার স্থির, কিন্তু খরচ বাড়ছে।",
       reasons: [
         { text_en: "Orders grew for three quarters.", text_bn: "তিন ত্রৈমাসিক অর্ডার বেড়েছে।" },
       ],
-      risks: [{ text_en: "Raw material costs are rising.", text_bn: "কাঁচামালের দাম বাড়ছে।" }],
-      two_views: word(mpct) !== word(pct),
       model: "demo",
     };
   }

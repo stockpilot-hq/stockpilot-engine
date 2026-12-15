@@ -8,16 +8,25 @@
   "surveillance": { "group": "morning", "privacy": "public", "environment": "none" },
   "movers": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
   "news_tag": { "group": "morning", "privacy": "public", "environment": "models" },
-  "stock_chart": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
+  "stock_chart": {
+    "group": "morning",
+    "privacy": "public",
+    "environment": "none",
+    "kind": "derived"
+  },
   "forecast": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
   "model_read": { "group": "morning", "privacy": "public", "environment": "models" },
-  "stock_list": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
+  "stock_list": {
+    "group": "morning",
+    "privacy": "public",
+    "environment": "none",
+    "kind": "derived"
+  },
   "live_scorer": { "group": "morning", "privacy": "public", "environment": "none" },
   "corporate_actions": { "group": "weekly", "privacy": "public", "environment": "none" },
   "shareholding": { "group": "weekly", "privacy": "public", "environment": "none" },
   "results": { "group": "results", "privacy": "private", "environment": "none" },
   "fundamentals": { "group": "results", "privacy": "public", "environment": "none" },
-  "analyse": { "group": "on_demand", "privacy": "public", "environment": "models" },
   "quotes": { "group": "quotes", "privacy": "public", "environment": "none" },
   "documents": { "group": "on_demand", "privacy": "private", "environment": "none" }
 }

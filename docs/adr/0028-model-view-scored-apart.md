@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR 0032
 ---
 # The model writes its own dated view, scored apart from the mechanical call
 

@@ -24,7 +24,6 @@ const st = (over: Partial<StockView> = {}): StockView => ({
   price: 110,
   prev: 100,
   priceOn: "2026-12-04",
-  model: { on: "2026-12-04", call: "buy", chance_pct: 60, two_views: true },
   ...over,
 });
 

@@ -75,13 +75,9 @@ _Avoid_: agent, LLM, bot
 A dated, logged recommendation on one stock or fund: buy, add, hold, trim, sell or switch, with probability, levels and reasons.
 _Avoid_: signal, prediction, tip
 
-**Model view**:
-The model's own dated read of one stock, written when a trigger picks it (a verdict changed, a level crossed, a large story, new results or a filing, about to enter Ideas) under a daily cap, in `model_views`. Shown beside the mechanical call, scored apart, never moves rank or Ideas (ADR 0028).
-_Avoid_: AI call, analyst call
-
-**Two views**:
-The mark on a stock whose newest Model view (read within 10 days) says a different word (buy, watch, avoid) from the one today's mechanical verdict reads as. It raises the stock on Today as its own group, or above the other calls of its group when it is already a call, and never changes the headline. The pane and the lists show both views side by side, each dated. The scorecard keeps the two apart (`call_scores`; a model view's id is `model:<symbol>:<day>`).
-_Avoid_: disagreement flag, conflict
+**Reasons**:
+The short English and Bengali sentences the model writes for the **Forecast** of one stock, from its score and facts, in `model_reasons`. Every number in them must be a number in the facts; an answer citing another is rejected. The model has no call or chance of its own (ADR 0032). What the model said before that stays in `model_views` as a record.
+_Avoid_: AI call, analyst call, model view
 
 **Horizon**:
 The period a call is judged over; positional, one to six months.
@@ -150,7 +146,7 @@ The mix across asset classes and market caps the owners approved, against which 
 One execution of a scheduled job, archived with its brief, calls and dashboard.
 
 **Job start**:
-A button press (Analyse, Refresh) or an Admin Try again makes the Worker dispatch the `run.yml` workflow with the Job's name and subject (`api/src/dispatch.ts`). There is no run queue, key or lock in the database (gone, v4.1 #451): a second press starts a second run, and the workflow's own concurrency group runs them one at a time. How a run ended reaches Admin through the Job's health report.
+A button press (Refresh) or an Admin Try again makes the Worker dispatch the `run.yml` workflow with the Job's name and subject (`api/src/dispatch.ts`). There is no run queue, key or lock in the database (gone, v4.1 #451): a second press starts a second run, and the workflow's own concurrency group runs them one at a time. How a run ended reaches Admin through the Job's health report.
 _Avoid_: queue, run key, job_runs, Job runtime
 
 **Door**:
@@ -278,7 +274,7 @@ The port that holds built Screen payloads by a key that includes the run, so a s
 _Avoid_: cache, CDN
 
 **Overlay**:
-A small bundle of fast-changing data (latest prices, latest events, Analyse results) with its own pointer, which the client lays over a screen (ADR 0023).
+A small bundle of fast-changing data (latest prices, latest events) with its own pointer, which the client lays over a screen (ADR 0023).
 _Avoid_: live layer, patch
 
 **Stock ref**:

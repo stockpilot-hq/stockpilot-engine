@@ -16,8 +16,6 @@ import sqlite3
 import sys
 import tempfile
 
-from stockpilot.model.brief import HORIZON_DAYS
-
 from .aliases import alias_table, isin_on
 from .job import Output
 from .publish import ModelReader, publish_table, read_table
@@ -67,40 +65,21 @@ def place(bodies: dict[str, dict], isins: dict[str, str]) -> dict[str, str]:
     return {s: isins[s] for s in bodies}
 
 
-def model_call_id(symbol: str, day: str) -> str:
-    """The id a score names a model view by (ADR 0028): its own prefix, so it never meets a mechanical call's id."""
-    return f"model:{symbol}:{day}"
-
-
-def scorecard(store, since: str | None = None, view: str | None = None) -> list[dict]:
+def scorecard(store, since: str | None = None) -> list[dict]:
     """Every call in the history (from the date `since`), newest first, each with `scores`: one per window that has ended (its hit, returns,
-    excess over the TRI and Brier terms, and `scored_on`, the day the window ended), oldest window first; empty while none has. `view` says whose
-    call it is: "mechanical" (a forecast of `stock_call`) or "model" (a read in `model_views`, ADR 0028); the two are kept apart, never mixed.
-    `view` given keeps only that view's rows."""
+    excess over the TRI and Brier terms, and `scored_on`, the day the window ended), oldest window first; empty while none has. The model has
+    no call of its own to score (ADR 0032)."""
     scored: dict[str, list[dict]] = {}
     for r in read_table(store, "call_scores"):
         scored.setdefault(r["call_id"], []).append({"scored_on": str(r["date"]), **{f: r[f] for f in SCORE_FIELDS}})
     scored = {k: sorted(v, key=lambda s: s["window_days"]) for k, v in scored.items()}
     out = []
-    if view in (None, "mechanical"):
-        for r in read_table(store, "calls", since=since):
-            if r["kind"] != "forecast":
-                continue
-            call = {**r, "date": str(r["date"])}
-            out.append({**call, "view": "mechanical", "scores": scored.get(call_id(call), [])})
-    if view in (None, "model"):
-        out += _model_calls(store, since, scored)
+    for r in read_table(store, "calls", since=since):
+        if r["kind"] != "forecast":
+            continue
+        call = {**r, "date": str(r["date"])}
+        out.append({**call, "scores": scored.get(call_id(call), [])})
     return _newest_first(out)
-
-
-def _model_calls(store, since: str | None, scored: dict[str, list[dict]]) -> list[dict]:
-    """The model's reads as scorecard rows: its word, its chance (0..1) and the horizon its brief states."""
-    out = []
-    for r in read_table(store, "model_views", since=since):
-        day = str(r["date"])
-        out.append({"date": day, "isin": r["isin"], "symbol": r["symbol"], "exchange": "NSE", "kind": "forecast", "view": "model", "call": r["call"],
-                    "chance": r["chance_pct"] / 100, "horizon_days": HORIZON_DAYS, "scores": scored.get(model_call_id(r["symbol"], day), [])})
-    return out
 
 
 def _newest_first(calls: list[dict]) -> list[dict]:

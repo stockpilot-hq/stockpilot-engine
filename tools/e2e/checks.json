@@ -492,6 +492,19 @@
       "max_open_ms": 1000
     },
     {
+      "screen": "stock",
+      "section": "stock-call",
+      "_why": "#680: the model writes reasons only, from the Forecast's facts (the fake model gives one fixed reason); the call stays the one view, so no second view and no word of the model's own is drawn",
+      "path": "/stock?s=HDFCBANK",
+      "selector": "[data-pane=\"stock-call\"]",
+      "widths": [400],
+      "expect": ["Why, in the model's words", "Fixed fake-model reason\\."],
+      "expect_bn": ["নির্দিষ্ট নকল কারণ"],
+      "forbid": ["Later", "sample", "under maintenance", "Two views", "Our model's read"],
+      "as_of": false,
+      "max_open_ms": 1000
+    },
+    {
       "screen": "watchlist",
       "section": "stock-call",
       "_why": "#377: picking another row changes the call beside the chart #526: a stock with no view shows the 'No view yet' box and its reason, not the call's dated note.",

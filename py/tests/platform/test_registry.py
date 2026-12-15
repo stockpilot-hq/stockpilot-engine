@@ -70,8 +70,8 @@ def test_the_morning_group_is_the_jobs_the_email_checks_plus_the_flows_saver():
 
 
 def test_privacy_and_environment_come_from_the_registry():
-    assert R.privacy("documents") == "private" and R.privacy("analyse") == "public"
-    assert R.environment_for(["forecast", "analyse"]) == "models" and R.environment_for(["forecast"]) == "none"
+    assert R.privacy("documents") == "private" and R.privacy("forecast") == "public"
+    assert R.environment_for(["forecast", "model_read"]) == "models" and R.environment_for(["forecast"]) == "none"
     assert R.privacy("not_registered") == "private"  # unknown stays quiet
 
 

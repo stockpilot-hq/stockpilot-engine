@@ -19,8 +19,8 @@ def test_an_unregistered_name_is_refused_before_anything_runs(capsys):
 
 
 def test_plan_names_the_environment_and_whether_anything_fetches(capsys):
-    assert cli.main(["--jobs", "analyse", "--plan"]) == 0
-    assert capsys.readouterr().out.split() == ["environment=models", "fetches=false"]
+    assert cli.main(["--jobs", "documents", "--plan"]) == 0
+    assert capsys.readouterr().out.split() == ["environment=none", "fetches=false"]
     assert cli.main(["--jobs", "morning", "--plan"]) == 0
     assert capsys.readouterr().out.split() == ["environment=models", "fetches=true"]
     assert cli.main(["--jobs", "forecast", "--plan"]) == 0
@@ -28,7 +28,7 @@ def test_plan_names_the_environment_and_whether_anything_fetches(capsys):
 
 
 def test_a_job_that_reads_nothing_through_the_platform_is_a_runtime_job():
-    assert cli.split(["feeds", "prices_nse", "analyse", "documents"]) == (["prices_nse"], ["feeds", "analyse", "documents"])
+    assert cli.split(["feeds", "prices_nse", "documents", "documents"]) == (["prices_nse"], ["feeds", "documents", "documents"])
 
 
 def test_runtime_jobs_run_each_with_the_subject_and_one_failure_does_not_stop_the_rest(monkeypatch, capsys):
@@ -54,10 +54,10 @@ def test_runtime_jobs_run_each_with_the_subject_and_one_failure_does_not_stop_th
 
     monkeypatch.setattr("stockpilot.runtime.entry.load_handler", handler)
     monkeypatch.setattr(sys, "stdout", io.StringIO())
-    ok = cli.run_runtime(["feeds", "analyse"], door, subject="ABC", day="2026-11-27", start=None, end=None)
+    ok = cli.run_runtime(["feeds", "documents"], door, subject="ABC", day="2026-11-27", start=None, end=None)
     assert ok is False
-    assert seen == [("feeds", "ABC"), ("analyse", "ABC")]
-    assert [(r["job"], r["outcome"]) for r in reports] == [("feeds", "error"), ("analyse", "ok")]
+    assert seen == [("feeds", "ABC"), ("documents", "ABC")]
+    assert [(r["job"], r["outcome"]) for r in reports] == [("feeds", "error"), ("documents", "ok")]
 
 
 def _py(code: str, timeout=30):
