@@ -15,6 +15,8 @@ from stockpilot.platform.aliases import span
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from stockpilot.sources import nse_archives
+from stockpilot.sources.outcome import rows_or_fail
 from stockpilot.platform.job import Extra, Item, Output, Policy, Section, Source, Window
 from stockpilot.platform.price_reader import BSE_SME_GROUPS, SME_SERIES, STOCK_SERIES, quotes_of, series_rank
 
@@ -22,16 +24,14 @@ AFTER = ("prices_nse",)
 READS = ("master",)
 ARROW_READS = {"prices_raw": ("isin", "symbol", "series", "date", "close", "exchange")}  # the long table, as Arrow columns: ~25M rows never become Python dicts
 
-NSE = "https://nsearchives.nseindia.com"
 BSE_URL = "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{day:%Y%m%d}_F_0000.CSV"
 AMFI_URL = "https://portal.amfiindia.com/spages/NAVAll.txt"
 BSE_DAYS = 30
 PRICE_TOLERANCE = 0.01
 MIN_KEPT = 0.9  # a list that comes back under 90% of the stocks already listed fails the Job instead of replacing a good master
 
-_HTML = lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None
-ARCHIVE = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=_HTML)
-OTHER = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=_HTML)
+OTHER = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,
+               reject=lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None)  # BSE and AMFI, until their adapters
 
 
 def _one(url):
@@ -47,9 +47,9 @@ def _bse_days(window: Window):
 
 
 SOURCES = [
-    Source("n8", _one(f"{NSE}/content/equities/EQUITY_L.csv"), ARCHIVE),
-    Source("n8sme", _one(f"{NSE}/emerge/corporates/content/SME_EQUITY_L.csv"), ARCHIVE),
-    Source("n9", _one(f"{NSE}/content/indices/ind_niftytotalmarket_list.csv"), ARCHIVE),
+    Source("n8", nse_archives.equity_list_items, nse_archives.POLICY),
+    Source("n8sme", nse_archives.sme_list_items, nse_archives.POLICY),
+    Source("n9", nse_archives.industry_list_items, nse_archives.POLICY),
     Source("b1", _bse_days, OTHER),
     Source("f1", _one(AMFI_URL), OTHER),
 ]
@@ -74,26 +74,20 @@ def _csv(raw):
     return [{h: (v or "").strip() for h, v in zip(header, row)} for row in reader if row]
 
 
-def _day(text):
-    for fmt in ("%d-%b-%Y", "%d-%b-%y"):
-        try:
-            return datetime.strptime(text.title(), fmt).date()  # noqa: DTZ007
-        except ValueError:
-            continue
-    return None
-
-
 def _nse_lists(raw):
     out = {}
-    for src, name_col, isin_col, listed_col, board in (("n8", "NAME OF COMPANY", "ISIN NUMBER", "DATE OF LISTING", "main"), ("n8sme", "NAME_OF_COMPANY", "ISIN_NUMBER", "DATE_OF_LISTING", "sme")):
+    for src, parse in (("n8", nse_archives.equity_list_rows), ("n8sme", nse_archives.sme_list_rows)):
         for f in raw.get(src, []):
-            for r in _csv(f):
-                out[r["SYMBOL"]] = {"symbol": r["SYMBOL"], "name": r[name_col], "isin": r[isin_col], "series": r.get("SERIES", ""), "listed_on": _day(r[listed_col]), "board": board}
+            for r in rows_or_fail("NSE archives master list", parse(f.body)):
+                out[r["symbol"]] = r
     return out
 
 
 def _industry(raw):
-    return {r["ISIN Code"]: r["Industry"] for f in raw.get("n9", []) for r in _csv(f) if r.get("ISIN Code")}
+    out = {}
+    for f in raw.get("n9", []):
+        out.update(rows_or_fail("NSE archives industry list", nse_archives.industry_list_rows(f.body)))
+    return out
 
 
 def _bse(raw):
