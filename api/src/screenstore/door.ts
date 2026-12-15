@@ -1,6 +1,13 @@
 // The write door (ADR 0029): the only code that writes Workers KV. It counts the writes that land per quota day (Cloudflare
 // resets at 00:00 UTC) and key kind in D1, so counting spends no KV write, and it holds low-priority keys as the day fills.
-import { CONTROL_KEYS, type KvKind, isPointerKey, isScreenKey } from "@stockpilot/contract";
+import {
+  CONTROL_KEYS,
+  isPointerKey,
+  isScreenKey,
+  type KvKind,
+  overlayPointerKey,
+  RUN_POINTER_KEY,
+} from "@stockpilot/contract";
 import type { Ctx } from "../app";
 import { type KvNamespace, screenStoreOf } from "./store";
 
@@ -33,11 +40,15 @@ const overlayKind = (name: string): KvKind =>
 export function keyKind(key: string): KvKind {
   if (key.startsWith(CONTROL_KEYS.flagPrefix)) return "flag";
   if (key.startsWith(REQUEST_PREFIX)) return "request";
-  if (key === "pointer:run") return "pointer";
-  if (isPointerKey(key)) return overlayKind(key.slice("pointer:overlay:".length));
+  if (key === RUN_POINTER_KEY) return "pointer";
+  if (isPointerKey(key)) return overlayKind(key.slice(overlayPointerKey("").length));
   if (isScreenKey(key)) {
     const name = key.split(":")[2] as string;
-    return name === "today" || name === "bundle" ? name : /^stock-\d+$/.test(name) ? "shard" : "screen";
+    return name === "today" || name === "bundle"
+      ? name
+      : /^stock-\d+$/.test(name)
+        ? "shard"
+        : "screen";
   }
   return "screen";
 }

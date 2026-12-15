@@ -13,9 +13,9 @@ import {
 import { Hono } from "hono";
 import { type Ctx, rawBody } from "../app";
 import { personOf } from "../auth/lib";
+import { writeDoor } from "./door";
 import { readOwner } from "./owner";
 import { readStoredScreen } from "./reader";
-import { writeDoor } from "./door";
 import { screenStoreOf } from "./store";
 
 // What a Job may write: a screen at its run address, the run pointer, an overlay pointer.
