@@ -109,8 +109,7 @@ export function sourceColour(
   const latest = runs[0];
   if (!latest) return { colour: "unknown", text: "No run has used this source yet." };
   const changed = changedInForce(runs);
-  if (changed)
-    return { colour: "red", text: `The source changed its format: ${changed.changed}.` };
+  if (changed) return { colour: "red", text: `The source changed its format: ${changed.changed}.` };
   if (overdue(source, runs, now))
     return { colour: "red", text: "It has given no good answer for too long." };
   if (latest.short)
@@ -228,8 +227,7 @@ export async function adminSources(c: Where): Promise<AdminSource[]> {
         day: d,
         refused: runs.filter((r) => day(r.at) === d).reduce((n, r) => n + r.refused, 0),
       })),
-      changed:
-        changed?.changed != null ? { at: changed.at, what: changed.changed } : null,
+      changed: changed?.changed != null ? { at: changed.at, what: changed.changed } : null,
       issue: changed?.issue ?? null,
     };
   });

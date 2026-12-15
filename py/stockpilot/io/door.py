@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from .clock import ist_now, ist_text
+from .clock import ist_now
 from .schemas import check, validate_row
 
 # (method, url, headers, body) -> (status, parsed json)
@@ -117,14 +117,3 @@ class Door:
 
     def load_outside_india(self, holdings: list[dict], lots: list[dict]) -> dict:
         return self._call("outside_india_load", "POST", "/api/holdings/outside-india", {"holdings": holdings, "lots": lots})  # type: ignore[return-value]
-
-    def heartbeat(self, part: str, version: str, ok: bool, error: str | None, next_expected_by: datetime | None) -> dict:
-        body = {
-            "part": part,
-            "version": version,
-            "at": ist_text(ist_now()),
-            "ok": ok,
-            "error": error,
-            "next_expected_by": ist_text(next_expected_by) if next_expected_by else None,
-        }
-        return self._call("heartbeat_write", "POST", "/api/heartbeat", body)  # type: ignore[return-value]

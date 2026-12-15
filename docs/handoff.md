@@ -21,8 +21,7 @@ Done: #594 v4.2.1 Clean base. Superseded on 15 Dec: #613, #564, #566, #565 (thei
 1. Do the spec's **Before the first ticket** steps, including the real-data check. Its 25 tickets (#662–#686) are cut; #671, #676 and #678 are blocked by tickets of #640.
 2. Run `/implement-spec #641`, one implementer subagent at a time; web and Replay tickets first.
 3. Real history comes from the `model` and `history-prices` releases and `data/nifty50_tri.csv`; #672 brings the releases local. A ticket that needs real data it cannot find stops and reports; it never measures on the made-up seed.
-4. The weekly live check (#660) first runs the Saturday after deploy: the owner enables Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests" once, then reads that run's summary and merges its `live-check/<day>` recordings pull request (it holds the first Yahoo, shareholding, surveillance and Atom captures; replace the hand-built fixtures in their tests with it). Its checks do not start by themselves on a pull request the workflow opens: push an empty commit or close and reopen it.
-5. When the deploy check passes after the last merge, close the spec and overwrite this section.
+4. When the deploy check passes after the last merge, close the spec and overwrite this section.
 
 ## Pending owner actions (from #594)
 
