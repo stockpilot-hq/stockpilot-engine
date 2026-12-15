@@ -3,6 +3,7 @@
 import {
   type AdminSource,
   inMarketHours,
+  isMarketDay,
   istDay,
   istText,
   SOURCES,
@@ -57,19 +58,12 @@ const day = (at: string) => istDay(new Date(at));
 /** Some answer came back (a file, or nothing there, which is normal) and it was in a shape the adapter knows. */
 export const isGood = (r: SourceRun) => r.changed === null && r.asked > 0 && r.refused < r.asked;
 
-/** Milliseconds from `from` to `to` that fall on a weekday (IST): a weekend does not count against a daily source. */
+/** Milliseconds from `from` to `to` that fall on a market day (IST), in 5-minute steps: a weekend does not count against a daily source. */
 function weekdayMs(from: Date, to: Date): number {
+  const STEP = 5 * MINUTE;
   let ms = 0;
-  for (let t = from.getTime(); t < to.getTime(); ) {
-    const d = new Date(t);
-    const next = Math.min(
-      to.getTime(),
-      Date.parse(`${istDay(d)}T00:00:00+05:30`) + 24 * HOUR,
-    );
-    const dow = new Date(`${istDay(d)}T00:00:00Z`).getUTCDay();
-    if (dow !== 0 && dow !== 6) ms += next - t;
-    t = next;
-  }
+  for (let t = from.getTime(); t < to.getTime(); t += STEP)
+    if (isMarketDay(istDay(new Date(t)))) ms += Math.min(STEP, to.getTime() - t);
   return ms;
 }
 
@@ -84,7 +78,7 @@ function marketMinutes(from: Date, to: Date): number {
 
 function overdue(source: SourceName, runs: SourceRun[], now: Date): boolean {
   const iv = INTERVALS[source];
-  if (iv.kind === "run") return runs.length >= 2 && !isGood(runs[0]) && !isGood(runs[1]);
+  if (iv.kind === "run") return runs.length >= 2 && !runs.slice(0, 2).some(isGood);
   const last = runs.find(isGood);
   if (!last) return true;
   const from = new Date(last.at);
@@ -100,8 +94,8 @@ export function sourceColour(
   now: Date,
   source: SourceName,
 ): { colour: AdminSource["colour"]; text: string } {
-  if (runs.length === 0) return { colour: "unknown", text: "No run has used this source yet." };
   const latest = runs[0];
+  if (!latest) return { colour: "unknown", text: "No run has used this source yet." };
   if (latest.changed !== null)
     return { colour: "red", text: `The source changed its format: ${latest.changed}.` };
   if (overdue(source, runs, now))
@@ -109,9 +103,14 @@ export function sourceColour(
   if (latest.short)
     return { colour: "amber", text: "Too few of its answers came back to trust the last run." };
   const cutoff = istDay(new Date(now.getTime() - 6 * 24 * HOUR));
-  const refusedDays = new Set(runs.filter((r) => r.refused > 0 && day(r.at) >= cutoff).map((r) => day(r.at)));
+  const refusedDays = new Set(
+    runs.filter((r) => r.refused > 0 && day(r.at) >= cutoff).map((r) => day(r.at)),
+  );
   if (refusedDays.size >= REFUSAL_DAYS)
-    return { colour: "amber", text: `It refused requests on ${refusedDays.size} of the last 7 days.` };
+    return {
+      colour: "amber",
+      text: `It refused requests on ${refusedDays.size} of the last 7 days.`,
+    };
   return { colour: "green", text: "Answering as expected." };
 }
 
@@ -120,7 +119,9 @@ type Stored = Pick<SourceRun, "asked" | "answered" | "absent" | "refused" | "cha
 /** The newest row of each source in the last 30 days, for the issue carried forward. */
 async function latestIssue(c: Where, source: string): Promise<number | null> {
   const row = (await c.d1
-    .prepare("select detail from run_health where kind = 'source' and name = ? order by run desc limit 1")
+    .prepare(
+      "select detail from run_health where kind = 'source' and name = ? order by run desc limit 1",
+    )
     .bind(source)
     .first()) as { detail: string | null } | null;
   if (!row?.detail) return null;
@@ -189,7 +190,9 @@ export async function adminSources(c: Where): Promise<AdminSource[]> {
   const now = c.now();
   const all = await runsBySource(c);
   const today = istDay(now);
-  const days = Array.from({ length: 7 }, (_, i) => istDay(new Date(now.getTime() - (6 - i) * 24 * HOUR)));
+  const days = Array.from({ length: 7 }, (_, i) =>
+    istDay(new Date(now.getTime() - (6 - i) * 24 * HOUR)),
+  );
   return SOURCES.map((source): AdminSource => {
     const runs = all.get(source) ?? [];
     const { colour, text } = sourceColour(runs, now, source);
@@ -208,7 +211,8 @@ export async function adminSources(c: Where): Promise<AdminSource[]> {
         day: d,
         refused: runs.filter((r) => day(r.at) === d).reduce((n, r) => n + r.refused, 0),
       })),
-      changed: changed && changed.changed !== null ? { at: changed.at, what: changed.changed } : null,
+      changed:
+        changed && changed.changed !== null ? { at: changed.at, what: changed.changed } : null,
       issue: colour === "red" && runs[0]?.changed !== null ? (runs[0]?.issue ?? null) : null,
     };
   });

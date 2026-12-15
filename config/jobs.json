@@ -1,20 +1,55 @@
 {
   "feeds": { "group": "morning", "privacy": "public", "environment": "none" },
-  "prices_nse": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 0.95 },
+  "prices_nse": {
+    "group": "morning",
+    "privacy": "public",
+    "environment": "none",
+    "coverage": 0.95
+  },
   "master": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 1.0 },
   "indices": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 1.0 },
   "events": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 0.8 },
   "flows": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 0.8 },
-  "surveillance": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 0.8 },
+  "surveillance": {
+    "group": "morning",
+    "privacy": "public",
+    "environment": "none",
+    "coverage": 0.8
+  },
   "movers": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
   "news_tag": { "group": "morning", "privacy": "public", "environment": "models" },
-  "stock_chart": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
-  "stock_call": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
+  "stock_chart": {
+    "group": "morning",
+    "privacy": "public",
+    "environment": "none",
+    "kind": "derived"
+  },
+  "stock_call": {
+    "group": "morning",
+    "privacy": "public",
+    "environment": "none",
+    "kind": "derived"
+  },
   "rank": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
   "model_read": { "group": "morning", "privacy": "public", "environment": "models" },
-  "stock_list": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
-  "corporate_actions": { "group": "weekly", "privacy": "public", "environment": "none", "coverage": 0.8 },
-  "shareholding": { "group": "weekly", "privacy": "public", "environment": "none", "coverage": 0.8 },
+  "stock_list": {
+    "group": "morning",
+    "privacy": "public",
+    "environment": "none",
+    "kind": "derived"
+  },
+  "corporate_actions": {
+    "group": "weekly",
+    "privacy": "public",
+    "environment": "none",
+    "coverage": 0.8
+  },
+  "shareholding": {
+    "group": "weekly",
+    "privacy": "public",
+    "environment": "none",
+    "coverage": 0.8
+  },
   "results": { "group": "results", "privacy": "private", "environment": "none", "coverage": 0.8 },
   "fundamentals": { "group": "results", "privacy": "public", "environment": "none" },
   "analyse": { "group": "on_demand", "privacy": "public", "environment": "models" },
