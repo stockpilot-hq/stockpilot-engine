@@ -1,7 +1,7 @@
 // Admin's Screens card: one switch per screen. Off puts the screen "under maintenance" (banner.<id>).
 import { bannerKey, isBannered, SCREEN_SECTIONS } from "@stockpilot/contract";
 import { useMutation } from "@tanstack/react-query";
-import { useWords } from "../../words";
+import { keyOf, useT } from "../../words";
 import { notice } from "../_kit/notice";
 
 const SCREENS = [
@@ -24,7 +24,7 @@ export function Screens({
   flags: Record<string, boolean> | undefined;
   again: () => void;
 }) {
-  const t = useWords();
+  const t = useT();
   const set = useMutation({
     mutationFn: async (v: { key: string; enabled: boolean }) => {
       const r = await fetch("/api/admin/flags", {
@@ -67,10 +67,10 @@ export function Screens({
                 <ul className="ad-sections">
                   {(SCREEN_SECTIONS[id] ?? []).map((sec) => {
                     const on = !isBannered(flags ?? {}, id, sec);
-                    const label = `${t(`shell.nav.${id}`)}: ${t(`admin.sec.${id}.${sec}`)}`;
+                    const label = `${t(`shell.nav.${id}`)}: ${t(keyOf(`admin.sec.${id}.${sec}`))}`;
                     return (
                       <li key={sec} data-section={`${id}.${sec}`}>
-                        <span>{t(`admin.sec.${id}.${sec}`)}</span>
+                        <span>{t(keyOf(`admin.sec.${id}.${sec}`))}</span>
                         {toggle(bannerKey(id, sec), label, on, !shown)}
                       </li>
                     );

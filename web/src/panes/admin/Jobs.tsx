@@ -2,8 +2,7 @@
 // sentence (the raw error behind a fold), what starts a Job that never ran, and Try again.
 import type { AdminJob } from "@stockpilot/contract";
 import { useMutation } from "@tanstack/react-query";
-import { stamp } from "../../format";
-import { useWords } from "../../words";
+import { keyOf, type T, useT, v } from "../../words";
 import { notice } from "../_kit/notice";
 import { call } from "./useAdmin";
 
@@ -15,15 +14,15 @@ const ORDER = { red: 0, requested: 1, skipped: 2, never: 3, ok: 4 } as const;
 const byNewest = (a: AdminJob, b: AdminJob) => (b.at ?? "").localeCompare(a.at ?? "");
 
 /** What the last run did: "No change" for an unchanged run, never "0 rows". A failed run has no count. */
-function countText(j: AdminJob, t: (k: string) => string): string | null {
+function countText(j: AdminJob, t: T): string | null {
   if (j.status !== "ok" || j.rows === null) return null;
   if (j.rows === 0) return t("console.noChange");
   if (j.rows === 1) return t("console.rows1");
-  return t("console.rows").replace("{n}", j.rows.toLocaleString("en-IN"));
+  return t("console.rows", { n: v.count(j.rows) });
 }
 
 function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void }) {
-  const t = useWords();
+  const t = useT();
   const retry = useMutation({
     mutationFn: () => call(`/api/admin/jobs/${j.job}/retry`, "POST"),
     onSuccess: () => {
@@ -42,7 +41,7 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
     >
       <header>
         <i className="ad-dot" aria-hidden="true" />
-        <h3>{t(`console.job.${j.job}`)}</h3>
+        <h3>{t(keyOf(`console.job.${j.job}`))}</h3>
         <span className="ad-jst">{t(`console.js.${state === "red" ? "failed" : state}`)}</span>
       </header>
       {j.at ? (
@@ -50,7 +49,7 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
           <div>
             <dt>{t("console.last")}</dt>
             <dd className="num">
-              {stamp(j.at)}
+              {t("fig.dayTime", { v: v.dayTime(j.at) })}
               {count ? <span className="k-note"> · {count}</span> : null}
             </dd>
           </div>
@@ -58,7 +57,7 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
       ) : null}
       {state === "never" ? (
         <p className="k-note" data-testid="job-starts">
-          {t(`console.starts.${j.group}`)}
+          {t(keyOf(`console.starts.${j.group}`))}
         </p>
       ) : null}
       {j.status === "red" ? (
@@ -91,7 +90,7 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
 }
 
 export function Jobs({ jobs, again }: { jobs: AdminJob[]; again: () => void }) {
-  const t = useWords();
+  const t = useT();
   const sorted = [...jobs].sort((a, b) => ORDER[stateOf(a)] - ORDER[stateOf(b)] || byNewest(a, b));
   return (
     <section className="ad-sec">

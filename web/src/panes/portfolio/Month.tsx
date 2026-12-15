@@ -5,15 +5,11 @@ import type { OverviewResponse } from "@stockpilot/contract";
 import { screenRoutes } from "@stockpilot/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { money } from "../../format";
 import { useRefresh } from "../../panekit";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { notice } from "../_kit/notice";
 import { SyncDot } from "../sync/SyncDot";
-import { shortTime, syncQuery } from "../sync/useSynced";
-
-const fill = (s: string, v: Record<string, string | number>) =>
-  s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
+import { syncQuery } from "../sync/useSynced";
 
 export function Month({
   budgetOf,
@@ -25,7 +21,7 @@ export function Month({
   sectors: Map<string, number>;
   total: number;
 }) {
-  const t = useWords();
+  const t = useT();
   const refresh = useRefresh();
   const sync = useQuery({ ...syncQuery, retry: false });
   const month = budgetOf?.month ?? "";
@@ -59,7 +55,10 @@ export function Month({
       <header className="pf-ch">
         <h2>{t("pf.month")}</h2>
         <span className="k-note">
-          {t("sync.last")}: {shortTime(sync.data?.synced_at) ?? t("sync.never")}
+          {t("sync.last")}:{" "}
+          {sync.data?.synced_at
+            ? t("fig.dayTime", { v: v.dayTime(sync.data.synced_at) })
+            : t("sync.never")}
         </span>
         <a className="sk-btn" href="/kite/login" data-testid="sync-button">
           {t("sync.press")}
@@ -73,14 +72,14 @@ export function Month({
             noBudget
           ) : (
             <>
-              <b className="pf-big num">{money(Math.round(left), 0)}</b>
+              <b className="pf-big num">{t("fig.money", { v: v.money(Math.round(left)) })}</b>
               <span className="k-bar-h gain" aria-hidden="true">
                 <i style={{ width: `${Math.min(100, (left / (budget || 1)) * 100)}%` }} />
               </span>
               <span className="k-note">
-                {fill(t("v3.spentOf"), {
-                  a: money(Math.max(0, budget - left), 0),
-                  b: money(budget, 0),
+                {t("v3.spentOf", {
+                  a: v.money(Math.max(0, budget - left)),
+                  b: v.money(budget),
                 })}
               </span>
             </>
@@ -113,7 +112,11 @@ export function Month({
             </div>
           ) : (
             <p className="pf-line">
-              {budget === null ? noBudget : <b className="pf-big num">{money(budget, 0)}</b>}
+              {budget === null ? (
+                noBudget
+              ) : (
+                <b className="pf-big num">{t("fig.money", { v: v.money(budget) })}</b>
+              )}
               {budgetOf ? (
                 <button type="button" className="k-link" onClick={() => setEdit(true)}>
                   {t("pf.change")}
@@ -132,13 +135,13 @@ export function Month({
         <p className="k-note">{t("pf.mixNone")}</p>
       ) : (
         <div className="pf-mix">
-          {mix.map(([s, v]) => (
+          {mix.map(([s, worth]) => (
             <div key={s} className="pf-mixrow">
               <span className="trunc">{s}</span>
               <span className="pf-mixbar" aria-hidden="true">
-                <i style={{ width: `${Math.min(100, (v / (total || 1)) * 100 * 2)}%` }} />
+                <i style={{ width: `${Math.min(100, (worth / (total || 1)) * 100 * 2)}%` }} />
               </span>
-              <b className="num">{((v / (total || 1)) * 100).toFixed(0)}%</b>
+              <b className="num">{t("fig.pct", { v: v.pct((worth / (total || 1)) * 100, 0) })}</b>
             </div>
           ))}
         </div>

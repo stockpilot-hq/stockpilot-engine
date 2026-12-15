@@ -4,6 +4,7 @@
 // the list and pane: the market and the news are on Market and News, the filings in the stock pane.
 import {
   type Chip,
+  istDay,
   lastMarketDay,
   ruleWord,
   shownCall,
@@ -15,11 +16,9 @@ import {
   todayView,
 } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
-import { shortDay } from "../../format";
-import { Bannered, fill, Pane } from "../../panekit";
+import { Bannered, Pane } from "../../panekit";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
-import { todayLine } from "../_kit/hooks";
+import { useT, v } from "../../words";
 import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
@@ -81,18 +80,18 @@ const viewOf = (c: TodayCall | TodayListed): StockView => ({
 
 /** "Calls are from <date>": its own banner at the top of Today, amber when a newer market day has passed. */
 export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date }) {
-  const t = useWords();
+  const t = useT();
   const old = day < lastMarketDay(now);
   return (
     <p className={`td-calls${old ? " old" : ""}`} data-testid="calls-banner">
-      <b>{fill(t("today.callsFrom"), { day: shortDay(day) })}</b>
+      <b>{t("today.callsFrom", { day: v.day(day) })}</b>
       {old ? <span>{t("today.callsOld")}</span> : null}
     </p>
   );
 }
 
 function Body({ d }: { d: TodayResponse }) {
-  const t = useWords();
+  const t = useT();
   const lang = getLang() === "bn" ? "bn" : "en";
   const all = [...d.calls, ...d.two_views, ...d.keeps, ...d.closest];
   const calls = new Map(all.map((c) => [c.symbol, c]));
@@ -104,7 +103,7 @@ function Body({ d }: { d: TodayResponse }) {
   const actionOf = (s: StockView): (typeof GROUPS)[number]["id"] =>
     calls.get(s.id)?.action ?? "buy";
   const sub = d.holdings_as_of
-    ? fill(t("today.holdingsAsOf"), { day: shortDay(d.holdings_as_of) })
+    ? t("today.holdingsAsOf", { day: v.day(d.holdings_as_of) })
     : t("today.noHoldings");
   return (
     <Bannered screen="today" section="calls">
@@ -124,7 +123,7 @@ function Body({ d }: { d: TodayResponse }) {
             {t("v3.print")}
           </button>
         }
-        eyebrow={todayLine(lang)}
+        eyebrow={t("fig.day", { v: v.day(istDay(new Date()), { weekday: true, year: true }) })}
         title={d.line[lang]}
         sub={sub}
         rows={rows}
@@ -152,7 +151,7 @@ function Body({ d }: { d: TodayResponse }) {
 }
 
 export function TodayScreen() {
-  const t = useWords();
+  const t = useT();
   useOwnerData(); // starts beside the screen read; the body shares its answer
   return (
     <section className="td-wrap">

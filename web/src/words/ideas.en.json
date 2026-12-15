@@ -2,8 +2,8 @@
   "empty": "Nothing to follow right now.",
   "follow": "Ideas",
   "title": "Stocks with the strongest momentum",
-  "funnel": "{ranked} of {universe} stocks ranked; the rest trade too thinly or lack a year of prices.",
-  "asof": "Prices as of {day}",
+  "funnel": "{ranked:count} of {universe:count} stocks ranked; the rest trade too thinly or lack a year of prices.",
+  "asof": "Prices as of {day:day}",
   "g.rank": "Strongest momentum first",
   "g.rankP": "Ranked on the rise over the past year and on how close each price is to its 1-year high, against stocks like it."
 }

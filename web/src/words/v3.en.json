@@ -11,10 +11,10 @@
   "listView": "List",
   "pickRow": "Pick a row from the list.",
   "print": "Print this page",
-  "spentOf": "{a} used of {b}.",
+  "spentOf": "{a:money} used of {b:money}.",
   "tableView": "Table",
   "watchEmpty": "Nothing on the watchlist yet. Type a stock above, or tap a star anywhere.",
-  "watching": "stocks on the watchlist",
+  "watching": "{n:count} stocks on the watchlist",
   "noPrice": "no price yet",
   "noDay": "no move yet",
   "noSector": "not known yet"

@@ -1,20 +1,17 @@
 // The Limits card: today's KV and D1 use against the free daily limits, the time to the reset and today's model calls.
 import type { AdminLimits } from "@stockpilot/contract";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 
 const METERS = ["kv_reads", "kv_writes", "d1_rows_read", "d1_rows_written"] as const;
-const n = (v: number) => v.toLocaleString("en-IN");
 
 export function Limits({ limits }: { limits: AdminLimits | undefined }) {
-  const t = useWords();
+  const t = useT();
   if (!limits) return null;
   const left = limits.resets_in_minutes;
   const reset =
     left >= 60
-      ? t("console.lim.hm")
-          .replace("{h}", String(Math.floor(left / 60)))
-          .replace("{m}", String(left % 60))
-      : t("console.lim.min").replace("{m}", String(left));
+      ? t("console.lim.hm", { h: v.count(Math.floor(left / 60)), m: v.count(left % 60) })
+      : t("console.lim.min", { m: v.count(left) });
   return (
     <section className="ad-sec" data-testid="admin-limits">
       <h2 className="ad-h">
@@ -29,7 +26,7 @@ export function Limits({ limits }: { limits: AdminLimits | undefined }) {
                 <div key={k} className={m.used >= 0.9 * m.limit ? "near" : undefined}>
                   <dt>{t(`console.lim.${k}`)}</dt>
                   <dd className="num">
-                    {t("console.lim.of").replace("{a}", n(m.used)).replace("{b}", n(m.limit))}
+                    {t("console.lim.of", { a: v.count(m.used), b: v.count(m.limit) })}
                   </dd>
                 </div>
               ) : null;
@@ -43,7 +40,7 @@ export function Limits({ limits }: { limits: AdminLimits | undefined }) {
           </div>
           <div>
             <dt>{t("console.lim.model")}</dt>
-            <dd className="num">{n(limits.model_calls)}</dd>
+            <dd className="num">{t("fig.count", { v: v.count(limits.model_calls) })}</dd>
           </div>
         </dl>
       </div>

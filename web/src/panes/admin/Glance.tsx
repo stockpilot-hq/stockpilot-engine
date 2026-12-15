@@ -1,12 +1,12 @@
 // Glance: what needs you, one card per registry Job, keys, the morning email and the screen switches.
 import type { AdminLimits, AdminOverview, AdminState } from "@stockpilot/contract";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { Jobs } from "./Jobs";
 import { Limits } from "./Limits";
 import { Screens } from "./Screens";
 
 function Needs({ d }: { d: AdminOverview }) {
-  const t = useWords();
+  const t = useT();
   if (!d.needs_you.length)
     return (
       <p className="ad-allok k-up" data-testid="admin-nothing">
@@ -32,7 +32,7 @@ function Needs({ d }: { d: AdminOverview }) {
 
 /** Key expiry: names and dates only, soonest first. */
 function Keys({ d }: { d: AdminOverview }) {
-  const t = useWords();
+  const t = useT();
   const keys = [...d.keys].sort(
     (a, b) => (a.days_left ?? Number.MAX_SAFE_INTEGER) - (b.days_left ?? Number.MAX_SAFE_INTEGER),
   );
@@ -55,7 +55,7 @@ function Keys({ d }: { d: AdminOverview }) {
                   ? t("console.keyNoDate")
                   : k.days_left < 0
                     ? t("console.keyExpired")
-                    : t("console.keyDays").replace("{n}", String(k.days_left))}
+                    : t("console.keyDays", { n: v.count(k.days_left) })}
               </span>
             </li>
           ))}
@@ -69,7 +69,7 @@ function Keys({ d }: { d: AdminOverview }) {
 
 /** The two copies of the morning email, each in English and Bengali, opened as the Apps Script gets them. */
 function MorningEmail() {
-  const t = useWords();
+  const t = useT();
   return (
     <section className="ad-sec" data-testid="admin-email">
       <h2 className="ad-h">

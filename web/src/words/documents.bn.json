@@ -5,7 +5,7 @@
   "choose": "ফাইল বেছে নিন",
   "waiting": "অপেক্ষায়",
   "reading": "পড়া হচ্ছে...",
-  "done": "{found}টি {unit} পড়া হয়েছে, {already}টি আগেই ছিল",
+  "done": "{found:count}টি {unit} পড়া হয়েছে, {already:count}টি আগেই ছিল",
   "unit.trades": "ট্রেড",
   "unit.lots": "লট",
   "notStored": "চেনা গেছে। এই ধরনের স্টেটমেন্ট থেকে এখনও কিছু রাখা হয় না।",

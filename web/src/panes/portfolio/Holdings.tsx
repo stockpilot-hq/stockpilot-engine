@@ -4,9 +4,8 @@
 // the screen opens on one answer; a figure that is blank always says why.
 import { type OverviewResponse, type RawHolding, screenRoutes } from "@stockpilot/contract";
 import { useState } from "react";
-import { lakh, money, pct } from "../../format";
 import { AsOfLine, Pane } from "../../panekit";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { StockLink } from "../_kit/StockLink";
 import { openLinks } from "../_kit/stockbits";
 import { Seg, VChip } from "../_kit/ui";
@@ -14,23 +13,6 @@ import { Month } from "./Month";
 import { Plan } from "./Plan";
 
 type Scope = "all" | "kite" | "other" | "outside";
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "Thu 26 Nov" from an IST time text; undefined if it is not one. */
-export function asOfDay(ist: string | null | undefined): string | undefined {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ist ?? "");
-  if (!m) return undefined;
-  const wd = new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00Z`).getUTCDay();
-  return `${DAYS[wd]} ${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}`;
-}
-
-/** "27 Nov" from a day text (the line under a name is short on a phone); the text itself if it is not a day. */
-export function dayMonth(day: string): string {
-  const m = /^\d{4}-(\d{2})-(\d{2})/.exec(day);
-  return m ? `${Number(m[2])} ${MONTHS[Number(m[1]) - 1]}` : day;
-}
-
 /** The newest snapshot time among the rows (IST text compares as text), or null with none. */
 export const newestSnapshot = (rows: RawHolding[]): string | null =>
   rows.reduce<string | null>((a, r) => (a === null || r.snapshot_at > a ? r.snapshot_at : a), null);
@@ -93,7 +75,7 @@ export function linesOf(d: OverviewResponse): Line[] {
 }
 
 function Table({ d }: { d: OverviewResponse }) {
-  const t = useWords();
+  const t = useT();
   const [scope, setScope] = useState<Scope>("all");
   const lines = linesOf(d).filter(
     (l) =>
@@ -129,16 +111,17 @@ function Table({ d }: { d: OverviewResponse }) {
         <div>
           <p className="k-eyebrow">{t("pf.portfolio")}</p>
           <h1 className="num" data-testid="pf-total">
-            {priced.length > 0 ? lakh(total) : t("pf.noPrice")}
+            {priced.length > 0 ? t("fig.money", { v: v.money(total) }) : t("pf.noPrice")}
           </h1>
           <AsOfLine />
           {priced.length > 0 ? (
             <p className="k-note" data-testid="pf-gain">
               {t("pf.gainLine")}{" "}
               <b className={totalGain >= 0 ? "up" : "dn"}>
-                {money(totalGain, 0)} ({pct(cost > 0 ? (totalGain / cost) * 100 : 0)})
+                {t("fig.money", { v: v.money(totalGain) })} (
+                {t("fig.signedPct", { v: v.signedPct(cost > 0 ? (totalGain / cost) * 100 : 0) })})
               </b>{" "}
-              · {priced.length} {t("pf.holdingsN")}
+              · {t("pf.holdingsN", { n: v.count(priced.length) })}
             </p>
           ) : null}
         </div>
@@ -171,11 +154,11 @@ function Table({ d }: { d: OverviewResponse }) {
           </thead>
           <tbody>
             {sorted.map((l) => {
-              const v = l.value;
-              const gain = v === null || l.cost === null ? null : v - l.cost;
+              const worth = l.value;
+              const gain = worth === null || l.cost === null ? null : worth - l.cost;
               const gainPct =
                 gain === null || l.cost === null || l.cost <= 0 ? null : (gain / l.cost) * 100;
-              const share = v !== null && total > 0 ? (v / total) * 100 : null;
+              const share = worth !== null && total > 0 ? (worth / total) * 100 : null;
               return (
                 <tr key={l.key}>
                   <td>
@@ -192,14 +175,12 @@ function Table({ d }: { d: OverviewResponse }) {
                         {l.kind === "stock"
                           ? `${l.name ? `${l.symbol} · ` : ""}${l.source}`
                           : l.kind === "outside"
-                            ? `${t("pf.outside")} · ${t("pf.statementOn").replace("{d}", dayMonth(l.statementOn ?? ""))}`
+                            ? `${t("pf.outside")} · ${t("pf.statementOn", { d: v.day(l.statementOn ?? "") })}`
                             : t(`pf.kind.${l.kind}`)}
-                        {l.kind === "stock" && v !== null ? (
+                        {l.kind === "stock" && worth !== null ? (
                           // The date and the link stay together on one short line (never split across two).
                           <span className="pf-px">
-                            {l.priceOn
-                              ? `${t("pf.priceOn").replace("{d}", dayMonth(l.priceOn))} · `
-                              : ""}
+                            {l.priceOn ? `${t("pf.priceOn", { d: v.day(l.priceOn) })} · ` : ""}
                             <a
                               href={openLinks({ symbol: l.symbol, exchange: "NSE" }).kite}
                               target="_blank"
@@ -213,15 +194,23 @@ function Table({ d }: { d: OverviewResponse }) {
                     </span>
                   </td>
                   <td className="r num">
-                    {v === null ? <span className="k-note">{noValue(l)}</span> : money(v, 0)}
+                    {worth === null ? (
+                      <span className="k-note">{noValue(l)}</span>
+                    ) : (
+                      t("fig.money", { v: v.money(worth) })
+                    )}
                   </td>
                   <td className={`r num ${gain === null ? "" : gain >= 0 ? "up" : "dn"}`}>
                     {gain === null ? (
                       <span className="k-note">{noValue(l)}</span>
                     ) : (
                       <>
-                        {money(gain, 0)}{" "}
-                        {gainPct === null ? null : <span className="k-note">{pct(gainPct)}</span>}
+                        {t("fig.money", { v: v.money(gain) })}{" "}
+                        {gainPct === null ? null : (
+                          <span className="k-note">
+                            {t("fig.signedPct", { v: v.signedPct(gainPct) })}
+                          </span>
+                        )}
                       </>
                     )}
                   </td>
@@ -233,7 +222,7 @@ function Table({ d }: { d: OverviewResponse }) {
                         <span className="k-bar-h gain" aria-hidden="true">
                           <i style={{ width: `${Math.min(100, share * 4)}%` }} />
                         </span>
-                        {share.toFixed(1)}%
+                        {t("fig.pct", { v: v.pct(share) })}
                       </span>
                     )}
                   </td>
@@ -241,11 +230,15 @@ function Table({ d }: { d: OverviewResponse }) {
                     {l.call?.chance == null ? (
                       <span className="k-note">{noCall(l)}</span>
                     ) : (
-                      `${Math.round(l.call.chance * 100)}%`
+                      t("fig.pct", { v: v.pct(l.call.chance * 100, 0) })
                     )}
                   </td>
                   <td className="r num">
-                    {l.qty === null ? <span className="k-note">{t("pf.noQty")}</span> : l.qty}
+                    {l.qty === null ? (
+                      <span className="k-note">{t("pf.noQty")}</span>
+                    ) : (
+                      t("fig.num", { v: v.num(l.qty) })
+                    )}
                   </td>
                 </tr>
               );
@@ -259,7 +252,7 @@ function Table({ d }: { d: OverviewResponse }) {
 }
 
 export function Holdings() {
-  const t = useWords();
+  const t = useT();
   return (
     <Pane<OverviewResponse>
       bare="titled"

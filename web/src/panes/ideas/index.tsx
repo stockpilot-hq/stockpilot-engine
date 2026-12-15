@@ -3,10 +3,9 @@
 // Read from the `ideas` screen, built by the rank Job. With no ranking yet the screen says it is being built.
 import type { IdeasPayload, OwnerData } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
-import { shortDay } from "../../format";
-import { Banner, fill, Pane } from "../../panekit";
+import { Banner, Pane } from "../../panekit";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
@@ -14,7 +13,7 @@ import { meta } from "./meta";
 import { ideaRows } from "./rows";
 
 function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
-  const t = useWords();
+  const t = useT();
   const lang = getLang() === "bn" ? "bn" : "en";
   const r = d.body.sections.ranking;
   if (!r || r.ranked === 0) return <Banner id="ideas" whole={false} />;
@@ -27,12 +26,10 @@ function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
       keepOrder
       eyebrow={t("ideas.follow")}
       title={t("ideas.title")}
-      sub={fill(t("ideas.funnel"), { ranked: String(r.ranked), universe: String(r.universe) })}
+      sub={t("ideas.funnel", { ranked: v.count(r.ranked), universe: v.count(r.universe) })}
       banners={
         <p className="k-note" data-testid="ideas-asof">
-          {fill(t("ideas.asof"), {
-            day: `${shortDay(r.as_of)} ${r.as_of?.slice(0, 4) ?? ""}`.trim(),
-          })}
+          {t("ideas.asof", { day: v.day(r.as_of ?? "", { year: true }) })}
         </p>
       }
       rows={list}
@@ -51,7 +48,7 @@ function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
 }
 
 function Ideas() {
-  const t = useWords();
+  const t = useT();
   useOwnerData(); // starts beside the screen read; the rows share its answer
   return (
     <Pane<IdeasPayload>

@@ -11,9 +11,8 @@ import {
 } from "@stockpilot/contract";
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
-import { pct, shortDay } from "../../format";
 import { Pane, useFlags } from "../../panekit";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
@@ -23,7 +22,7 @@ import { meta } from "./meta";
 import { fundRows, SORTS, type Sort, sortRows, watchedRows } from "./rows";
 
 function Hidden({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
-  const t = useWords();
+  const t = useT();
   const marks = useOwnerMarks();
   const stocks = stockIndex(list);
   const names = new Map(
@@ -49,7 +48,7 @@ function Hidden({ list, owner }: { list: readonly StockListRow[]; owner: OwnerDa
 }
 
 function Funds({ owner }: { owner: OwnerData }) {
-  const t = useWords();
+  const t = useT();
   const marks = useOwnerMarks();
   const funds = fundRows(owner);
   if (!funds.length) return null;
@@ -107,7 +106,7 @@ function useSort() {
 }
 
 function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
-  const t = useWords();
+  const t = useT();
   const marks = useOwnerMarks();
   const flags = useFlags();
   // The date added: a part of the screen the owner switches on (Admin, Screens); hidden until then.
@@ -124,9 +123,11 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
     .filter((s) => s.strength !== null)
     .sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0))[0];
   const near = rows.filter((s) => s.verdict === "buy").length;
-  const sub = t("watchlist.line")
-    .replace("{n}", String(near))
-    .replace("{b}", best ? `${best.name} ${pct(best.strength ?? 0, 0).replace("+", "")}` : "–");
+  const sub = t("watchlist.line", {
+    n: v.count(near),
+    name: best?.name ?? "–",
+    chance: v.pct(best?.strength ?? 0, 0),
+  });
   return (
     <>
       <ListPage
@@ -140,7 +141,7 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
           options: SORTS.map((id) => ({ id, label: t(SORT_WORD[id]) })),
         }}
         eyebrow={t("watchlist.watchlist")}
-        title={`${rows.length} ${t("v3.watching")}`}
+        title={t("v3.watching", { n: v.count(rows.length) })}
         sub={best && (best.strength ?? 0) > 0 ? sub : ""}
         rows={rows}
         chips={[{ id: "all", label: t("_kit.all"), test: () => true }]}
@@ -159,11 +160,9 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
           const parts = [
             s.price === null || s.delivery == null
               ? null
-              : t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1)),
-            s.price === null || s.rank == null
-              ? null
-              : t("watchlist.rank").replace("{n}", String(s.rank)),
-            addedOn ? t("watchlist.added").replace("{day}", shortDay(addedOn)) : null,
+              : t("watchlist.delivery", { n: v.pct(s.delivery) }),
+            s.price === null || s.rank == null ? null : t("watchlist.rank", { n: v.count(s.rank) }),
+            addedOn ? t("watchlist.added", { day: v.day(addedOn) }) : null,
           ].filter(Boolean);
           return parts.length ? <span data-testid="wl-quote">{parts.join(" \u00b7 ")}</span> : null;
         }}
@@ -178,7 +177,7 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
 const NO_STOCKS: StockListRow[] = [];
 
 function Watchlist() {
-  const t = useWords();
+  const t = useT();
   useOwnerData(); // starts beside the screen read; the body shares its answer
   return (
     <Pane<WatchlistScreen>

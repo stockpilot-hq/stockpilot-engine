@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const MIGRATED = ["stock", "market"];
+const MIGRATED = ["stock", "market", "portfolio", "today", "watchlist", "ideas", "admin"];
 const RAW: [what: string, pattern: RegExp][] = [
   ["a raw number format", /\btoFixed\(|\btoLocaleString\(|\bIntl\./],
   ["a template filled by hand", /\.replace\(\s*["'`]\{|\bfill\(/],
