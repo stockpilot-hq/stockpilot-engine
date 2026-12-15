@@ -43,6 +43,7 @@ class Swept:
     arrived: dict = field(default_factory=dict)
     missing: list = field(default_factory=list)
     stopped: str | None = None
+    refused: str | None = None  # the last refusal a skipped address got, so a sweep that got nothing can say why
 
 
 @dataclass(frozen=True)
@@ -298,16 +299,17 @@ class Client:
     def sweep(self, urls) -> Swept:
         """Ask for each address in turn. A file the source lacks is noted and passed; a refusal is skipped; a slow-down (or an open circuit)
         stops the sweep, and what arrived stays."""
-        arrived, missing = {}, []
+        arrived, missing, refused = {}, [], None
         for url in urls:
             try:
                 arrived[url] = self.get(url)
             except Missing:
                 missing.append(url)
             except Refused as e:
+                refused = str(e)
                 if self._failures >= self.policy.breaker:
-                    return Swept(arrived, missing, str(e))
-        return Swept(arrived, missing)
+                    return Swept(arrived, missing, str(e), refused)
+        return Swept(arrived, missing, None, refused)
 
     def get(self, url: str, validators: dict | None = None) -> Response:
         """The 200 or 304 answer. Raises Missing (404) or Refused; ReplayMiss passes straight through."""

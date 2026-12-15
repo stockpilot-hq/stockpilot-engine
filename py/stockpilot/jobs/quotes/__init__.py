@@ -9,40 +9,21 @@ a quarter hour later. A throttled run keeps the quotes it got and its summary sa
 earlier quote until it is no longer fresh, then the screen shows the last close and its date. A run that gets no quote at all fails and
 changes nothing, so the last good quotes stay.
 The overlay is written only when the quotes changed (the platform hashes it), so a quiet quarter hour costs no store write."""
-import json
-from datetime import date, datetime
-from urllib.parse import quote
+from datetime import date
 
-from stockpilot.io.clock import IST, ist_text
-from stockpilot.platform.job import Extra, Item, Output, Source, Window
-from stockpilot.sources.yahoo import HOST, POLICY, signin
+from stockpilot.io.clock import ist_text
+from stockpilot.platform.job import Extra, Output, Source
+from stockpilot.sources.outcome import rows_or_fail
+from stockpilot.sources.yahoo import BATCH, POLICY, quote_items, quote_rows, signin
 
-BATCH = 20  # symbols a call, as the spike decided
 PRICES_OVERLAY = "prices"  # the client's PRICES_OVERLAY (contract/src/screens)
 
 
-def quote_urls(symbols: list[str], window: Window):
-    for i in range(0, len(symbols), BATCH):
-        names = ",".join(f"{quote(s, safe='')}.NS" for s in symbols[i:i + BATCH])
-        yield Item(f"{HOST}/v7/finance/quote?symbols={names}", window.end)
-
-
-SOURCES = [Source("y7", batch_urls=quote_urls, policy=POLICY, signin=signin, private=True)]
+SOURCES = [Source("y7", batch_urls=quote_items, policy=POLICY, signin=signin, private=True)]
 READS = ("master",)
 
 COLUMNS = {"symbol": "string", "isin": "string", "close": "float64", "prev_close": "float64", "day": "date", "at": "string"}
 OUTPUT = Output(table="quotes", key=("isin",), columns=COLUMNS)
-
-
-def _quotes(body: bytes) -> list[dict]:
-    try:
-        return (json.loads(body).get("quoteResponse") or {}).get("result") or []
-    except ValueError:
-        return []
-
-
-def _number(v) -> float | None:
-    return round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
 
 
 def _listed(master) -> dict[str, str]:
@@ -55,14 +36,11 @@ def transform(raw, tables):
         raise RuntimeError("quotes: the master list holds no listed stock to ask for")
     rows: dict[str, dict] = {}  # by ISIN
     for f in raw.get("y7", []):
-        for q in _quotes(f.body):
-            symbol = str(q.get("symbol", "")).removesuffix(".NS")
-            close, moment = _number(q.get("regularMarketPrice")), q.get("regularMarketTime")
-            if symbol not in listed or close is None or not isinstance(moment, int):
-                continue
-            at = datetime.fromtimestamp(moment, IST)
-            rows[listed[symbol]] = {"symbol": symbol, "isin": listed[symbol], "close": close, "prev_close": _number(q.get("regularMarketPreviousClose")),
-                            "day": at.date(), "at": ist_text(at)}
+        for q in rows_or_fail("Yahoo quotes", quote_rows(f.body)):
+            symbol = q["symbol"]
+            if symbol in listed:
+                rows[listed[symbol]] = {"symbol": symbol, "isin": listed[symbol], "close": q["close"], "prev_close": q["prev_close"],
+                                        "day": q["at"].date(), "at": ist_text(q["at"])}
     if not rows:
         raise RuntimeError(f"quotes: no quote came back for any of the {len(listed)} listed stocks; the table is unchanged")
     return list(rows.values())
