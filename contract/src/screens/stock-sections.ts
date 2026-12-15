@@ -1,5 +1,6 @@
 // What the stock pane reads: one schema per section of a stock (`stock.<section>`).
 import { z } from "zod";
+import { Verdict } from "../calls/calls";
 import { IsoDate } from "../core/time";
 import { ChartResponse } from "../stocks/stocks";
 import { RedFlag } from "./ideas";
@@ -42,11 +43,10 @@ export type StockChart = z.infer<typeof StockChart>;
 /** `stock.call`: the mechanical forecast of one stock (the stock_call Job): the verdict with its chance and price range for the
  * horizon, the two levels (the range's edges), the walk-forward cases behind the base rate, and the reasons in both languages.
  * A stock the history is too thin for says "No view yet" with no chance and no range. */
-export const CALL_VERDICTS = ["Buy", "Watch", "Hold", "Weak", "Sell", "No view yet"] as const;
 export const StockCall = z.object({
   as_of: IsoDate,
   symbol: z.string().min(1),
-  verdict: z.enum(CALL_VERDICTS),
+  verdict: Verdict,
   chance: z.number().min(0).max(1).nullable(),
   horizon_days: z.number().int().positive(),
   months: z.number().int().positive(),

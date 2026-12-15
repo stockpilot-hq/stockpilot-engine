@@ -80,7 +80,7 @@ describe("stock cards", () => {
       stockListRow("BBB", { verdict: "Hold", chance: 0.5 }),
     ];
     const cards = stockCards(stories, held, called, "ranked");
-    expect(cards.map((c) => [c.symbol, c.rule?.word])).toEqual([
+    expect(cards.map((c) => [c.symbol, c.rule?.rule])).toEqual([
       ["BBB", undefined],
       ["AAA", "Trim"],
     ]);

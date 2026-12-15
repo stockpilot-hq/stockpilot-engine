@@ -2,11 +2,12 @@
 // and what Today says about the stocks that are held or watched. Pure: no screen, no fetch.
 
 import { describe, expect, it } from "vitest";
+import { shownCall } from "../calls/shown";
 import type { EventRow } from "../screens/events";
 import type { TodayScreen } from "../screens/list-screens";
 import type { OwnerData } from "../screens/screens";
 import { listChange, type StockListRow } from "../screens/stock-list";
-import { callWord, ourEvents, ownerLens, shownCall, todayCalls, todayView } from "./view";
+import { ourEvents, ownerLens, ruleCalls, ruleWord, todayCalls, todayView } from "./view";
 
 const stock = (symbol: string, isin: string, over: Partial<StockListRow> = {}): StockListRow => ({
   symbol,
@@ -117,21 +118,21 @@ describe("Today's calls from the screen and the owner's data", () => {
   });
 
   it("shows one call word for a stock: the portfolio rule's word where one overrides the call, with why, else the call's own", () => {
-    expect(shownCall(list, mine(), "AAA")).toMatchObject({
-      word: "Sell",
-      why: [{ en: expect.stringContaining("at or below our stop") }],
-    });
-    expect(shownCall(list, mine(), "BBB")).toMatchObject({
-      word: "Trim",
-      why: [{ en: expect.stringContaining("of what you hold") }],
-    });
-    expect(shownCall(list, mine(), "CCC")).toMatchObject({ word: "Buy" });
-    expect(shownCall(list, mine(), "DDD")).toEqual({ word: "Buy", why: null }); // not picked: the call's own word
-    expect(shownCall(list, mine(), "ZZZ")).toEqual({ word: null, why: null });
-    expect(shownCall([stock("EEE", "INE000E00005", { verdict: null })], mine(), "EEE")).toEqual({
-      word: null,
-      why: null,
-    });
+    const rules = ruleCalls(list, mine());
+    const word = (symbol: string) =>
+      shownCall({
+        verdict: list.find((s) => s.symbol === symbol)?.verdict,
+        rule: rules.get(symbol)?.rule,
+      }).word;
+    expect(word("AAA")).toBe("Sell");
+    expect(rules.get("AAA")?.why[0]?.en).toContain("at or below our stop");
+    expect(word("BBB")).toBe("Trim");
+    expect(rules.get("BBB")?.why[0]?.en).toContain("of what you hold");
+    expect(word("CCC")).toBe("Buy");
+    expect(word("DDD")).toBe("Buy"); // not picked: the call's own word
+    expect(rules.get("DDD")).toBeUndefined();
+    expect(word("ZZZ")).toBeNull();
+    expect(shownCall({ verdict: null }).hasView).toBe(false);
   });
 
   it("says the same word on a Today row as in the stock's pane, for every kind of row (#541)", () => {
@@ -145,11 +146,16 @@ describe("Today's calls from the screen and the owner's data", () => {
     const rows = [...t.calls, ...t.keeps, ...t.closest, ...t.two_views];
     expect(rows.length).toBeGreaterThanOrEqual(4);
     for (const r of rows)
-      expect(callWord(r.action, r.verdict)).toBe(shownCall(all, o, r.symbol).word);
-    expect(callWord("trim", "Hold")).toBe("Trim");
-    expect(callWord("keep", "Hold")).toBe("Hold");
-    expect(callWord("closest", "No view yet")).toBeNull();
-    expect(callWord(null, null)).toBeNull();
+      expect(shownCall({ verdict: r.verdict, rule: ruleWord(r.action) }).word).toBe(
+        shownCall({
+          verdict: all.find((s) => s.symbol === r.symbol)?.verdict,
+          rule: ruleCalls(all, o).get(r.symbol)?.rule,
+        }).word,
+      );
+    expect(ruleWord("trim")).toBe("Trim");
+    expect(ruleWord("keep")).toBeNull();
+    expect(ruleWord("closest")).toBeNull();
+    expect(ruleWord(null)).toBeNull();
   });
 
   it("leaves out a stock that is hidden for a while, and a Buy when no money is left", () => {

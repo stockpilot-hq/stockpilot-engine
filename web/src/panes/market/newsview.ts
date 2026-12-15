@@ -4,6 +4,7 @@ import {
   type NewsStory,
   type OwnerData,
   type RankedStory,
+  type RuleWord,
   rankNews,
   ruleCalls,
   type StockListRow,
@@ -38,7 +39,7 @@ export type StockCard = {
   role: "hold" | "watch" | "other";
   row: StockListRow | null;
   /** The portfolio rule's call word for the stock (Sell, Trim, Buy) where one acts on it: the word its pane shows. */
-  rule?: { word: string };
+  rule?: { rule: RuleWord };
   /** Every story that names the stock, in the order the toggle asks for. */
   stories: CardStory[];
   /** The last close the news section carries for a stock we have no list row for. */

@@ -3,6 +3,7 @@ import {
   type StockCall,
   type StockChart as StockChartBody,
   screenRoutes,
+  shownCall,
   type TradesResponse,
 } from "@stockpilot/contract";
 import { useMemo } from "react";
@@ -95,7 +96,7 @@ function ChartBody({
   const last = bars[bars.length - 1];
   // The cone is the call's own three-month range, the body "Our view" reads: it draws whenever a call has one.
   const call =
-    last && stockCall && stockCall.verdict !== "No view yet"
+    last && stockCall && shownCall({ verdict: stockCall.verdict }).hasView
       ? callFromCall(stockCall, last.close)
       : null;
   const trades = useMemo(() => (tr ? chartTradesOf(tr.trades, symbol) : []), [tr, symbol]);

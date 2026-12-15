@@ -2,11 +2,11 @@
 // screen (indices, sectors, flows, movers, news), so every part of the stock pane and Market & News draws on a laptop the way it does on a
 // real day. Every name, figure and headline is made up; the same every run.
 import {
-  CALL_VERDICTS,
   type MarketPayload,
   type NewsStory,
   type StockEntry,
   screenKey,
+  VERDICTS,
 } from "@stockpilot/contract";
 import { DEMO_RUN } from "./shards";
 
@@ -123,7 +123,7 @@ export function seedStories(news: SeedNews[], cos: DetailCo[], day: string): New
 }
 
 const verdictOf = (v: string) =>
-  (CALL_VERDICTS as readonly string[]).includes(v) ? (v as (typeof CALL_VERDICTS)[number]) : "Weak";
+  (VERDICTS as readonly string[]).includes(v) ? (v as (typeof VERDICTS)[number]) : "Weak";
 
 /** Every pane section of one company, from its price history. `k` varies what each stock has, so some sections are missing as on a real day. */
 export function stockSections(

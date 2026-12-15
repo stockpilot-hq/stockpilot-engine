@@ -7,20 +7,12 @@ import {
   type HoldingQuote,
   type OverviewResponse,
   pickCall,
+  shownCall,
 } from "@stockpilot/contract";
 import type { Ctx } from "../app";
 import { readStockEntries } from "../screenstore/reader";
 import { mixOf } from "./mix";
 import { all, budgetRows, latestHoldings, outsideHoldings, spentIn } from "./store";
-
-const CHIP: Record<string, HoldingCall["chip"]> = {
-  Sell: "sell",
-  Weak: "weak",
-  Trim: "weak",
-  Hold: "keep",
-  Watch: "buy",
-  Buy: "buy",
-};
 
 /** The owner's own tables, read only for the owner (the budget and the target mix are theirs alone). */
 async function ownerTables(ctx: Ctx, month: string) {
@@ -72,7 +64,7 @@ export async function readOverview(
     const c = pickCall(entries.get(symbol)?.calls ?? []);
     if (!c) continue;
     if (callsAsOf === null || c.made_on > callsAsOf) callsAsOf = c.made_on;
-    const chip = CHIP[c.verdict];
+    const { chip } = shownCall({ verdict: c.verdict });
     if (chip) calls.push({ symbol, chip, chance: c.chance });
   }
   // A held stock with no call that moved a lot in a day is worth a look: the "unusual today" chip.

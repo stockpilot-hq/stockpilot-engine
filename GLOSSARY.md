@@ -47,6 +47,10 @@ A candidate that judgement did not turn into a call, shown with the reason and w
 The self-contained set of facts handed to judgement for one run.
 _Avoid_: prompt, context, packet
 
+**Shown call**:
+The one call a stock shows on every screen, made by the contract from the stock's call and the portfolio rule: the word (the rule's Sell, Trim or Buy where one acts on the stock, else the call's own), its chip, the held variant of a Hold, and whether there is a view at all. It has one list of words, and "No view yet" (or "Too thinly traded to forecast") for a stock with none; no screen keeps its own mapping.
+_Avoid_: verdict mapping, call chip
+
 **Base rate**:
 How often stocks with this setup, in this market health, beat the Nifty over the horizon in the backtest.
 _Avoid_: prior, historical accuracy

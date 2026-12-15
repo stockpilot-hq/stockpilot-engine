@@ -17,8 +17,8 @@ const held = stockListRow("AAA", {
 
 it("wears the call's own word, or the portfolio rule's word when one acts on the stock", () => {
   expect(rowOf(held).verdict).toBe("keep");
-  expect(rowOf(held, { word: "Trim" }).verdict).toBe("trim");
-  expect(rowOf(held, { word: "Sell" }).verdict).toBe("sell");
+  expect(rowOf(held, { rule: "Trim" }).verdict).toBe("trim");
+  expect(rowOf(held, { rule: "Sell" }).verdict).toBe("sell");
   expect(rowOf({ ...held, verdict: "No view yet" }).verdict).toBeNull();
 });
 

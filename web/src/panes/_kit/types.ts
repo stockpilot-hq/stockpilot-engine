@@ -1,8 +1,7 @@
 // The one row a list page draws: a stock with its call, price and day. Built from the API's answer by each screen
 // (watchlist/rows.ts). Nothing here is sample data.
-import type { CallChange, ListModelView } from "@stockpilot/contract";
+import type { CallChange, Chip, ListModelView } from "@stockpilot/contract";
 import type { Crossing, Levels } from "../../panekit";
-export type Verdict = "sell" | "trim" | "weak" | "buy" | "keep" | "watch";
 export type StockView = {
   id: string;
   name: string;
@@ -12,7 +11,7 @@ export type StockView = {
   sector: string;
   exchange: "NSE" | "BSE";
   /** Null when we hold no call for the stock: no chip is drawn. */
-  verdict: Verdict | null;
+  verdict: Chip | null;
   /** 0..100 for the Strong / Fair / Weak meter: our chance of beating the Nifty. Null when there is no forecast: no meter, "No view yet". */
   strength: number | null;
   /** The newest price we hold, the close before it, and the day it is from; null when we hold none. */

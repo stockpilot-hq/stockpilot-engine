@@ -1,7 +1,7 @@
 // One list page shape for Today, Watchlist and Ideas: the PageHead (title, as-of lines, banners, Print) above the shared ListFrame, whose list
 // column holds the chips, sort and List / Table, then the rows (the one StockRow); the stock pane stands beside it.
 
-import { ownerLens } from "@stockpilot/contract";
+import { CHIPS, ownerLens } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { clock, money, shortDay } from "../../format";
 import { AsOfLine, fill, usePrices } from "../../panekit";
@@ -380,7 +380,7 @@ const SCREEN: Record<
 > = {
   verdict: {
     label: "v3.fVerdict",
-    opts: (["sell", "trim", "weak", "buy", "keep", "watch"] as const).map((v) => ({
+    opts: CHIPS.map((v) => ({
       id: v,
       label: `stock.verdict.${v}`,
       test: (s: StockView) => s.verdict === v,

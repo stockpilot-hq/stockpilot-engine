@@ -1,11 +1,11 @@
 // Shared v3 pieces: the stock row, the meter, the section heading, the segmented switch.
+import { chipKey } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useState } from "react";
 import { dayMove, money, pct, shortDay } from "../../format";
 import type { Crossing } from "../../panekit";
 import { fill } from "../../panekit";
 import { useWords } from "../../words";
 import { changeSeen } from "./changed";
-import { verdictKey } from "./stockbits";
 import "./row.css";
 import { useOwnerMarks } from "./ownerMarks";
 import type { StockView } from "./types";
@@ -232,7 +232,7 @@ export function StockRow({
               </span>
             ) : st.verdict ? (
               <span className={`lchip call ${st.verdict}`} data-part="call">
-                {t(verdictKey(st.verdict, relation === "hold"))}
+                {t(`stock.verdict.${chipKey(st.verdict, relation === "hold")}`)}
               </span>
             ) : null}
           </span>

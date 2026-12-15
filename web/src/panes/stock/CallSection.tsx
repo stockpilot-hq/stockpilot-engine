@@ -1,10 +1,9 @@
 // Our mechanical call on one stock: verdict, chance, expected range, reasons and levels.
-import type { StockCall, StockEntry } from "@stockpilot/contract";
+import { type StockCall, type StockEntry, shownCall } from "@stockpilot/contract";
 import { money, shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
-import { verdictOf } from "../_kit/stockbits";
 import { ModelBody, TwoViewsMark } from "./ModelView";
 import { noForecastReason } from "./noForecast";
 import { Section, Titled } from "./Section";
@@ -14,9 +13,9 @@ import { useShownCall } from "./useShownCall";
 function CallBody({ c }: { c: StockCall }) {
   const t = useWords();
   const lang = getLang();
-  const rule = useShownCall(c.symbol);
-  const v = verdictOf(rule?.why ? rule.word : c.verdict); // one word with the list row: a portfolio rule's word wins, with why below
-  const scored = v !== null && c.chance !== null;
+  const shown = useShownCall(c.symbol, c.verdict);
+  const why = shown.why; // one word with the list row: a portfolio rule's word wins, with why below
+  const scored = shown.chip !== null && c.chance !== null;
   const [first, ...rest] = c.sentences;
   return (
     <div className="k-call" data-testid="stock-call">
@@ -27,7 +26,7 @@ function CallBody({ c }: { c: StockCall }) {
       ) : null}
       {scored ? (
         <p>
-          <span className={`chip v-${v}`}>{t(`stock.verdict.${v}`)}</span>{" "}
+          <span className={`chip v-${shown.chip}`}>{t(`stock.verdict.${shown.chipKey}`)}</span>{" "}
           <b className="num">{Math.round((c.chance ?? 0) * 100)}%</b>{" "}
           <span>{t("stock.chanceCap")}</span>
           {c.limited ? (
@@ -38,8 +37,8 @@ function CallBody({ c }: { c: StockCall }) {
           ) : null}
         </p>
       ) : null}
-      {rule?.why ? (
-        <p data-testid="stock-call-rule">{rule.why.map((w) => w[lang] || w.en).join(" ")}</p>
+      {why ? (
+        <p data-testid="stock-call-rule">{why.map((w) => w[lang] || w.en).join(" ")}</p>
       ) : null}
       {c.base_rate !== null ? (
         <p className="k-note">
@@ -100,7 +99,7 @@ export function CallSection({ symbol }: { symbol: string }) {
           windowHours={72}
         >
           {(e) =>
-            e?.call && e.call.verdict !== "No view yet" ? (
+            e?.call && shownCall({ verdict: e.call.verdict }).hasView ? (
               e.view ? (
                 <>
                   <TwoViewsMark call={e.call} view={e.view} />

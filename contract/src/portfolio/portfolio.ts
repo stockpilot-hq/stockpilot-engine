@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHIPS } from "../calls/shown";
 import { RawHolding, RawTrade } from "../kite/kite";
 
 /** `GET /api/portfolio/holdings`: the latest snapshot of each source. The browser does the maths. */
@@ -61,7 +62,7 @@ export type HoldingQuote = z.infer<typeof HoldingQuote>;
 /** Today's call on a held stock, as the chip the table shows. A stock with no call is absent from `calls`. */
 export const HoldingCall = z.object({
   symbol: z.string().min(1),
-  chip: z.enum(["sell", "weak", "keep", "buy", "watch"]),
+  chip: z.enum(CHIPS),
   chance: z.number().nullable(),
 });
 export type HoldingCall = z.infer<typeof HoldingCall>;

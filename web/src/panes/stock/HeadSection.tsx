@@ -1,14 +1,13 @@
 // The header (RULES 19): name, role chip, symbol and exchange, price and change; then the call chip and the call in one sentence.
 // The watch star and its two siblings sit under it.
 
-import { ownerLens } from "@stockpilot/contract";
+import { ownerLens, shownCall } from "@stockpilot/contract";
 import { clock, dayMove, money, pct, shortDay } from "../../format";
 import { Bannered, crossing, priceNow, usePrices } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";
 import { useOwnerMarks } from "../_kit/ownerMarks";
-import { verdictKey, verdictOf } from "../_kit/stockbits";
 import { CrossingDot, CrossingNote } from "../_kit/ui";
 import "../_kit/row.css"; // the role and call chips the list rows use
 import { callLine } from "./callLine";
@@ -82,19 +81,7 @@ function Role({ symbol, isin }: { symbol: string; isin: string }) {
   );
 }
 
-/** The call's word as the list row says it: a portfolio rule's word (Trim for size, Sell on a broken stop) wins. The rule is read only for a stock that has a call. */
-function Chip({ symbol, isin, verdict }: { symbol: string; isin: string; verdict: string }) {
-  const t = useWords();
-  const rule = useShownCall(symbol);
-  const held = useRole(symbol, isin) === "hold";
-  const v = verdictOf(rule?.why ? rule.word : verdict);
-  return (
-    <span className={`lchip call ${v ?? ""}`} data-testid="stock-head-verdict">
-      {v ? t(verdictKey(v, held)) : verdict}
-    </span>
-  );
-}
-
+/** The call's word as the list row says it (the Shown call): a portfolio rule's word (Trim for size, Sell on a broken stop) wins; with no view, "No view yet". */
 function VerdictChip({
   symbol,
   isin,
@@ -105,11 +92,11 @@ function VerdictChip({
   verdict: string | null;
 }) {
   const t = useWords();
-  return verdict ? (
-    <Chip symbol={symbol} isin={isin} verdict={verdict} />
-  ) : (
-    <span className="lchip call" data-testid="stock-head-verdict">
-      {t("stock.nv.title")}
+  const held = useRole(symbol, isin) === "hold";
+  const shown = useShownCall(symbol, verdict, held);
+  return (
+    <span className={`lchip call ${shown.chip ?? ""}`} data-testid="stock-head-verdict">
+      {shown.chipKey ? t(`stock.verdict.${shown.chipKey}`) : t("stock.nv.title")}
     </span>
   );
 }
@@ -135,7 +122,7 @@ function Head({ symbol }: { symbol: string }) {
               {t("stock.d.unknown")}
             </p>
           );
-        const call = e.call && e.call.verdict !== "No view yet" ? e.call : null;
+        const call = e.call && shownCall({ verdict: e.call.verdict }).hasView ? e.call : null;
         const line = callLine(e, lang, t("stock.nv.head"));
         const now = priceNow(h, symbol, prices);
         const day = dayMove(now.close, now.prev_close);

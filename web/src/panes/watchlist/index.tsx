@@ -2,6 +2,7 @@
 // and Hide for 30 days (with Undo), are written by the owner marks (/api/watchlist, /api/not-now).
 
 import {
+  CHIPS,
   isBannered,
   type OwnerData,
   type StockListRow,
@@ -18,7 +19,6 @@ import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
 import { useOwnerMarks } from "../_kit/ownerMarks";
 import { Toast } from "../_kit/Toast";
-import type { Verdict } from "../_kit/types";
 import { meta } from "./meta";
 import { fundRows, SORTS, type Sort, sortRows, watchedRows } from "./rows";
 
@@ -149,9 +149,7 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
           label: t(`stock.group.${s.verdict ?? "none"}`),
           cls: `r-${s.verdict ?? "none"}`,
         })}
-        groupOrder={
-          ["sell", "trim", "weak", "buy", "keep", "watch", "none"] satisfies (Verdict | "none")[]
-        }
+        groupOrder={[...CHIPS, "none"]}
         empty={t("v3.watchEmpty")}
         tableCols={["sector", "delivery"]}
         // The one line under a row: delivery and rank, then the day added when the owner has switched that on (the price day is in the page's

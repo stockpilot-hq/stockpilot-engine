@@ -3,8 +3,10 @@
 // holdings date, the calls grouped Sell, Trim and Buy with why each is there, and the stock pane on the right. Nothing sits under
 // the list and pane: the market and the news are on Market and News, the filings in the stock pane.
 import {
-  callWord,
+  type Chip,
   lastMarketDay,
+  ruleWord,
+  shownCall,
   type TodayAction,
   type TodayCall,
   type TodayListed,
@@ -21,8 +23,7 @@ import { todayLine } from "../_kit/hooks";
 import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
-import { verdictOf } from "../_kit/stockbits";
-import type { StockView, Verdict } from "../_kit/types";
+import type { StockView } from "../_kit/types";
 import { ChangedStrip } from "../marks/Strip";
 import "./today.css";
 import { meta } from "./meta";
@@ -54,10 +55,10 @@ const GROUPS = [
   key: string;
   sentence: string;
   cls: string;
-  chip: Verdict;
+  chip: Chip;
 }[];
 
-const chipOf = (a: TodayCall["action"] | TodayListed["action"]): Verdict =>
+const chipOf = (a: TodayCall["action"] | TodayListed["action"]): Chip =>
   GROUPS.find((g) => g.id === a)?.chip ?? "keep";
 
 /** One call on the list: its action sets the chip, its chance sets the meter. */
@@ -67,8 +68,8 @@ const viewOf = (c: TodayCall | TodayListed): StockView => ({
   symbol: c.symbol,
   sector: "",
   exchange: "NSE",
-  // One word with the stock's pane (`callWord`); only a row whose stock has none falls back to its group's.
-  verdict: verdictOf(callWord(c.action, c.verdict)) ?? chipOf(c.action),
+  // One word with the stock's pane (the Shown call); only a row whose stock has none falls back to its group's.
+  verdict: shownCall({ verdict: c.verdict, rule: ruleWord(c.action) }).chip ?? chipOf(c.action),
   strength: c.chance === null ? null : Math.round(c.chance * 100),
   price: c.price,
   prev: c.prev_close,

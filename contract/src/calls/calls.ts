@@ -1,27 +1,10 @@
 import { z } from "zod";
 
-/** The seven verdicts a call can carry (story 31). */
-export const VERDICTS = ["Sell", "Weak", "Hold", "Watch", "Buy", "Trim", "No view yet"] as const;
+/** The one list of call words (story 31), and the word of a stock the forecast has nothing for. */
+export const NO_VIEW = "No view yet";
+export const VERDICTS = ["Sell", "Weak", "Hold", "Watch", "Buy", "Trim", NO_VIEW] as const;
 export const Verdict = z.enum(VERDICTS);
 export type Verdict = z.infer<typeof Verdict>;
-
-/** The word of the call chip a verdict shows (`stock.verdict.<word>`); null for "No view yet", which has no chip. */
-export function callChip(verdict: Verdict): "sell" | "weak" | "keep" | "buy" | null {
-  switch (verdict) {
-    case "Sell":
-      return "sell";
-    case "Weak":
-    case "Trim":
-      return "weak";
-    case "Hold":
-      return "keep";
-    case "Watch":
-    case "Buy":
-      return "buy";
-    default:
-      return null;
-  }
-}
 
 /** A call's chance of beating the Nifty must sit inside this band: 5% and 95% are never stated as sure. */
 export const CHANCE_MIN = 0.05;
@@ -91,7 +74,7 @@ export function callSentences(text: string): CallSentence[] {
 
 /** The first reason a call must be held back, or null. */
 export function callRowCheck(r: Record<string, unknown>): string | null {
-  if (r.verdict !== "No view yet") {
+  if (r.verdict !== NO_VIEW) {
     const c = r.chance;
     if (typeof c !== "number") return "a call with a view carries a chance";
     if (c < CHANCE_MIN || c > CHANCE_MAX) return "chance outside 5% to 95%";
