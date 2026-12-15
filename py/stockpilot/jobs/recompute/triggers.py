@@ -18,7 +18,7 @@ NIFTY_MOVE = 0.015  # the same for the market: the median day change of every qu
 MIN_SECTOR = 5  # stocks a sector needs in the quotes before its move counts
 MIN_MARKET = 50  # quoted stocks the market's move needs
 OPEN = "09:15"  # a story or filing before the open is already in the morning forecast
-CAP = 25  # stocks recomputed in one run: each is one KV write, so a wild day stays inside the day's budget (the quota guard still has the last word)
+CAP = 25  # stocks recomputed in one run: each is one KV write, so a wild day stays inside the day's budget (the write door still has the last word)
 
 
 @dataclass(frozen=True)

@@ -16,12 +16,12 @@ The app has no users until the owner says it's live, so production holds nothing
 ## Budgets (Cloudflare free plan, reset 5:30 am IST)
 
 - **D1:** 5,000,000 rows read and 100,000 written a day.
-- **KV:** 1,000 writes a day. This is the limit that binds first. The publish step holds itself when KV writes would pass 90% of the day.
+- **KV:** 1,000 writes a day. This is the limit that binds first. The Worker's write door counts the day's writes and refuses low-priority keys first (ADR 0029).
 - **What spends them on a timer:** the Worker's cron (`api/src/cron.ts`, the only schedule) dispatches four runs:
   - **morning:** daily.
   - **weekly:** Saturday.
   - **results:** daily in a results season, Saturday otherwise (daily until the first backfill ends).
-  - **news and quotes:** each every 15 minutes in market hours, 24 runs each a weekday. A news or quotes run writes only the overlays that changed, under the quota guard.
+  - **news and quotes:** each every 15 minutes in market hours, 24 runs each a weekday. A news or quotes run writes only the overlays that changed, through the write door (ADR 0029).
 - Sessions never check their work on production: local database only. PR checks never touch Cloudflare. Estimate rows before any bulk run.
 
 ## Design rules

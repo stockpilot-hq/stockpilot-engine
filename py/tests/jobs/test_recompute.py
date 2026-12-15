@@ -1,6 +1,6 @@
 """recompute (#527, spec #510 phase C): on the quotes refresh, a tracked stock that moved over 2% since its last forecast gets a partial `stock_call`, written
 as its own `call.<SYMBOL>` overlay. Seam: the platform's `run` on the recorded year (fitted thin, as stock_call's tests do), the Worker's tracked read
-faked, the overlays seen at the screen-store sink, the quota guard on a fake usage reader. No network."""
+faked, the overlays seen at the screen-store sink. No network."""
 import json
 import shutil
 from datetime import date
@@ -15,7 +15,6 @@ from stockpilot.jobs.recompute import triggers
 from stockpilot.analysis import method
 from stockpilot.platform import Job, run
 from stockpilot.platform.publish import publish_table, read_table
-from stockpilot.platform.quota import FakeKvUsage, QuotaGuard
 from stockpilot.platform.releases import DirReleases
 
 LIVE_DAY = "2026-12-04"  # the day after the recorded year's last close
@@ -62,15 +61,15 @@ def world(morning, tmp_path, monkeypatch):
     return store, {"A": a["nse_symbol"], "B": b["nse_symbol"], "C": c["nse_symbol"], "D": d["nse_symbol"]}
 
 
-def refresh(store, sink, quota=None):
-    [rep] = run([Job.from_module("recompute", recompute)], releases=store, env=REAL_ENV, start=LIVE_DAY, end=LIVE_DAY, payload_sink=sink, refresh=True, quota=quota)
+def refresh(store, sink):
+    [rep] = run([Job.from_module("recompute", recompute)], releases=store, env=REAL_ENV, start=LIVE_DAY, end=LIVE_DAY, payload_sink=sink, refresh=True)
     return rep
 
 
 def test_only_the_tracked_stocks_that_moved_get_their_own_overlay(world):
     store, who = world
-    sink, quota = Sink(), QuotaGuard(FakeKvUsage(10))
-    rep = refresh(store, sink, quota)
+    sink = Sink()
+    rep = refresh(store, sink)
     assert rep.ok, rep.error
     assert set(sink.puts) == {f"pointer:overlay:call.{who['A']}", f"pointer:overlay:call.{who['C']}"}  # B moved but is not tracked, D is tracked but did not move
     for body in sink.puts.values():
@@ -149,12 +148,3 @@ def test_a_run_without_the_owners_lists_recomputes_nothing(world, monkeypatch):
     monkeypatch.setattr(recompute, "tracked", lambda master_rows, door=None: None)
     sink = Sink()
     assert refresh(store, sink).ok and sink.puts == {}
-
-
-def test_the_quota_guard_holds_the_overlays_and_the_next_run_sends_them(world):
-    store, _ = world
-    sink, guard = Sink(), QuotaGuard(FakeKvUsage(899))
-    assert refresh(store, sink, guard).ok
-    assert sink.puts == {} and guard.hold is not None  # 899 + 2 passes 90% of 1,000
-    assert refresh(store, sink, QuotaGuard(FakeKvUsage(100))).ok
-    assert len(sink.puts) == 2

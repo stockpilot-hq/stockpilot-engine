@@ -265,24 +265,20 @@ def _changed_overlays(store, builders) -> tuple[dict[str, dict], dict[str, str]]
     return changed, {**sent, **hashes}
 
 
-def publish_overlays(store, sink, overlay_builders, quota=None) -> int:
+def publish_overlays(store, sink, overlay_builders) -> int:
     """Write only the overlays the Jobs' builders make that changed, never a screen or the run pointer (the 15-minute news refresh, #446).
-    Each is remembered once written, so a crash leaves the unwritten ones for the next run. A `quota` guard (#515) that holds the publish
-    leaves them all for the next run, and so does the write door's hold on one (ADR 0029). Returns how many it wrote."""
+    Each is remembered once written, so a crash leaves the unwritten ones for the next run. The write door's hold on one (ADR 0029) leaves it for the next run. Returns how many it wrote."""
     overlays, remember = _changed_overlays(store, overlay_builders)
-    if overlays and quota and quota.check(len(overlays)):
-        return 0
     held = {name for name in sorted(overlays) if not publish_overlay(sink, name, overlays[name])}
     if overlays:
         store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(_reverted(store, remember, held), sort_keys=True).encode())
     return len(overlays) - len(held)
 
 
-def publish_screens(store, sink, run: str, overlay_builders=(), quota=None) -> bool:
+def publish_screens(store, sink, run: str, overlay_builders=()) -> bool:
     """Publish the current screens as run `run` unless they are what the last published run held, and the overlays the Jobs' builders make
     (`build(model) -> {name: body}`) when they changed: with the run, or alone when no screen changed. A screen whose content is what the last run
-    wrote is not written again; the run pointer lists the run that holds each screen (#502). A `quota` guard (#515) that holds the publish makes
-    it write and remember nothing, so the next run does all of it. Returns whether it wrote."""
+    wrote is not written again; the run pointer lists the run that holds each screen (#502). Returns whether it wrote."""
     screens = current_screens(store)
     digest = hashlib.sha256(_canonical({n: s["hash"] for n, s in screens.items()})).hexdigest()
     sent = store.get(MODEL_TAG, SCREENS_SENT)
@@ -290,7 +286,7 @@ def publish_screens(store, sink, run: str, overlay_builders=(), quota=None) -> b
         return False
     unchanged = bool(sent) and json.loads(sent)["hash"] == digest
     if unchanged:
-        return bool(publish_overlays(store, sink, overlay_builders, quota))
+        return bool(publish_overlays(store, sink, overlay_builders))
     overlays, remember = _changed_overlays(store, overlay_builders)
     prices = prices_overlay(store)
     placed = json.loads(sent).get("screens", {}) if sent else {}  # screen name -> {hash, run} as last written
@@ -302,8 +298,6 @@ def publish_screens(store, sink, run: str, overlay_builders=(), quota=None) -> b
     laid = {**({"prices": prices} if prices else {}), **overlays}
     changed = {n: sc for n, sc in screens.items() if placed.get(n, {}).get("hash") != sc["hash"]}  # an unchanged screen is not written again (#502)
     where = {n: run if n in changed else placed[n]["run"] for n in screens}
-    if quota and quota.check(len(changed) + len(laid) + 1):  # the screens, the overlays and the run pointer
-        return False
     held_screens, held_overlays = publish_run(sink, run, changed, laid or None, where, {n: r["run"] for n, r in placed.items()})
     if marks:
         store.put(MODEL_TAG, MARKS_STATE, json.dumps(marks, sort_keys=True).encode())
