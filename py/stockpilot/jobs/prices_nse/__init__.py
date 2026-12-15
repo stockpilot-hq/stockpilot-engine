@@ -1,104 +1,28 @@
 """prices_nse: NSE daily bhavcopy (source N2) plus delivery (N1) -> model table `prices_raw`, for every day back to the earliest file.
 N2 is NSE's bhavcopy and N1 its delivery file, both read through the NSE archives adapter (`sources/nse_archives.py`), which owns their addresses,
 cutovers and shapes: earlier rows have no delivery (None, never a zero).
-BSE's daily file (B1P, 2006-03-01 on: a zip with no ISIN before 2024-07-08, a UDiFF csv after) feeds the same table (#437, ADR 0024): each
+BSE's daily file (B1P, read through the BSE adapter `sources/bse.py`, which owns its addresses, cutover and stub page) feeds the same table (#437, ADR 0024): each
 source adapter tags its rows with their exchange and one merge step keeps NSE's row for a stock and day both exchanges priced, so BSE fills only
 the days NSE has no row for. NSE's SME series (SM, ST, SZ) are rows of NSE's own file. The Job keeps its name; it is the one prices Job.
 A Job on the platform (ADR 0018): it declares SOURCES, transform and OUTPUT and nothing else."""
-import csv
-import io
-import zipfile
-from datetime import date
-
 from stockpilot.platform.aliases import alias_table, with_isin
-from stockpilot.platform.job import Extra, Item, Output, Policy, Source, Window
-from stockpilot.platform.price_reader import BSE_GROUPS, STOCK_SERIES
-from stockpilot.sources import nse_archives
+from stockpilot.platform.job import Extra, Output, Source
+from stockpilot.platform.price_reader import STOCK_SERIES
+from stockpilot.sources import bse, nse_archives
 from stockpilot.sources.outcome import Absent, rows_or_fail
 
 BAD_ROW_SHARE = 0.001  # old files carry a few bad prints; the run fails only when more than this share of rows breaks an order check
 UNMAPPED_MAX_SHARE = 0.02  # a run fails when more than this share of its rows has no ISIN (#435)
-BSE_URL = "https://www.bseindia.com/download/BhavCopy/Equity"
-BSE_UDIFF_FROM = date(2024, 7, 8)  # the first day BSE publishes the UDiFF file; every earlier day is the legacy zip
-BSE_FIRST_DAY = "2006-03-01"  # the earliest day the recordings show BSE answering with a file (earlier days are the stub page)
-BSE_POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,  # BSE answers a day with no file (a holiday) with an HTML page and status 200
-                    absent=lambda r: "no BSE file that day (an HTML page)" if r.body[:5].lower() in (b"<!doc", b"<html") else None)
-
-
-def _weekdays(window: Window) -> list[date]:
-    return [date.fromisoformat(d) for d in window.days() if date.fromisoformat(d).weekday() < 5]
-
-
-def bse_url(d: date) -> str:
-    return f"{BSE_URL}/BhavCopy_BSE_CM_0_0_0_{d:%Y%m%d}_F_0000.CSV" if d >= BSE_UDIFF_FROM else f"{BSE_URL}/EQ{d:%d%m%y}_CSV.ZIP"
-
-
-def b1p_urls(window: Window):
-    for d in _weekdays(window):
-        yield Item(bse_url(d), d.isoformat())
-
-
 SOURCES = [Source("n2", nse_archives.bhavcopy_items, nse_archives.POLICY, first_day=nse_archives.FIRST_DAY),
            Source("n1", nse_archives.delivery_items, nse_archives.POLICY, first_day=nse_archives.DELIVERY_FROM.isoformat()),
-           Source("b1p", b1p_urls, BSE_POLICY, first_day=BSE_FIRST_DAY)]
+           Source("b1p", bse.price_items, bse.POLICY, first_day=bse.FIRST_DAY)]
 
 COLUMNS = {"isin": "string", "symbol": "string", "series": "string", "date": "date", "open": "float64", "high": "float64",
            "low": "float64", "close": "float64", "prev_close": "float64", "volume": "int64", "turnover": "float64",
            "trades": "int64", "delivery_qty": "int64", "delivery_pct": "float64", "exchange": "string"}
 
 
-def _num(text, cast):
-    text = (text or "").strip()
-    return None if text in ("", "-") else cast(text)
-
-
 READS = ("master",)  # a row with no ISIN (before about 2010) gets it from the master list's symbols, old ones included; a BSE legacy row from its scrip code
-
-
-class BseRows(list):
-    """What the BSE file gave: its rows, and how many it left out for a close outside the day's range (a bad print, counted not fatal)."""
-
-    bad = 0
-
-
-def _bse_text(raw) -> str | None:
-    if raw.body[:2] == b"PK":
-        with zipfile.ZipFile(io.BytesIO(raw.body)) as z:
-            return z.read(z.namelist()[0]).decode("utf-8-sig", errors="replace")
-    return raw.body.decode("utf-8-sig", errors="replace") if b"FinInstrmTp" in raw.body[:2000] else None  # anything else is not a BSE file
-
-
-def _bse_rows(raw) -> BseRows:
-    """One BSE file as price rows: the legacy zip (scrip code, group, no ISIN or ticker: the code stands in as the symbol and the master list's
-    `bse_code` places it) or the UDiFF csv (ISIN and ticker). Only stock groups; a row with no price or a close outside its day's range is left out."""
-    out, text = BseRows(), _bse_text(raw)
-    if text is None:
-        return out
-    reader = csv.DictReader(io.StringIO(text))
-    reader.fieldnames = [f.strip() for f in reader.fieldnames or []]
-    for r in reader:
-        udiff = "TckrSymb" in r
-        group = ((r.get("SctySrs") if udiff else r.get("SC_GROUP")) or "").strip()
-        if group not in BSE_GROUPS or (udiff and (r.get("FinInstrmTp") or "").strip() != "STK"):
-            continue
-        keys = ("OpnPric", "HghPric", "LwPric", "ClsPric") if udiff else ("OPEN", "HIGH", "LOW", "CLOSE")
-        o, h, lo, c = (_num(r.get(k), float) for k in keys)
-        if None in (o, h, lo, c) or c <= 0:
-            continue
-        if not lo <= c <= h:
-            out.bad += 1
-            continue
-        if udiff:
-            row = {"isin": (r.get("ISIN") or "").strip() or None, "symbol": r["TckrSymb"].strip(), "date": r["TradDt"].strip(), "prev_close": _num(r.get("PrvsClsgPric"), float),
-                   "volume": _num(r.get("TtlTradgVol"), lambda t: int(float(t))), "turnover": _num(r.get("TtlTrfVal"), float), "trades": _num(r.get("TtlNbOfTxsExctd"), int)}
-        else:
-            code = (r.get("SC_CODE") or "").strip()
-            if not code:
-                continue
-            row = {"isin": None, "symbol": code, "date": raw.day, "prev_close": _num(r.get("PREVCLOSE"), float),
-                   "volume": _num(r.get("NO_OF_SHRS"), lambda t: int(float(t))), "turnover": _num(r.get("NET_TURNOV"), float), "trades": _num(r.get("NO_TRADES"), int)}
-        out.append({**row, "series": group, "open": o, "high": h, "low": lo, "close": c, "delivery_qty": None, "delivery_pct": None, "exchange": "BSE"})
-    return out
 
 
 class PlacedRows(list):
@@ -139,13 +63,15 @@ def transform(raw, tables):
         for r in rows_or_fail("NSE archives bhavcopy", nse_archives.bhavcopy_rows(f.body, f.day)):
             r["delivery_qty"], r["delivery_pct"] = delivery.get((r["symbol"], r["series"], r["date"]), (None, None))
             rows.append(r)
-    bse, bad = [], 0
+    bse_rows, bad = [], 0
     for f in raw.get("b1p", []):
-        got = _bse_rows(f)
-        bse += got
-        bad += got.bad
+        got = bse.price_rows(f.body, f.day)
+        if not isinstance(got, Absent):  # a stub page the runner did not catch is a day with no file
+            got = rows_or_fail("BSE bhavcopy", got)
+            bse_rows += got
+            bad += got.bad
     aliases = alias_table(tables["master"], [r for r in rows if r["isin"]])  # a BSE ticker is no evidence of an NSE symbol's ISIN, so only NSE rows teach the table
-    kept, dropped = with_isin(rows + bse, aliases)
+    kept, dropped = with_isin(rows + bse_rows, aliases)
     merged = merge_exchanges(kept, {m["isin"]: m["nse_symbol"] for m in tables["master"] if m.get("nse_symbol")})
     notes = {"bse_rows": sum(1 for r in merged if r["exchange"] == "BSE"), "bse_bad_rows": bad, "bse_unmapped": sum(1 for r in dropped if r["exchange"] == "BSE")}
     return PlacedRows(merged, [{**r, "isin": ""} for r in dropped], notes)  # a row nobody can place is never keyed by symbol: it goes to the side file (ADR 0012, delisted names are kept)

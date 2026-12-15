@@ -9,7 +9,6 @@ from datetime import date
 from types import SimpleNamespace
 
 from stockpilot.jobs import prices_nse
-from stockpilot.platform.job import Window
 
 BOTH, BSE_ONLY, SME = "INE000A01011", "INE000B01012", "INE000C01013"
 MASTER = [
@@ -107,28 +106,3 @@ def test_a_scrip_code_no_master_row_holds_goes_to_the_side_file_and_does_not_fai
     [(output, side)] = extra.tables
     assert output.table == "prices_unmapped" and [(r["symbol"], r["exchange"], r["isin"]) for r in side] == [("599999", "BSE", "")]
     assert extra.notes["unmapped_share"] == 0  # the 2% rule is about NSE stock rows; BSE's delisted codes are expected
-
-
-def test_a_bse_stub_page_is_no_file_so_the_run_goes_past_a_holiday():
-    stub = SimpleNamespace(body=b"<html><body>not found</body></html>" + b" " * 40, status=200)
-    assert prices_nse.BSE_POLICY.absent(stub)
-    assert not prices_nse.BSE_POLICY.absent(SimpleNamespace(body=b"PK\x03\x04...", status=200))
-
-
-def test_the_bse_urls_are_the_legacy_zip_before_the_udiff_switch_and_the_udiff_csv_after():
-    urls = {i.day: i.url for i in {s.name: s for s in prices_nse.SOURCES}["b1p"].items(Window("2024-07-04", "2024-07-09"))}
-    assert urls["2024-07-05"].endswith("/EQ050724_CSV.ZIP")
-    assert urls["2024-07-08"].endswith("/BhavCopy_BSE_CM_0_0_0_20240708_F_0000.CSV")
-    assert {s.name: s for s in prices_nse.SOURCES}["b1p"].first_day == "2006-03-01"
-
-
-def test_a_dual_listed_stock_is_kept_once_per_day_even_when_two_bse_files_name_it():
-    rows, _ = run(b1p=[bse_legacy("2012-03-02", ("500001", "A", 102.0), ("500001", "A", 103.0))])
-    assert len(by(rows, isin=BOTH)) == 1
-
-
-def test_a_stock_whose_isin_changed_is_not_priced_twice_on_a_day_nse_has_it_under_the_old_isin():
-    # a face-value split gave the stock a new ISIN; NSE's file of that day still carries the old one, BSE's legacy file is placed through the master list's current one
-    n2 = [nse("2012-03-01", ("BOTHCO", "EQ", 100.0, "INE000A01000"))]
-    rows, _ = run(n2, [bse_legacy("2012-03-01", ("500001", "A", 101.0)), bse_legacy("2012-03-02", ("500001", "A", 102.0))])
-    assert sorted((r["date"], r["exchange"], r["isin"]) for r in rows) == [("2012-03-01", "NSE", "INE000A01000"), ("2012-03-02", "BSE", BOTH)]

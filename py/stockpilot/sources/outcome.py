@@ -2,6 +2,8 @@
 or answered in a shape the adapter does not know (`Changed`). A Job meets these three instead of HTTP."""
 from __future__ import annotations
 
+import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -38,3 +40,28 @@ def rows_or_fail(source: str, got):
     if isinstance(got, (Refused, Absent)):
         raise SourceFailed(f"{source}: {type(got).__name__.lower()}: {got.reason}")
     return got
+
+
+def html_page(res) -> str | None:
+    """The reason a 200 answer is an HTML page where a file belongs (a holiday stub, an error page), else None. Every adapter's policy uses it."""
+    return "HTML page instead of a file" if res.body[:5].lower() in (b"<!doc", b"<html") else None
+
+
+def number(text, cast=float):
+    """A cell as a number, None when it is empty or a dash."""
+    text = (text or "").strip()
+    return None if text in ("", "-") else cast(text)
+
+
+def guarded(what: str, read: Callable[[], object]):
+    """Run a parse; a column that is gone, a value that is not a number or a file that is not a zip is `Changed`, naming the file kind."""
+    try:
+        return read()
+    except KeyError as e:
+        return Changed(f"{what}: no column {e.args[0]!r}")
+    except (ValueError, TypeError, IndexError) as e:
+        return Changed(f"{what}: unreadable value ({e})")
+    except zipfile.BadZipFile:
+        return Changed(f"{what}: not a zip file")
+    except UnicodeDecodeError as e:
+        return Changed(f"{what}: not text ({e})")

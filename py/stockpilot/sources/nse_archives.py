@@ -15,7 +15,14 @@ from datetime import date, datetime, time, timedelta, timezone
 from stockpilot.platform.client import Client, Missing
 from stockpilot.platform.client import Refused as RefusedCall
 from stockpilot.platform.job import Item, Policy, Window
-from stockpilot.sources.outcome import Absent, Changed, Refused
+from stockpilot.sources.outcome import (
+    Absent,
+    Changed,
+    Refused,
+    guarded,
+    html_page,
+    number,
+)
 
 SOURCE = "nse_archives"
 COM = "https://nsearchives.nseindia.com"  # bhavcopy, delivery and the master lists
@@ -28,11 +35,7 @@ PUBLISHED_AFTER = time(19, 0)  # NSE puts a day's files out in the evening, IST:
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 
-def _html(res) -> str | None:
-    return "HTML page instead of a file" if res.body[:5].lower() in (b"<!doc", b"<html") else None
-
-
-POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=_html)
+POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=html_page)
 
 
 # addresses
@@ -107,27 +110,8 @@ def industry_list_items(window: Window) -> list[Item]:
 
 # parsing: a file's bytes in, rows or Changed (or Absent) out
 
-def _num(text, cast=float):
-    text = (text or "").strip()
-    return None if text in ("", "-") else cast(text)
-
-
 def _int(text):
     return int(float(text))
-
-
-def _guarded(what: str, read: Callable[[], object]):
-    """Run a parse; a column that is gone, a value that is not a number or a file that is not a zip is `Changed`, naming the file kind."""
-    try:
-        return read()
-    except KeyError as e:
-        return Changed(f"{what}: no column {e.args[0]!r}")
-    except (ValueError, TypeError, IndexError) as e:
-        return Changed(f"{what}: unreadable value ({e})")
-    except zipfile.BadZipFile:
-        return Changed(f"{what}: not a zip file")
-    except UnicodeDecodeError as e:
-        return Changed(f"{what}: not text ({e})")
 
 
 def _csv_in_zip(body: bytes):
@@ -149,27 +133,27 @@ def _legacy_rows(body: bytes):
     for r in _csv_in_zip(body):
         if not (r["SYMBOL"] or "").strip():
             continue
-        ohlc = [_num(r.get(c)) for c in ("OPEN", "HIGH", "LOW", "CLOSE")]
+        ohlc = [number(r.get(c)) for c in ("OPEN", "HIGH", "LOW", "CLOSE")]
         if None in ohlc:
             continue
         rows.append({"isin": (r.get("ISIN") or "").strip() or None, "symbol": r["SYMBOL"].strip(), "series": (r.get("SERIES") or "").strip(),
                      "date": _day(r["TIMESTAMP"]), "open": ohlc[0], "high": ohlc[1], "low": ohlc[2], "close": ohlc[3],
-                     "prev_close": _num(r.get("PREVCLOSE")), "volume": _num(r.get("TOTTRDQTY"), _int), "turnover": _num(r.get("TOTTRDVAL")),
-                     "trades": _num(r.get("TOTALTRADES"), int), "exchange": "NSE"})
+                     "prev_close": number(r.get("PREVCLOSE")), "volume": number(r.get("TOTTRDQTY"), _int), "turnover": number(r.get("TOTTRDVAL")),
+                     "trades": number(r.get("TOTALTRADES"), int), "exchange": "NSE"})
     return rows
 
 
 def _udiff_rows(body: bytes):
     return [{"isin": r["ISIN"].strip(), "symbol": r["TckrSymb"].strip(), "series": r["SctySrs"].strip(), "date": r["TradDt"].strip(),
              "open": float(r["OpnPric"]), "high": float(r["HghPric"]), "low": float(r["LwPric"]), "close": float(r["ClsPric"]),
-             "prev_close": _num(r["PrvsClsgPric"]), "volume": _int(r["TtlTradgVol"]), "turnover": float(r["TtlTrfVal"]),
-             "trades": _num(r["TtlNbOfTxsExctd"], int), "exchange": "NSE"} for r in _csv_in_zip(body)]
+             "prev_close": number(r["PrvsClsgPric"]), "volume": _int(r["TtlTradgVol"]), "turnover": float(r["TtlTrfVal"]),
+             "trades": number(r["TtlNbOfTxsExctd"], int), "exchange": "NSE"} for r in _csv_in_zip(body)]
 
 
 def bhavcopy_rows(body: bytes, day: str) -> list[dict] | Changed:
     """One day's bhavcopy as price rows tagged `NSE` (no delivery columns: that is the delivery file's)."""
     new = date.fromisoformat(day) >= NEW_FORMAT_FROM
-    return _guarded("bhavcopy", lambda: (_udiff_rows if new else _legacy_rows)(body))
+    return guarded("bhavcopy", lambda: (_udiff_rows if new else _legacy_rows)(body))
 
 
 def delivery_rows(body: bytes, day: str = "") -> dict | Absent | Changed:
@@ -183,10 +167,10 @@ def delivery_rows(body: bytes, day: str = "") -> dict | Absent | Changed:
         out = {}
         for r in csv.DictReader(io.StringIO(body.decode("utf-8-sig", errors="replace")), skipinitialspace=True):
             r = {k.strip(): v for k, v in r.items()}
-            out[(r["SYMBOL"].strip(), r["SERIES"].strip(), _day(r["DATE1"]))] = (_num(r["DELIV_QTY"], int), _num(r["DELIV_PER"]))
+            out[(r["SYMBOL"].strip(), r["SERIES"].strip(), _day(r["DATE1"]))] = (number(r["DELIV_QTY"], int), number(r["DELIV_PER"]))
         return out
 
-    return _guarded("delivery", read)
+    return guarded("delivery", read)
 
 
 def indices_rows(body: bytes, day: str = "") -> list[dict] | Changed:
@@ -195,12 +179,12 @@ def indices_rows(body: bytes, day: str = "") -> list[dict] | Changed:
         for r in csv.DictReader(io.StringIO(body.decode("utf-8-sig"))):
             r = {k.strip(): v for k, v in r.items()}
             rows.append({"date": datetime.strptime(r["Index Date"].strip(), "%d-%m-%Y").date().isoformat(), "index": r["Index Name"].strip(),  # noqa: DTZ007 - a calendar day
-                         "open": _num(r["Open Index Value"]), "high": _num(r["High Index Value"]), "low": _num(r["Low Index Value"]),
-                         "close": _num(r["Closing Index Value"]), "change_pct": _num(r["Change(%)"]), "volume": _num(r["Volume"], _int),
-                         "turnover": _num(r["Turnover (Rs. Cr.)"]), "pe": _num(r["P/E"]), "pb": _num(r["P/B"]), "div_yield": _num(r["Div Yield"])})
+                         "open": number(r["Open Index Value"]), "high": number(r["High Index Value"]), "low": number(r["Low Index Value"]),
+                         "close": number(r["Closing Index Value"]), "change_pct": number(r["Change(%)"]), "volume": number(r["Volume"], _int),
+                         "turnover": number(r["Turnover (Rs. Cr.)"]), "pe": number(r["P/E"]), "pb": number(r["P/B"]), "div_yield": number(r["Div Yield"])})
         return rows
 
-    return _guarded("indices", read)
+    return guarded("indices", read)
 
 
 def _list_day(text: str) -> date | None:
@@ -220,19 +204,19 @@ def _list_csv(body: bytes) -> list[dict]:
 
 def equity_list_rows(body: bytes) -> list[dict] | Changed:
     """The main board's listed stocks: symbol, name, isin, series, listed_on, board."""
-    return _guarded("EQUITY_L", lambda: [{"symbol": r["SYMBOL"], "name": r["NAME OF COMPANY"], "isin": r["ISIN NUMBER"], "series": r.get("SERIES", ""),
+    return guarded("EQUITY_L", lambda: [{"symbol": r["SYMBOL"], "name": r["NAME OF COMPANY"], "isin": r["ISIN NUMBER"], "series": r.get("SERIES", ""),
                                           "listed_on": _list_day(r["DATE OF LISTING"]), "board": "main"} for r in _list_csv(body)])
 
 
 def sme_list_rows(body: bytes) -> list[dict] | Changed:
     """The SME board's listed stocks, in the same shape."""
-    return _guarded("SME_EQUITY_L", lambda: [{"symbol": r["SYMBOL"], "name": r["NAME_OF_COMPANY"], "isin": r["ISIN_NUMBER"], "series": r.get("SERIES", ""),
+    return guarded("SME_EQUITY_L", lambda: [{"symbol": r["SYMBOL"], "name": r["NAME_OF_COMPANY"], "isin": r["ISIN_NUMBER"], "series": r.get("SERIES", ""),
                                               "listed_on": _list_day(r["DATE_OF_LISTING"]), "board": "sme"} for r in _list_csv(body)])
 
 
 def industry_list_rows(body: bytes) -> dict[str, str] | Changed:
     """{ISIN: industry} from the Nifty Total Market list."""
-    return _guarded("ind_niftytotalmarket_list", lambda: {r["ISIN Code"]: r["Industry"] for r in _list_csv(body) if r.get("ISIN Code")})
+    return guarded("ind_niftytotalmarket_list", lambda: {r["ISIN Code"]: r["Industry"] for r in _list_csv(body) if r.get("ISIN Code")})
 
 
 # the adapter over the outbound call

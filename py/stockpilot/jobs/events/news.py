@@ -10,11 +10,11 @@ Read for rules only: v2's news collector (feeds, name matching), never imported.
 import re
 from urllib.parse import quote
 
+from stockpilot.events.merge import SEP, key_of
 from stockpilot.platform.client import BROWSER_AGENT
 from stockpilot.platform.job import Policy, Source
 
 from . import tags
-from stockpilot.events.merge import SEP, key_of
 from .rss import is_quote_page, parse
 
 GOOGLE = "https://news.google.com/rss/search?q={q}+when:1d&hl={hl}&gl={gl}&ceid={gl}:en"

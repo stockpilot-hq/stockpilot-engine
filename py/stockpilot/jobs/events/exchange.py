@@ -1,4 +1,4 @@
-"""The exchange adapter: what a company filed that matters (X9 NSE `corporate-announcements`, B2 BSE `announcements.xml` RSS)
+"""The exchange adapter: what a company filed that matters (X9 NSE `corporate-announcements`, B2 the BSE announcements RSS, read through the BSE adapter)
 -> reports for the merge step, tagged `nse` or `bse` (ISIN, headline, summary, the filing's link, disclosure time).
 
 Every filing is kept raw; `ALLOWED_SUBJECTS` decides which become reports (results outcome, board meeting outcome, orders,
@@ -6,24 +6,19 @@ management change, analyst meet, dividend, buy-back), and the subject's kind is 
 A BSE row names its company by scrip code only; the master list maps it to the ISIN, and a scrip it does not know is counted, not guessed."""
 import json
 import re
-import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
-from email.utils import parsedate_to_datetime
 from html import unescape
 
-from stockpilot.platform.job import Item, Policy, Source, Window
-
 from stockpilot.events.merge import key_of
+from stockpilot.platform.job import Item, Source, Window
+from stockpilot.sources import bse
 from stockpilot.sources.nse_policy import NSE_POLICY
+from stockpilot.sources.outcome import Absent, rows_or_fail
 
 NSE_API = "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date={d}&to_date={d}"
-BSE_FEED = "https://www.bseindia.com/data/xml/announcements.xml"
 IST = timezone(timedelta(hours=5, minutes=30))
 NSE_DAYS = 28
 SUMMARY_CHARS = 280
-BSE_POLICY = Policy(min_interval=1.0, retries=3, backoff=2.0, breaker=5,
-                    reject=lambda r: "not an RSS feed" if b"<rss" not in r.body[:2000].lower() else None)
-
 # The subjects kept as events: the first pattern that matches a filing's subject (NSE `desc`, or the last part of a BSE title) names its kind.
 ALLOWED_SUBJECTS: tuple[tuple[str, re.Pattern], ...] = tuple((kind, re.compile(p, re.IGNORECASE)) for kind, p in (
     ("results", r"financial results?"),
@@ -47,10 +42,7 @@ def nse_urls(window: Window):
 
 
 # The BSE feed holds only recent days: one fetch a run, kept raw under the run's day.
-SOURCES = [Source("x9", nse_urls, NSE_POLICY, fills_today=True), Source("b2", [BSE_FEED], BSE_POLICY)]
-
-BSE_TITLE = re.compile(r"^(?P<company>.+?)\s+-\s+(?P<code>\d{5,6})\s+-\s+(?P<subject>.+)$", re.DOTALL)
-
+SOURCES = [Source("x9", nse_urls, NSE_POLICY, fills_today=True), Source("b2", bse.feed_items, bse.FEED_POLICY)]
 
 def _text(s: str | None) -> str:
     s = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
@@ -79,20 +71,21 @@ def _bse(files, isin_of_code):
     seen = unmapped = 0
     out = {}
     for f in files:
-        for item in ET.fromstring(f.body).iter("item"):
+        got = bse.announcement_rows(f.body)
+        if isinstance(got, Absent):  # a stub page the runner did not catch is a feed with nothing in it
+            continue
+        for a in rows_or_fail("BSE announcements", got):
             seen += 1
-            m = BSE_TITLE.match((item.findtext("title") or "").strip())
-            kind = kind_of(m["subject"]) if m else None
-            if not kind:
+            kind = kind_of(a["subject"])
+            if not kind or not a["published_at"]:
                 continue
-            isin = isin_of_code.get(m["code"])
+            isin = isin_of_code.get(a["code"])
             if not isin:
                 unmapped += 1
                 continue
-            link = (item.findtext("link") or "").strip()
-            at = parsedate_to_datetime(item.findtext("pubDate")).astimezone(IST).isoformat()
-            key = (m["code"], link or at)
-            out[key] = _report("bse", f"{key[0]}:{key[1]}", isin, kind, f"{m['company'].strip()}: {m['subject'].strip()}", _text(item.findtext("description")), link, at)
+            at = a["published_at"].isoformat()
+            key = (a["code"], a["link"] or at)
+            out[key] = _report("bse", f"{key[0]}:{key[1]}", isin, kind, f"{a['company']}: {a['subject']}", _text(a["description"]), a["link"], at)
     return list(out.values()), seen, unmapped
 
 

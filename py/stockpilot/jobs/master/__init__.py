@@ -6,51 +6,45 @@ Sources: N8 EQUITY_L and SME_EQUITY_L, N9 Nifty Total Market list (industry), B1
 F1 AMFI NAVAll. It also reads `prices_raw` as Arrow columns (older symbols, last traded day) and its own earlier `master` (a stock that left
 the lists stays, marked delisted). Beside the table it writes `master_mismatches` (the cross-check report) and the
 `search` screen's rows the search box reads. Not built from the sources: F3 (scheme master) and N3 `mcap` (see the ticket's report)."""
-import csv
-import io
 import re
-from datetime import date, datetime, timedelta
+from datetime import date
 
-from stockpilot.platform.aliases import span
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from stockpilot.sources import nse_archives
-from stockpilot.sources.outcome import rows_or_fail
-from stockpilot.platform.job import Extra, Item, Output, Policy, Section, Source, Window
-from stockpilot.platform.price_reader import BSE_SME_GROUPS, SME_SERIES, STOCK_SERIES, quotes_of, series_rank
+from stockpilot.platform.aliases import span
+from stockpilot.platform.job import Extra, Item, Output, Policy, Section, Source
+from stockpilot.platform.price_reader import (
+    BSE_SME_GROUPS,
+    SME_SERIES,
+    STOCK_SERIES,
+    quotes_of,
+    series_rank,
+)
+from stockpilot.sources import bse, nse_archives
+from stockpilot.sources.outcome import Absent, rows_or_fail
 
 AFTER = ("prices_nse",)
 READS = ("master",)
 ARROW_READS = {"prices_raw": ("isin", "symbol", "series", "date", "close", "exchange")}  # the long table, as Arrow columns: ~25M rows never become Python dicts
 
-BSE_URL = "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{day:%Y%m%d}_F_0000.CSV"
 AMFI_URL = "https://portal.amfiindia.com/spages/NAVAll.txt"
-BSE_DAYS = 30
 PRICE_TOLERANCE = 0.01
 MIN_KEPT = 0.9  # a list that comes back under 90% of the stocks already listed fails the Job instead of replacing a good master
 
 OTHER = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,
-               reject=lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None)  # BSE and AMFI, until their adapters
+               reject=lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None)  # AMFI, until its adapter
 
 
 def _one(url):
     return lambda window: [Item(url, window.end)]
 
 
-def _bse_days(window: Window):
-    end = date.fromisoformat(window.end)
-    for back in range(BSE_DAYS):
-        d = end - timedelta(days=back)
-        if d.weekday() < 5:
-            yield Item(BSE_URL.format(day=d), d.isoformat())
-
-
 SOURCES = [
     Source("n8", nse_archives.equity_list_items, nse_archives.POLICY),
     Source("n8sme", nse_archives.sme_list_items, nse_archives.POLICY),
     Source("n9", nse_archives.industry_list_items, nse_archives.POLICY),
-    Source("b1", _bse_days, OTHER),
+    Source("b1", bse.master_items, bse.POLICY),
     Source("f1", _one(AMFI_URL), OTHER),
 ]
 
@@ -66,12 +60,6 @@ def _unique_isin(rows, raw):
 
 OUTPUT = Output(table="master", key=("isin",), columns=COLUMNS, invariants=(_unique_isin,), revisable=True)  # append-only: a change to a stock's row appends one (ADR 0012)
 MISMATCHES = Output(table="master_mismatches", key=("kind", "isin", "symbol"), columns=MISMATCH_COLUMNS, cumulative=False)
-
-
-def _csv(raw):
-    reader = csv.reader(io.StringIO(raw.body.decode("utf-8-sig")))
-    header = [h.strip() for h in next(reader)]
-    return [{h: (v or "").strip() for h, v in zip(header, row)} for row in reader if row]
 
 
 def _nse_lists(raw):
@@ -94,9 +82,11 @@ def _bse(raw):
     """ISIN -> the BSE row of the latest day it traded in the 30 days (a stock that did not trade is missing from a day's file)."""
     out = {}
     for f in sorted(raw.get("b1", []), key=lambda f: f.day):
-        for r in _csv(f):
-            if r["FinInstrmTp"] == "STK" and r["ISIN"]:
-                out[r["ISIN"]] = {"code": r["FinInstrmId"], "symbol": r["TckrSymb"], "group": r["SctySrs"], "name": r["FinInstrmNm"], "close": float(r["ClsPric"]), "date": r["TradDt"]}
+        got = bse.master_rows(f.body, f.day)
+        if isinstance(got, Absent):  # a stub page the runner did not catch is a day with no file
+            continue
+        for r in rows_or_fail("BSE master file", got):
+            out[r["isin"]] = {k: v for k, v in r.items() if k != "isin"}
     return out
 
 
