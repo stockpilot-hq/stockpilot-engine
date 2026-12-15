@@ -14,7 +14,7 @@ MAKE = {
     "overlay": publish.overlay_key,
     "analyseOverlay": lambda symbol: publish.overlay_key(publish.analyse_overlay_name(symbol)),
     "callsOverlay": lambda: publish.overlay_key(publish.CALLS_OVERLAY),
-    "newsDayOverlay": lambda day: publish.overlay_key(publish.news_day_overlay_name(day)),
+    "newsMonthOverlay": lambda month: publish.overlay_key(publish.news_month_overlay_name(month)),
     "newsDaysOverlay": lambda: publish.overlay_key(publish.NEWS_DAYS_OVERLAY),
     "newsLatestOverlay": lambda: publish.overlay_key(publish.NEWS_LATEST_OVERLAY),
     "stockScreen": publish.stock_screen_name,

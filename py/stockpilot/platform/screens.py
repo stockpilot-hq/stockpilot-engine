@@ -63,9 +63,9 @@ NEWS_DAYS_OVERLAY = "news-days"  # the overlay listing the days that have news; 
 NEWS_LATEST_OVERLAY = "news-latest"  # the overlay of the latest news, rewritten every 15 minutes in market hours (#446); the client's `NEWS_LATEST_OVERLAY`
 
 
-def news_day_overlay_name(day: str) -> str:
-    """The overlay of one day's news: `news.2026-12-06`, as the client's `newsDayOverlayName` makes it."""
-    return f"news.{day}"
+def news_month_overlay_name(month: str) -> str:
+    """The overlay of one month of the news archive: `news.2026-12`, as the client's `newsMonthOverlayName` makes it."""
+    return f"news.{month}"
 
 
 # ---- building: a Job's sections, kept in the model release ----

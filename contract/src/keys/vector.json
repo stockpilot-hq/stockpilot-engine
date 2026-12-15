@@ -9,9 +9,9 @@
     { "key": "analyseOverlay", "args": ["M&M"], "expect": "pointer:overlay:analyse.M-and-M" },
     { "key": "callsOverlay", "args": [], "expect": "pointer:overlay:calls" },
     {
-      "key": "newsDayOverlay",
-      "args": ["2026-12-06"],
-      "expect": "pointer:overlay:news.2026-12-06"
+      "key": "newsMonthOverlay",
+      "args": ["2026-12"],
+      "expect": "pointer:overlay:news.2026-12"
     },
     { "key": "newsDaysOverlay", "args": [], "expect": "pointer:overlay:news-days" },
     { "key": "newsLatestOverlay", "args": [], "expect": "pointer:overlay:news-latest" },

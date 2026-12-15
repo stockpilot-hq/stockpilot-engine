@@ -313,7 +313,7 @@ One public happening that can move a stock: a news story or an exchange filing, 
 _Avoid_: spike, alert
 
 **News archive**:
-Every kept news story, browsable by day and by stock. By day: one Overlay per day that holds news (`news.<day>`, every story of the day, faded as at the day's end so a finished day never changes) and one listing the days (`news-days`); a day is written again only when its stories change. By stock: the stock pane's `news` section keeps up to 40 stories of 180 days, the newest ten shown and the rest behind "Older stories". Shown as Market's Past news.
+Every kept news story, browsable by day and by stock. By day: one Overlay per month that holds news (`news.<YYYY-MM>`, its days newest first, each with every story of the day, faded as at the day's end so a finished day never changes) and one listing the days (`news-days`); a month is written again only when its stories change, so a catch-up over a long archive costs one write a month (ADR 0029). By stock: the stock pane's `news` section keeps up to 40 stories of 180 days, the newest ten shown and the rest behind "Older stories". Shown as Market's Past news.
 _Avoid_: news log
 
 **News refresh**:

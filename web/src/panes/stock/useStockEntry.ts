@@ -4,7 +4,7 @@ import {
   BUNDLE_SCREEN,
   type BundleStock,
   CALLS_OVERLAY,
-  CallOverlay,
+  type CallOverlay,
   CallsOverlay,
   joinStock,
   type StockEntry,

@@ -116,10 +116,15 @@ export const NewsDays = z.object({
 });
 export type NewsDays = z.infer<typeof NewsDays>;
 
-/** One day of the archive (named by `newsDayOverlayName`): the market section's shape, every story of that day (a busy day holds
+/** One day of the archive (inside a `NewsMonth`): the market section's shape, every story of that day (a busy day holds
  *  more than the market's 100 tiles), faded as at the day's end so the bundle never changes once the day is over. */
 export const NewsDay = MarketNews.extend({ stories: z.array(NewsStory).max(500) });
 export type NewsDay = z.infer<typeof NewsDay>;
+
+/** One month of the archive (named by `newsMonthOverlayName`): its days that hold news, newest first. A finished month's key is written once, so a catch-up
+ *  over a long archive costs one write a month (ADR 0029). */
+export const NewsMonth = z.object({ days: z.array(NewsDay) });
+export type NewsMonth = z.infer<typeof NewsMonth>;
 
 /** The latest news (#446, named `NEWS_LATEST_OVERLAY`): the market section's shape, rewritten every 15 minutes in market hours when a story
  *  arrives. `ranked_at` is when the list was made: Market & News shows it as "updated hh:mm" and takes this bundle over the screen's
@@ -141,6 +146,7 @@ export const OVERLAY_SHAPES = {
   prices: PricesOverlay,
   news_days: NewsDays,
   news_day: NewsDay,
+  news_month: NewsMonth,
   news_latest: NewsLatest,
   calls: CallsOverlay,
 } as const satisfies Record<string, z.ZodType>;
