@@ -1,12 +1,14 @@
 """Privacy gate: a PR's diff (added lines), title and body must carry no name, rupee amount, PAN or ISIN.
 
 A finding names where, which line and which rule. It never holds the matched text, so logs stay clean.
+Zip bundles a PR adds or changes are scanned member by member (`scan_zip`).
 The deny list of names arrives as one CI secret (PRIVACY_DENY_LIST), one term per line.
 """
 import ast
 import io
 import re
 import tokenize
+import zipfile
 from dataclasses import dataclass
 
 PAN = re.compile(r"(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9])")
@@ -97,6 +99,20 @@ def scan_diff(diff, deny_terms):
             n += 1
         elif not raw.startswith("-"):
             n += 1
+    return found
+
+
+def scan_zip(path, data, deny_terms):
+    """Scan every member of a recorded zip bundle (bytes decoded as UTF-8, errors ignored) by the same rules as diff text. A finding's
+    `where` is `<zip path>!<member>`, so the fixtures-folder rules still apply. A file that is not a readable zip fails closed."""
+    found = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for info in z.infolist():
+                if not info.is_dir():
+                    found += scan_text(f"{path}!{info.filename}", z.read(info).decode("utf-8", errors="ignore"), deny_terms)
+    except (zipfile.BadZipFile, OSError, NotImplementedError, RuntimeError):
+        found.append(Finding(path, 0, "unreadable-zip"))
     return found
 
 
