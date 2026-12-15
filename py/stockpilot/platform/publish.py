@@ -127,7 +127,7 @@ def write_manifests(store) -> list[str]:
         for n in parts:
             raw = store.get(MODEL_TAG, n)
             t = pq.read_table(io.BytesIO(raw), columns=["date"] if "date" in pq.read_schema(io.BytesIO(raw)).names else [])
-            spans[n] = _span(set(pc.unique(t["date"]).to_pylist())) if t.num_columns else {}
+            spans[n] = _span({_cell(d, "date") for d in pc.unique(t["date"]).to_pylist() if d is not None}) if t.num_columns else {}
         _write_manifest(store, table, spans)
     return sorted(tables)
 

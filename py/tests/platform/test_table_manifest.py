@@ -79,3 +79,17 @@ def test_the_platform_command_runs_the_backfill_on_a_local_store(store, capsys):
     assert main(["--write-manifests", "--local", str(store.root)]) == 0
     assert ModelReader(DirReleases(store.root)).newest("px") == "2025-01-02"
     assert "2 tables" in capsys.readouterr().out
+
+
+def test_the_backfill_reads_a_table_whose_day_column_was_published_as_text(tmp_path):
+    import io
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    s = DirReleases(tmp_path)
+    buf = io.BytesIO()
+    pq.write_table(pa.table({"date": ["2025-01-02", "2025-01-03", None], "sym": ["A", "A", "B"]}), buf)
+    s.put(MODEL_TAG, "txt.parquet", buf.getvalue())
+    assert write_manifests(s) == ["txt"]
+    assert ModelReader(s).newest("txt") == "2025-01-03"
