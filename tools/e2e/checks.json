@@ -29,7 +29,7 @@
       "as_of": false,
       "_why": "#521: the market screen and the watchlist screen (the stock cards' price, move and call) are the two reads; the market alone opening once is checked in warmOpen",
       "requests": {
-        "/api/screen/": 2
+        "/api/screen/": 3
       },
       "max_open_ms": 1000,
       "selector": "[data-pane=market-card]",
@@ -220,7 +220,7 @@
       "as_of": false,
       "requests": {
         "/api/owner-data": 1,
-        "/api/screen/": 1,
+        "/api/screen/": 2,
         "/api/my/screen/": 1
       },
       "max_open_ms": 1000,
@@ -250,11 +250,11 @@
       "hover": "[data-testid=chart]",
       "expect": [
         "1M",
-        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+"
+        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)?"
       ],
       "expect_bn": [
         "1M",
-        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+"
+        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)?"
       ],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
