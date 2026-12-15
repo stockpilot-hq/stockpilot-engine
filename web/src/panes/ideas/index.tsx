@@ -1,7 +1,7 @@
 // Ideas (it was "Worth following"): the night's best candidates by price momentum, best first, each with one plain sentence. The screen holds the
 // top 60 for everyone (red-flagged stocks are capped below them); the owner's held stocks are taken out here and 30 show.
 // Read from the `ideas` screen, built by the rank Job. With no ranking yet the screen says it is being built.
-import type { IdeasPayload, OwnerData } from "@stockpilot/contract";
+import { type IdeasPayload, ideasFor, type OwnerData } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { Banner, Pane } from "../../panekit";
 import { getLang } from "../../theme/theme";
@@ -9,15 +9,17 @@ import { useT, v } from "../../words";
 import { ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
+import { listRow } from "../_kit/rowof";
 import { meta } from "./meta";
-import { ideaRows } from "./rows";
 
 function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
   const t = useT();
   const lang = getLang() === "bn" ? "bn" : "en";
   const r = d.body.sections.ranking;
   if (!r || r.ranked === 0) return <Banner id="ideas" whole={false} />;
-  const list = ideaRows(r, owner);
+  const list = ideasFor(r.top, owner).map((idea, i) =>
+    listRow({ kind: "idea", idea, place: i + 1, asOf: r.as_of }),
+  );
   const why = new Map(r.top.map((x) => [x.symbol, x.why[lang]]));
   return (
     <ListPage

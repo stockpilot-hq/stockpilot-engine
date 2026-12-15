@@ -90,7 +90,9 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     why: TodayCall["why"],
   ) => ({
     symbol: s.symbol,
+    isin: s.isin,
     name: s.name,
+    sector: s.sector,
     action,
     verdict: s.verdict ?? null,
     chance,
@@ -98,6 +100,8 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     price: s.price,
     prev_close: s.prev_close,
     price_on: s.price_on,
+    delivery_pct: s.delivery_pct,
+    rank: s.rank,
     change: listChange(s),
     model_view: s.model_view ?? null,
     up_at: s.up_at ?? null,

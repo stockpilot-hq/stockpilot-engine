@@ -109,7 +109,7 @@ describe("narrowScreen", () => {
       model_view: { call: "buy" },
       stop_at: 80,
     });
-    expect(rows[0]).toMatchObject({ spark: [], sector: null, delivery_pct: null, rank: null });
+    expect(rows[0]).toMatchObject({ spark: [], sector: "Textiles", delivery_pct: 41.5, rank: 7 });
   });
 
   it("keeps only the filings and stories that touch a stock this owner has", () => {

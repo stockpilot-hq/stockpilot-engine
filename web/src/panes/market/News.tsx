@@ -19,7 +19,7 @@ import { Pane, useOverlay, useScreen } from "../../panekit";
 import { ListAndPane, type Row, type RowContext } from "../../shell/ListAndPane";
 import { type T, useT, v } from "../../words";
 import { OwnerGate } from "../_kit/OwnerGate";
-import { bareView, rowOf } from "../_kit/rowof";
+import { listRow } from "../_kit/rowof";
 import { Toast } from "../_kit/Toast";
 import { StockRow } from "../_kit/ui";
 import { StockDetail } from "../stock/StockDetail";
@@ -89,14 +89,6 @@ const line = (
   testid,
 });
 
-/** A stock with no list row: bare, with the last close the news section carries for it. */
-function quotedView(c: StockCard) {
-  const v = bareView(c.symbol, c.name);
-  return c.quote
-    ? { ...v, price: c.quote.close, prev: c.quote.prev_close, priceOn: c.quote.as_of }
-    : v;
-}
-
 /** A stock the news names (the approved card, RULES 10-17): the shared stock row's header, then every story that names it, strongest first,
  *  each with its source, time and whether it is good or bad for the stock. A headline opens the stock, so its card stays the chosen one. */
 function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
@@ -105,7 +97,11 @@ function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
   const big = bigStoryId(c.stories.map((x) => x.story));
   return (
     <StockRow
-      st={c.row ? rowOf(c.row, c.rule) : quotedView(c)}
+      st={
+        c.row
+          ? listRow({ kind: "list", row: c.row, rule: c.rule })
+          : listRow({ kind: "quote", symbol: c.symbol, name: c.name, quote: c.quote })
+      }
       relation={c.role}
       active={ctx.selected}
       onClick={ctx.choose}

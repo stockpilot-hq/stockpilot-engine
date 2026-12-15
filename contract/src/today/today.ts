@@ -55,7 +55,9 @@ const said = z.object({ en: z.string().min(1), bn: z.string().min(1) });
 
 export const TodayCall = z.object({
   symbol: z.string().min(1),
+  isin: z.string().min(1),
   name: z.string().min(1),
+  sector: z.string().nullable(),
   action: TodayAction,
   /** The call's own word (Buy, Hold, Weak, ...); null with none. The row shows the action's word where it is a call, else this one. */
   verdict: z.string().nullable().optional(),
@@ -66,6 +68,9 @@ export const TodayCall = z.object({
   price: z.number(),
   prev_close: num,
   price_on: z.string(),
+  /** The share of the price day's volume taken for delivery (percent), and the stock's place in the momentum ranking; null with none. */
+  delivery_pct: num,
+  rank: z.number().int().min(1).nullable(),
   /** What moved since the call before this one (R29); null or absent when nothing moved. */
   change: CallChange.nullable().optional(),
   /** The model's newest read of the stock beside the mechanical call (#459); the row shows its word, its day and the "two views" mark. */

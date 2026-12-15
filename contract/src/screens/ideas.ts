@@ -44,7 +44,7 @@ const RED_FLAGS = ["thin", "surveillance", "volume", "delivery"] as const;
 export const RedFlag = z.enum(RED_FLAGS);
 export type RedFlag = z.infer<typeof RedFlag>;
 
-/** One Ideas candidate: the stock, its figures (percent) and the one plain sentence on why. `m6` and `m12` are the rise from six and twelve
+/** One Ideas candidate: the stock, its closes, its figures (percent) and the one plain sentence on why. `m6` and `m12` are the rise from six and twelve
  * months ago to a month ago, `gap` the distance below the 1-year high; `shadow` is the stock's place in the shadow rank (every Family, counted
  * or not; 0: none). `isin` joins the owner's holdings. */
 export const IdeaCandidate = z.object({
@@ -53,7 +53,8 @@ export const IdeaCandidate = z.object({
   name: z.string().min(1),
   sector: z.string(),
   close: z.number(),
-  day: z.number().nullable(),
+  /** The close before `close`, exact; null when the stock has none. */
+  prev_close: z.number().nullable(),
   m6: z.number().nullable(),
   m12: z.number().nullable(),
   gap: z.number().nullable(),

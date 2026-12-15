@@ -8,7 +8,6 @@ import { discoverWords } from "../../areas";
 import { screenAnswers } from "../../panekit";
 import { WordsProvider } from "../../words";
 import pane from "./index";
-import { ideaRows } from "./rows";
 
 window.matchMedia ??= ((q: string) =>
   ({
@@ -45,7 +44,7 @@ const ranking: IdeasRanking = {
     ideaCandidate(1, {
       name: "Alpha Ltd",
       sector: "Power",
-      day: 10,
+      prev_close: 90,
       why: {
         key: "high",
         en: "Up 16% in the year to a month ago, and at its 1-year high.",
@@ -97,16 +96,6 @@ function mount(answer: unknown, owned = noOwner) {
   );
   return fetchMock;
 }
-
-it("turns the candidates into rows in rank order, with no call behind them", () => {
-  const rows = ideaRows(ranking as never, noOwner as never);
-  expect(rows.map((r) => [r.symbol, r.rank, r.sector, r.price, r.noCall])).toEqual([
-    ["S1", 1, "Power", 101, true],
-    ["S2", 2, "", 102, true],
-  ]);
-  expect(rows[0]?.prev).toBeCloseTo(101 / 1.1, 6); // 101 after a 10% day
-  expect(rows[1]?.prev).toBeNull();
-});
 
 it("opens with one screen request and the owner call, and never reads the old payload route", async () => {
   const fetchMock = mount(ideasScreen(ranking));

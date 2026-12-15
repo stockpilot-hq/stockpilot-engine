@@ -10,7 +10,7 @@ const candidate = (n: number): IdeaCandidate => ({
   name: `Stock ${n}`,
   sector: "Power",
   close: 100,
-  day: 1,
+  prev_close: 99,
   m6: 5,
   m12: 10,
   gap: 3,

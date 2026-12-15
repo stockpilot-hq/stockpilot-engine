@@ -51,6 +51,10 @@ _Avoid_: prompt, context, packet
 The one call a stock shows on every screen, made by the contract from the stock's call and the portfolio rule: the word (the rule's Sell, Trim or Buy where one acts on the stock, else the call's own), its chip, the held variant of a Hold, and whether there is a view at all. It has one list of words, and "No view yet" (or "Too thinly traded to forecast") for a stock with none; no screen keeps its own mapping.
 _Avoid_: verdict mapping, call chip
 
+**List row**:
+The row every list draws for a stock (name, call word and chip, chance, price, day move, delivery, rank), made by one adapter from any contract stock shape (the shared list's row, a Today call, an idea, a news quote). Its call word is the Shown call's; no list builds a row by hand.
+_Avoid_: stock row builder, row view
+
 **Words**:
 Every fixed sentence the app shows, one file per area in English and Bengali (`web/src/words/`), read through `t(key, values)`. `t` takes typed values (money, percent, signed percent, count, number, day, time, day and time) and writes them in the current language: the minus sign, digits, month names, lakh and crore. A word's placeholders (`{n:count}`) become a generated key type, so a missing or misspelt key or value fails the type check. No pane formats a number or fills a template itself.
 _Avoid_: translations, strings, i18n

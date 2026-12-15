@@ -3,13 +3,9 @@
 // holdings date, the calls grouped Sell, Trim and Buy with why each is there, and the stock pane on the right. Nothing sits under
 // the list and pane: the market and the news are on Market and News, the filings in the stock pane.
 import {
-  type Chip,
   istDay,
   lastMarketDay,
-  ruleWord,
-  shownCall,
   type TodayAction,
-  type TodayCall,
   type TodayListed,
   type TodayResponse,
   type TodayScreen as TodayScreenPayload,
@@ -22,61 +18,38 @@ import { useT, v } from "../../words";
 import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
+import { listRow } from "../_kit/rowof";
 import type { StockView } from "../_kit/types";
 import { ChangedStrip } from "../marks/Strip";
 import "./today.css";
 import { meta } from "./meta";
 
 /** The groups in the order they show: what to sell first, then what to trim, then what to buy, then what to keep, then what
- * comes closest to a buy. A trim wears the "trim" chip. Every group starts open; a fold the
+ * comes closest to a buy. Every group starts open; a fold the
  * person makes is remembered in this browser. */
 const GROUPS = [
-  { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell", chip: "sell" },
-  { id: "trim", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak", chip: "trim" },
-  { id: "buy", key: "today.secBuy", sentence: "today.secBuyP", cls: "r-buy", chip: "buy" },
+  { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell" },
+  { id: "trim", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak" },
+  { id: "buy", key: "today.secBuy", sentence: "today.secBuyP", cls: "r-buy" },
   {
     id: "two_views",
     key: "today.secTwo",
     sentence: "today.secTwoP",
     cls: "r-watch",
-    chip: "watch",
   },
-  { id: "keep", key: "today.secKeep", sentence: "today.secKeepP", cls: "r-keep", chip: "keep" },
+  { id: "keep", key: "today.secKeep", sentence: "today.secKeepP", cls: "r-keep" },
   {
     id: "closest",
     key: "today.secClosest",
     sentence: "today.secClosestP",
     cls: "r-watch",
-    chip: "watch",
   },
 ] as const satisfies readonly {
   id: TodayAction | TodayListed["action"];
   key: string;
   sentence: string;
   cls: string;
-  chip: Chip;
 }[];
-
-const chipOf = (a: TodayCall["action"] | TodayListed["action"]): Chip =>
-  GROUPS.find((g) => g.id === a)?.chip ?? "keep";
-
-/** One call on the list: its action sets the chip, its chance sets the meter. */
-const viewOf = (c: TodayCall | TodayListed): StockView => ({
-  id: c.symbol,
-  name: c.name,
-  symbol: c.symbol,
-  sector: "",
-  exchange: "NSE",
-  // One word with the stock's pane (the Shown call); only a row whose stock has none falls back to its group's.
-  verdict: shownCall({ verdict: c.verdict, rule: ruleWord(c.action) }).chip ?? chipOf(c.action),
-  strength: c.chance === null ? null : Math.round(c.chance * 100),
-  price: c.price,
-  prev: c.prev_close,
-  priceOn: c.price_on,
-  change: c.change ?? null,
-  model: c.model_view ?? null,
-  levels: { up_at: c.up_at, down_at: c.down_at },
-});
 
 /** "Calls are from <date>": its own banner at the top of Today, amber when a newer market day has passed. */
 export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date }) {
@@ -95,7 +68,7 @@ function Body({ d }: { d: TodayResponse }) {
   const lang = getLang() === "bn" ? "bn" : "en";
   const all = [...d.calls, ...d.two_views, ...d.keeps, ...d.closest];
   const calls = new Map(all.map((c) => [c.symbol, c]));
-  const rows = all.map(viewOf);
+  const rows = all.map((call) => listRow({ kind: "call", call }));
   const group = (id: (typeof GROUPS)[number]["id"]): ListGroup => {
     const g = GROUPS.find((x) => x.id === id) ?? GROUPS[0];
     return { id: g.id, label: t(g.key), sentence: t(g.sentence), cls: g.cls };
