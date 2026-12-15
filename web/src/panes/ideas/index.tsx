@@ -10,6 +10,7 @@ import { ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
 import { listRow } from "../_kit/rowof";
+import { stockDetail } from "../stock";
 import { meta } from "./meta";
 
 function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
@@ -23,6 +24,7 @@ function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
   const why = new Map(r.top.map((x) => [x.symbol, x.why[lang]]));
   return (
     <ListPage
+      detail={stockDetail}
       live
       plain
       keepOrder

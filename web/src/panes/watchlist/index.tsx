@@ -18,6 +18,7 @@ import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
 import { useOwnerMarks } from "../_kit/ownerMarks";
 import { Toast } from "../_kit/Toast";
+import { stockDetail } from "../stock";
 import { meta } from "./meta";
 import { fundRows, SORTS, type Sort, sortRows, watchedRows } from "./rows";
 
@@ -131,6 +132,7 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
   return (
     <>
       <ListPage
+        detail={stockDetail}
         live
         // The rows are in the owner's sort; inside each call group the list keeps it.
         keepOrder

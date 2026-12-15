@@ -21,6 +21,7 @@ import { useOwnerData } from "../_kit/ownerData";
 import { listRow } from "../_kit/rowof";
 import type { StockView } from "../_kit/types";
 import { ChangedStrip } from "../marks/Strip";
+import { stockDetail } from "../stock";
 import "./today.css";
 import { meta } from "./meta";
 
@@ -81,6 +82,7 @@ function Body({ d }: { d: TodayResponse }) {
   return (
     <Bannered screen="today" section="calls">
       <ListPage
+        detail={stockDetail}
         banners={
           <>
             {d.as_of ? <CallsBanner day={d.as_of} /> : null}
