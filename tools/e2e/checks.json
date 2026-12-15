@@ -480,18 +480,14 @@
     {
       "screen": "watchlist",
       "section": "stock-call",
-      "_why": "#377: the call section of the pre-selected stock. The recordings hold 30 stocks over 394 days, too thin for v2's walk-forward fit (300 training rows, a year of closes before the first start day), so the call says so and claims no chance, range or levels. It gains them when the 20-year history is loaded. #526: a stock with no view shows the 'No view yet' box and its reason, not the call's dated note.",
+      "_why": "#377: the call section of the pre-selected stock. The Forecast (#678) gives every liquid stock a chance from the Replay's calibration, so the call says it in words and claims no range or levels; the recordings' 30 stocks all pass the liquidity floor.",
       "widths": [1440],
-      "expect": ["We do not have enough price history to give a view yet\\.", "No view yet"],
-      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "এখনও কোনো মত নেই"],
-      "forbid": [
-        "Later",
-        "sample",
-        "under maintenance",
-        "chance it beats",
-        "It could rise",
-        "range for"
+      "expect": [
+        "Our forecast gives it only a 40 in 100 chance of beating the Nifty over 3 months",
+        "Weak"
       ],
+      "expect_bn": ["আমাদের পূর্বাভাস বলছে", "নিফটিকে হারানোর সম্ভাবনা"],
+      "forbid": ["Later", "sample", "under maintenance", "It could rise", "range for"],
       "as_of": false,
       "max_open_ms": 1000
     },
@@ -500,8 +496,11 @@
       "section": "stock-call",
       "_why": "#377: picking another row changes the call beside the chart #526: a stock with no view shows the 'No view yet' box and its reason, not the call's dated note.",
       "pick": "TCS",
-      "expect": ["We do not have enough price history to give a view yet\\.", "No view yet"],
-      "expect_bn": ["মতামত দেওয়ার মতো দামের ইতিহাস এখনও আমাদের কাছে নেই", "এখনও কোনো মত নেই"],
+      "expect": [
+        "Our forecast gives it only a 40 in 100 chance of beating the Nifty over 3 months",
+        "Weak"
+      ],
+      "expect_bn": ["আমাদের পূর্বাভাস বলছে", "নিফটিকে হারানোর সম্ভাবনা"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "max_open_ms": 1000
@@ -509,7 +508,7 @@
     {
       "screen": "watchlist",
       "section": "watchlist",
-      "_why": "#385: each starred stock's row carries the real last close, day move, delivery share and the price day from the 3 Dec NSE files; the 'close to a buy' line is absent while no stock has a call; #379/#545: the list opens A-Z (the stars were added TCS, Infosys, Reliance, so A-Z differs from the order added), and the row says its move without a label",
+      "_why": "#385: each starred stock's row carries the real last close, day move, delivery share and the price day from the 3 Dec NSE files; the forecast's best chance is named; #379/#545: the list opens A-Z (the stars were added TCS, Infosys, Reliance, so A-Z differs from the order added), and the row says its move without a label",
       "expect": [
         "Reliance Industries Limited",
         "₹1,336",
@@ -523,10 +522,9 @@
         "₹1,152",
         "Delivery 51\\.2%",
         "3 Dec",
-        "Rank 22",
-        "Rank 28",
         "Rank 30",
-        "Infosys Limited.*Reliance Industries Limited.*Tata Consultancy Services Limited"
+        "Best chance of beating the Nifty: Reliance Industries Limited 41%",
+        "Infosys Limited.*Tata Consultancy Services Limited.*Reliance Industries Limited"
       ],
       "expect_bn": [
         "Reliance Industries Limited",
@@ -535,9 +533,9 @@
         "ডেলিভারি ৬০\\.০%",
         "ডেলিভারি ৪৫\\.৫%",
         "৩ ডিসে",
-        "র‍্যাঙ্ক ২২"
+        "র‍্যাঙ্ক ৩০"
       ],
-      "forbid": ["Later", "sample", "under maintenance", "no price yet", "close to a buy"],
+      "forbid": ["Later", "sample", "under maintenance", "no price yet"],
       "as_of": false,
       "max_open_ms": 1000
     },
