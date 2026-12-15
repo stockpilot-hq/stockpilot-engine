@@ -3,9 +3,11 @@ Everything else (fetching, caching, resuming, fan-out, publishing, reporting) is
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date
 
+from stockpilot.io import JobClient
 from stockpilot.io.schemas import has_section_schema
 from stockpilot.platform.registry import kind_of
 
@@ -164,6 +166,18 @@ def _no_rows(raw) -> list[dict]:
 
 
 @dataclass(frozen=True)
+class JobContext:
+    """What an on-demand Job's `run(ctx)` gets: who it is, what it was asked about, the day, the signed Worker client, and `commit()`, the one
+    way to write. A write made inside `with ctx.commit():` is refused once the run's time box has failed the Job."""
+
+    name: str
+    subject: str
+    day: str
+    client: JobClient | None  # None when the run has no door (a dry or local run)
+    commit: Callable[[], AbstractContextManager]
+
+
+@dataclass(frozen=True)
 class Job:
     name: str
     sources: Mapping[str, Source]
@@ -176,6 +190,7 @@ class Job:
     arrow_reads: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # a long model table handed over as an Arrow table of only these columns (never as Python rows), beside `reads`
     overlays: Callable[..., Mapping[str, dict]] | None = None  # (model) -> {overlay name: body}: bundles served beside the screens, each written only when it changed (ADR 0023)
     arrow_days: Mapping[str, int] = field(default_factory=dict)  # an `arrow_reads` table of only its last N days before the run's end (a per-date or per-year table has a `date` column)
+    act: Callable[[JobContext], str | None] | None = None  # an on-demand Job (Analyse, Documents, Feeds): no sources, no table; `run(ctx)` does the work and returns its one-line result
     symbol_batch: int | None = None  # a Job too long for its time box takes this many stocks at a time: each batch is fetched, transformed and published before the next, a cursor in the run state names the last stock done, and a run out of time stops between batches and the next one continues
 
     @property
@@ -189,9 +204,12 @@ class Job:
     @classmethod
     def from_module(cls, name: str, module, kind: str | None = None) -> Job:
         """A Job module declares only SOURCES, transform and OUTPUT (and optionally AFTER, SECTIONS, READS and `also`). A derived view
-        (`kind="derived"`, which the registry says when none is given) declares none of the three: it has no source and writes no table, only its sections."""
+        (`kind="derived"`, which the registry says when none is given) declares none of the three: it has no source and writes no table, only its sections.
+        An on-demand Job declares only `run(ctx)` (a subject, or one that only calls out); it is the same kind of Job to the runner, which hands it a `JobContext`."""
+        if not hasattr(module, "SOURCES") and hasattr(module, "run") and (kind or kind_of(name)) != "derived":
+            return cls(name, {}, _no_rows, Output(table=name, key=(), columns={"date": "date"}), act=module.run)
         if (kind or kind_of(name)) == "derived":
             sources, transform, output = {}, _no_rows, Output(table=name, key=(), columns={"date": "date"})
         else:
             sources, transform, output = {s.name: s for s in module.SOURCES}, module.transform, module.OUTPUT
-        return cls(name, sources, transform, output, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None), dict(getattr(module, "ARROW_READS", {})), getattr(module, "OVERLAYS", None), dict(getattr(module, "ARROW_DAYS", {})), getattr(module, "SYMBOL_BATCH", None))
+        return cls(name, sources, transform, output, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None), dict(getattr(module, "ARROW_READS", {})), getattr(module, "OVERLAYS", None), dict(getattr(module, "ARROW_DAYS", {})), symbol_batch=getattr(module, "SYMBOL_BATCH", None))

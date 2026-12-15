@@ -4,12 +4,16 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from analyse_support import AnalyseWorker, DAY, door, good_answer, made_up_inputs  # noqa: E402
+from analyse_support import (
+    DAY,
+    AnalyseWorker,
+    good_answer,
+    made_up_inputs,
+    run_analyse,
+)
 
-from stockpilot.jobs.analyse import run  # noqa: E402
-from stockpilot.model.answer import code_only, verify  # noqa: E402
-from stockpilot.model.brief import build  # noqa: E402
-from stockpilot.runtime import run_job  # noqa: E402
+from stockpilot.model.answer import code_only, verify
+from stockpilot.model.brief import build
 
 D = made_up_inputs()
 BRIEF = build("ABC", DAY, facts=D["facts"], history=D["history"], news=D["news"])
@@ -19,7 +23,7 @@ CODE = BRIEF["code"]["call"]
 def stand(monkeypatch, answer):
     w = AnalyseWorker()
     monkeypatch.setattr("stockpilot.model.client.run_claude", lambda prompt, model, **kw: json.dumps(answer))
-    run_job("analyse", lambda ctx: run(ctx), door=door(w), subject="ABC", day=DAY, out=open("/dev/null", "w"))
+    assert run_analyse(w, "ABC").ok
     assert not w.cache, "a rejected answer must not be stored"
     return w.calls_stored[0]
 

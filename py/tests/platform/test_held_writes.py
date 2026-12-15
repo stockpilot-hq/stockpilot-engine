@@ -12,7 +12,7 @@ from stockpilot.platform.job import Job, Output, Section
 from stockpilot.platform.releases import DirReleases
 from stockpilot.platform.report import JobReport, post_summaries
 from stockpilot.platform.screens import DoorSink, publish, publish_screens
-from stockpilot.runtime.client import JobClient
+from stockpilot.io import JobClient
 
 OUT = Output("t", ("k",), {"k": "string"})
 MOVERS = {"as_of": "2026-12-03", "floor_cr": 5.0, "gainers": [], "losers": [], "unnamed": 0}

@@ -11,7 +11,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from stockpilot.runtime.client import JobClient
+from stockpilot.io import JobClient
 
 from . import fake
 from .kinds import model_for

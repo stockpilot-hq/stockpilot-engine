@@ -73,3 +73,11 @@ def test_a_host_in_a_docstring_or_comment_is_not_a_name(tmp_path):
 def test_the_jobs_still_to_move_are_the_only_ones_naming_a_host():
     """The ratchet: a Job leaves `import_check.HOSTS_TO_MOVE` when its adapter lands, and nothing joins it. The NSE JSON API Jobs are not on it."""
     assert set(import_check.HOSTS_TO_MOVE) == {"jobs/flows/__init__.py"}
+
+
+def test_only_io_signs_a_request_to_the_worker(tmp_path):
+    """#661: the signed Worker client lives in `io`; a module elsewhere that imports `hmac` is signing a request itself."""
+    pkg = tree(tmp_path, {"io/door.py": "import hmac\n", "platform/a.py": "import hmac\n", "jobs/b/__init__.py": "from hmac import new\n", "sources/c.py": "def f():\n    import hmac\n"})
+    found = import_check.problems(pkg)
+    assert len(found) == 3 and not any(p.startswith("io/") for p in found)
+    assert all("Worker" in p and "`io`" in p for p in found)

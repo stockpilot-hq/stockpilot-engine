@@ -1,6 +1,7 @@
 """The dependency-ordered runner: fetch (fan-out, reroute) -> raw layer -> transform -> invariants -> content-hash publish -> report."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import threading
@@ -9,8 +10,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from stockpilot.io import JobClient
 from stockpilot.io.clock import ist_now
 
+from . import registry
 from .cache import HttpCache
 from .client import (
     Client,
@@ -22,12 +25,12 @@ from .client import (
     urllib_transport,
 )
 from .fanout import fan_out, leg_items
-from .job import Item, Job, Source, Window
+from .job import Item, Job, JobContext, Source, Window
 from .publish import (
     MODEL_TAG,
+    ModelReader,
     check_rows,
     merge_existing,
-    ModelReader,
     publish_table,
     read_table,
     table_published,
@@ -264,10 +267,52 @@ def _fetch(job: Job, ctx, f: _Fetch, rep: JobReport, symbols: list[str], end: st
     return raw, planned, got, through
 
 
+class TimedOut(RuntimeError):
+    """Raised inside a Job's own thread when a write is asked for after its time box has failed it."""
+
+
+class _Gate:
+    """The time box's guarantee: every write of a Job (a watermark, a cursor, a table, a screen, a door write) happens inside `commit()`. When the
+    Job's time is up the runner takes the same lock and shuts the gate, so a write already under way finishes first and none starts after. A Job
+    reported failed by its time box therefore cannot advance a watermark or publish, however long its thread lingers."""
+
+    def __init__(self):
+        self._lock = threading.RLock()
+        self.shut = False
+
+    @contextlib.contextmanager
+    def commit(self):
+        with self._lock:
+            if self.shut:
+                raise TimedOut("past its time box: the write was refused")
+            yield
+
+    def shut_unless(self, finished: Callable[[], bool]) -> bool:
+        """Shut the gate unless the Job has just finished; True when it is shut."""
+        with self._lock:
+            if finished():
+                return False
+            self.shut = True
+            return True
+
+
+def _act(job: Job, ctx, rep: JobReport) -> JobReport:
+    """An on-demand Job: `run(ctx)` with the subject and the day, and the signed Worker client (None with no door: Feeds needs none). Its result is the report's note."""
+    if ctx["leg"]:  # a fetch leg fetches; the merge run does the rest
+        return rep
+    result = job.act(JobContext(job.name, ctx["subject"], _end(ctx["end"]), JobClient(ctx["door"]) if ctx["door"] else None, ctx["gate"].commit))
+    rep.notes["result"] = result or "done"
+    return rep
+
+
 def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) -> JobReport:
     rep = JobReport(job.name)
     t0 = ctx["clock"]()
+    gate = ctx["gate"]
     try:
+        if job.act:
+            _act(job, ctx, rep)
+            return _finish(rep, t0)
         if deps_failed:
             never = [d for d in deps_failed if not ctx["has_history"](d)]
             if never:
@@ -286,9 +331,10 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         batched = bool(job.symbol_batch) and not ctx["leg"]
 
         def settle():
-            for name, day in advance.items():
-                if name not in blocked:
-                    wm.advance(name, day)
+            with gate.commit():
+                for name, day in advance.items():
+                    if name not in blocked:
+                        wm.advance(name, day)
 
         for number, batch in enumerate(batches):
             began = ctx["clock"]()
@@ -305,8 +351,6 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                     advance[name] = min(day, advance.get(name, day))
             ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched
             last = number == len(batches) - 1
-            if last and not batched:
-                settle()
             rep.coverage = got / planned if planned else 1.0
             if ctx["leg"]:
                 return _finish(rep, t0)
@@ -317,30 +361,37 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             rep.info = getattr(rows, "info", None)
             check_rows(rows, job.output, raw)
             extra = job.also(rows, raw, tables) if job.also else None
-            if rows and job.output.door:
-                rep.rows_written += job.output.door(rows)
-            elif rows:
-                pub = publish_table(ctx["store"], job.output, rows, known_from=end)
-                rep.rows_written += len(rows) if pub.written else 0
-            if extra:
-                for output, more in extra.tables:
-                    check_rows(more, output, raw)
-                    if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=end).written:
-                        rep.rows_written += len(more)
-                rep.notes.update(extra.notes)
+            with gate.commit():
+                if rows and job.output.door:
+                    rep.rows_written += job.output.door(rows)
+                elif rows:
+                    pub = publish_table(ctx["store"], job.output, rows, known_from=end)
+                    rep.rows_written += len(rows) if pub.written else 0
+                if extra:
+                    for output, more in extra.tables:
+                        check_rows(more, output, raw)
+                        if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=end).written:
+                            rep.rows_written += len(more)
+                    rep.notes.update(extra.notes)
             if batched:  # the batch is published: the cursor moves past it, and the state is saved now, not at the run's end
-                if last:
-                    settle()
-                wm.move_cursor(job.name, None if last else batch[-1])
-                _save_state(ctx["store"], wm, http)
+                with gate.commit():
+                    if last:
+                        settle()
+                    wm.move_cursor(job.name, None if last else batch[-1])
+                    _save_state(ctx["store"], wm, http)
+            elif last:  # the watermark moves only once what the files gave is published
+                settle()
             done += 1
             longest = max(longest, ctx["clock"]() - began)
         if done and (job.screen_sections or job.stock_sections):
-            rep.sections_built = publish(ctx["store"], job, merge_existing(ctx["store"], job.output, []), lambda: ist_now().isoformat(timespec="seconds"))
+            with gate.commit():
+                rep.sections_built = publish(ctx["store"], job, merge_existing(ctx["store"], job.output, []), lambda: ist_now().isoformat(timespec="seconds"))
     except ReplayMiss as e:
         rep.ok, rep.error = False, f"no recording: {e}"
     except Exception as e:
         rep.ok, rep.error = False, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)
+        if job.act and registry.privacy(job.name) == "private":  # #281: a private-list Job's log carries no item name
+            rep.error = type(e).__name__
         if why := refusal_text(rep.gaps):  # a Job that got nothing says why: the first refusals, counted
             rep.error += f"; the source refused: {why}"
     try:
@@ -350,20 +401,18 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
     return _finish(rep, t0)
 
 
-def _timed(job: Job, seconds: float | None, work: Callable[[], JobReport]) -> JobReport:
-    """`work()` within `seconds`. A thread cannot be stopped, so one past its time is left behind (a daemon: it cannot hold the exit)
-    and the Job is reported failed; its dependents are blocked as for any failed Job."""
+def _timed(job: Job, seconds: float | None, gate: _Gate, work: Callable[[], JobReport]) -> JobReport:
+    """`work()` within `seconds`. A thread cannot be stopped, so one past its time is left behind (a daemon: it cannot hold the exit) and the Job
+    is reported failed; its dependents are blocked as for any failed Job. The gate is shut at that moment, so the thread's later writes are refused."""
     if not seconds:
         return work()
     box: list = []
     worker = threading.Thread(target=lambda: box.append(work()), daemon=True, name=f"job-{job.name}")
     worker.start()
     worker.join(seconds)
-    if box:
+    if not gate.shut_unless(lambda: bool(box)):
         return box[0]
-    if worker.is_alive():
-        return JobReport(job.name, ok=False, error=f"timed out after {seconds:.0f}s; the Jobs after it went on", seconds=seconds)
-    raise RuntimeError(f"{job.name} stopped without a report")  # the work raised: _run_job catches everything, so this is a bug
+    return JobReport(job.name, ok=False, error=f"timed out after {seconds:.0f}s; the Jobs after it went on", seconds=seconds)
 
 
 def _finish(rep: JobReport, t0: float) -> JobReport:
@@ -406,13 +455,16 @@ def run(
     refresh: bool = False,
     gate: Callable[[], list[str]] | None = None,
     clock: Callable[[], float] = time.monotonic,
+    subject: str = "all",
 ) -> list[JobReport]:
     """Run Jobs in dependency order. A failing Job never skips an unrelated one. A Job still running after `job_seconds` is failed as
     timed out (so one stuck call cannot starve the Jobs after it); `progress` is told of each Job as it ends. With STOCKPILOT_REPLAY=<dir> every
     request answers from recordings and a missing one fails the Job. `refresh` is the 15-minute news refresh between runs (#446):
     it fetches again what is already kept for today, keeps no raw file, and sends only the overlays that changed (no screen, no run pointer).
     `gate` is the content check (spec #510): it runs once the screens are built and before any KV write, and a screen publish that it
-    returns problems for writes nothing, so the last good data stays live. The caller reports the problems it returns."""
+    returns problems for writes nothing, so the last good data stays live. The caller reports the problems it returns.
+    An on-demand Job (`Job.act`: Analyse, Documents, Feeds) runs here too, with the run's `subject` and `end` day, and needs the `door`.
+    The time box is a guarantee: a Job it fails can write nothing afterwards (see `_Gate`)."""
     env = os.environ if env is None else env
     if env.get("STOCKPILOT_REPLAY"):
         transport, sleep = replay_transport(env["STOCKPILOT_REPLAY"]), (lambda _s: None)  # recordings never need cooling down
@@ -420,11 +472,12 @@ def run(
     wm, http = _load_state(releases)
     tables = {j.name: j.output.table for j in jobs}
     ctx = dict(store=releases, raw=RawStore(releases, keep=not refresh), transport=transport, start=start, end=end, workers=workers, legs=legs, leg=leg, runner=runner, refetch=refetch or refresh, sleep=sleep, payload_sink=payload_sink, symbols=symbols,
-               has_history=lambda name: table_published(releases, tables[name]), clock=clock, budget=job_seconds)
+               has_history=lambda name: table_published(releases, tables[name]), clock=clock, budget=job_seconds, door=door, subject=subject)
     reports: dict[str, JobReport] = {}
     for job in _order(jobs):
         failed = [a for a in job.after if a in reports and not reports[a].ok]
-        reports[job.name] = _timed(job, job_seconds, lambda: _run_job(job, ctx, wm, http, failed))
+        box = _Gate()
+        reports[job.name] = _timed(job, job_seconds, box, lambda job=job, box=box, failed=failed: _run_job(job, {**ctx, "gate": box}, wm, http, failed))
         if progress:
             progress(reports[job.name])
     if not leg:

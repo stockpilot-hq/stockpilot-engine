@@ -2,8 +2,7 @@
 apart (`model_read` reads each daily, `recompute` calls each again when it moves). Symbols and ISINs only; no account, quantity or price leaves the Worker."""
 import os
 
-from stockpilot.io import Door
-from stockpilot.runtime.client import JobClient
+from stockpilot.io import Door, JobClient
 
 TRACKED_PATH = "/api/ingest/tracked"
 

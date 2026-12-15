@@ -91,7 +91,7 @@ Every scored call and the system's hit rate and calibration. The owners see it; 
 _Avoid_: performance, history
 
 **Job**:
-One unit of work with a kind, payload, who asked, status (queued, running, done, failed), progress lines and a result summary. Every button and scheduled task is a Job; the page shows its progress. Replaces the v1 Request queue.
+One unit of work with a kind, a subject when it has one, and a result summary, run by the one platform runner whether it fetches sources (a table Job), builds screens (a derived view) or acts on demand (Analyse, Documents, Feeds). Every button and scheduled task is a Job; its health report tells Admin how it ended. A Job stopped by its time box is reported failed and can then write nothing: no watermark, no table, no screen. Replaces the v1 Request queue.
 _Avoid_: task, request, ticket
 
 **Job registry**:
@@ -147,7 +147,7 @@ One execution of a scheduled job, archived with its brief, calls and dashboard.
 
 **Job start**:
 A button press (Analyse, Refresh) or an Admin Try again makes the Worker dispatch the `run.yml` workflow with the Job's name and subject (`api/src/dispatch.ts`). There is no run queue, key or lock in the database (gone, v4.1 #451): a second press starts a second run, and the workflow's own concurrency group runs them one at a time. How a run ended reaches Admin through the Job's health report.
-_Avoid_: queue, run key, job_runs, Job runtime
+_Avoid_: queue, run key, job_runs, Job runtime, runtime Job
 
 **Door**:
 A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job health door (a Job's report of how it ended), the model gate, the screen-store door, the ingest door (kept records: the owner's trades) and the bench door. A request carries a signature made with a shared key.
@@ -188,7 +188,7 @@ What a run asks of the files it is about to publish, before any KV write (`platf
 _Avoid_: validation, smoke test (the live-site check is a separate "site is up" request)
 
 **Dry run**:
-A run (`run.yml` with `dry=true`, or `--dry`) on a local copy of the real store that runs the Jobs and the Content check but publishes nothing: no release, no KV, no D1 write, no runtime Job. Its summary says what a real run would have written (`KV writes N`), so a pull request that touches a morning Job is proven without spending quota.
+A run (`run.yml` with `dry=true`, or `--dry`) on a local copy of the real store that runs the Jobs and the Content check but publishes nothing: no release, no KV, no D1 write, no on-demand Job. Its summary says what a real run would have written (`KV writes N`), so a pull request that touches a morning Job is proven without spending quota.
 _Avoid_: test run, preview run
 
 **Write door**:

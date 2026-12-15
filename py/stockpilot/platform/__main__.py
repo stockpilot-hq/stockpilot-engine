@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 
+from stockpilot.io import JobClient
 from stockpilot.io.clock import ist_now
 from stockpilot.io.door import Door
 from stockpilot.model import client as model_client
@@ -23,27 +24,6 @@ from .screens import CountingSink, current_screens
 
 def load(names: list[str]) -> list[Job]:
     return [Job.from_module(n, importlib.import_module(f"stockpilot.jobs.{n}")) for n in names]
-
-
-def split(names: list[str]) -> tuple[list[str], list[str]]:
-    """(platform Jobs, runtime Jobs): a module that declares SOURCES runs on the platform; one that exports `run(ctx)` runs
-    as a runtime Job (a Job with a subject, such as Analyse, or one that only calls out)."""
-    platform = [n for n in names if registry.kind_of(n) == "derived" or hasattr(importlib.import_module(f"stockpilot.jobs.{n}"), "SOURCES")]
-    return platform, [n for n in names if n not in platform]
-
-
-def run_runtime(names: list[str], door, **args) -> bool:
-    """Each runtime Job in turn; one that fails is reported (`run_job` tells Admin) and the rest still run. True when none failed."""
-    from stockpilot.runtime.entry import run_kind
-
-    ok = True
-    for name in names:
-        try:
-            run_kind(door, name, **args)
-        except Exception as err:  # noqa: BLE001 - the Job's own failure is already told to the Worker; the run goes on
-            print(f"{name}: failed: {type(err).__name__ if registry.privacy(name) == 'private' else err}", file=sys.stderr, flush=True)
-            ok = False
-    return ok
 
 
 def arm_budget(seconds: float) -> None:
@@ -68,8 +48,8 @@ def main(argv: list[str] | None = None, *, remote=None) -> int:
     started, calls_before, started_at = time.monotonic(), model_client.calls_made(), ist_now()
     ap = argparse.ArgumentParser(prog="stockpilot.platform")
     ap.add_argument("--jobs", default="prices_nse", help="comma list of Jobs and groups in config/jobs.json (the morning run is `--jobs morning`)")
-    ap.add_argument("--subject", default="all", help="a runtime Job's subject (Analyse: the symbol; Documents: the upload id)")
-    ap.add_argument("--day", default=None)
+    ap.add_argument("--subject", default="all", help="an on-demand Job's subject (Analyse: the symbol; Documents: the upload id)")
+    ap.add_argument("--day", default=None, help="the last day when --to is not given (an on-demand Job's day)")
     ap.add_argument("--plan", action="store_true", help="print `environment=` and `fetches=` for the workflow's plan job, then stop")
     ap.add_argument("--from", dest="start", default=None)
     ap.add_argument("--to", dest="end", default=None)
@@ -92,11 +72,14 @@ def main(argv: list[str] | None = None, *, remote=None) -> int:
         names = registry.expand([j for j in a.jobs.split(",") if j])
     except registry.Unregistered as err:
         ap.error(str(err))
-    on_platform, on_runtime = split(names)
+    last_day = a.end or a.day or None
+    jobs = load(names)
+    on_demand = [j.name for j in jobs if j.act]  # no sources: they act on a subject or only call out, and need the door
+    fetching = [j.name for j in jobs if not j.act]
     if a.run_minutes:
         arm_budget(a.run_minutes * 60)
     if a.plan:
-        print(f"environment={registry.environment_for(names)}\nfetches={'true' if on_platform else 'false'}")
+        print(f"environment={registry.environment_for(names)}\nfetches={'true' if fetching else 'false'}")
         return 0
     folder = os.environ.get("STOCKPILOT_MODEL_DIR") or tempfile.mkdtemp(prefix="model-")
     if a.local:
@@ -109,38 +92,38 @@ def main(argv: list[str] | None = None, *, remote=None) -> int:
         print(f"manifests written for {len(write_manifests(store))} tables")
         return 0
     if a.ensure_releases:
-        tags = plan_tags(load(on_platform), store, a.start or None, a.end or None, symbols)
+        tags = plan_tags([j for j in jobs if not j.act], store, a.start or None, last_day, symbols)
         store.ensure_all(tags)
         print(f"{len(tags)} raw releases ready")
         return 0
-    if a.leg and not on_platform:
+    if a.leg and not fetching:
         return 0
     door = sink = None
-    if a.dry:  # no door at all: no KV write, no D1 report, no runtime Job (they write through it)
+    if a.dry:  # no door at all: no KV write, no D1 report, no on-demand Job (they write through it)
         if a.leg:
             return 0
         sink = CountingSink(f"dry-{ist_now():%Y%m%d%H%M%S}")
-        if on_runtime:
-            print(f"dry run: runtime Jobs skipped (they write through the door): {', '.join(on_runtime)}", file=sys.stderr, flush=True)
-            on_runtime = []
+        if on_demand:
+            print(f"dry run: on-demand Jobs skipped (they write through the door): {', '.join(on_demand)}", file=sys.stderr, flush=True)
+            jobs = [j for j in jobs if not j.act]
     elif os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY") and not a.leg:
         door = Door.from_env()
-        from stockpilot.runtime.client import JobClient
 
         from .screens import DoorSink
 
         sink = DoorSink(JobClient(door), f"platform-{ist_now():%Y%m%d%H%M%S}")
-    checked = sink is not None and on_platform and not a.refresh  # a run that publishes screens is checked on what it is about to publish; a refresh publishes none
+    if a.leg:  # a leg only fetches: the on-demand Jobs run in the merge run
+        jobs = [j for j in jobs if not j.act]
+    checked = sink is not None and fetching and not a.refresh  # a run that publishes screens is checked on what it is about to publish; a refresh publishes none
     content: list[str] = []
 
     def gate() -> list[str]:
-        content[:] = content_check.problems(store, a.end or ist_now().date().isoformat(), set(names)) if checked else []
+        content[:] = content_check.problems(store, last_day or ist_now().date().isoformat(), set(names)) if checked else []
         return content
 
-    ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None)
-    reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
+    reports = run(jobs, releases=store, start=a.start or None, end=last_day,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
-                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh, gate=gate)
+                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh, gate=gate, subject=a.subject)
     if not a.leg:
         print(timing_line(a.scheduled, started_at))
     print(render(reports))
@@ -153,7 +136,7 @@ def main(argv: list[str] | None = None, *, remote=None) -> int:
             print("dry run: nothing was published (no release, no KV, no D1 write)")
     for problem in content:
         print(f"content check: {problem}", file=sys.stderr, flush=True)
-    return 0 if ran_ok and all(r.ok for r in reports) and not content else 1
+    return 0 if all(r.ok for r in reports) and not content else 1
 
 
 if __name__ == "__main__":

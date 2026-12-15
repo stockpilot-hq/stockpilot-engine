@@ -1,8 +1,10 @@
 """The feeds Job saves the FII/DII cash flows (source X8, latest day only) as one compressed release asset per day, through the raw store's
 file port (`DirReleases` here, `GithubReleases` over a fake GitHub transport for the wire) and the NSE answer through the outbound call."""
+import contextlib
 import json
 import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import zstandard
@@ -92,7 +94,7 @@ def test_a_replayed_run_reads_the_recorded_feed_and_reaches_no_network(monkeypat
 
     monkeypatch.setenv("STOCKPILOT_REPLAY", str(REAL))
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)  # the real store needs it; a replayed run must not ask for it
-    assert feeds.run(None).startswith(("saved flows-", "no flows saved: the feed answered"))
+    assert feeds.run(SimpleNamespace(commit=contextlib.nullcontext)).startswith(("saved flows-", "no flows saved: the feed answered"))
 
 
 def test_the_saved_asset_is_read_back_as_the_file_through_github_and_identical_bytes_upload_nothing():

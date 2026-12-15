@@ -33,7 +33,12 @@ def outbound(sleep: Callable[[float], None] = time.sleep, wire: Callable | None 
     (403, error code 1010); the wire sends its own. An answer is (status, parsed JSON); a refusal keeps the server's reason."""
 
     def send(method: str, url: str, headers: dict[str, str], body: bytes | None) -> tuple[int, object]:
-        from stockpilot.platform.client import Client, Missing, Refused, urllib_transport  # the platform imports `io`, so `io` reaches it only when a request is sent
+        from stockpilot.platform.client import (  # the platform imports `io`, so `io` reaches it only when a request is sent
+            Client,
+            Missing,
+            Refused,
+            urllib_transport,
+        )
         from stockpilot.platform.job import Policy
 
         # A reset, a cut-off body, a 429 or a 5xx waits and asks again; any other 4xx is the Worker's answer, asked once.
@@ -79,15 +84,15 @@ class Door:
     def from_env(cls) -> "Door":
         return cls(os.environ["STOCKPILOT_API_URL"].rstrip("/"), os.environ["STOCKPILOT_INGEST_KEY"])
 
+    def sign(self, body: bytes | None) -> str:
+        """The signature the Worker checks: HMAC-SHA256 of the request body (empty for none) under the ingest key."""
+        return hmac.new(self.key.encode(), body or b"", hashlib.sha256).hexdigest()
+
     def _call(self, route: str, method: str, path: str, payload: dict | None) -> object:
         if payload is not None:
             check(f"route.{route}.request", payload)
         body = json.dumps(payload).encode() if payload is not None else None
-        headers = {"content-type": "application/json"}
-        if body is not None:
-            headers["x-signature"] = hmac.new(self.key.encode(), body, hashlib.sha256).hexdigest()
-        else:
-            headers["x-signature"] = hmac.new(self.key.encode(), b"", hashlib.sha256).hexdigest()
+        headers = {"content-type": "application/json", "x-signature": self.sign(body)}
         status, data = self.transport(method, self.base_url + path, headers, body)
         if status >= 300:
             reason = data.get("error") or data.get("reason") if isinstance(data, dict) else None

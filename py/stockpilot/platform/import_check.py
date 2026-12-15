@@ -1,5 +1,5 @@
 """The import check: a Job imports no other Job, the platform imports no Job, no Job names an outside host, and no module but the outbound call's transports opens a URL. What two Jobs share (a constant, a helper, a
-source's polling policy) lives in a module outside both, and the platform loads Jobs by name (`registry`), never by import.
+source's polling policy) lives in a module outside both, and the platform loads Jobs by name (`registry`), never by import. Only `io` signs a request to the Worker: no module elsewhere imports `hmac`.
 It reads import statements only, relative ones resolved, so a check on a fixture tree and on the repo are the same call."""
 from __future__ import annotations
 
@@ -24,6 +24,13 @@ def _targets(node: ast.AST, package: list[str], top: str) -> list[str]:
 
 TRANSPORTS = "platform/client.py"  # the transports under the outbound call: the one file that may open a URL
 WIRE_MODULES = ("urllib.request", "http.client", "socket", "curl_cffi", "requests", "httpx", "aiohttp")  # a module that opens connections
+
+
+def _signs(node: ast.AST) -> bool:
+    """Whether an import statement names `hmac`, the signature the Worker checks on every request."""
+    if isinstance(node, ast.Import):
+        return any(a.name == "hmac" for a in node.names)
+    return isinstance(node, ast.ImportFrom) and not node.level and node.module == "hmac"
 
 
 def _opens_urls(node: ast.AST) -> list[str]:
@@ -57,6 +64,9 @@ def problems(root: Path) -> list[str]:
     for path in sorted(root.rglob("*.py")):
         rel = path.relative_to(root)
         area = rel.parts[0]
+        if area != "io":
+            out += [f"{rel.as_posix()}:{node.lineno}: signs a request itself (hmac); the signed Worker client lives in `io`, and nothing else sends to the Worker"
+                    for node in ast.walk(ast.parse(path.read_text())) if _signs(node)]
         if rel.as_posix() != TRANSPORTS:
             for node in ast.walk(ast.parse(path.read_text())):
                 out += [f"{rel.as_posix()}:{node.lineno}: opens a URL itself ({m}); every outside request goes through the outbound call (`{TRANSPORTS}`)" for m in _opens_urls(node)]

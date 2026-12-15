@@ -1,13 +1,10 @@
 """The Analyse Job on the stock pane's own inputs (its published Parts): with the fake model it stores a bilingual answer that keeps
-the code's call; with no model it stores the code-only call and says why. Seam: `run_job` against a fake Worker."""
-import io
+the code's call; with no model it stores the code-only call and says why. Seam: the platform's `run` against a fake Worker."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from analyse_support import DAY, AnalyseWorker, door  # noqa: E402
-from stockpilot.jobs.analyse import run  # noqa: E402
-from stockpilot.runtime import run_job  # noqa: E402
+from analyse_support import DAY, AnalyseWorker, run_analyse
 
 INPUTS = {
     "name": "Abc Ltd",
@@ -25,7 +22,7 @@ def stored(monkeypatch, fake: bool):
         monkeypatch.delenv("STOCKPILOT_FAKE_MODEL", raising=False)
         monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     w = AnalyseWorker(inputs=INPUTS)
-    run_job("analyse", lambda ctx: run(ctx), door=door(w), subject="abc", day=DAY, out=io.StringIO())
+    assert run_analyse(w, "abc").ok
     (row,) = w.calls_stored
     return row
 
@@ -47,7 +44,7 @@ def test_a_finished_run_writes_its_answer_as_the_stocks_overlay_in_one_store_wri
 
     monkeypatch.setenv("STOCKPILOT_FAKE_MODEL", "1")
     w = AnalyseWorker(inputs=INPUTS)
-    run_job("analyse", lambda ctx: run(ctx), door=door(w), subject="abc", day=DAY, out=io.StringIO())
+    assert run_analyse(w, "abc").ok
     (put,) = w.screens_put
     assert put["key"] == "pointer:overlay:analyse.ABC"
     body = json.loads(put["body"])

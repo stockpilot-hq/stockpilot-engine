@@ -464,3 +464,16 @@ def test_refusal_reasons_are_counted_apart_first_one_first_and_a_missing_file_is
             Gap("e", "refused on leg0: sign-in failed: no cookie", "z", refused=True)]
     assert refusal_text(gaps) == "3x sign-in failed: no cookie, 1x HTTP 429: the source said slow down; stopped"
     assert refusal_text(gaps[1:2]) == ""
+
+
+def test_a_job_stopped_by_its_time_box_advances_no_watermark_and_publishes_nothing(store):
+    """#661: the Job's thread is left behind when its time is up. It may finish later, but its watermark and its table never land."""
+    from stockpilot.platform.publish import MODEL_TAG
+    from stockpilot.platform.runner import STATE
+
+    [rep] = go([_stuck(feed_job("stuck"), 0.6)], store, FakeSource(GOOD), job_seconds=0.3)
+    assert not rep.ok and "timed out" in rep.error
+    time.sleep(0.8)  # the stuck transform has now returned
+    kept = store.get(MODEL_TAG, STATE)
+    assert not (json.loads(kept)["watermarks"] if kept else {})
+    assert "stuck_t.parquet" not in store.assets("model")

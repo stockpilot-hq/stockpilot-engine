@@ -6,9 +6,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from stockpilot.io import JobClient
 from stockpilot.io.clock import ist_text
-
-from stockpilot.runtime.client import JobClient
 
 
 @dataclass(frozen=True)

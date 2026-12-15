@@ -42,24 +42,25 @@ def test_a_refusal_with_an_empty_body_still_says_something(monkeypatch):
     assert status == 403 and body["error"]
 
 
-def test_the_job_log_shows_the_reason_of_a_refused_request(monkeypatch):
+def test_the_job_report_shows_the_reason_of_a_refused_request(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
     from stockpilot.io import Door
-    from stockpilot.runtime import run_job
+    from stockpilot.platform import Job, run
+    from stockpilot.platform.releases import DirReleases
     _refusal(monkeypatch, 413, b'{"error": "body too large"}')
-    out = io.StringIO()
     d = Door("https://x.invalid", "k")
     real = d.transport
 
-    def transport(method, url, headers, body):  # only the Job's own request is refused; begin/end/report succeed
+    def transport(method, url, headers, body):  # only the Job's own request is refused; the health report succeeds
         if url.endswith("/api/money/probe"):
             return real(method, url, headers, body)
-        return 200, {"run_id": "r", "ok": True, "status": "done"}
+        return 200, {"status": "ok"}
 
     d.transport = transport
-    import pytest
-    with pytest.raises(RuntimeError, match="body too large"):
-        run_job("feeds", lambda ctx: ctx.client._ok("/api/money/probe", {"a": 1}), door=d, day="2026-11-28", out=out)
-    assert "413: body too large" in out.getvalue()
+    job = Job.from_module("feeds", SimpleNamespace(run=lambda ctx: ctx.client._ok("/api/money/probe", {"a": 1})))
+    [rep] = run([job], releases=DirReleases(tmp_path), env={}, door=d, end="2026-11-28")
+    assert not rep.ok and "413: body too large" in rep.error
 
 
 def test_a_door_answer_cut_off_midway_is_retried_and_a_server_error_too():
