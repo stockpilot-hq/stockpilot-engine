@@ -1,5 +1,5 @@
 """The Replay's inputs from Real local history: stocks from every ISIN `prices_raw` ever priced on the main board (delisted ones included), their
-corporate actions, each stock's earliest known industry, and the Nifty 50 TRI from `data/nifty50_tri.csv` extended past its last day from `index_levels`."""
+corporate actions (and the dividends, which the Replay reads from their ex-day), each stock's earliest known industry, and the Nifty 50 TRI from `data/nifty50_tri.csv` extended past its last day from `index_levels`."""
 from __future__ import annotations
 
 import csv
@@ -13,9 +13,11 @@ from stockpilot.platform.publish import ModelReader, _files, is_in
 from stockpilot.platform.real_history import RealHistory
 from stockpilot.platform.stock_panel import actions_by_isin, actions_of
 
+from stockpilot.forecast.families import RESULT_COLUMNS, SHAREHOLDING_COLUMNS
+
 from . import Inputs, Stock
 
-PRICE_COLUMNS = ["isin", "date", "series", "open", "high", "low", "close", "prev_close", "volume", "turnover"]
+PRICE_COLUMNS = ["isin", "date", "series", "open", "high", "low", "close", "prev_close", "volume", "turnover", "delivery_pct"]
 
 
 def read_tri(path) -> dict[str, float]:
@@ -50,6 +52,12 @@ def earliest_industry(model: ModelReader) -> dict[str, str]:
     return {k: v[1] for k, v in out.items()}
 
 
+def results_filings(rows: list[dict]) -> list[dict]:
+    """The `results` rows as the Replay reads a revisable table: each known from the day the exchange had it (`filed_on`), not the day the engine read it
+    (a backfilled row's own `known_from`); a row with no filed-on day is left out."""
+    return [{**r, "known_from": r["filed_on"]} for r in rows if r.get("filed_on")]
+
+
 def load_inputs(history: RealHistory, since: str = "2008-01-01") -> Inputs:
     """Every main-board stock priced from `since` on, as a stream (one stock's rows alive at a time)."""
     model = ModelReader(history.store())
@@ -66,4 +74,7 @@ def load_inputs(history: RealHistory, since: str = "2008-01-01") -> Inputs:
             yield Stock(isins[a], rows, actions_of(rows, actions), industry.get(isins[a], ""))
 
     index = model.rows("index_levels", ["date", "index", "close", "div_yield"])
-    return Inputs(dates, stocks(), extend_tri(read_tri(history.tri_csv), [r for r in index if r["index"] == "Nifty 50"]))
+    results = results_filings(model.rows("results", RESULT_COLUMNS))
+    shareholdings = [{**r, "known_from": r["filed_on"]} for r in model.rows("shareholding", SHAREHOLDING_COLUMNS) if r["filed_on"]]
+    dividends = [{**r, "known_from": r["ex_date"]} for r in model.rows("corporate_actions", ["isin", "ex_date", "kind", "amount"]) if r["kind"] == "dividend"]
+    return Inputs(dates, stocks(), extend_tri(read_tri(history.tri_csv), [r for r in index if r["index"] == "Nifty 50"]), {"results": results, "dividends": dividends, "shareholding": shareholdings})

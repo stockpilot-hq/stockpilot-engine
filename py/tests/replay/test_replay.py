@@ -202,3 +202,11 @@ def test_every_year_in_the_range_is_reported_and_the_last_incomplete_window_is_l
     m = run(stocks)
     assert set(m.years) == {2021}
     assert m.years[2021].days > 0
+
+
+def test_results_rows_are_known_from_the_day_they_were_filed_not_the_day_the_engine_read_them():
+    from stockpilot.replay.inputs import results_filings
+
+    rows = [{"isin": "S00", "filed_on": date(2023, 5, 2), "known_from": date(2026, 12, 10)}, {"isin": "S01", "filed_on": None, "known_from": date(2026, 12, 10)}]
+    got = results_filings(rows)
+    assert [(r["isin"], r["known_from"]) for r in got] == [("S00", date(2023, 5, 2))]  # a row with no filed-on day cannot be placed in time: left out

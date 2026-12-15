@@ -3,6 +3,8 @@ or Sell. The lines and the wording are v2's. A call that holds the stock (Trim, 
 a public Job never sees: the browser adds those from `money`."""
 import re
 
+from stockpilot.contract_generated import NO_VIEW
+
 BUY_AT, WATCH_AT, SELL_AT, SELL_HARD = 0.57, 0.52, 0.40, 0.30
 BASE_CASES_MIN = 30  # a base rate on fewer walk-forward cases than this is "limited evidence"
 HORIZON_DAYS = 63  # three months of trading days; the only horizon the call shows
@@ -30,7 +32,7 @@ WHY = {"Buy": ("why_buy", BUY_AT), "Watch": ("why_watch", BUY_AT), "Hold": ("why
 
 def verdict(chance: float | None) -> str:
     if chance is None:
-        return "No view yet"
+        return NO_VIEW
     if chance >= BUY_AT:
         return "Buy"
     if chance >= WATCH_AT:
@@ -70,7 +72,7 @@ def call_body(symbol: str, as_of: str, chance: float | None, score: float | None
 
 def check(body: dict) -> str | None:
     """The first reason a call is held back: a view needs a chance of 5% to 95% and a Bengali form on every sentence."""
-    if body["verdict"] != "No view yet" and not 0.05 <= body["chance"] <= 0.95:
+    if body["verdict"] != NO_VIEW and not 0.05 <= body["chance"] <= 0.95:
         return "chance outside 5% to 95%"
     if any(not re.search("[ঀ-৿]", s["bn"]) for s in body["sentences"]):
         return "a sentence has no Bengali"

@@ -45,7 +45,8 @@ def todays_rank(levels: dict[str, dict[str, float]]) -> Config:
     return Config("today's rank", fit)
 
 
-def _pct(x: float | None, sign: bool = True, dp: int = 1) -> str:
+def pct(x: float | None, sign: bool = True, dp: int = 1) -> str:
+    """A fraction as a percent for the reports: `n/a` for none; `sign` shows +; `dp` decimals."""
     return "n/a" if x is None else f"{x * 100:{'+' if sign else ''}.{dp}f}%"
 
 
@@ -54,12 +55,12 @@ def render(m: Measure) -> str:
     rows = ["| Year | Days | Excess 63d | Excess 21d | Hit 63d | Hit 21d | Rank IC | Turnover | Unclassified |", "|---|---|---|---|---|---|---|---|---|"]
     for y, v in sorted(m.years.items()):
         ic = "n/a" if v.ic63 is None else f"{v.ic63:+.3f}"
-        rows.append(f"| {y} | {v.days} | {_pct(v.excess63)} | {_pct(v.excess21)} | {_pct(v.hit63, False, 0)} | {_pct(v.hit21, False, 0)} | {ic} | {_pct(v.turnover, False, 0)} | {_pct(v.unclassified, False, 0)} |")
+        rows.append(f"| {y} | {v.days} | {pct(v.excess63)} | {pct(v.excess21)} | {pct(v.hit63, False, 0)} | {pct(v.hit21, False, 0)} | {ic} | {pct(v.turnover, False, 0)} | {pct(v.unclassified, False, 0)} |")
     head = "| Year | " + " | ".join(f"Bin {i}" for i in range(1, 11)) + " |\n|---|" + "---|" * 10
-    hit = [head] + [f"| {y} | " + " | ".join("n/a" if b.hit_share is None else _pct(b.hit_share, False, 0) for b in v.bins) + " |" for y, v in sorted(m.years.items())]
-    exc = [head] + [f"| {y} | " + " | ".join(_pct(b.mean_excess) for b in v.bins) + " |" for y, v in sorted(m.years.items())]
+    hit = [head] + [f"| {y} | " + " | ".join("n/a" if b.hit_share is None else pct(b.hit_share, False, 0) for b in v.bins) + " |" for y, v in sorted(m.years.items())]
+    exc = [head] + [f"| {y} | " + " | ".join(pct(b.mean_excess) for b in v.bins) + " |" for y, v in sorted(m.years.items())]
     mean63, mean21, pos = m.mean_excess(63), m.mean_excess(21), m.positive_years(63)
-    summary = f"Mean excess over the years: {_pct(mean63)} at 63 days, {_pct(mean21)} at 21 days; the 63-day excess is positive in {_pct(pos, False, 0)} of the years."
+    summary = f"Mean excess over the years: {pct(mean63)} at 63 days, {pct(mean21)} at 21 days; the 63-day excess is positive in {pct(pos, False, 0)} of the years."
     return "\n".join([*rows, "", summary, "", "Reliability bins, the score's percentile in tenths (Bin 1 lowest), share of picks beating the TRI at 63 days:", "", *hit,
                       "", "Reliability bins, mean 63-day excess return over the TRI:", "", *exc])
 

@@ -19,10 +19,16 @@ Merged and deployed (#689, #690). Owner steps that remain:
 
 ### #641 v4.4 Web and forecast (account 2)
 
-1. Do the spec's **Before the first ticket** steps, including the real-data check. Its 25 tickets (#662–#686) are cut; #671, #676 and #678 are blocked by tickets of #640.
-2. Run `/implement-spec #641`, one implementer subagent at a time; web and Replay tickets first.
-3. Real history comes from the `model` and `history-prices` releases and `data/nifty50_tri.csv`; #672 brings the releases local. A ticket that needs real data it cannot find stops and reports; it never measures on the made-up seed.
-4. When the deploy check passes after the last merge, close the spec and overwrite this section.
+All 25 tickets (#662–#686) are built. Merged to `main` through #688 and #691, with the families phase in the last PR. Close the spec when its last PR's deploy check passes.
+
+Owner decisions open:
+- **Verdict lines.** The spec keeps today's thresholds on chance, but the Forecast's top chance bin is about 50%, so almost every stock reads Hold (ADR 0032). Re-derive the lines from the reliability table.
+- **Pledge cap is inert.** The `pledge` table the Forecast reads has no ingest Job; its feed belongs to the other spec's adapters.
+- **Not built, no data.** Accruals and cash-flow yield (`results` has no cash flow); institutional holding change (the shareholding feed has promoter and public only).
+- **Family results are not out-of-sample.** Counting set chosen and measured on the same years (momentum, sector leader). Quality, value, earnings drift and surprise are in the shadow rank. The LightGBM challenger lost on held-out years and stays in shadow. Results are comments on #641.
+- Sector indices exist only from late 2023, so sector families are weakly tested before that.
+
+Real local history lives outside git (`py/stockpilot/platform/real_history.py` loads it); rebuild it with that command before any Replay run.
 
 ## Pending owner actions (from #594)
 

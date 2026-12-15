@@ -51,6 +51,13 @@ def test_a_forecast_body_becomes_one_row_keyed_by_isin_with_everything_it_said(t
     assert (r["rank"], r["of"]) == (None, None)
 
 
+def test_a_stock_too_thinly_traded_to_forecast_keeps_that_in_its_row(tmp_path):
+    model = priced(DirReleases(tmp_path), ("AAA", "INE001"), ("BBB", "INE002"))
+    thin = call_text.call_body("BBB", DAY1, None, None, {}, {}, 0, None, thin=True)
+    rows = {r["symbol"]: r for r in forecast_job.forecast_rows({"AAA": forecast("AAA", DAY1), "BBB": thin}, model)}
+    assert (rows["AAA"]["thin"], rows["BBB"]["thin"], rows["BBB"]["verdict"]) == (0, 1, "No view yet")
+
+
 def test_a_rank_body_becomes_a_rank_row(tmp_path):
     model = priced(DirReleases(tmp_path), ("BBB", "INE002"))
     body = {"as_of": DAY1, "symbol": "BBB", "rank": 2, "of": 40, "score": 0.81}

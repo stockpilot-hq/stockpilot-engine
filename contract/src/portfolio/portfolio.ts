@@ -56,6 +56,9 @@ export const HoldingQuote = z.object({
   price: z.number().nullable(),
   prev_close: z.number().nullable(),
   price_on: z.string().nullable(),
+  /** The share of the price day's volume taken for delivery (percent), and the stock's place in the momentum ranking (1 is the best): the figures every other list shows. */
+  delivery_pct: z.number().nullable(),
+  rank: z.number().int().min(1).nullable(),
 });
 export type HoldingQuote = z.infer<typeof HoldingQuote>;
 

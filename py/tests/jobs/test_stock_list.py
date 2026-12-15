@@ -49,6 +49,13 @@ def test_a_row_carries_the_latest_call_and_rank_from_the_calls_history(built):
         assert row["rank"] == (ranked[symbol]["rank"] if symbol in ranked else None)
 
 
+def test_a_row_says_whether_its_stock_is_too_thinly_traded_to_forecast(built):
+    store, bodies = built
+    forecast = {r["symbol"]: r for r in read_table(store, "calls") if r["date"].isoformat() == DAY and r["kind"] == "forecast"}
+    for symbol, row in rows_of(bodies["today"]).items():
+        assert row["thin"] == bool(forecast[symbol]["thin"])
+
+
 def test_a_row_has_a_month_of_closes_ending_on_the_price(built):
     _, bodies = built
     for row in bodies["today"]["stocks"]:

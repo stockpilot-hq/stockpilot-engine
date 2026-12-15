@@ -31,6 +31,8 @@ const quote = (symbol: string, over: Record<string, unknown> = {}) => ({
   price: null,
   prev_close: null,
   price_on: null,
+  delivery_pct: null,
+  rank: null,
   ...over,
 });
 const overview = (over: Record<string, unknown> = {}) => ({
@@ -214,4 +216,36 @@ it("the Sync dot follows the Worker's answer", async () => {
   await view(<SyncDot />);
   await new Promise((r) => setTimeout(r, 50));
   expect(screen.queryByTestId("sync-dot")).toBeNull();
+});
+
+it("shows each held stock's delivery share and ranking place like the other lists, and says so when it has none", async () => {
+  stub({
+    "/api/portfolio/overview": () =>
+      Response.json(
+        overview({
+          holdings: [holding("ALFA"), holding("BETA")],
+          quotes: [
+            quote("ALFA", { name: "Alfa Works", price: 120, delivery_pct: 47.5, rank: 12 }),
+            quote("BETA", { name: "Beta Mills", price: 50 }),
+          ],
+        }),
+      ),
+  });
+  await view(<Holdings />);
+  await waitFor(() => expect(screen.getByTestId("holdings-table")).toBeTruthy());
+  const rows = [...document.querySelectorAll("[data-testid=holdings-table] tbody tr")];
+  const cells = (i: number) =>
+    [...(rows[i]?.querySelectorAll("td") ?? [])].map((c) => c.textContent);
+  const head = [...document.querySelectorAll("[data-testid=holdings-table] th")].map(
+    (c) => c.textContent,
+  );
+  const at = (name: string) => head.indexOf(name);
+  expect(at("Delivery")).toBeGreaterThan(0);
+  expect(at("Rank")).toBeGreaterThan(0);
+  const alfa = rows.findIndex((r) => r.textContent?.includes("Alfa"));
+  const beta = rows.findIndex((r) => r.textContent?.includes("Beta"));
+  expect(cells(alfa)[at("Delivery")]).toBe("47.5%");
+  expect(cells(alfa)[at("Rank")]).toBe("12");
+  expect(cells(beta)[at("Delivery")]).toBe("no figure");
+  expect(cells(beta)[at("Rank")]).toBe("no figure");
 });

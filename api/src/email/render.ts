@@ -1,7 +1,7 @@
 // The morning email, rendered as HTML by the Worker from the Today build; the Apps Script only fetches and sends it. Two
 // versions, each in English or Bengali: the owner's (every reason, the date of the holdings, the Jobs that did not run) and the
 // reader's (plain words: the line, each call with its first reason, the market and the filings).
-import type { TodayResponse } from "@stockpilot/contract";
+import { strengthOf, type TodayResponse } from "@stockpilot/contract";
 import type { HealthLine } from "../admin/jobhealth";
 
 export type Lang = "en" | "bn";
@@ -75,7 +75,7 @@ function calls(d: EmailData, who: Who, lang: Lang): string {
       const facts =
         who === "owner"
           ? `<br><small>${[
-              c.chance === null ? null : w.chance(Math.round(c.chance * 100)),
+              c.chance === null ? null : w.chance(strengthOf(c.chance)),
               w.price(price(c.price), c.price_on),
               c.held ? w.held : w.watched,
             ]

@@ -9,9 +9,11 @@ import {
   type CallOverlay,
   CallsOverlay,
   type Chip,
+  now as clockNow,
   PRICES_OVERLAY,
   PricesOverlay,
   shownCall,
+  strengthOf,
 } from "@stockpilot/contract";
 import { useEffect, useMemo, useState } from "react";
 import { OVERLAY_POLL_MS, useOverlay } from "./overlay";
@@ -108,6 +110,8 @@ export type LiveRow = {
   prev: number | null;
   priceOn: string | null;
   delivery?: number | null;
+  /** True for a stock too thinly traded to forecast: the bundle says so (see `StockView.thin`). */
+  thin?: boolean;
   /** True for a row with no call behind it (Ideas): it takes the bundle's price and no word. */
   noCall?: boolean;
   levels?: Levels | null;
@@ -124,9 +128,6 @@ export type LiveSources = {
   now: Date;
 };
 
-const strengthOf = (chance: number | null | undefined) =>
-  chance == null ? null : Math.round(chance * 100);
-
 /** The bundle's line laid over a row: its close, previous close, day and delivery always, its word and chance unless the row has no call or
  *  a portfolio rule set the word (Trim); a call recomputed on a later day than the bundle's wins for word, chance and levels. */
 function withLine<R extends LiveRow>(row: R, line: BundleStock, fresh: CallOverlay | undefined): R {
@@ -139,13 +140,15 @@ function withLine<R extends LiveRow>(row: R, line: BundleStock, fresh: CallOverl
     delivery: line.delivery_pct,
   };
   if (row.noCall) return priced;
+  const shown = shownCall({ verdict: call?.verdict ?? line.verdict, thin: line.thin });
   return {
     ...priced,
     ...(row.verdict === "trim"
       ? {}
       : {
-          verdict: shownCall({ verdict: call?.verdict ?? line.verdict }).chip,
+          verdict: shown.chip,
           strength: strengthOf(call ? call.chance : line.chance),
+          thin: shown.outcome === "too_thin",
         }),
     ...(call ? { levels: { up_at: call.up_at, down_at: call.down_at } } : {}),
   };
@@ -188,9 +191,9 @@ export function priceNote(rows: readonly Pick<LiveRow, "price" | "priceOn" | "pr
 /** The prices overlay, kept fresh, and the moment it is judged at (re-read every poll, so a quote ages out on an open screen). */
 function usePricesNow(): { prices: PricesOverlay | null | undefined; now: Date } {
   const prices = useOverlay(PRICES_OVERLAY, PricesOverlay);
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => clockNow());
   useEffect(() => {
-    const tick = setInterval(() => setNow(new Date()), OVERLAY_POLL_MS);
+    const tick = setInterval(() => setNow(clockNow()), OVERLAY_POLL_MS);
     return () => clearInterval(tick);
   }, []);
   return { prices, now };

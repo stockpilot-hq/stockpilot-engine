@@ -4,8 +4,8 @@
     WalkForward(levels).config()                                     # the same method as a Replay configuration (`walk_forward`)
 
 The Factor families (`families`) each give a stock a
-percentile inside its own sector, and the score is the mean over the families that count. A family counts only after the Replay's past-data test passed
-(`counting_of`, kept in the `Fit`): an untested one does not. The score's percentile among the day's scored stocks becomes a chance through a ten-bin `Calibration`
+percentile inside its own sector, and the score is the mean over the families that count. A family counts only after it passed the Replay's pass rule
+(`counting_of`, kept in the `Fit`): a failing or untested one does not. The score's percentile among the day's scored stocks becomes a chance through a ten-bin `Calibration`
 fitted only on out-of-sample predictions, and the verdict word comes from that chance by `analysis.calls`' lines. Below the liquidity floor a stock
 has no score, no chance and no view. Pure numpy over the model tables, no source, no clock.
 """
@@ -19,13 +19,13 @@ import numpy as np
 from stockpilot.analysis import calls, method
 from . import family_test as backtest
 from .families import FAMILIES, Context, build_context, family_scores, inputs_for
-from .framework import vote
+from .framework import Family, standing, vote
 from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, panel_of, stocks_by_isin
 
 BINS = 10  # tenths of the score's percentile: the calibration's bins and the published reliability table's
 LOW, HIGH = 0.05, 0.95  # the chance a call may state (`calls.check`)
 MIN_PAIRS = 300  # out-of-sample (percentile, hit) pairs the calibration needs; fewer and it says nothing
-FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "liq")  # the numbers behind the families, kept on each row
+FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "drift", "surprise", "roe", "debt_to_equity", "eps_stability", "earnings_yield", "book_yield", "sales_yield", "dividend_yield", "promoter_change", "delivery", "liq")  # the numbers behind the families, kept on each row
 
 
 @dataclass(frozen=True)
@@ -64,9 +64,10 @@ class Row:
     facts: dict[str, float | None]
 
 
-def counting_of(results: Sequence[backtest.Result]) -> tuple[str, ...]:
-    """The Factor families that count: only those whose past-data test passed. Failed and untested ones go to the shadow rank."""
-    return tuple(r.name for r in results if r.status == "passed")
+def counting_of(families: Sequence[Family] = FAMILIES) -> tuple[str, ...]:
+    """The Factor families that count: those the Replay's pass rule kept (`Family.counts`), a family that counts only alongside another (`Family.alongside`)
+    only while that one does, and never a shadow-only one (`Family.shadow_only`). The rest go to the shadow rank."""
+    return standing(families, [f.name for f in families if f.counts])
 
 
 def _isotonic(hit: np.ndarray, weight: np.ndarray) -> np.ndarray:
@@ -93,16 +94,18 @@ def fit_calibration(pct: np.ndarray, hit: np.ndarray) -> Calibration | None:
     return Calibration(tuple(float(x) for x in _isotonic(share, np.maximum(n, 1))), tuple(int(x) for x in n))
 
 
-def day_scores(ctx: Context, t: int, sector: list[str]) -> tuple[dict[str, np.ndarray] | None, dict[str, np.ndarray]]:
+def day_scores(ctx: Context, t: int, sector: list[str], families: Sequence[Family] = FAMILIES) -> tuple[dict[str, np.ndarray] | None, dict[str, np.ndarray]]:
     """Every Factor family's score for every stock on day `t` (NaN below the floor), and the numbers they read; None for the numbers before a year of closes."""
     inputs = inputs_for(ctx, t)
     if inputs is None:
-        return None, {f.name: np.full(len(ctx.panel.symbols), np.nan) for f in FAMILIES}
-    return inputs, {f.name: s for f, s in zip(FAMILIES, family_scores(inputs, sector, FAMILIES))}
+        return None, {f.name: np.full(len(ctx.panel.symbols), np.nan) for f in families}
+    return inputs, {f.name: s for f, s in zip(families, family_scores(inputs, sector, families))}
 
 
 def combine(scores: dict[str, np.ndarray], counting: Sequence[str], size: int) -> np.ndarray:
-    """The score: the mean of the counting families' sector percentiles; NaN where one has none, and everywhere when no family counts."""
+    """The score: the mean of the counting families' sector percentiles; NaN where one has none, and everywhere when no family counts. A family that counts
+    only alongside another (`Family.alongside`) is left out while that one is not in `counting`."""
+    counting = standing(FAMILIES, counting)
     return vote([scores[n] for n in counting]) if counting else np.full(size, np.nan)
 
 
@@ -112,20 +115,24 @@ def rank_pct(score: np.ndarray) -> np.ndarray:
 
 
 def rows_of(ids: list[tuple[str, str]], inputs: dict[str, np.ndarray] | None, scores: dict[str, np.ndarray], counting: Sequence[str],
-            calibration: Calibration | None) -> list[Row]:
-    """One row per stock of `ids` ((isin, symbol) pairs): the score, the chance and verdict it gives, the families' contributions and the facts."""
-    score = combine(scores, counting, len(ids))
-    speaking = [n for n in counting if np.isfinite(scores[n]).any()]
+            calibration: Calibration | None, challenger=None) -> list[Row]:
+    """One row per stock of `ids` ((isin, symbol) pairs): the score, the chance and verdict it gives, the families' contributions and the facts.
+    `challenger` (a `challenger.Model`) gives the score in place of the families' average when the registry switches the live Forecast to it."""
+    score = challenger.score(scores) if challenger else combine(scores, counting, len(ids))
+    speaking = [n for n in standing(FAMILIES, counting) if np.isfinite(scores[n]).any()]
+    parts = challenger.contributions(scores) if challenger else None
     chance = calibration.chance(rank_pct(score)) if calibration else np.full(len(ids), np.nan)
     liq = inputs["liq"] if inputs else np.full(len(ids), np.nan)
     num = lambda x: float(x) if np.isfinite(x) else None  # noqa: E731
+    names = [f.name for f in FAMILIES]
+    shares = (lambda i: {n: float(parts[i, j]) for j, n in enumerate(names) if np.isfinite(parts[i, j])}) if parts is not None else (lambda i: {n: float(scores[n][i]) / len(speaking) for n in speaking})  # noqa: E731
     out = []
     for i, (isin, symbol) in enumerate(ids):
         has = bool(np.isfinite(score[i]))
         c = num(chance[i]) if has else None
         out.append(Row(isin, symbol, num(score[i]), c, calls.verdict(c), bool(np.isfinite(liq[i]) and liq[i] < LIQUIDITY_FLOOR),
-                       {n: float(scores[n][i]) / len(speaking) for n in speaking} if has else {},
-                       {n: num(s[i]) for n, s in scores.items() if n not in speaking and np.isfinite(s[i])},
+                       shares(i) if has else {},
+                       {} if challenger else {n: num(s[i]) for n, s in scores.items() if n not in speaking and np.isfinite(s[i])},
                        {k: num(inputs[k][i]) for k in FACTS} if inputs else {}))
     return out
 
@@ -142,9 +149,9 @@ class Day:
     labels: list[str]  # each stock's sector, in `ctx.panel.symbols` order
 
 
-def day_of(model, calibration: Calibration | None = None, counting: Sequence[str] = (), on_stock: Callable[[str, str, list[dict]], None] | None = None) -> Day:
+def day_of(model, calibration: Calibration | None = None, counting: Sequence[str] = (), on_stock: Callable[[str, str, list[dict]], None] | None = None, challenger=None) -> Day:
     """The Forecast of the newest priced day: a row for every stock on the master list still trading, through the stock panel.
-    `counting` names the Factor families that count (the Replay's decision, `Fit`); `calibration` turns the score into a chance (none: no chance, no view).
+    `counting` names the Factor families that count (the Replay's decision, `Fit`), `challenger` the model that scores in their place (`challenger.Model`); `calibration` turns the score into a chance (none: no chance, no view).
     `on_stock(isin, symbol, rows)` sees each stock's price rows as they pass, so a caller reads what it needs of them without a second pass."""
     master = {r["isin"]: r["industry"] or "" for r in model.rows("master", ["isin", "industry"])}
     ids: dict[str, str] = {}
@@ -161,9 +168,9 @@ def day_of(model, calibration: Calibration | None = None, counting: Sequence[str
     if not panel.symbols:
         return Day(None, [], None, {}, None, [])
     labels = [sector[s] for s in panel.symbols]
-    ctx = build_context(model, panel, labels)
+    ctx = build_context(model, panel, labels, [ids[s] for s in panel.symbols])
     inputs, scores = day_scores(ctx, len(panel.dates) - 1, labels)
-    return Day(panel.dates[-1], rows_of([(ids[s], s) for s in panel.symbols], inputs, scores, counting, calibration), ctx, scores, inputs, labels)
+    return Day(panel.dates[-1], rows_of([(ids[s], s) for s in panel.symbols], inputs, scores, counting, calibration, challenger), ctx, scores, inputs, labels)
 
 
 def forecast_of(model, calibration: Calibration | None = None, counting: Sequence[str] = ()) -> list[Row]:

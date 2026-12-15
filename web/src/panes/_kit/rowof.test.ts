@@ -73,6 +73,20 @@ describe("a list row", () => {
     expect(none).toMatchObject({ verdict: null, strength: null });
   });
 
+  it("marks a stock too thinly traded to forecast, and no other with no view", () => {
+    const thin = listRow({
+      kind: "list",
+      row: { ...listed, verdict: "No view yet", chance: null, thin: true },
+    });
+    expect(thin).toMatchObject({ verdict: null, strength: null, thin: true });
+    const plain = listRow({
+      kind: "list",
+      row: { ...listed, verdict: "No view yet", chance: null },
+    });
+    expect(plain.thin).toBe(false);
+    expect(listRow({ kind: "list", row: listed }).thin).toBe(false);
+  });
+
   it("copes with a shared-list row that holds no sector, previous close, delivery, rank or levels", () => {
     const bare = listRow({
       kind: "list",

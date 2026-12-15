@@ -15,7 +15,8 @@ from bisect import bisect_right
 from datetime import date, timedelta
 
 from stockpilot.platform import calls_history
-from stockpilot.platform.calls_history import NO_VIEW, SCORES, brier_pair, call_id
+from stockpilot.contract_generated import NO_VIEW
+from stockpilot.platform.calls_history import SCORES, brier_pair, call_id
 from stockpilot.platform.job import Section
 from stockpilot.platform.price_reader import STOCK_SERIES, PriceReader
 from stockpilot.platform.publish import is_in, read_table

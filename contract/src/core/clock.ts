@@ -2,6 +2,13 @@
 // Every function takes the instant or day it works on, so tests inject "now". Exchange holidays are not known: weekdays trade
 // (when a holiday list arrives it goes in `isMarketDay` and everything below follows).
 
+let clock: () => Date = () => new Date();
+/** The moment it is now: the one place the page and the Jobs-facing code read the wall clock. A test sets it with `setNow` (`null` restores the real one). */
+export const now = (): Date => clock();
+export const setNow = (at: Date | (() => Date) | null): void => {
+  clock = at === null ? () => new Date() : typeof at === "function" ? at : () => at;
+};
+
 /** India Standard Time as an offset text. */
 export const IST_OFFSET = "+05:30";
 const IST_OFFSET_MS = 5.5 * 3600_000;

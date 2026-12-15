@@ -3,6 +3,7 @@
 // holdings date, the calls grouped Sell, Trim and Buy with why each is there, and the stock pane on the right. Nothing sits under
 // the list and pane: the market and the news are on Market and News, the filings in the stock pane.
 import {
+  now as clockNow,
   istDay,
   lastMarketDay,
   type TodayAction,
@@ -47,7 +48,7 @@ const GROUPS = [
 }[];
 
 /** "Calls are from <date>": its own banner at the top of Today, amber when a newer market day has passed. */
-export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date }) {
+export function CallsBanner({ day, now = clockNow() }: { day: string; now?: Date }) {
   const t = useT();
   const old = day < lastMarketDay(now);
   return (
@@ -92,7 +93,7 @@ function Body({ d }: { d: TodayResponse }) {
             {t("v3.print")}
           </button>
         }
-        eyebrow={t("fig.day", { v: v.day(istDay(new Date()), { weekday: true, year: true }) })}
+        eyebrow={t("fig.day", { v: v.day(istDay(clockNow()), { weekday: true, year: true }) })}
         title={d.line[lang]}
         sub={sub}
         rows={rows}

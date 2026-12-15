@@ -2,6 +2,7 @@
 // is the owner-data query; this module reads its marks from it and writes them to it first (optimistic), then to the API. A write that
 // fails is taken back out of the same cache and a notice says so. Nothing else keeps a mark.
 import {
+  now as clockNow,
   istText,
   type OwnerData,
   ownerLens,
@@ -17,7 +18,7 @@ import { useOwnerData } from "./ownerData";
 
 /** What an edit of the cached owner data does, and what takes it back. */
 type Edit = { apply: (o: OwnerData) => OwnerData; revert: (o: OwnerData) => OwnerData };
-const istNow = () => istText(new Date());
+const istNow = () => istText(clockNow());
 const hit = (row: StockRef, ref: StockRef) => stockIndex([row]).find(ref) !== undefined;
 
 /** Put `add` into the rows `key` of the owner data after dropping the rows that match; the revert drops the same rows and restores what was dropped. */

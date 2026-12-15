@@ -1,5 +1,5 @@
 """Red flags (docs/research/signals.md: "flags, not rank inputs"): a warning sign caps a stock's rank, it never zeroes it and never sits in a Family.
-Four flags, in this order: `thin` (among the thinnest traded of the ranked stocks), `surveillance` (on the exchange's ASM or GSM list), `volume` (the last day's volume is a spike
+Five flags, in this order: `thin` (among the thinnest traded of the ranked stocks), `surveillance` (on the exchange's ASM or GSM list), `pledge` (a heavy share of the promoters' holding pledged: forced sales, a risk and not a return score), `volume` (the last day's volume is a spike
 against the stock's own norm), `delivery` (an extreme share of the day's volume taken for delivery). The thresholds are judgement, not fitted
 to data. Pure numbers: the Job reads the table and the prices and hands the figures over."""
 from datetime import date
@@ -12,9 +12,11 @@ CAP = 100  # the best place a flagged stock can hold: it can never reach Ideas (
 THIN_SHARE = 0.05  # the thinnest twentieth of the stocks that pass the liquidity floor is flagged `thin` (a red flag is rare: GLOSSARY, at most 10% of the universe)...
 THIN_MOST = 5 * LIQUIDITY_FLOOR  # ...and only a stock under 5 crore of median daily turnover: in a market of liquid stocks nobody is thin
 VOLUME_SPIKE = 10.0  # the last day's volume at least this many times the median of the sixty days before it
+HEAVY_PLEDGE = 25.0  # percent of the promoters' holding pledged (docs/research/trial-data-caveats.md: this edge flagged 17 of 500)
 EXTREME_DELIVERY = 90.0  # percent of the last day's volume taken for delivery
 BASELINE_DAYS, MIN_BASELINE = 60, 20
 SURVEILLANCE_FRESH_DAYS = 7  # a list older than this against the price day is a fetch that stopped: no flag from it
+PLEDGE_FRESH_DAYS = 100  # the pledge figures come with the quarter's filing: one older than this against the price day is stale, no flag from it
 
 
 def trading_figures(days: list[dict]) -> dict[str, float | None]:
@@ -34,13 +36,15 @@ def thin_below(liq: np.ndarray) -> float:
     return float(min(np.quantile(ok, THIN_SHARE), THIN_MOST)) if len(ok) else float("nan")
 
 
-def flags_of(*, liq: float, thin_below: float, volume_ratio: float | None, delivery_pct: float | None, surveillance: bool) -> list[str]:
-    """The red flags a stock carries, in the fixed order of this module's doc. A figure the exchange did not give is no flag."""
+def flags_of(*, liq: float, thin_below: float, volume_ratio: float | None, delivery_pct: float | None, surveillance: bool, pledged_pct: float | None = None) -> list[str]:
+    """The red flags a stock carries, in the fixed order of this module's doc. A figure the exchange did not give (`pledged_pct` None: the feed lists only companies with a pledge) is no flag."""
     out = []
     if np.isfinite(liq) and liq < thin_below:
         out.append("thin")
     if surveillance:
         out.append("surveillance")
+    if pledged_pct is not None and pledged_pct >= HEAVY_PLEDGE:
+        out.append("pledge")
     if volume_ratio is not None and volume_ratio >= VOLUME_SPIKE:
         out.append("volume")
     if delivery_pct is not None and delivery_pct >= EXTREME_DELIVERY:
@@ -70,3 +74,14 @@ def surveillance_now(rows: list[dict], as_of: str) -> set[str]:
     if (date.fromisoformat(as_of) - newest).days > SURVEILLANCE_FRESH_DAYS:
         return set()
     return {r["isin"] for r in rows if r["date"] == newest}
+
+
+def pledged_now(rows: list[dict], as_of: str) -> dict[str, float]:
+    """The pledged percent of each stock on the newest pledge list (`rows`: date, isin, pledged_pct), or none when the newest list is more than
+    `PLEDGE_FRESH_DAYS` older than the price day `as_of` or no list was ever fetched."""
+    if not rows:
+        return {}
+    newest = max(r["date"] for r in rows)
+    if (date.fromisoformat(as_of) - newest).days > PLEDGE_FRESH_DAYS:
+        return {}
+    return {r["isin"]: r["pledged_pct"] for r in rows if r["date"] == newest and r["pledged_pct"] is not None}

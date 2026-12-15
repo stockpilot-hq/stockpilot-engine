@@ -13,7 +13,7 @@ SPARK_DAYS = 30  # the closes behind a row's small chart
 
 def _calls_on(model, day: str) -> tuple[dict[str, dict], dict[str, int]]:
     """The day's forecasts and momentum ranks from the calls history, by ISIN."""
-    rows = [r for r in model.rows("calls", ["date", "isin", "kind", "verdict", "chance", "sell_at_once_at", "up_at", "down_at", "rank"], since=day) if r["date"].isoformat() == day]
+    rows = [r for r in model.rows("calls", ["date", "isin", "kind", "verdict", "chance", "sell_at_once_at", "up_at", "down_at", "rank", "thin"], since=day) if r["date"].isoformat() == day]
     return ({r["isin"]: r for r in rows if r["kind"] == "forecast"}, {r["isin"]: r["rank"] for r in rows if r["kind"] == "rank"})
 
 
@@ -57,7 +57,8 @@ def build(_rows, model) -> dict:
                     "price": h["close"], "prev_close": h["prev_close"], "price_on": h["as_of"], "delivery_pct": h["delivery_pct"],
                     "spark": [round(d["close"], 2) for d in one_per_day(rows)[-SPARK_DAYS:]], "rank": ranked.get(isin),
                     "verdict": call["verdict"] if call else None, "chance": call["chance"] if call else None,
-                    "stop_at": call["sell_at_once_at"] if call else None, "up_at": call["up_at"] if call else None, "down_at": call["down_at"] if call else None, "call_on": as_of if call else None, "change": changed.get(isin)})
+                    "stop_at": call["sell_at_once_at"] if call else None, "up_at": call["up_at"] if call else None, "down_at": call["down_at"] if call else None, "call_on": as_of if call else None, "change": changed.get(isin),
+                    "thin": bool(call and call["thin"])})
     return {"as_of": as_of, "stocks": sorted(out, key=lambda r: r["symbol"])}
 
 

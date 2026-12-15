@@ -1,5 +1,5 @@
 // The freshness chip's words come from the dataset's updated time (IST text) and its window.
-import { closeTime, IST_OFFSET, istDay, istText } from "@stockpilot/contract";
+import { now as clockNow, closeTime, IST_OFFSET, istDay, istText } from "@stockpilot/contract";
 import { type T, v } from "../words/t";
 
 export type Freshness = { stale: boolean; say: (t: T) => string };
@@ -32,7 +32,7 @@ export function freshness(
 
 /** True when the time is missing or older than its window. */
 export const isStale = (updatedAt: string | null | undefined, windowHours: number): boolean =>
-  freshness(updatedAt, windowHours, new Date()).stale;
+  freshness(updatedAt, windowHours, clockNow()).stale;
 
 /** A dataset's time as IST text (a plain day is its close), for `v.dayTime`. Undefined when there is no usable time. */
 export function asOfAt(time: string | null | undefined): string | undefined {

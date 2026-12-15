@@ -47,6 +47,12 @@ function show(props: Partial<Parameters<typeof StockRow>[0]> = {}) {
 const parts = () =>
   [...document.querySelectorAll("[data-part]")].map((e) => e.getAttribute("data-part"));
 
+it("says a stock too thinly traded to forecast where the call chip would be", () => {
+  show({ st: st({ verdict: null, strength: null, thin: true }) });
+  expect(screen.getByText("Too thinly traded to forecast")).toBeTruthy();
+  expect(parts()).toContain("call");
+});
+
 it("draws the card header in the approved order: name, symbol, role, call, price, day change, star", () => {
   show();
   expect(parts()).toEqual(["name", "symbol", "role", "call", "price", "move", "star"]);

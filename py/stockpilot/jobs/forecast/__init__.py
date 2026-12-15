@@ -12,17 +12,19 @@ Three sections:
   and the sector strength series. The browser removes held stocks and shows the first 25 that are left (Ideas, GLOSSARY).
 
 The closes are the chart's split-adjusted ones, so a split the exchange's file leaves uncorrected is no crash."""
+import dataclasses
 import json
 
 import numpy as np
 
 from stockpilot.analysis import calls
 from stockpilot.forecast import Day, day_of
-from stockpilot.forecast import fit as fits
-from stockpilot.forecast.flags import cap_scores, flags_of, surveillance_now, thin_below, trading_figures
+from stockpilot.forecast import challenger, fit as fits
+from stockpilot.forecast.flags import cap_scores, flags_of, pledged_now, surveillance_now, thin_below, trading_figures
 from stockpilot.forecast.framework import ranks_of, vote
 from stockpilot.forecast.families import FAMILIES
 from stockpilot.platform.calls_history import MODEL_VERSION, place, row
+from stockpilot.platform import registry
 from stockpilot.platform.job import Section
 from stockpilot.platform.price_reader import one_per_day
 from stockpilot.platform.stock_panel import IDEAS_TOP, LIQUIDITY_FLOOR, head_of, identity_by_symbol
@@ -30,6 +32,8 @@ from stockpilot.platform.stock_panel import IDEAS_TOP, LIQUIDITY_FLOOR, head_of,
 AFTER = ("prices_nse", "master", "indices", "flows")
 
 FIT = fits.FIT_JSON  # the Replay's decision the live Forecast runs on; a test points it at a fit of its own
+REGISTRY = registry.REGISTRY_FILE  # its `forecast` entry's `score` is the one switch between the families' average and the LightGBM challenger; a test points it at a file of its own
+CHALLENGER = challenger.CHALLENGER_JSON  # the challenger's model and calibration, read only when that switch says "lightgbm"
 SERIES_EVERY, SERIES_DAYS = 5, 252  # the sector strength series: a point a week for a year
 TAIL_ROWS = 200  # the newest rows of a stock the flags read (sixty days and the last, with room for a second series a day)
 
@@ -54,9 +58,9 @@ def _round(x: float | None, dp: int = 2) -> float | None:
     return None if x is None or not np.isfinite(x) else round(float(x), dp)
 
 
-def _family(r) -> dict:
-    """A Factor family's past-data result as published: whether it counts, and the figures behind it (the IC and t as is, the spread in percent)."""
-    return {"name": r.name, "grade": r.grade, "status": r.status, "counted": r.status == "passed", "months": r.months, "ic": _round(r.ic, 3),
+def _family(r, counting) -> dict:
+    """A Factor family's past-data result as published: whether it counts (the fit's), and the figures behind it (the IC and t as is, the spread in percent)."""
+    return {"name": r.name, "grade": r.grade, "status": r.status, "counted": r.name in counting, "months": r.months, "ic": _round(r.ic, 3),
             "hit": _round(r.hit, 2), "spread": _round(None if r.spread is None else r.spread * 100, 1), "t": _round(r.t_stat, 1)}
 
 
@@ -81,6 +85,18 @@ def _fit() -> fits.Fit | None:
     return fits.load(FIT)
 
 
+def _score_source(fit: fits.Fit | None) -> tuple[fits.Fit | None, challenger.Model | None]:
+    """The fit the live Forecast runs on and the model that scores in place of the families' average: none while the registry's `forecast` entry says "average",
+    the challenger's (whose out-of-sample calibration then tells the chance) when it says "lightgbm". Switched with no fit written is an error, not a quiet fallback."""
+    if registry.entries(REGISTRY)["forecast"].score != "lightgbm":
+        return fit, None
+    live = challenger.load(CHALLENGER)
+    if live is None:
+        raise RuntimeError("the registry's forecast score is lightgbm but there is no challenger fit; run `python -m stockpilot.forecast --write-fit`")
+    fit = dataclasses.replace(fit, calibration=live.calibration, reliability=live.reliability) if fit else fits.Fit(live.as_of, (), live.calibration, (), live.reliability)
+    return fit, challenger.Model.loads(live.model)
+
+
 def forecast_day(model) -> tuple[Day, dict]:
     """The Forecast of the newest priced day and each stock's head and trading figures, read in the one pass over the prices."""
     rows = model.rows("master", ["isin", "name", "board"])
@@ -92,8 +108,8 @@ def forecast_day(model) -> tuple[Day, dict]:
         heads[symbol], figures[symbol] = head_of(rows, master, symbol), trading_figures(one_per_day(rows[-TAIL_ROWS:]))
         heads[symbol]["board"] = boards.get(heads[symbol]["isin"])
 
-    fit = _fit()
-    day = day_of(model, fit.calibration if fit else None, fit.counting if fit else (), on_stock=seen)
+    fit, scorer = _score_source(_fit())
+    day = day_of(model, fit.calibration if fit else None, fit.counting if fit else (), on_stock=seen, challenger=scorer)
     return day, {"heads": heads, "figures": figures, "fit": fit}
 
 
@@ -102,7 +118,7 @@ def ranking_of(model) -> dict:
     with its figures."""
     day, seen = forecast_day(model)
     fit = seen["fit"]
-    families = [_family(r) for r in fit.families] if fit else []
+    families = [_family(r, fit.counting) for r in fit.families] if fit else []
     nothing = {"families": families, "sector_strength": {"dates": [], "series": []}, "stocks": []}
     if not day.rows:
         return {"as_of": None, "universe": 0, **nothing}
@@ -113,9 +129,10 @@ def ranking_of(model) -> dict:
     symbols = day.ctx.panel.symbols
     score = np.array([r.score if r.score is not None else np.nan for r in day.rows])
     listed = surveillance_now(model.rows("surveillance", ["date", "isin"]), day.as_of)
+    pledged = pledged_now(model.rows("pledge", ["date", "isin", "pledged_pct"]), day.as_of)  # no Job fills it yet: the feed names a company, keeps no history
     passing_liq = np.where(day.inputs["liq"] >= LIQUIDITY_FLOOR, day.inputs["liq"], np.nan)
     thin = thin_below(passing_liq)
-    carried = [flags_of(liq=passing_liq[i], thin_below=thin, surveillance=heads[s]["isin"] in listed, **figures[s]) for i, s in enumerate(symbols)]
+    carried = [flags_of(liq=passing_liq[i], thin_below=thin, surveillance=heads[s]["isin"] in listed, pledged_pct=pledged.get(heads[s]["isin"]), **figures[s]) for i, s in enumerate(symbols)]
     ranks = ranks_of(cap_scores(score, np.array([bool(c) for c in carried])), symbols)  # a red flag caps the place; the shadow rank is the vote alone
     shadow = ranks_of(vote([day.scores[f.name] for f in FAMILIES]), symbols)
     inputs, out = day.inputs, []
@@ -173,7 +190,7 @@ def forecast_rows(bodies: dict[str, dict], model) -> list[dict]:
             date=b["as_of"], isin=isin[symbol], symbol=symbol, exchange=who[symbol][1], kind="forecast", horizon_days=b["horizon_days"], verdict=b["verdict"],
             chance=b["chance"], base_cases=n, base_rate=rate, sell_line=calls.SELL_AT, buy_line=calls.BUY_AT, limited=int(b["limited"]),
             sentences_json=json.dumps(b["sentences"], ensure_ascii=False), similar_n=n, similar_beat=round(rate * n) if rate is not None else 0,
-            model_version=MODEL_VERSION, score=b["score"]))
+            model_version=MODEL_VERSION, score=b["score"], thin=int(b["thin"])))
     return out
 
 

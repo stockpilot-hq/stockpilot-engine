@@ -1,12 +1,12 @@
 """The Forecast as a Replay configuration (GLOSSARY: Replay), walk-forward by calendar year.
 
-    wf = WalkForward(levels)                        # `levels`: the sector indices' closes by day (`families.sector_levels`); {} where there are none
+    wf = WalkForward(levels, results=rows, dividends=divs, shareholdings=held)   # `levels`: the sector indices' closes by day (`families.sector_levels`); {} where there are none; `rows`: the `results` rows; `divs`: the dividend rows; `held`: the `shareholding` rows
     measure = replay(inputs, wf.config(), ...)      # the top 25 of each replayed day
     wf.reliability(first_year)                      # the out-of-sample reliability table
 
 For a test year, `fit` sees only the days up to `train_end` (the purge and the embargo before the year):
-- the Factor families that count are those whose past-data test passed on those days (`counting_of`), the test run on total returns with delisted names
-  booked to their last price, so a family is judged on the stocks that were there, not the ones still trading;
+- the Factor families that count are the registry's (`counting_of`): the Replay's pass rule decided them (`pass_rule`); each family's past-data result on those days
+  (total returns, delisted names booked to their last price) is kept beside them as a published fact;
 - the calibration is fitted on the percentile and outcome of every earlier year's replayed days, each scored by what was known at its own year's
   `train_end` and kept only when its outcome was known by this year's: so the chance told for a year was never fitted on it.
 The days a family test and a year's pairs read are scored once and kept (`_scores`): a family's score does not depend on which families count.
@@ -26,8 +26,9 @@ from .fit import Fit
 
 
 class WalkForward:
-    def __init__(self, levels: dict[str, dict[str, float]], floor: float = LIQUIDITY_FLOOR):
-        self.levels, self.floor = levels, floor
+    def __init__(self, levels: dict[str, dict[str, float]], floor: float = LIQUIDITY_FLOOR, results: list[dict] | None = None, dividends: list[dict] | None = None,
+                 shareholdings: list[dict] | None = None):
+        self.levels, self.floor, self.results, self.dividends, self.shareholdings = levels, floor, results, dividends, shareholdings
         self._tape: Tape | None = None
         self._scores_at: dict[int, dict[str, np.ndarray]] = {}  # day -> each family's score (float32)
         self._test_days: dict[int, list[tuple[float, float] | None]] = {}  # family-test day -> each family's (IC, best fifth minus worst fifth)
@@ -69,22 +70,37 @@ class WalkForward:
 
     def _fit(self, view: View, train_end: int) -> Scorer:
         tape = self._bind(view.tape)
-        counting = self._counting_at(tape, train_end)
         window = next(w for w in windows(tape.dates, 0) if w.train_end == train_end)
-        self._counted[window.year] = counting
+        self._note_fit(tape, window)
         calibration = self._calibration_at(tape, window)
         if calibration:
             pct, hit = self._year_pairs(tape, window)[1:]
             self._told[window.year] = (pct, calibration.chance(pct), hit)
-        size = len(tape.isins)
-        return lambda day: combine(self._scores(tape, day.t), counting, size)
+        return lambda day: self._combine(tape, day.t, train_end)
+
+    def _note_fit(self, tape: Tape, w: Window) -> None:
+        self._counted[w.year] = self._counting_at(tape, w.train_end)
+
+    def _combine(self, tape: Tape, t: int, train_end: int) -> np.ndarray:
+        """The score of every stock on day `t`, as `train_end` knew how to give it."""
+        return combine(self._scores(tape, t), self._counting_at(tape, train_end), len(tape.isins))
+
+    def _outcomes(self, tape: Tape, t: int, score: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+        """The stocks `score` speaks for on day `t` (their columns) and each one's 63-day excess return over the TRI from its fill; None when the window is
+        incomplete, the day has too few stocks, or the TRI has no level yet."""
+        if t + FILL_WAIT + MAIN > len(tape.dates) - 1 or not np.isfinite(tape.tri[t]):
+            return None
+        cols = np.flatnonzero(np.isfinite(score))
+        if len(cols) < backtest.MIN_STOCKS:
+            return None
+        return cols, excess_of(tape, cols, tape.fill_day(cols, t), MAIN)
 
     def _bind(self, tape: Tape) -> Tape:
         if tape is not self._tape:  # a caller measuring another history starts clean
-            self.__init__(self.levels, self.floor)
+            self.__init__(self.levels, self.floor, self.results, self.dividends, self.shareholdings)
             self._tape = tape
-            panel = method.Panel(tape.dates, tape.isins, tape.close, tape.value, tape.tri)
-            self._ctx = context_of(self.levels, panel, tape.sector, np.full(len(tape.dates), np.nan))
+            panel = method.Panel(tape.dates, tape.isins, tape.close, tape.value, tape.tri, tape.raw, tape.delivery)
+            self._ctx = context_of(self.levels, panel, tape.sector, np.full(len(tape.dates), np.nan), self.results, dividends=self.dividends, shareholdings=self.shareholdings)
         return tape
 
     def _scores(self, tape: Tape, t: int) -> dict[str, np.ndarray]:
@@ -103,7 +119,7 @@ class WalkForward:
             for i, f in enumerate(FAMILIES):
                 got = [d[i] for d in tested if d[i] is not None]
                 results.append(backtest.result_of(f, [g[0] for g in got], [g[1] for g in got]))
-            self._counting[train_end] = counting_of(results)
+            self._counting[train_end] = counting_of()
             self._results[train_end] = results
         return self._counting[train_end]
 
@@ -128,16 +144,12 @@ class WalkForward:
     def _year_pairs(self, tape: Tape, w: Window) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The replayed days of year `w` scored as its `train_end` knew how: the day of each (stock, day) pair, its score's percentile and whether it beat the TRI."""
         if w.year not in self._pairs:
-            counting = self._counting_at(tape, w.train_end)
             day, pct, hit = [], [], []
             for t in range(w.test_start, w.test_end + 1, STEP):
-                if t + FILL_WAIT + MAIN > len(tape.dates) - 1 or not np.isfinite(tape.tri[t]):
+                score = self._combine(tape, t, w.train_end).astype(float)
+                if (got := self._outcomes(tape, t, score)) is None:
                     continue
-                score = combine(self._scores(tape, t), counting, len(tape.isins)).astype(float)
-                cols = np.flatnonzero(np.isfinite(score))
-                if len(cols) < backtest.MIN_STOCKS:
-                    continue
-                ex = excess_of(tape, cols, tape.fill_day(cols, t), MAIN)
+                cols, ex = got
                 ok = np.isfinite(ex)
                 day.append(np.full(int(ok.sum()), t))
                 pct.append(rank_pct(score[cols])[ok])

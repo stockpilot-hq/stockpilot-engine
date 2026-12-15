@@ -44,10 +44,28 @@ def test_a_family_that_scores_no_stock_does_not_vote():
     assert np.isnan(framework.vote([np.array([nan]), np.array([nan])])).all()
 
 
-def test_every_family_is_graded_a_or_b_and_named_once():
+def test_a_skippable_method_leaves_a_stock_it_cannot_score_to_the_others():
+    f = framework.Family("f", (framework.Method("a", lambda i: i["a"]), framework.Method("b", lambda i: i["b"], skippable=True)), grade="B")
+    inputs = {"a": np.array([1.0, 2, 3, 4]), "b": np.array([nan, 2, 3, 1])}
+    got = framework.family_score(f, inputs, [""] * 4, min_size=1)
+    assert got[0] == pytest.approx(0.0)  # no `b`: its percentile on `a` alone
+    assert got[1:].tolist() == pytest.approx([(1 / 3 + 1 / 2) / 2, (2 / 3 + 1.0) / 2, (1.0 + 0.0) / 2])
+    assert np.isnan(framework.family_score(f, {"a": np.array([nan, 2, 3, 4.0]), "b": inputs["b"]}, [""] * 4, min_size=1)[0])  # a Method that is not skippable still leaves it unscored
+    assert np.isnan(framework.family_score(f, {"a": np.full(4, nan), "b": np.full(4, nan)}, [""] * 4, min_size=1)).all()
+
+
+def test_a_family_counts_alongside_another_only_while_that_one_counts():
+    fams = [framework.Family("quality", ()), framework.Family("value", (), alongside="quality"), framework.Family("momentum", ())]
+    assert framework.standing(fams, ["momentum", "value"]) == ("momentum",)
+    assert framework.standing(fams, ["momentum", "quality", "value"]) == ("momentum", "quality", "value")
+
+
+def test_every_family_is_graded_a_or_b_unless_shadow_only_and_named_once():
     names = [f.name for f in families.FAMILIES]
-    assert names == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood"]
-    assert len(set(names)) == len(names) and {f.grade for f in families.FAMILIES} <= {"A", "B"}
+    assert names == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift", "earnings_surprise", "quality", "value",
+                     "promoter_holding_change", "delivery"]
+    assert len(set(names)) == len(names) and {f.grade for f in families.FAMILIES if not f.shadow_only} <= {"A", "B"}
+    assert {f.grade for f in families.FAMILIES if f.shadow_only} == {""}  # the pass rule never ran on them
 
 
 # -- the inputs
@@ -83,6 +101,25 @@ def test_a_day_s_inputs_do_not_see_the_days_after_it():
     assert before.keys() == after.keys()
     for k in before:
         assert np.array_equal(before[k], after[k], equal_nan=True), k
+
+
+def test_momentum_is_each_rise_divided_by_the_volatility_of_the_days_it_spans_and_a_quiet_riser_beats_a_loud_one():
+    p = planted_panel(n=3, months=0)
+    t = len(p.dates) - 1
+    days = np.arange(t + 1)
+    zigzag = lambda amp: np.where(days % 2, amp, -amp)  # noqa: E731
+    base = 0.0015 * days  # the same drift for every stock, so the same 12-1 and 6-1 rise before volatility
+    p.close[:, 0] = 100 * np.exp(base + zigzag(0.002))  # steady riser
+    p.close[:, 1] = 100 * np.exp(base + zigzag(0.03))  # the same rise, loud
+    p.close[:, 2] = 100 * np.exp(0.0004 * days + zigzag(0.002))  # quiet but a small rise
+    inputs = families.inputs_for(context(p), t)
+    assert min(inputs["mom12"][:2]) > 0.3 and inputs["vol12"][1] > 5 * inputs["vol12"][0]  # both rose alike
+    c = p.close[t - 252 : t - 20, 0]
+    r = c[1:] / c[:-1] - 1  # the 12-1 rise spans the closes from a year to a month ago
+    assert inputs["vol12"][0] == pytest.approx(np.std(r, ddof=1))
+    momentum = next(f for f in families.FAMILIES if f.name == "momentum")
+    got = framework.family_score(momentum, inputs, [""] * 3, min_size=1)
+    assert got[0] > got[1] and got[0] > got[2]  # raw momentum would rank the loud stock level with the quiet one
 
 
 def test_beta_is_the_stock_s_move_for_a_move_of_the_market():

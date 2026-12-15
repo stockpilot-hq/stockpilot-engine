@@ -1,6 +1,7 @@
 // The holding-aware calls on Today, beside the call line: Sell on a broken stop or thesis, Trim above the single-stock
 // cap, Buy. One pure function over the day's stocks, so Today and the morning email can say the same thing. Every call
 // carries its reasons in both languages ("each row says why it is there"). "Nothing to do today" is a valid answer.
+import { NO_VIEW } from "../../../contract/src/calls/calls";
 import { NOTHING } from "./callline";
 
 export type StockDay = {
@@ -146,7 +147,7 @@ const keepCall = (symbol: string, chance: number | null): HoldCall => ({
   why: [
     chance === null
       ? {
-          en: "No view yet, and nothing says to sell.",
+          en: `${NO_VIEW}, and nothing says to sell.`,
           bn: "এখনও কোনো মত নেই, আর বেচার কোনো কারণও নেই।",
         }
       : {

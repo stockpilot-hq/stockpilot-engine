@@ -311,7 +311,7 @@ The close divided by the last four quarters' earnings per share added up; it nee
 _Avoid_: P/E ratio, multiple, valuation
 
 **Promoter holding**:
-The percent of a company held by its promoters and promoter group at a quarter end, from the exchange's quarterly shareholding filing (the `shareholding` Job, one row per stock and quarter, a revised filing replacing the original). The stock pane shows the last 8 quarters and the change on the quarter before. Pledge is not held.
+The percent of a company held by its promoters and promoter group at a quarter end, from the exchange's quarterly shareholding filing (the `shareholding` Job, one row per stock and quarter, a revised filing replacing the original). The stock pane shows the last 8 quarters and the change on the quarter before. Pledge is not held (the `pledge` table the Forecast's red flag reads has no Job yet).
 _Avoid_: insider holding (that is Yahoo's `insiders_pct` in Facts), ownership
 
 **Corporate action**:
@@ -343,15 +343,19 @@ The merge rule of the prices Job (ADR 0024): NSE's row wins for a stock and day 
 _Avoid_: fallback price, second source
 
 **Factor family**:
-A group of related methods that turns stocks and a date into a score per stock, plus the facts behind it, reading only what was known on that date. Each score is a percentile inside the stock's own sector; the **Forecast** is their equal-weighted mean over the families that count. A family counts only after its past-data test passed (the **Replay**); an untested or failing one goes to the **Shadow rank** with its scores kept. Today's six (momentum, low volatility, near high, sector leader, sector tide, market mood) are in `py/stockpilot/forecast/families.py`.
+A group of related methods that turns stocks and a date into a score per stock, plus the facts behind it, reading only what was known on that date. Each score is a percentile inside the stock's own sector; the **Forecast** is their equal-weighted mean over the families that count. A family counts only after it passed the pass rule (`py/stockpilot/forecast/pass_rule.py`, run over the **Replay**): adding it raises the top 25's mean 3-month excess return over the TRI and that excess is positive in at least half the test years; otherwise it goes to the **Shadow rank** with its scores kept. Today's ten (momentum, which is each of the 12-1 and 6-1 returns divided by volatility, low volatility, near high, sector leader, sector tide, market mood, earnings drift, which is the 3-day abnormal return from each results filing's filed-on day, `py/stockpilot/forecast/drift.py`, earnings surprise, which is a quarter's EPS change on the same quarter a year before over the deviation of the past such changes, read from the day after its filed-on day, `py/stockpilot/forecast/surprise.py`, quality, which is return on equity, debt to equity (financials skip it) and EPS stability, `py/stockpilot/forecast/quality.py`, and value, which is the earnings, book, sales and dividend yields and counts only alongside quality, `py/stockpilot/forecast/value.py`) are in `py/stockpilot/forecast/families.py`, each with its decision in `Family.counts`. A family that needs filings is judged by `pass_rule.judge` against the families already counting, on the years the filings cover.
 _Avoid_: family, factor group, bucket
 
+**Challenger**:
+The LightGBM model (`py/stockpilot/forecast/challenger.py`) fitted on the same **Factor family** scores as the **Forecast**'s average, walk-forward on the **Replay**'s windows, and measured beside it over the same tape (`python -m stockpilot.forecast`). It is a shadow until `decide` finds a win on whole years nothing was chosen on (a higher mean 63-day excess, higher in most of those years, above zero in at least half); then the registry's `forecast` entry in `config/jobs.json` takes `"score": "lightgbm"`, the one switch, and the `forecast` Job reads `data/forecast_challenger.json` (the model and its out-of-sample calibration) in place of the average.
+_Avoid_: ML model, second model
+
 **Shadow rank**:
-A rank from methods that lack evidence grade. Run and scored, never counted in the real rank (ADR 0016).
+A rank from the **Factor families** that do not count: ones that failed the pass rule, or are shadow-only (`Family.shadow_only`: promoter holding change, `py/stockpilot/forecast/holdings.py`, and delivery %, the mean of the last 20 days' delivery share, `py/stockpilot/forecast/delivery.py`; never judged, never counted, even if flagged to). Run and scored, their scores kept, never counted in the **Forecast** (ADR 0016); a family can be re-tested and move back.
 _Avoid_: experimental rank
 
 **Red flag**:
-A rare, code-computed warning (at most 10% of the universe) that only caps a stock's rank (ADR 0016).
+A rare, code-computed warning (at most 10% of the universe) that only caps a stock's rank (ADR 0016). Five: thin, surveillance, pledge (a quarter or more of the promoters' holding pledged, read from the `pledge` table, which no Job fills yet: the exchange's pledge feed names a company only and keeps no history, so the cap has never fired on real data and its Replay effect is unmeasured), volume and delivery. A pledged stock holds place 100 or lower, so it never reaches Ideas.
 _Avoid_: alert, warning
 
 **Event**:

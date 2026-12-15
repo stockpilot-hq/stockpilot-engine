@@ -26,3 +26,20 @@ def test_the_reliability_table_shows_what_was_told_what_happened_and_the_word_it
 
 def test_the_counted_families_are_listed_by_year():
     assert "| 2012 | none |" in render_counted({2012: ()}) and "| 2014 | near_high, momentum |" in render_counted({2014: ("near_high", "momentum")})
+
+
+def test_the_challenger_is_shown_beside_the_average_by_year_with_the_switch_decision_and_what_was_held_out():
+    from stockpilot.forecast.__main__ import side_by_side
+    from stockpilot.forecast.challenger import decide
+
+    avg = Measure("forecast", {y: year(y, 0.02) for y in (2019, 2020, 2021, 2022, 2023)})
+    ch = Measure("lightgbm", {y: year(y, e) for y, e in ((2019, 0.09), (2020, 0.09), (2021, 0.05), (2022, 0.03), (2023, -0.01))})
+    text = side_by_side(avg, ch, decide(avg, ch, holdout_from=2021), holdout_from=2021)
+    assert "| 2019 | +2.0% | +9.0% |" in text and "| 2023 | +2.0% | -1.0% |" in text
+    assert "Held out for the decision: 2021 to 2023" in text and "mean excess at 63 days LightGBM +2.3% against the average +2.0%" in text
+    assert "ahead in 2 of 3, positive in 2. Switches the live Forecast." in text
+
+    one_year = Measure("lightgbm", {2021: year(2021, 0.20), 2022: year(2022, 0.01), 2023: year(2023, 0.01)})  # a higher mean on one big year is no win
+    assert "ahead in 1 of 3, positive in 3. Stays a shadow." in side_by_side(avg, one_year, decide(avg, one_year, holdout_from=2021), holdout_from=2021)
+    wins = Measure("lightgbm", {y: year(y, 0.05) for y in (2021, 2022, 2023)})
+    assert "too few years" in side_by_side(avg, wins, decide(avg, wins, holdout_from=2023), holdout_from=2023)

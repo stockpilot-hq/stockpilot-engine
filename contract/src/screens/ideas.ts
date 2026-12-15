@@ -38,9 +38,9 @@ const SectorStrength = z.object({
   ),
 });
 
-/** The red flags that cap a stock's rank (the rank Job's `flags`): little traded, on the exchange's surveillance list, a volume spike, an extreme
- * share of the day's volume taken for delivery. */
-const RED_FLAGS = ["thin", "surveillance", "volume", "delivery"] as const;
+/** The red flags that cap a stock's rank (the rank Job's `flags`): little traded, on the exchange's surveillance list, a heavy share of the promoters'
+ * holding pledged, a volume spike, an extreme share of the day's volume taken for delivery. */
+const RED_FLAGS = ["thin", "surveillance", "pledge", "volume", "delivery"] as const;
 export const RedFlag = z.enum(RED_FLAGS);
 export type RedFlag = z.infer<typeof RedFlag>;
 

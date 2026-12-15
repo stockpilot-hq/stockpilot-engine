@@ -9,10 +9,12 @@ from __future__ import annotations
 import hashlib
 import json
 
+from stockpilot.contract_generated import NO_VIEW
+
 MARKS_STATE = "marks_state.json"
 MOVE_POINTS = 8  # a chance moves into a mark at this many percentage points
 HISTORY_RUNS = 14
-NO_VIEW = (None, "", "No view yet")  # not a call: going to or from it is a stock getting or losing its first view, not a change of call
+NO_CALL = (None, "", NO_VIEW)  # not a call: going to or from it is a stock getting or losing its first view, not a change of call
 
 
 def _sections(screens: dict, key: str) -> dict:
@@ -50,7 +52,7 @@ def changes(before: dict, after: dict, run: str) -> list[dict]:
     out: list[dict] = []
     for isin, now in sorted(after.items()):
         was = before.get(isin)
-        if was and was["verdict"] != now["verdict"] and was["verdict"] not in NO_VIEW and now["verdict"] not in NO_VIEW:
+        if was and was["verdict"] != now["verdict"] and was["verdict"] not in NO_CALL and now["verdict"] not in NO_CALL:
             out.append(_mark(isin, now, "verdict", was["verdict"], now["verdict"], run))
         if was and None not in (was["chance"], now["chance"]) and abs(now["chance"] - was["chance"]) >= MOVE_POINTS:
             out.append(_mark(isin, now, "chance", was["chance"], now["chance"], run))

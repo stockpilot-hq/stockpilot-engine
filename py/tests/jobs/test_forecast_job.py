@@ -56,7 +56,7 @@ def test_the_rank_is_the_same_on_every_run_over_the_recordings(built):
 def test_the_recorded_day_s_ranking_is_pinned_and_a_stock_with_an_uncorrected_split_is_ranked_on_adjusted_prices(built):
     _, body, _ = built
     symbols = [t["symbol"] for t in body["top"]]
-    assert symbols[:3] == ["HAL", "KOTAKBANK", "INDHOTEL"] and symbols[-1] == "INFY" and body["ranked"] == 30
+    assert symbols[:3] == ["KOTAKBANK", "HAL", "INDHOTEL"] and symbols[-1] == "INFY" and body["ranked"] == 30
     assert "KOTAKBANK" in symbols  # its 14 Jan 2026 5:1 split is in the exchange's file with an uncorrected previous close
 
 
@@ -90,11 +90,12 @@ def test_momentum_figures_are_the_six_and_twelve_month_rise_skipping_the_last_mo
 def test_the_rank_is_the_forecasts_score_and_the_shadow_rank_the_vote_of_every_family(built):
     _, body, per_stock = built
     by_name = {f["name"]: f for f in body["families"]}
-    assert list(by_name) == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood"]
+    assert list(by_name) == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift", "earnings_surprise", "quality", "value", "promoter_holding_change", "delivery"]
     assert {n for n, f in by_name.items() if f["counted"]} == {"momentum", "low_volatility", "near_high"}  # the fit's: the Replay's decision, not the recordings'
     scores = [per_stock[t["symbol"]]["score"] for t in body["top"]]
     assert scores == sorted(scores, reverse=True) and all(0 <= x <= 1 for x in scores)
-    assert sorted(t["shadow"] for t in body["top"]) == list(range(1, len(body["top"]) + 1))
+    shadowed = sorted(t["shadow"] for t in body["top"] if t["shadow"])  # the stocks every family scores; the recordings hold quarterly results for five, and four of them also have the balance sheet quality and value read
+    assert shadowed == list(range(1, len(shadowed) + 1)) and len(shadowed) == 4
 
 
 def test_a_family_the_fit_does_not_count_votes_in_the_shadow_rank_only(built, tmp_path, monkeypatch):
@@ -106,7 +107,8 @@ def test_a_family_the_fit_does_not_count_votes_in_the_shadow_rank_only(built, tm
     got = forecast.ranking_of(ModelReader(store))
     assert {f["name"]: f["counted"] for f in got["families"]}["market_mood"] is True
     assert [s["symbol"] for s in got["stocks"]] != [t["symbol"] for t in body["top"]]  # four families count, not three
-    assert [s["symbol"] for s in sorted(got["stocks"], key=lambda s: s["shadow"])] == [s["symbol"] for s in sorted(body["top"], key=lambda s: s["shadow"])]  # the shadow rank is the same vote of all six
+    by_shadow = lambda rows: [s["symbol"] for s in sorted((s for s in rows if s["shadow"]), key=lambda s: s["shadow"])]  # noqa: E731
+    assert by_shadow(got["stocks"]) == by_shadow(body["top"]) and by_shadow(got["stocks"])  # the shadow rank is the same vote of every family
 
 
 def test_the_sector_strength_series_is_each_sector_index_over_the_nifty_a_point_a_week(built):
@@ -253,3 +255,37 @@ def test_with_no_fit_no_stock_has_a_chance_so_none_has_a_view(real_run, tmp_path
 def test_the_verdict_lines_on_the_replays_chances_read_hold_for_all_but_the_lowest_tenth():
     """The settled thresholds (buy 57%, watch 52%, sell 40%) against the chance the Replay's calibration tells (38% to 50%): no stock reads Buy or Watch."""
     assert {calls.verdict(c) for c in np.linspace(0.38, 0.50, 25)} == {"Weak", "Hold"}
+
+
+def test_the_registry_switch_flips_the_live_score_source_from_the_average_to_the_challenger(built, tmp_path, monkeypatch):
+    """The registry's `forecast` entry says where the live score comes from: a challenger that scores low momentum up reverses the order the average gives."""
+    import numpy as np
+
+    from stockpilot.forecast import Calibration, ReliabilityBin
+    from stockpilot.forecast import challenger as C
+    from stockpilot.platform import registry
+
+    store, body, _ = built
+    reader = ModelReader(store)
+    x = np.random.default_rng(1).random(4000)
+    scores = {n: (x if n == C.ANCHOR else np.full(len(x), np.nan)) for n in C.FEATURES}
+    fit = C.ChallengerFit(DAY, C.Model.train(C.matrix(scores), 1 - x).dumps(), Calibration((0.45,) * 10, (100,) * 10), (ReliabilityBin(1, 100, 0.45, 0.45),))
+    C.save(tmp_path / "challenger.json", fit)
+    switched = json.loads(registry.REGISTRY_FILE.read_text())
+    switched["forecast"]["score"] = "lightgbm"
+    (tmp_path / "jobs.json").write_text(json.dumps(switched))
+    assert registry.entries()["forecast"].score == "average" and forecast.ranking_of(reader)["stocks"][0]["symbol"] == body["top"][0]["symbol"]  # the repository's own: the average
+
+    monkeypatch.setattr(forecast, "REGISTRY", tmp_path / "jobs.json")
+    monkeypatch.setattr(forecast, "CHALLENGER", tmp_path / "challenger.json")
+    got = forecast.ranking_of(reader)["stocks"]
+    day = forecast.forecast_day(reader)[0]
+    by_symbol = dict(zip(day.ctx.panel.symbols, day.scores["momentum"]))
+    shown = [by_symbol[s["symbol"]] for s in got]
+    assert np.all(np.diff(shown) >= -1e-6) and [s["symbol"] for s in got] != [t["symbol"] for t in body["top"]]  # worst momentum first: the challenger's order, not the average's
+    chances = {c["chance"] for c in forecast.SECTIONS[1].build(reader).values() if c["chance"] is not None}
+    assert chances == {0.45}  # the challenger's calibration tells the chance
+
+    monkeypatch.setattr(forecast, "CHALLENGER", tmp_path / "missing.json")
+    with pytest.raises(RuntimeError, match="no challenger fit"):
+        forecast.ranking_of(reader)  # switched with no fit written is loud, never the average in disguise

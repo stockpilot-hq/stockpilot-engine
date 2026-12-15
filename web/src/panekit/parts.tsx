@@ -1,3 +1,4 @@
+import { now as clockNow } from "@stockpilot/contract";
 import type { ReactNode } from "react";
 import { useT, useWords } from "../words";
 import { freshness } from "./freshness";
@@ -5,7 +6,7 @@ import { freshness } from "./freshness";
 export function FreshnessChip({
   updatedAt,
   windowHours,
-  now = new Date(),
+  now = clockNow(),
 }: {
   updatedAt: string | null | undefined;
   windowHours: number;
