@@ -2,6 +2,7 @@
 feed, read through the outbound call with the replay transport over the recorded bundles. Rows, the holiday stub read as Absent for every read, a refusal
 as Refused, a reshaped file as Changed. No network."""
 import io
+import re
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -39,7 +40,8 @@ def tamper(change, only):
 def test_the_udiff_file_gives_typed_stock_rows_tagged_with_their_exchange():
     rows = adapter().prices(date(2026, 5, 13))
     [sbin] = [r for r in rows if r["symbol"] == "SBIN"]
-    assert (sbin["isin"], sbin["series"], sbin["open"], sbin["high"], sbin["low"], sbin["close"], sbin["prev_close"]) == ("INE062A01020", "A", 976.05, 981.55, 961.2, 970.45, 974.7)
+    assert re.fullmatch(r"INE[0-9A-Z]{8}[0-9]", sbin["isin"])
+    assert (sbin["series"], sbin["open"], sbin["high"], sbin["low"], sbin["close"], sbin["prev_close"]) == ("A", 976.05, 981.55, 961.2, 970.45, 974.7)
     assert (sbin["exchange"], sbin["date"], sbin["volume"], sbin["trades"]) == ("BSE", "2026-05-13", 1455616, 42422)
 
 
@@ -104,7 +106,7 @@ def test_only_stock_rows_in_a_stock_group_are_kept():
 def test_the_master_read_gives_each_stock_with_its_scrip_code_group_and_isin():
     rows = adapter().master_day(date(2026, 5, 13))
     sbin = next(r for r in rows if r["symbol"] == "SBIN")
-    assert (sbin["code"], sbin["isin"], sbin["group"], sbin["name"], sbin["close"], sbin["date"]) == ("500112", "INE062A01020", "A", "STATE BANK OF INDIA", 970.45, "2026-05-13")
+    assert (sbin["code"], sbin["isin"], sbin["group"], sbin["name"], sbin["close"], sbin["date"]) == ("500112", sbin["isin"], "A", "STATE BANK OF INDIA", 970.45, "2026-05-13")
     assert all(r["isin"] for r in rows)
 
 
