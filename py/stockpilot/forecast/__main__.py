@@ -1,9 +1,9 @@
 """The Forecast's replay result beside today's rank, on Real local history (GLOSSARY: Replay):
 
-    python -m stockpilot.forecast [--folder DIR] [--first-year 2010] [--last-year Y] [--since 2005-01-01]    # prints the comment's tables
+    python -m stockpilot.forecast [--folder DIR] [--first-year 2010] [--last-year Y] [--since 2000-01-01]    # prints the comment's tables
 
 Both are measured over one tape, so the days, the universe and the index side are the same. `--since` is the first priced day read: the Forecast counts a
-family only after its past-data test passed, which needs about three years of prices before the first test year (the baseline of #674 read from 2008).
+family only after its past-data test passed, which needs about five years of prices before the first test year, so prices are read from 2000 (the baseline of #674 read from 2008; with 2005 no family had passed by 2010, 2011 and 2013 and the Forecast gave no score in those years). Both sides read the same tape.
 Numbers only; `main` is the only reader of the folder.
 """
 from __future__ import annotations
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--folder", default=str(DEFAULT_FOLDER))
     ap.add_argument("--first-year", type=int, default=2010)
     ap.add_argument("--last-year", type=int)
-    ap.add_argument("--since", default="2005-01-01")
+    ap.add_argument("--since", default="2000-01-01")
     a = ap.parse_args(argv)
     history = RealHistory(a.folder)
     try:
