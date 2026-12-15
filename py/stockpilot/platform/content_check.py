@@ -26,8 +26,8 @@ RIGHTS_TICKER = re.compile(r"-RE\d*$")  # NSE's rights-entitlement tickers ("ABC
 YAHOO_TABLE = "prices_yahoo"  # (isin, date, adj_close): Yahoo's adjusted closes, when a run got them; absent or empty, there is nothing to cross-check
 CROSS_TOLERANCE = 0.03  # how far Yahoo's adjusted close may sit from ours, both anchored on the newest day both hold
 CROSS_NAMED = 5  # stocks named in the cross-check's sentence
-MIN_VERDICT_SHARE = 0.5  # the share of stocks whose call is a real verdict (not "No view yet") below which a run fails: a stock too new to score is a few in a hundred, not half
-MIN_IDEAS = 20  # the Ideas screen's candidates before the client filter (the browser shows 20 to 30 once held stocks are out)
+MIN_VERDICT_SHARE = 0.1  # the share of stocks whose call is a real verdict (not "No view yet") below which a run fails: a stock under the liquidity floor says "Too thinly traded to forecast", most stocks in a full market, so only a Forecast that scored almost nothing fails
+MIN_IDEAS = 25  # the Ideas screen's candidates before the client filter (the browser shows the first 25 that are not held)
 
 
 def _has_rows(node) -> bool:
@@ -54,8 +54,8 @@ def big_shards(screens: dict) -> list[str]:
 
 
 def few_ideas(screens: dict) -> list[str]:
-    """The Ideas screen's candidates before the client takes the owner's held stocks out (#455): under `MIN_IDEAS` leaves the list short of the 20 to
-    30 it shows. A screen with no ranking, no day or no candidate at all is `empty_screens`'s to report."""
+    """The Ideas screen's candidates before the client takes the owner's held stocks out (#455): under `MIN_IDEAS` leaves the list short of the 25
+    it shows. A screen with no ranking, no day or no candidate at all is `empty_screens`'s to report."""
     ranking = screens.get("ideas", {}).get("body", {}).get("sections", {}).get("ranking")
     top = ranking.get("top") if ranking else None
     if not top or ranking.get("as_of") is None or len(top) >= MIN_IDEAS:
@@ -103,7 +103,7 @@ def _share(counts: dict[str, int], where: str) -> list[str]:
 
 def few_verdicts(screens: dict) -> list[str]:
     """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict, in the every-stock bundle or on the list screens (the lists read the `calls`
-    history, the bundle reads the Job's own bodies, so a run can be right in one and wrong in the other): the forecast ran on too little (a missing index,
+    history, the bundle reads the Job's own bodies, so a run can be right in one and wrong in the other): the Forecast ran on too little (a missing fit,
     a thin price file). No call at all is `empty_screens`'s to report."""
     return [*_share(verdict_counts(screens), ""), *_share(list_verdict_counts(screens), " on the lists")]
 
@@ -202,6 +202,6 @@ def problems(store, today: str, ran: set[str]) -> list[str]:
     """Every problem in what the run left in the model store, as plain sentences; [] when the run is good. `ran` names the Jobs this
     run ran: a check of one Job's output applies only when that Job ran, so a rerun of other Jobs is not failed for it."""
     screens = current_screens(store)
-    return [*empty_screens(screens), *big_shards(screens), *(few_ideas(screens) if "rank" in ran else []), *(few_verdicts(screens) if "stock_call" in ran else []), *(no_tagged_events(store, today) if "events" in ran else []),
+    return [*empty_screens(screens), *big_shards(screens), *(few_ideas(screens) if "forecast" in ran else []), *(few_verdicts(screens) if "forecast" in ran else []), *(no_tagged_events(store, today) if "events" in ran else []),
             *(short_history(store) if "prices_nse" in ran else []),
             *(price_series(store) if "stock_chart" in ran else [])]

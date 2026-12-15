@@ -16,10 +16,11 @@ export function useShownCall(
   symbol: string,
   verdict: string | null,
   held = false,
+  thin = false,
 ): ShownCall & { why: TodayCall["why"] | null } {
   const owner = useOwnerData().data;
   const isHeld = owner ? ownerLens(owner).heldQuantity({ symbol, isin: null }) !== null : false;
   const list = useScreen("today", { enabled: isHeld }).data?.body.sections.stocks?.stocks;
   const acted = owner && list ? ruleCalls(list, owner).get(symbol) : undefined;
-  return { ...shownCall({ verdict, rule: acted?.rule, held }), why: acted?.why ?? null };
+  return { ...shownCall({ verdict, rule: acted?.rule, held, thin }), why: acted?.why ?? null };
 }

@@ -32,12 +32,6 @@ const GROUPS = [
   { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell" },
   { id: "trim", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak" },
   { id: "buy", key: "today.secBuy", sentence: "today.secBuyP", cls: "r-buy" },
-  {
-    id: "two_views",
-    key: "today.secTwo",
-    sentence: "today.secTwoP",
-    cls: "r-watch",
-  },
   { id: "keep", key: "today.secKeep", sentence: "today.secKeepP", cls: "r-keep" },
   {
     id: "closest",
@@ -67,7 +61,7 @@ export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date
 function Body({ d }: { d: TodayResponse }) {
   const t = useT();
   const lang = getLang() === "bn" ? "bn" : "en";
-  const all = [...d.calls, ...d.two_views, ...d.keeps, ...d.closest];
+  const all = [...d.calls, ...d.keeps, ...d.closest];
   const calls = new Map(all.map((c) => [c.symbol, c]));
   const rows = all.map((call) => listRow({ kind: "call", call }));
   const group = (id: (typeof GROUPS)[number]["id"]): ListGroup => {
@@ -112,12 +106,8 @@ function Body({ d }: { d: TodayResponse }) {
         ]}
         groupOf={(s) => group(actionOf(s))}
         groupOrder={GROUPS.map((g) => g.id)}
-        // The one line under a row: the first reason the call stands on, led by "Two views" where the model and the code disagree.
-        lineOf={(s) => {
-          const why = calls.get(s.id)?.why[0]?.[lang];
-          const lead = s.model?.two_views ? t("_kit.twoViews") : null;
-          return [lead, why].filter(Boolean).join(" \u00b7 ") || null;
-        }}
+        // The one line under a row: the first reason the call stands on.
+        lineOf={(s) => calls.get(s.id)?.why[0]?.[lang] ?? null}
         empty={t("today.empty")}
         tableCols={["sector"]}
       />

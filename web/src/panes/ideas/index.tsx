@@ -1,6 +1,6 @@
-// Ideas (it was "Worth following"): the night's best candidates by price momentum, best first, each with one plain sentence. The screen holds the
-// top 60 for everyone (red-flagged stocks are capped below them); the owner's held stocks are taken out here and 30 show.
-// Read from the `ideas` screen, built by the rank Job. With no ranking yet the screen says it is being built.
+// Ideas (it was "Worth following"): the Forecast's best stocks the owner does not hold, best first, each with one plain sentence. The screen holds the
+// top 60 for everyone (SME and surveillance-listed stocks already out); the owner's held stocks are taken out here and 25 show, a watchlist stock marked.
+// Read from the `ideas` screen, built by the Forecast Job. With no ranking yet the screen says it is being built.
 import { type IdeasPayload, ideasFor, type OwnerData } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { Banner, Pane } from "../../panekit";
@@ -18,10 +18,14 @@ function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
   const lang = getLang() === "bn" ? "bn" : "en";
   const r = d.body.sections.ranking;
   if (!r || r.ranked === 0) return <Banner id="ideas" whole={false} />;
-  const list = ideasFor(r.top, owner).map((idea, i) =>
-    listRow({ kind: "idea", idea, place: i + 1, asOf: r.as_of }),
+  const shown = ideasFor(r.top, owner);
+  const list = shown.map((idea, i) => listRow({ kind: "idea", idea, place: i + 1, asOf: r.as_of }));
+  const line = new Map(
+    shown.map((x) => [
+      x.symbol,
+      x.watched ? `${t("ideas.watching")} · ${x.why[lang]}` : x.why[lang],
+    ]),
   );
-  const why = new Map(r.top.map((x) => [x.symbol, x.why[lang]]));
   return (
     <ListPage
       detail={stockDetail}
@@ -45,7 +49,7 @@ function Body({ d, owner }: { d: IdeasPayload; owner: OwnerData }) {
         cls: "r-watch",
       })}
       groupOrder={["rank"]}
-      lineOf={(s) => why.get(s.id) ?? null}
+      lineOf={(s) => line.get(s.id) ?? null}
       empty={t("ideas.empty")}
     />
   );

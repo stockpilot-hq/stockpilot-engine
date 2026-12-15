@@ -1,0 +1,58 @@
+/* Record: a card a window, the reliability table, the newest scored calls. Tokens only. */
+.rec {
+  display: grid;
+  gap: var(--sp-4);
+}
+.rec > :not(.ph) {
+  max-width: 980px;
+}
+.rec-wins {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+.rec-win {
+  display: grid;
+  gap: var(--sp-2);
+  align-content: start;
+}
+.rec-figs {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+}
+.rec-fig {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+.rec-fig dt {
+  color: var(--text-2);
+}
+.rec-fig dd {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 800;
+}
+.rec-yes {
+  color: var(--gain);
+  font-weight: 700;
+}
+.rec-no {
+  color: var(--text-2);
+}
+.rec-win-name {
+  display: none;
+}
+@media (max-width: 720px) {
+  .rec-wins {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rec-opt {
+    display: none;
+  }
+  .rec-win-name {
+    display: inline;
+  }
+}

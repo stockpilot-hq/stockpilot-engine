@@ -1,7 +1,7 @@
 // The key numbers (N2): a three-column grid of the rows that have data, each a label, a bar of the mark against its usual range and a
 // right-aligned value. What we do not have is one muted line per block, never a blank row. Hovering a row says what it means.
 import { useState } from "react";
-import { Bannered, priceNow, usePrices } from "../../panekit";
+import { Bannered, useLivePrice } from "../../panekit";
 import { useT } from "../../words";
 import { type Block, markAt, numberBlocks, type Row, zoneOf } from "./numbersgrid";
 import { Section, Titled } from "./Section";
@@ -56,7 +56,7 @@ function BlockView({ b, onMean }: { b: Block; onMean: (text: string | null) => v
 
 function Grid({ symbol }: { symbol: string }) {
   const t = useT();
-  const prices = usePrices();
+  const price = useLivePrice(symbol)?.price ?? null;
   const [mean, setMean] = useState<string | null>(null);
   return (
     <Section
@@ -68,7 +68,6 @@ function Grid({ symbol }: { symbol: string }) {
       windowHours={72}
     >
       {(e) => {
-        const price = e?.head ? priceNow(e.head, symbol, prices).close : null;
         return (
           <div data-testid="numbers-grid">
             <p className="kleg">{t("stock.g.legend")}</p>

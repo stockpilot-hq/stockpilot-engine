@@ -12,7 +12,6 @@ MAKE = {
     "screen": publish.screen_key,
     "runPointer": lambda: publish.RUN_POINTER,
     "overlay": publish.overlay_key,
-    "analyseOverlay": lambda symbol: publish.overlay_key(publish.analyse_overlay_name(symbol)),
     "callsOverlay": lambda: publish.overlay_key(publish.CALLS_OVERLAY),
     "newsMonthOverlay": lambda month: publish.overlay_key(publish.news_month_overlay_name(month)),
     "newsDaysOverlay": lambda: publish.overlay_key(publish.NEWS_DAYS_OVERLAY),

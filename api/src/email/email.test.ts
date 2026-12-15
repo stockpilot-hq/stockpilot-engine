@@ -154,7 +154,7 @@ describe("the morning run", () => {
     const workflow = readFileSync(resolve(root, ".github/workflows/morning.yml"), "utf8");
     expect(workflow).toContain("JOBS: morning"); // the timer runs the whole group
     expect(workflow).toContain('--jobs "${JOBS}"');
-    expect(MORNING_JOBS).toContain("rank");
+    expect(MORNING_JOBS).toContain("forecast");
   });
 
   it("answers only the two role paths: any other role is not found", async () => {

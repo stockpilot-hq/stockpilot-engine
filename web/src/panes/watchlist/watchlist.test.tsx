@@ -304,25 +304,6 @@ describe("Watchlist pane", () => {
     expect(screen.queryByText(/Rank null/)).toBeNull();
   });
 
-  it("draws no model pill and no meter on a row: the model's read is in the stock's pane (#545)", async () => {
-    const model = (call: "buy" | "avoid", two_views: boolean) => ({
-      on: "2026-11-26",
-      call,
-      chance_pct: 60,
-      two_views,
-    });
-    mount(
-      [
-        stockListRow("AAA", { verdict: "Weak", chance: 0.3, model_view: model("buy", true) }),
-        stockListRow("BBB", { verdict: "Weak", chance: 0.3, model_view: model("avoid", false) }),
-        stockListRow("CCC", { verdict: "Weak", chance: 0.3 }),
-      ],
-      owner({ watch: [star("AAA"), star("BBB"), star("CCC")] }),
-    );
-    await screen.findAllByText("AAA Mills");
-    expect(document.querySelector(".lmodel, .lmark, .lmeter, [data-testid=model-line]")).toBeNull();
-  });
-
   it("removing a star deletes it through the API", async () => {
     const { fetchMock } = mount(
       [stockListRow("AAA", { verdict: "Buy", chance: 0.62 })],

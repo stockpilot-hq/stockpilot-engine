@@ -16,7 +16,7 @@ def client(w):
 
 
 def test_haiku_by_default():
-    assert model_for("analyse") == "haiku"
+    assert model_for("model_read") == "haiku"
 
 
 def test_an_ask_runs_the_model_once_and_a_repeat_comes_from_the_cache():
@@ -27,8 +27,8 @@ def test_an_ask_runs_the_model_once_and_a_repeat_comes_from_the_cache():
         runs.append((brief, model))
         return "Hold."
 
-    first = ask("analyse", "brief one", client=client(w), runner=runner)
-    again = ask("analyse", "brief one", client=client(w), runner=runner)
+    first = ask("model_read", "brief one", client=client(w), runner=runner)
+    again = ask("model_read", "brief one", client=client(w), runner=runner)
     assert (first.text, first.cached) == ("Hold.", False)
     assert (again.text, again.cached) == ("Hold.", True)
     assert runs == [("brief one", "haiku")]

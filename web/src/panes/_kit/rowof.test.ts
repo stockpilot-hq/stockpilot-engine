@@ -1,4 +1,4 @@
-// The list row: one adapter from every contract stock shape (list row, Today call, idea, news quote) to the row the kit draws, and one
+// The list row: one adapter from every contract stock shape (list row, Today call, idea, named stock) to the row the kit draws, and one
 // call word for the same verdict on every list (#669).
 import {
   ideaCandidate,
@@ -86,7 +86,6 @@ describe("a list row", () => {
       verdict: null,
       strength: null,
       change: null,
-      model: null,
     });
   });
 
@@ -148,24 +147,8 @@ describe("a list row", () => {
     });
   });
 
-  it("is drawn from a news quote's last close, or bare where the news holds none", () => {
-    const quote = { close: 50, prev_close: 48, as_of: "2026-12-02" };
-    expect(listRow({ kind: "quote", symbol: "CCC", name: "CCC Mills", quote })).toMatchObject({
-      id: "CCC",
-      price: 50,
-      prev: 48,
-      priceOn: "2026-12-02",
-      verdict: null,
-    });
-    expect(
-      listRow({
-        kind: "quote",
-        symbol: "CCC",
-        name: "CCC Mills",
-        quote: { ...quote, prev_close: null },
-      }).prev,
-    ).toBeNull();
-    expect(listRow({ kind: "quote", symbol: "CCC", name: "CCC Mills" })).toMatchObject({
+  it("is drawn from its name alone, with no price: Live price fills it", () => {
+    expect(listRow({ kind: "named", symbol: "CCC", name: "CCC Mills" })).toMatchObject({
       id: "CCC",
       symbol: "CCC",
       name: "CCC Mills",

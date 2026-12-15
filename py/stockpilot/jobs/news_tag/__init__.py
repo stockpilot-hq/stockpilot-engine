@@ -23,7 +23,6 @@ from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
 from stockpilot.platform.job import Extra, Output, Section
-from stockpilot.platform.price_reader import PriceReader
 from stockpilot.platform.screens import NEWS_DAYS_OVERLAY, NEWS_LATEST_OVERLAY, news_month_overlay_name
 from stockpilot.prompts import load
 
@@ -209,14 +208,7 @@ def _sectors_named(stories: list[dict], by_isin: dict[str, dict]) -> dict[str, l
     return {sec: sorted(s["symbol"] for s in by_isin.values() if s["sector"] == sec) for sec in sorted(named)}
 
 
-def _quotes(model, symbols: set[str]) -> dict[str, dict]:
-    """{symbol: {close, prev_close, as_of}} for the given stocks: the last close the cards of stocks we neither hold nor watch show (the owner's own rows
-    carry theirs), from the price reader as of today."""
-    quotes = PriceReader(model).latest(symbols, as_of=ist_now().date().isoformat(), by="symbol")
-    return {sym: {"close": q["close"], "prev_close": q["prev_close"], "as_of": str(q["date"])} for sym, q in quotes.items()}
-
-
-def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], sectors: dict[str, str], now: datetime, quotes=None) -> dict:
+def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], sectors: dict[str, str], now: datetime) -> dict:
     """The `market.news` section: the newest story's day and the two before it, newest first: every story that names a stock (up to 300) and the newest 100 others, each with the numbers the
     browser ranks by (`rank.py`) and, under `sectors`, the stocks of every sector the tiles name. `now` is the moment the fade is read at."""
     recent = _newest_first(_recent(rows, MARKET_DAYS))
@@ -225,9 +217,8 @@ def build_section(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[s
     other = [r for r, n in zip(recent, names_stock) if not n][:MARKET_TILES]
     shown = _newest_first(named + other)
     stories = [_story(r, tags.get(r["id"], []), by_isin, sectors.get(r["id"], ""), now) for r in shown]
-    named_symbols = {x["symbol"] for st in stories for x in st["stocks"]}
     return {"as_of": shown[0]["published_at"][:10] if shown else None, "ranked_at": ist_text(now), "stories": stories,
-            "sectors": _sectors_named(stories, by_isin), "prices": quotes(named_symbols) if quotes else {}}
+            "sectors": _sectors_named(stories, by_isin)}
 
 
 def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[str, dict], day: str, now: datetime) -> dict[str, dict]:
@@ -244,7 +235,7 @@ def stock_sections(rows: list[dict], tags: dict[str, list[dict]], by_isin: dict[
 
 def _market(_rows, model) -> dict:
     """India's and the world's stories: the browser sorts them into your stocks, Indian market and world."""
-    return build_section(_news(model.rows("events")), _tag_map(model), _by_isin(model), _sector_map(model), ist_now(), lambda syms: _quotes(model, syms))
+    return build_section(_news(model.rows("events")), _tag_map(model), _by_isin(model), _sector_map(model), ist_now())
 
 
 def _today(_rows, model) -> dict:

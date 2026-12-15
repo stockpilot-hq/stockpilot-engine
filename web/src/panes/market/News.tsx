@@ -15,7 +15,7 @@ import {
   type StoryStock,
 } from "@stockpilot/contract";
 import { type ReactNode, useMemo, useState } from "react";
-import { Pane, useOverlay, useScreen } from "../../panekit";
+import { Pane, useLiveRows, useOverlay, useScreen } from "../../panekit";
 import { ListAndPane, type Row, type RowContext } from "../../shell/ListAndPane";
 import { type T, useT, v } from "../../words";
 import { OwnerGate } from "../_kit/OwnerGate";
@@ -95,13 +95,17 @@ function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
   const t = useT();
   const shown = c.stories;
   const big = bigStoryId(c.stories.map((x) => x.story));
+  const row = useMemo(
+    () =>
+      c.row
+        ? listRow({ kind: "list", row: c.row, rule: c.rule })
+        : listRow({ kind: "named", symbol: c.symbol, name: c.name }),
+    [c.row, c.rule, c.symbol, c.name],
+  );
+  const st = useLiveRows(useMemo(() => [row], [row]))[0] ?? row;
   return (
     <StockRow
-      st={
-        c.row
-          ? listRow({ kind: "list", row: c.row, rule: c.rule })
-          : listRow({ kind: "quote", symbol: c.symbol, name: c.name, quote: c.quote })
-      }
+      st={st}
       relation={c.role}
       active={ctx.selected}
       onClick={ctx.choose}
@@ -170,7 +174,6 @@ function todayEntries(
   const roleOf = (x: StoryStock) =>
     lens.heldQuantity(x) !== null ? ("hold" as const) : ("watch" as const);
   const cards = stockCards(fresh, owner, rows, order);
-  for (const c of cards) if (!c.row) c.quote = news.prices?.[c.symbol];
   const yours = t("mk.news.yours");
   // Only stocks with a story get a card; the rest are one line, so India and World come up under the stocks that have news.
   const withNews = cards.filter((c) => c.stories.length > 0);

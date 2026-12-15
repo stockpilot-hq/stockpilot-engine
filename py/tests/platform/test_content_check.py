@@ -11,7 +11,7 @@ from stockpilot.platform.publish import MODEL_TAG
 from stockpilot.platform.screens import current_screens
 from stockpilot.platform.releases import DirReleases
 
-MORNING = {"events", "rank"}
+MORNING = {"events", "forecast"}
 EMPTY = json.loads((Path(__file__).parents[1] / "fixtures/content_check/empty_morning.json").read_text())
 
 
@@ -52,7 +52,7 @@ def test_the_check_never_needs_a_network(monkeypatch, real_run):
 
 def test_a_rerun_without_the_events_job_is_not_failed_for_events(real_run):
     store, _ = real_run
-    assert problems(store, "2026-12-04", {"rank"}) == []
+    assert problems(store, "2026-12-04", {"forecast"}) == []
 
 
 def shard_store(tmp_path, blob_bytes):
@@ -114,7 +114,7 @@ def test_full_history_passes_and_a_listing_before_the_exchange_files_begin_is_he
 
 def test_the_history_check_runs_only_when_prices_ran(tmp_path):
     store = history_store(tmp_path, ["2001-03-05"], ["2020-01-01"])
-    assert problems(store, "2026-12-03", {"rank"}) == []
+    assert problems(store, "2026-12-03", {"forecast"}) == []
 
 
 def test_a_store_with_no_price_file_before_2006_has_no_history_to_check(tmp_path):
@@ -247,7 +247,7 @@ def test_a_skipped_jump_does_not_hide_a_later_one(tmp_path):
 
 
 def test_the_price_checks_apply_only_when_the_chart_job_ran(tmp_path):
-    assert problems(price_store(tmp_path, [100.0, 100.0, 150.0, 150.0]), "2026-11-05", {"rank"}) == []
+    assert problems(price_store(tmp_path, [100.0, 100.0, 150.0, 150.0]), "2026-11-05", {"forecast"}) == []
 
 
 def test_yahoo_agreeing_with_the_with_dividend_series_passes(tmp_path):
@@ -276,17 +276,17 @@ def ideas_screen(n, as_of="2026-12-03"):
     return {"ideas": {"key": "ideas", "body": {"version": 1, "sections": {"ranking": {"as_of": as_of, "top": [{"symbol": f"S{i}"} for i in range(n)]}}}}}
 
 
-def test_the_real_run_has_twenty_ideas_candidates_or_more(real_run):
+def test_the_real_run_has_twenty_five_ideas_candidates_or_more(real_run):
     from stockpilot.platform.content_check import few_ideas
 
     assert few_ideas(current_screens(real_run[0])) == []
 
 
-def test_nineteen_ideas_candidates_fail_and_twenty_pass():
+def test_twenty_four_ideas_candidates_fail_and_twenty_five_pass():
     from stockpilot.platform.content_check import few_ideas
 
-    assert few_ideas(ideas_screen(19)) == ["The Ideas list has 19 candidates before the owner's held stocks come out, under the 20 it needs."]
-    assert few_ideas(ideas_screen(20)) == [] and few_ideas(ideas_screen(40)) == []
+    assert few_ideas(ideas_screen(24)) == ["The Ideas list has 24 candidates before the owner's held stocks come out, under the 25 it needs."]
+    assert few_ideas(ideas_screen(25)) == [] and few_ideas(ideas_screen(40)) == []
 
 
 def test_an_ideas_screen_with_no_day_is_the_empty_screen_check_s_to_report_not_this_one():
@@ -301,7 +301,7 @@ def test_the_ideas_check_runs_only_when_rank_ran(monkeypatch):
     monkeypatch.setattr(content_check, "current_screens", lambda store: ideas_screen(3))
     monkeypatch.setattr(content_check, "empty_screens", lambda screens: [])
     assert content_check.problems(None, "2026-12-03", {"flows"}) == []
-    assert len(content_check.problems(None, "2026-12-03", {"rank"})) == 1
+    assert len(content_check.problems(None, "2026-12-03", {"forecast"})) == 1
 
 
 def _shards(verdicts):
@@ -310,8 +310,8 @@ def _shards(verdicts):
 
 
 def test_a_run_below_the_minimum_share_of_real_verdicts_fails_and_says_the_counts():
-    got = content_check.few_verdicts(_shards(["Buy"] * 300 + ["No view yet"] * 700))
-    assert got == ["Only 300 of 1000 stocks (30%) have a real verdict, under the 50% a run needs: Buy 300, No view yet 700."]
+    got = content_check.few_verdicts(_shards(["Buy"] * 90 + ["No view yet"] * 910))
+    assert got == ["Only 90 of 1000 stocks (9%) have a real verdict, under the 10% a run needs: Buy 90, No view yet 910."]
 
 
 def _lists(verdicts):
@@ -323,12 +323,12 @@ def _lists(verdicts):
 def test_a_run_whose_lists_are_all_no_view_yet_fails_though_its_shards_hold_real_calls():
     screens = {**_shards(["Hold"] * 1000), **_lists(["No view yet"] * 1000)}
     got = content_check.few_verdicts(screens)
-    assert got == ["Only 0 of 1000 stocks (0%) on the lists have a real verdict, under the 50% a run needs: No view yet 1000."]
+    assert got == ["Only 0 of 1000 stocks (0%) on the lists have a real verdict, under the 10% a run needs: No view yet 1000."]
 
 
 def test_a_stock_list_row_with_no_call_counts_as_no_view_yet():
     got = content_check.few_verdicts(_lists([None] * 1000))
-    assert got == ["Only 0 of 1000 stocks (0%) on the lists have a real verdict, under the 50% a run needs: No view yet 1000."]
+    assert got == ["Only 0 of 1000 stocks (0%) on the lists have a real verdict, under the 10% a run needs: No view yet 1000."]
 
 
 def test_lists_with_real_verdicts_pass_and_a_small_list_is_not_judged():
@@ -348,11 +348,11 @@ def test_a_run_with_no_calls_at_all_is_left_to_the_empty_screen_check():
     assert content_check.few_verdicts({}) == []
 
 
-def test_the_verdict_share_is_checked_only_when_stock_call_ran(monkeypatch, tmp_path):
+def test_the_verdict_share_is_checked_only_when_forecast_ran(monkeypatch, tmp_path):
     monkeypatch.setattr(content_check, "current_screens", lambda store: _shards(["No view yet"] * 1000))
     store = DirReleases(tmp_path)
-    assert problems(store, "2026-12-03", {"rank"}) == []
-    assert problems(store, "2026-12-03", {"stock_call"}) == ["Only 0 of 1000 stocks (0%) have a real verdict, under the 50% a run needs: No view yet 1000."]
+    assert problems(store, "2026-12-03", {"flows"}) == []
+    assert problems(store, "2026-12-03", {"forecast"}) == ["Only 0 of 1000 stocks (0%) have a real verdict, under the 10% a run needs: No view yet 1000."]
 
 
 def test_a_bundle_that_names_no_stock_is_published_empty():

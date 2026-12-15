@@ -1,5 +1,5 @@
 """model_read, the choice of stocks (#447): which stocks the model reads today and in what order. Seam: `triggers.choose` on plain tables
-(the shapes the calls history, prices, stories, results and filings have), the cap and the day's earlier reads in. No model, no network."""
+(the shapes the calls history, stories, results and filings have), the cap and the day's earlier reads in. No model, no network."""
 from stockpilot.jobs.model_read import triggers
 
 DAY = "2026-12-03"
@@ -8,16 +8,15 @@ FRESH = f"{DAY}T09:00:00+05:30"
 
 
 def forecast(isin, verdict="Hold", day=DAY, **over):
-    return {"date": day, "isin": isin, "symbol": isin[-1], "kind": "forecast", "verdict": verdict, "chance": 0.5, "up_at": None, "down_at": None,
-            "sell_at_once_at": None, "could_rise_to": None, **over}
+    return {"date": day, "isin": isin, "symbol": isin[-1], "kind": "forecast", "verdict": verdict, "chance": 0.5, **over}
 
 
 def ranked(isin, rank, day=DAY):
     return {"date": day, "isin": isin, "symbol": isin[-1], "kind": "rank", "rank": rank}
 
 
-def pick(forecasts=(), ranks=(), prices=None, stories=(), results=(), filings=(), cap=30, done=(), tracked=()):
-    return triggers.choose(forecasts=list(forecasts), ranks=list(ranks), prices=prices or {}, stories=list(stories), results=list(results),
+def pick(forecasts=(), ranks=(), stories=(), results=(), filings=(), cap=30, done=(), tracked=()):
+    return triggers.choose(forecasts=list(forecasts), ranks=list(ranks), stories=list(stories), results=list(results),
                            filings=list(filings), day=DAY, cap=cap, done=set(done), tracked=set(tracked))
 
 
@@ -32,12 +31,6 @@ def test_a_stock_whose_verdict_changed_since_the_last_forecast_is_picked_as_need
 
 def test_a_first_view_is_not_a_change():
     assert pick([forecast("A", "Buy"), forecast("A", "No view yet", BEFORE)]) == []
-
-
-def test_a_level_the_last_forecast_named_is_crossed_when_the_close_goes_through_it():
-    got = pick([forecast("A"), forecast("A", day=BEFORE, down_at=95.0, up_at=110.0), forecast("B"), forecast("B", day=BEFORE, up_at=110.0)],
-               prices={"A": (94.0, 96.0), "B": (105.0, 104.0)})  # isin -> (close, previous close)
-    assert shape(got) == [("A", "action", ("level crossed",))]
 
 
 def test_a_stock_just_outside_the_ideas_list_and_climbing_is_about_to_enter_it():

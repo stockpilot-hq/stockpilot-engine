@@ -37,10 +37,6 @@ export const CALLS_OVERLAY = "calls";
 /** The overlay of one month of the archive: `news.2026-12`. */
 export const newsMonthOverlayName = (month: string) => `news.${month}`;
 
-/** The Analyse overlay of one stock: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`). */
-export const analyseOverlayName = (symbol: string) =>
-  `analyse.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
-
 /** How many bundles the stocks are hash-sharded into (spec #394; 192 since #426: a shard stays under 60% of the content check's 3 MB). One number in `config/screens.json`, read here and by the Jobs. */
 export const STOCK_SHARDS: number = screensConfig.stock_shards;
 

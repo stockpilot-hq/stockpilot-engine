@@ -16,18 +16,18 @@ def test_an_unregistered_name_is_refused_before_anything_runs(capsys):
 
 
 def test_plan_names_the_environment_and_whether_anything_fetches(capsys):
-    assert cli.main(["--jobs", "analyse", "--plan"]) == 0
-    assert capsys.readouterr().out.split() == ["environment=models", "fetches=false"]
+    assert cli.main(["--jobs", "documents", "--plan"]) == 0
+    assert capsys.readouterr().out.split() == ["environment=none", "fetches=false"]
     assert cli.main(["--jobs", "morning", "--plan"]) == 0
     assert capsys.readouterr().out.split() == ["environment=models", "fetches=true"]
-    assert cli.main(["--jobs", "rank", "--plan"]) == 0
+    assert cli.main(["--jobs", "forecast", "--plan"]) == 0
     assert capsys.readouterr().out.split() == ["environment=none", "fetches=true"]
 
 
 def test_every_job_loads_the_same_way_whether_or_not_it_declares_sources():
     """#661: the entry point does not guess a runner; on-demand Jobs are Jobs with an `act`, and nothing else differs."""
-    jobs = {j.name: j for j in cli.load(["feeds", "prices_nse", "analyse", "documents"])}
-    assert [n for n, j in jobs.items() if j.act] == ["feeds", "analyse", "documents"]
+    jobs = {j.name: j for j in cli.load(["feeds", "prices_nse", "documents"])}
+    assert [n for n, j in jobs.items() if j.act] == ["feeds", "documents"]
     assert not hasattr(cli, "split") and not hasattr(cli, "run_runtime")
 
 

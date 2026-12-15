@@ -15,8 +15,6 @@
   "secClosestP": "Not yours yet, and not a buy today: the five that come closest. Watch these.",
   "secBuy": "Buy",
   "secBuyP": "Stocks you hold or watch that our model likes most, while there is money left this month.",
-  "secTwo": "Two views",
-  "secTwoP": "Our model and our numbers disagree on these. Read both before you act.",
   "holdingsAsOf": "Holdings as of {day:day}.",
   "noHoldings": "No holdings yet: nothing has been synced from Zerodha."
 }

@@ -1,4 +1,4 @@
-// Ideas for this owner: the night's candidates less what is held, shown 20 to 30 at a time. Pure: no screen, no fetch.
+// Ideas for this owner: the night's candidates less what is held, shown 25 at a time. Pure: no screen, no fetch.
 import { describe, expect, it } from "vitest";
 import type { IdeaCandidate } from "../screens/ideas";
 import type { OwnerData } from "../screens/screens";
@@ -31,10 +31,20 @@ const owner = (held: OwnerData["held"]): OwnerData =>
   }) as OwnerData;
 
 describe("ideasFor", () => {
-  it("shows the first 30 of 40 candidates when nothing is held, best first", () => {
+  it("shows the first 25 of 40 candidates when nothing is held, best first", () => {
     const got = ideasFor(forty, owner([]));
-    expect(IDEAS_MAX).toBe(30);
-    expect(got.map((c) => c.symbol)).toEqual(forty.slice(0, 30).map((c) => c.symbol));
+    expect(IDEAS_MAX).toBe(25);
+    expect(got.map((c) => c.symbol)).toEqual(forty.slice(0, 25).map((c) => c.symbol));
+  });
+
+  it("keeps a watchlist stock in the list and marks it, joined by ISIN though the symbol was renamed", () => {
+    const watching = {
+      ...owner([]),
+      watch: [{ kind: "stock", id: "OLDNAME", isin: forty[2]?.isin }],
+    } as OwnerData;
+    const got = ideasFor(forty, watching);
+    expect(got.filter((c) => c.watched).map((c) => c.symbol)).toEqual(["S3"]);
+    expect(got.map((c) => c.symbol)).toEqual(forty.slice(0, 25).map((c) => c.symbol));
   });
 
   it("removes a held stock, by ISIN even when the symbol was renamed, and fills the list from further down", () => {
@@ -44,11 +54,11 @@ describe("ideasFor", () => {
     ];
     const got = ideasFor(forty, owner(held));
     expect(got.some((c) => c.symbol === "S2" || c.symbol === "S5")).toBe(false);
-    expect(got).toHaveLength(30);
+    expect(got).toHaveLength(25);
     expect(got.map((c) => c.symbol).slice(0, 5)).toEqual(["S1", "S3", "S4", "S6", "S7"]);
   });
 
-  it("shows 20 or more when up to 20 of the 40 are held, and never a held stock", () => {
+  it("shows 20 when 20 of the 40 are held, and never a held stock", () => {
     const held = forty.slice(0, 20).map((c) => ({ symbol: c.symbol, isin: c.isin, quantity: 1 }));
     const got = ideasFor(forty, owner(held));
     expect(got).toHaveLength(20);

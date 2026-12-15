@@ -6,14 +6,14 @@ import { writeHealth } from "./healthtable";
 it("admin overview parses, a red Job needs you, a click writes one count", async () => {
   const { app, db } = await makeApp();
   await app.request("/api/ping");
-  await writeHealth({ d1: db }, "rank", {
+  await writeHealth({ d1: db }, "forecast", {
     status: "red",
     rows: 0,
     at: "2026-11-28T09:01:00+05:30",
     detail: "boom",
   });
   const o = AdminOverview.parse(await (await app.request("/api/admin")).json());
-  expect(o.jobs.find((j) => j.job === "rank")?.status).toBe("red");
+  expect(o.jobs.find((j) => j.job === "forecast")?.status).toBe("red");
   expect(o.needs_you.some((n) => n.kind === "job")).toBe(true);
   for (let i = 0; i < 2; i++)
     await app.request("/api/usage", {

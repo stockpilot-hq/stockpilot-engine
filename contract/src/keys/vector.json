@@ -5,8 +5,6 @@
     { "key": "screen", "args": ["platform-7", "stock-22"], "expect": "screen:platform-7:stock-22" },
     { "key": "runPointer", "args": [], "expect": "pointer:run" },
     { "key": "overlay", "args": ["prices"], "expect": "pointer:overlay:prices" },
-    { "key": "analyseOverlay", "args": ["tcs"], "expect": "pointer:overlay:analyse.TCS" },
-    { "key": "analyseOverlay", "args": ["M&M"], "expect": "pointer:overlay:analyse.M-and-M" },
     { "key": "callsOverlay", "args": [], "expect": "pointer:overlay:calls" },
     {
       "key": "newsMonthOverlay",

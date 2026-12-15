@@ -2,16 +2,6 @@
 import { z } from "zod";
 import { type CallChange, Verdict } from "../calls/calls";
 import { IsoDate } from "../core/time";
-import { ModelCall } from "./stock-sections";
-
-/** The model's read as a list row carries it: its word and chance, the day it was read and the "two views" mark. */
-export const ListModelView = z.object({
-  on: IsoDate,
-  call: ModelCall,
-  chance_pct: z.number().int().min(0).max(100),
-  two_views: z.boolean(),
-});
-export type ListModelView = z.infer<typeof ListModelView>;
 
 /** The prices at which a call's view moves up or down one step (`StockCall.up_at`, `down_at`), as list rows carry them so the browser can
  *  mark a stock whose live price has crossed one (#450). Null when the call has no such level; absent on an older screen. */
@@ -49,8 +39,6 @@ export const StockListRow = z.object({
     })
     .nullable()
     .optional(),
-  /** The model's newest read (#459), null or absent when it has read none. */
-  model_view: ListModelView.nullable().optional(),
 });
 export type StockListRow = z.infer<typeof StockListRow>;
 

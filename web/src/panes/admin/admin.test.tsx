@@ -26,7 +26,12 @@ const overview = {
   at: "2026-11-28T09:00:00+05:30",
   needs_you: [{ id: "n1", text: "Kite login", kind: "dependency" }],
   jobs: [
-    job("rank", { status: "red", rows: 0, at: "2026-11-28T08:20:00+05:30", detail: "no prices" }),
+    job("forecast", {
+      status: "red",
+      rows: 0,
+      at: "2026-11-28T08:20:00+05:30",
+      detail: "no prices",
+    }),
     job("prices_nse", { status: "ok", rows: 1200, at: "2026-11-28T08:10:00+05:30" }),
     job("master"),
   ],
@@ -105,7 +110,7 @@ it("shows exactly the registry's Jobs with their last summary", async () => {
 it("Try again dispatches the Job and the card shows it as requested", async () => {
   let asked = false;
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === "/api/admin/jobs/rank/retry") {
+    if (url === "/api/admin/jobs/forecast/retry") {
       asked = true;
       return Response.json({ ok: true });
     }
@@ -113,7 +118,7 @@ it("Try again dispatches the Job and the card shows it as requested", async () =
       return Response.json({
         ...overview,
         jobs: overview.jobs.map((j) =>
-          j.job === "rank" && asked ? { ...j, requested_at: "2026-11-28T09:01:00+05:30" } : j,
+          j.job === "forecast" && asked ? { ...j, requested_at: "2026-11-28T09:01:00+05:30" } : j,
         ),
       });
     return Response.json({ ok: true, init });
@@ -123,7 +128,7 @@ it("Try again dispatches the Job and the card shows it as requested", async () =
   fireEvent.click(within(rank as HTMLElement).getByRole("button", { name: "Try again" }));
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/admin/jobs/rank/retry",
+      "/api/admin/jobs/forecast/retry",
       expect.objectContaining({ method: "POST" }),
     ),
   );
@@ -194,7 +199,7 @@ const adminServer = (jobs: unknown[]) =>
   );
 
 it("Admin shows Jobs and Limits, with no feedback chips or board and no feedback read", async () => {
-  const fetchMock = adminServer([job("rank")]);
+  const fetchMock = adminServer([job("forecast")]);
   await mount(fetchMock);
   await screen.findByTestId("admin-job");
   expect(screen.queryByText("Asks being worked on")).toBeNull();
@@ -211,7 +216,7 @@ it("lists a newer failure above an older one", async () => {
     job(name, { status: "red", rows: null, at, detail: "x" });
   await mount(
     adminServer([
-      red("rank", "2026-11-26T08:20:00+05:30"),
+      red("forecast", "2026-11-26T08:20:00+05:30"),
       red("master", "2026-11-28T08:20:00+05:30"),
       job("prices_nse", { status: "ok", rows: 1, at: "2026-11-29T08:10:00+05:30" }),
     ]),
@@ -332,7 +337,7 @@ it("an unchanged run says no change, a run with rows says how many", async () =>
   await mount(
     adminServer([
       job("indices", { status: "ok", rows: 0, at: "2026-11-28T08:10:00+05:30" }),
-      job("rank", { status: "ok", rows: 1, at: "2026-11-28T08:10:00+05:30" }),
+      job("forecast", { status: "ok", rows: 1, at: "2026-11-28T08:10:00+05:30" }),
     ]),
   );
   const [a, b] = await screen.findAllByTestId("admin-job");
@@ -346,7 +351,11 @@ it("an unchanged run says no change, a run with rows says how many", async () =>
 it("a failure is one plain sentence and the raw error sits behind a details fold", async () => {
   await mount(
     adminServer([
-      job("rank", { status: "red", at: "2026-11-28T08:20:00+05:30", detail: "KeyError: 'close'" }),
+      job("forecast", {
+        status: "red",
+        at: "2026-11-28T08:20:00+05:30",
+        detail: "KeyError: 'close'",
+      }),
     ]),
   );
   const card = await screen.findByTestId("admin-job");
@@ -363,8 +372,8 @@ it("a Job that never ran says what starts it and when", async () => {
   await mount(
     adminServer([
       job("fundamentals", { group: "weekly" }),
-      job("rank", { group: "morning" }),
-      job("analyse", { group: "on_demand" }),
+      job("forecast", { group: "morning" }),
+      job("documents", { group: "on_demand" }),
       job("quotes", { group: "quotes" }),
       job("results", { group: "results" }),
     ]),

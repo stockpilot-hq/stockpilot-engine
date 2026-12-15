@@ -2,7 +2,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  analyseOverlayName,
   CALLS_OVERLAY,
   isPointerKey,
   isScreenKey,
@@ -20,7 +19,6 @@ const make: Record<string, (a: string, b: string) => string> = {
   screen: (run, name) => screenKey(run, name),
   runPointer: () => RUN_POINTER_KEY,
   overlay: (name) => overlayPointerKey(name),
-  analyseOverlay: (symbol) => overlayPointerKey(analyseOverlayName(symbol)),
   callsOverlay: () => overlayPointerKey(CALLS_OVERLAY),
   newsMonthOverlay: (month) => overlayPointerKey(newsMonthOverlayName(month)),
   newsDaysOverlay: () => overlayPointerKey(NEWS_DAYS_OVERLAY),
@@ -40,7 +38,7 @@ describe("key formats", () => {
     expect(isScreenKey("screen:r1")).toBe(false);
     expect(isScreenKey("screen:../x:market")).toBe(false);
     expect(isPointerKey("pointer:run")).toBe(true);
-    expect(isPointerKey("pointer:overlay:analyse.M-and-M")).toBe(true);
+    expect(isPointerKey("pointer:overlay:news.2026-12")).toBe(true);
     expect(isPointerKey("pointer:overlay:a/b")).toBe(false);
     expect(isPointerKey("pointer:other")).toBe(false);
   });

@@ -1,7 +1,4 @@
-// What is left of the old formatters: the day move (a price helper, until the Live price hook absorbs it) and feed text. Numbers, days and times are written by `t` (words/t.ts).
-/** A price and the one before it as the day's move in percent; null when either is missing. */
-export const dayMove = (price: number | null, prev: number | null): number | null =>
-  price === null || prev === null || prev <= 0 ? null : (price / prev - 1) * 100;
+// What is left of the old formatters: feed text. Numbers, days and times are written by `t` (words/t.ts).
 const ENTITIES: Record<string, string> = {
   amp: "&",
   lt: "<",

@@ -19,7 +19,7 @@ export const STOCK_SECTIONS = [
   "filings",
   "promoters",
   "valuation",
-  "view",
+  "reasons",
 ] as const;
 
 /** `stock.head`: who the stock is, its last two closes and the share of the day's volume taken for delivery (percent; null
@@ -49,9 +49,10 @@ export type StockShardHead = z.infer<typeof StockShardHead>;
 export const StockChart = ChartResponse.extend({ as_of: IsoDate });
 export type StockChart = z.infer<typeof StockChart>;
 
-/** `stock.call`: the mechanical forecast of one stock (the stock_call Job): the verdict with its chance and price range for the
- * horizon, the two levels (the range's edges), the walk-forward cases behind the base rate, and the reasons in both languages.
- * A stock the history is too thin for says "No view yet" with no chance and no range. */
+/** `stock.call`: the Forecast of one stock (the forecast Job): the verdict with its chance for the horizon, the out-of-sample cases behind the
+ * base rate, the reasons in both languages, and the score with each counting family's share of it and the facts behind them. The price range and
+ * the levels are null: the Forecast says no price. A stock the history is too thin for says "No view yet" with no chance; one traded under the
+ * liquidity floor also has `thin` ("Too thinly traded to forecast"). */
 export const StockCall = z.object({
   as_of: IsoDate,
   symbol: z.string().min(1),
@@ -73,6 +74,13 @@ export const StockCall = z.object({
   sentences: z.array(
     z.object({ key: z.string().min(1), en: z.string().min(1), bn: z.string().min(1) }),
   ),
+  /** The score from 0 to 1 the chance comes from; null with no view. */
+  score: z.number().min(0).max(1).nullable().optional(),
+  /** Traded under the liquidity floor: no score, no chance. */
+  thin: z.boolean().optional(),
+  /** Each counting family's share of the score (they add up to it), and the numbers behind the families. */
+  contributions: z.record(z.string(), z.number()).optional(),
+  facts: z.record(z.string(), z.number().nullable()).optional(),
 });
 export type StockCall = z.infer<typeof StockCall>;
 
@@ -81,31 +89,16 @@ export type StockCall = z.infer<typeof StockCall>;
 export const StockShardCall = StockCall.omit({ as_of: true, verdict: true, chance: true });
 export type StockShardCall = z.infer<typeof StockShardCall>;
 
-/** The model's word on a stock, in the same three words Analyse uses: the mechanical verdicts read as one of them (ADR 0028). */
-const MODEL_CALLS = ["buy", "watch", "avoid"] as const;
-export const ModelCall = z.enum(MODEL_CALLS);
-export type ModelCall = z.infer<typeof ModelCall>;
-
-/** `stock.view` (the model_read Job, ADR 0028): the model's newest read of the stock, dated by `as_of` (a stock with no trigger keeps its
- *  last read), beside the mechanical `call`. `two_views` is true when the model's word is not the mechanical verdict's word and the read is
- *  recent; it raises the stock on Today. The view never moves rank, the calls or Ideas. */
+/** `stock.reasons` (the model_read Job, ADR 0032): the model's newest reasons for the Forecast, dated by `as_of` (a stock with no trigger keeps its
+ *  last reasons), in both languages. Every number in them is a number in the call's facts. The model has no call or chance of its own. */
 const Said = z.object({ text_en: z.string().min(1), text_bn: z.string().min(1) });
-export const StockModelView = z.object({
+export const StockReasons = z.object({
   as_of: IsoDate,
   symbol: z.string().min(1),
-  call: ModelCall,
-  chance_pct: z.number().int().min(0).max(100),
-  /** What the mechanical call said when the model read it, in the same words. */
-  code_call: ModelCall,
-  code_chance_pct: z.number().int().min(0).max(100),
-  summary_en: z.string().min(1),
-  summary_bn: z.string().min(1),
-  reasons: z.array(Said),
-  risks: z.array(Said),
-  two_views: z.boolean(),
+  reasons: z.array(Said).min(1).max(3),
   model: z.string().min(1),
 });
-export type StockModelView = z.infer<typeof StockModelView>;
+export type StockReasons = z.infer<typeof StockReasons>;
 
 /** `stock.news`: the newest 40 stories of the last 180 days that name this stock (older ones are in the news archive, by day), newest first. `as_of` is the price day the Part
  *  joins (every stock Part of a run shares it); each story carries its own time. */

@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None, *, remote=None) -> int:
     if not a.leg:
         print(timing_line(a.scheduled, started_at))
     print(render(reports))
-    if sink is not None and any(r.name == "stock_call" and r.ok for r in reports):  # the answer has content: the day's calls by verdict
+    if sink is not None and any(r.name == "forecast" and r.ok for r in reports):  # the answer has content: the day's calls by verdict
         counts = content_check.verdict_counts(current_screens(store))
         print("verdicts: " + ", ".join(f"{k} {n}" for k, n in sorted(counts.items())))
     if not a.leg:  # the usage is measured, dry or not: KV writes the run made, model calls it made, minutes it took

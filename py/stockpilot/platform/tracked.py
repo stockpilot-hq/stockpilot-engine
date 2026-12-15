@@ -1,5 +1,5 @@
 """The stocks the owners hold or watch, from the Worker's signed read (`GET /api/ingest/tracked`): the shared seam of the Jobs that treat them
-apart (`model_read` reads each daily, `recompute` calls each again when it moves). Symbols and ISINs only; no account, quantity or price leaves the Worker."""
+apart (`model_read` reads each daily). Symbols and ISINs only; no account, quantity or price leaves the Worker."""
 import os
 
 from stockpilot.io import Door, JobClient

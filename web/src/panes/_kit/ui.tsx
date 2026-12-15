@@ -1,8 +1,7 @@
 // Shared v3 pieces: the stock row, the meter, the section heading, the segmented switch.
 import { chipKey } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useState } from "react";
-import { dayMove } from "../../format";
-import type { Crossing } from "../../panekit";
+import { type Crossing, dayMove } from "../../panekit";
 import { keyOf, useT, v } from "../../words";
 import { changeSeen } from "./changed";
 import "./row.css";

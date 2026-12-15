@@ -29,16 +29,13 @@ def test_news_briefs_get_one_judgement_per_item_for_each_named_stock(monkeypatch
 
 def test_other_briefs_get_a_fixed_non_call_answer_so_the_code_only_call_stands(monkeypatch):
     monkeypatch.setenv("STOCKPILOT_FAKE_MODEL", "1")
-    assert run_claude("Analyse ACME", "haiku", run=boom) == "FAKE MODEL: no answer"
+    assert run_claude("Some other brief", "haiku", run=boom) == "FAKE MODEL: no answer"
 
 
-def test_an_analyse_brief_gets_a_valid_bilingual_answer_that_keeps_the_codes_call(monkeypatch):
-    from stockpilot.model import answer as A
-    from stockpilot.model.brief import build, render
+def test_a_reasons_brief_gets_a_valid_bilingual_answer_that_cites_no_number(monkeypatch):
+    from stockpilot.model import reasons
 
     monkeypatch.setenv("STOCKPILOT_FAKE_MODEL", "1")
-    brief = build("ABC", "2026-12-03", history=[{"date": f"d{i}", "close": 100 + i} for i in range(80)], news=[],
-                  call={"verdict": "Buy", "chance": 0.62, "sentences": []}, name="Abc Ltd")
-    verdict = A.verify(run_claude(render(brief, load("analyse")), "haiku", run=boom), brief)
+    brief = reasons.build("ABC", "2026-12-03", name="Abc Ltd", sector="Metals", call={"verdict": "Buy", "chance": 0.62, "facts": {"m12": 31.4}})
+    verdict = reasons.verify(run_claude(reasons.render(brief, load("reasons")), "haiku", run=boom), brief)
     assert verdict.ok, verdict.reasons
-    assert verdict.form["call"] == "buy" and verdict.form["chance_pct"] == 62

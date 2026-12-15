@@ -14,7 +14,7 @@ import {
   StockChart,
 } from "../../charts/StockChart";
 import { callFromCall, type Ohlc, withLatestClose } from "../../charts/series";
-import { Bannered, usePrices, useRoute } from "../../panekit";
+import { Bannered, useLivePrice, useRoute } from "../../panekit";
 import { type T, useT, v } from "../../words";
 import { type YearView, yearView } from "./figures";
 import { noForecastReason } from "./noForecast";
@@ -88,11 +88,10 @@ function ChartBody({
   whyNoForecast: string;
 }) {
   const tr = useRoute<TradesResponse>(screenRoutes.stockTrades).data;
-  const prices = usePrices();
-  const latest = prices?.prices[symbol];
+  const live = useLivePrice(symbol);
   const bars = useMemo(
-    () => (prices && latest ? withLatestClose(screenBars, prices.as_of, latest.close) : screenBars),
-    [screenBars, prices, latest],
+    () => (live ? withLatestClose(screenBars, live.asOf, live.price) : screenBars),
+    [screenBars, live],
   );
   const last = bars[bars.length - 1];
   // The cone is the call's own three-month range, the body "Our view" reads: it draws whenever a call has one.

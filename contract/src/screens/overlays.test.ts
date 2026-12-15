@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { analyseOverlayName, NEWS_DAYS_OVERLAY, newsMonthOverlayName } from "../keys/keys";
+import { NEWS_DAYS_OVERLAY, newsMonthOverlayName } from "../keys/keys";
 import {
-  AnalyseOverlay,
   NewsDay,
   NewsDays,
   NewsMonth,
@@ -10,16 +9,10 @@ import {
   PricesOverlay,
 } from "./screens";
 
-// The expected names are what the Python Job writes (`analyse_overlay_name`): the Job and the client must agree.
 describe("overlays", () => {
-  it("names a stock's Analyse overlay as a store token", () => {
-    expect(analyseOverlayName("tcs")).toBe("analyse.TCS");
-    expect(analyseOverlayName("M&M")).toBe("analyse.M-and-M");
-  });
-
   it("reads an overlay at its own pointer path", () => {
     expect(overlayPath(PRICES_OVERLAY)).toBe("/api/pointer/overlay/prices");
-    expect(overlayPath(analyseOverlayName("M&M"))).toBe("/api/pointer/overlay/analyse.M-and-M");
+    expect(overlayPath(newsMonthOverlayName("2026-12"))).toBe("/api/pointer/overlay/news.2026-12");
   });
 
   it("checks the shapes the Jobs write", () => {
@@ -30,21 +23,6 @@ describe("overlays", () => {
     const live = { ...prices, at: "2026-12-03T11:45:00+05:30" };
     expect(PricesOverlay.parse(live)).toEqual(live);
     expect(() => PricesOverlay.parse({ ...prices, at: "yesterday" })).toThrow();
-    const call = {
-      symbol: "AAA",
-      day: "2026-12-04",
-      call: "buy",
-      chance_pct: 60,
-      source: "code",
-      summary_en: null,
-      summary_bn: null,
-      reasons: [],
-      risks: [],
-      model: null,
-      note: null,
-      stored_at: "2026-12-04 10:00",
-    };
-    expect(AnalyseOverlay.parse(call).day).toBe("2026-12-04");
   });
 
   it("reads the news archive at one overlay for the days and one for each month", () => {

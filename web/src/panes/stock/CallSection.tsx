@@ -1,9 +1,13 @@
 // Our mechanical call on one stock: verdict, chance, expected range, reasons and levels.
-import { type StockCall, type StockEntry, shownCall } from "@stockpilot/contract";
+import {
+  type StockCall,
+  type StockEntry,
+  type StockReasons,
+  shownCall,
+} from "@stockpilot/contract";
 import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { type T, useT, v } from "../../words";
-import { ModelBody, TwoViewsMark } from "./ModelView";
 import { noForecastReason } from "./noForecast";
 import { Section, Titled } from "./Section";
 import { useShownCall } from "./useShownCall";
@@ -69,8 +73,27 @@ function CallBody({ c }: { c: StockCall }) {
   );
 }
 
+/** The model's reasons for the call, dated: each one says why in plain words, and every number in it is one of the call's facts. They explain
+ * the call; they never say a call of their own. */
+function ReasonsBody({ r }: { r: StockReasons }) {
+  const t = useT();
+  const lang = getLang();
+  return (
+    <div className="sk-reasons" data-testid="stock-reasons">
+      <h3 className="sk-reasons-h">{t("stock.reasons.title")}</h3>
+      <ul className="k-ul">
+        {r.reasons.map((x) => (
+          <li key={x.text_en}>{lang === "bn" ? x.text_bn : x.text_en}</li>
+        ))}
+      </ul>
+      <p className="note">{t("stock.reasons.on", { day: v.day(r.as_of) })}</p>
+    </div>
+  );
+}
+
 /** Why a stock has no view: the call's own first sentence, else the reason the data gives (`noForecastReason`). */
 export function noViewReason(e: StockEntry | undefined, t: T): string {
+  if (e?.call?.thin) return t("stock.nv.thin");
   const said = e?.call?.sentences[0];
   return said ? said[getLang()] || said.en : noForecastReason(e, t);
 }
@@ -80,8 +103,8 @@ function NoView({ e }: { e: StockEntry | undefined }) {
   const t = useT();
   return (
     <div className="sk-noview" data-testid="stock-noview">
-      <b>{t("stock.nv.title")}</b>
-      <p>{noViewReason(e, t)}</p>
+      <b>{t(e?.call?.thin ? "stock.nv.thin" : "stock.nv.title")}</b>
+      {e?.call?.thin ? null : <p>{noViewReason(e, t)}</p>}
     </div>
   );
 }
@@ -101,20 +124,10 @@ export function CallSection({ symbol }: { symbol: string }) {
         >
           {(e) =>
             e?.call && shownCall({ verdict: e.call.verdict }).hasView ? (
-              e.view ? (
-                <>
-                  <TwoViewsMark call={e.call} view={e.view} />
-                  <div className="mv-cols">
-                    <div className="mv-numbers">
-                      <h3 className="mv-h">{t("stock.mv.numbers")}</h3>
-                      <CallBody c={e.call} />
-                    </div>
-                    <ModelBody view={e.view} />
-                  </div>
-                </>
-              ) : (
+              <>
                 <CallBody c={e.call} />
-              )
+                {e.reasons ? <ReasonsBody r={e.reasons} /> : null}
+              </>
             ) : (
               <NoView e={e} />
             )

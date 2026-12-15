@@ -65,16 +65,19 @@ def test_a_dry_run_writes_nothing_to_releases_or_the_door_and_prints_its_usage(r
 
 
 def test_the_run_summary_counts_the_verdicts_by_kind(remote, tmp_path, monkeypatch, capsys):
-    from stockpilot.analysis import method, stock_calls
+    from conftest import write_fit
 
-    monkeypatch.setattr(stock_calls, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
-    dry(remote, tmp_path, monkeypatch, jobs="stock_chart,stock_call")
+    from stockpilot.jobs import forecast
+
+    write_fit(tmp_path / "fit.json")
+    monkeypatch.setattr(forecast, "FIT", tmp_path / "fit.json")
+    dry(remote, tmp_path, monkeypatch, jobs="stock_chart,forecast")
     [line] = [x for x in capsys.readouterr().out.splitlines() if x.startswith("verdicts: ")]
     counts = dict(part.rsplit(" ", 1) for part in line.removeprefix("verdicts: ").split(", "))
-    assert sum(int(n) for n in counts.values()) == 30 and set(counts) <= {"Buy", "Watch", "Hold", "Weak", "Sell", "No view yet"} and "No view yet" not in counts
+    assert sum(int(n) for n in counts.values()) == 30 and set(counts) <= {"Buy", "Watch", "Hold", "Weak", "Sell", "No view yet"}
 
 
-def test_a_run_without_stock_call_prints_no_verdict_line(remote, tmp_path, monkeypatch, capsys):
+def test_a_run_without_forecast_prints_no_verdict_line(remote, tmp_path, monkeypatch, capsys):
     dry(remote, tmp_path, monkeypatch)
     assert "verdicts: " not in capsys.readouterr().out
 

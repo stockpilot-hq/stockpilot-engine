@@ -126,7 +126,7 @@ def test_every_label_a_job_hands_to_rows_or_fail_names_a_known_source():
 
 
 @pytest.mark.parametrize("job,threshold", [("prices_nse", 0.95), ("quotes", 0.90), ("results", 0.80), ("events", 0.80), ("shareholding", 0.80), ("surveillance", 0.80),
-                                           ("corporate_actions", 0.80), ("feeds", None), ("master", 1.0), ("indices", 1.0), ("rank", None)])
+                                           ("corporate_actions", 0.80), ("feeds", None), ("master", 1.0), ("indices", 1.0), ("forecast", None)])
 def test_the_registry_declares_each_jobs_threshold(job, threshold):
     assert registry.entries()[job].coverage == threshold
 

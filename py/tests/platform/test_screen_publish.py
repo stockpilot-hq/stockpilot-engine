@@ -110,15 +110,8 @@ def test_publish_overlay_writes_one_key():
     from stockpilot.platform.screens import publish_overlay
 
     store = Store()
-    publish_overlay(store, "analyse.ABC", {"day": "2026-12-04"})
-    assert store.keys() == ["pointer:overlay:analyse.ABC"]
-
-
-def test_analyse_overlay_name_spells_an_ampersand_as_a_token():
-    from stockpilot.platform.screens import analyse_overlay_name
-
-    assert analyse_overlay_name("m&m") == "analyse.M-and-M"
-    assert analyse_overlay_name("TCS") == "analyse.TCS"
+    publish_overlay(store, "news.2026-12", {"day": "2026-12-04"})
+    assert store.keys() == ["pointer:overlay:news.2026-12"]
 
 
 def test_a_run_lays_the_latest_price_of_every_stock_in_the_prices_overlay(tmp_path):

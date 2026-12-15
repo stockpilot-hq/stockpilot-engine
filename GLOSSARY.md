@@ -36,7 +36,7 @@ _Avoid_: filter, scan
 
 **Candidate**:
 A stock the screen ranks high enough to go to judgement.
-_Avoid_: pick, idea
+_Avoid_: pick
 
 **Near miss**:
 A candidate that judgement did not turn into a call, shown with the reason and what would change it.
@@ -75,20 +75,20 @@ _Avoid_: agent, LLM, bot
 A dated, logged recommendation on one stock or fund: buy, add, hold, trim, sell or switch, with probability, levels and reasons.
 _Avoid_: signal, prediction, tip
 
-**Model view**:
-The model's own dated read of one stock, written when a trigger picks it (a verdict changed, a level crossed, a large story, new results or a filing, about to enter Ideas) under a daily cap, in `model_views`. Shown beside the mechanical call, scored apart, never moves rank or Ideas (ADR 0028).
-_Avoid_: AI call, analyst call
-
-**Two views**:
-The mark on a stock whose newest Model view (read within 10 days) says a different word (buy, watch, avoid) from the one today's mechanical verdict reads as. It raises the stock on Today as its own group, or above the other calls of its group when it is already a call, and never changes the headline. The pane and the lists show both views side by side, each dated. The scorecard keeps the two apart (`call_scores`; a model view's id is `model:<symbol>:<day>`).
-_Avoid_: disagreement flag, conflict
+**Reasons**:
+The short English and Bengali sentences the model writes for the **Forecast** of one stock, from its score and facts, in `model_reasons`. Every number in them must be a number in the facts; an answer citing another is rejected. The model has no call or chance of its own (ADR 0032). What the model said before that stays in `model_views` as a record.
+_Avoid_: AI call, analyst call, model view
 
 **Horizon**:
 The period a call is judged over; positional, one to six months.
 
 **Track record**:
-Every scored call and the system's hit rate and calibration. The owners see it; judgement never does.
+Every scored call with its hit share, its average excess over the Nifty 50 TRI and its reliability table (the chance told against how often it happened), shown on the record screen from the **Live scorer**'s real scores. A result is called "too early" under 30 scored calls and "a lean" under 100. The owners see it; judgement never does.
 _Avoid_: performance, history
+
+**Live scorer**:
+The Job that, once a call's window ends (3 months, and 1 month), writes its score once: hit (the stock's total return beat the Nifty 50 TRI's), excess return over the TRI, and Brier against the base rate for the window the chance was told for. Exactly one score per call and window, none twice on a rerun. Scores are records kept in the calls history (`call_scores`, ADR 0024), never wiped when derived data is rebuilt. The TRI is `data/nifty50_tri.csv`, carried past its last day from `index_levels`.
+_Avoid_: backtest, scoring run
 
 **Job**:
 One unit of work with a kind, a subject when it has one, and a result summary, run by the one platform runner whether it fetches sources (a table Job), builds screens (a derived view) or acts on demand (Analyse, Documents, Feeds). Every button and scheduled task is a Job; its health report tells Admin how it ended. A Job stopped by its time box is reported failed and can then write nothing: no watermark, no table, no screen. Replaces the v1 Request queue.
@@ -146,7 +146,7 @@ The mix across asset classes and market caps the owners approved, against which 
 One execution of a scheduled job, archived with its brief, calls and dashboard.
 
 **Job start**:
-A button press (Analyse, Refresh) or an Admin Try again makes the Worker dispatch the `run.yml` workflow with the Job's name and subject (`api/src/dispatch.ts`). There is no run queue, key or lock in the database (gone, v4.1 #451): a second press starts a second run, and the workflow's own concurrency group runs them one at a time. How a run ended reaches Admin through the Job's health report.
+A button press (Refresh) or an Admin Try again makes the Worker dispatch the `run.yml` workflow with the Job's name and subject (`api/src/dispatch.ts`). There is no run queue, key or lock in the database (gone, v4.1 #451): a second press starts a second run, and the workflow's own concurrency group runs them one at a time. How a run ended reaches Admin through the Job's health report.
 _Avoid_: queue, run key, job_runs, Job runtime, runtime Job
 
 **Door**:
@@ -175,12 +175,8 @@ Running a Job again: dispatch `run.yml` for it (Admin's Try again, or by hand). 
 The stocks the owners hold (the newest snapshot of each source) or watch, read through the Worker's signed `/api/ingest/tracked` (`platform/tracked.py`; symbols and ISINs only, no account, quantity or price). A Job that knows them keeps them out of every public record and log: the summary counts, never names. Unknown in a dry run or a local run.
 _Avoid_: portfolio stocks, owned stocks
 
-**Recompute**:
-The call of a Tracked stock made again in market hours when something moved since its last forecast: its price 2%, a story or filing tagged to it, its sector 2% or the Nifty 1.5% further than at its last recompute (`recompute` Job, `jobs/recompute/triggers.py`; at most 25 stocks a run). It runs the partial `stock_call` at the live price and writes the day's results as one **Overlay call**. A stock with no view keeps the morning's call.
-_Avoid_: live call, intraday call, refresh (that is the News refresh)
-
 **Overlay call**:
-The `calls` Overlay: every call recomputed on the day, keyed by stock symbol, each as the stock pane reads `stock.call`, with `at`, the time of the quote. One KV write a run, whatever the number of stocks; the pane lays its stock's entry over its shard's call without a reload.
+The `calls` Overlay: every call recomputed on the day, keyed by stock symbol (no Job writes it since the Forecast replaced `recompute`; the readers stay until the next cleanup), each as the stock pane reads `stock.call`, with `at`, the time of the quote. One KV write a run, whatever the number of stocks; the pane lays its stock's entry over its shard's call without a reload.
 _Avoid_: live call
 
 **Content check**:
@@ -259,6 +255,14 @@ _Avoid_: pane query, fetch hook
 The one in-process module (`py/stockpilot/platform/price_reader.py`) that works out a stock's price on a day from the `prices_raw` **Model table**, with two answers: daily bars over a window, and the latest close with the previous close. Its rules: the best series wins, one row per stock per day; an empty exchange previous close is the previous trading day's close; it sizes its own read window. SME and BSE-only stocks are priced like any other.
 _Avoid_: price helper, quote service
 
+**Forecast**:
+The one code-driven score for every stock that clears the liquidity floor (`py/stockpilot/forecast/__init__.py`): the universe on a date and the model tables in (through the **Stock panel**), one row per stock out with its score, verdict, chance, each **Factor family**'s contribution and the facts behind them. Its chance is the score's percentile through a ten-bin calibration fitted only on out-of-sample predictions, and that reliability table is published; the verdict word keeps today's lines on the chance. A stock below the floor has no score, chance or view ("Too thinly traded to forecast"). It replaced the rank and `stock_call` when its **Replay** was not lower than the rank's on the main measure (ADR 0032); the `forecast` Job publishes it (`py/stockpilot/jobs/forecast/__init__.py`) from the families that count and the calibration in `data/forecast_fit.json`, which `python -m stockpilot.forecast --write-fit` writes from **Real local history**. Its verdict and chance go in the every-stock bundle, its score, contributions and facts in the stock shard.
+_Avoid_: prediction, model call
+
+**Ideas**:
+The **Forecast**'s top 25 stocks the owner does not hold, best first, each with one plain sentence. SME-board and surveillance-listed stocks are never Ideas; a watchlist stock may be, marked. The Forecast Job publishes the top candidates for everyone (`tradeable` in `py/stockpilot/jobs/forecast/__init__.py`), because public Jobs never see holdings; the browser takes the held ones out and shows the first 25 left (`ideasFor`).
+_Avoid_: picks, worth following
+
 **Replay**:
 The one past-data test (`py/stockpilot/replay/__init__.py`): a forecast configuration and a date range in, the measure out, over **Real local history**. Each day's universe is built from that day's prices, so a stock that later delists stays in it and is booked to its last price; returns are total return on both sides (dividends added back, the index side the Nifty 50 TRI); a stock locked at its circuit limit (high = low = close, a move of 1.9% or more) takes no fill that day; a read of a revisable table sees only what was filed by the day. Windows are expanding walk-forward by year with a 63-day purge and a 5-day embargo before each test year. The measure, by year: the top 25's mean excess return over the TRI at 63 trading days (main) and 21 (shown), hit share, rank IC, ten reliability bins, turnover, and the share of stocks with no known sector (Unclassified, taken against the whole market).
 _Avoid_: backtest, simulation
@@ -284,7 +288,7 @@ The port that holds built Screen payloads by a key that includes the run, so a s
 _Avoid_: cache, CDN
 
 **Overlay**:
-A small bundle of fast-changing data (latest prices, latest events, Analyse results) with its own pointer, which the client lays over a screen (ADR 0023).
+A small bundle of fast-changing data (latest prices, latest events) with its own pointer, which the client lays over a screen (ADR 0023).
 _Avoid_: live layer, patch
 
 **Stock ref**:
@@ -338,9 +342,9 @@ _Avoid_: segment, platform, exchange (the exchange a price came from is its own 
 The merge rule of the prices Job (ADR 0024): NSE's row wins for a stock and day both exchanges priced, and BSE's row stays only when NSE has none for that day (the same ISIN, or the stock's NSE symbol, which survives a face-value split's new ISIN). Every price row carries its `exchange`. A BSE-only stock is priced from BSE alone.
 _Avoid_: fallback price, second source
 
-**Family**:
-One of nine groups of related methods (for example momentum or quality). Families vote equally in the rank (ADR 0016).
-_Avoid_: factor group, bucket
+**Factor family**:
+A group of related methods that turns stocks and a date into a score per stock, plus the facts behind it, reading only what was known on that date. Each score is a percentile inside the stock's own sector; the **Forecast** is their equal-weighted mean over the families that count. A family counts only after its past-data test passed (the **Replay**); an untested or failing one goes to the **Shadow rank** with its scores kept. Today's six (momentum, low volatility, near high, sector leader, sector tide, market mood) are in `py/stockpilot/forecast/families.py`.
+_Avoid_: family, factor group, bucket
 
 **Shadow rank**:
 A rank from methods that lack evidence grade. Run and scored, never counted in the real rank (ADR 0016).
@@ -363,11 +367,15 @@ The 15-minute run of the `events` and `news_tag` Jobs in market hours (`news.yml
 _Avoid_: news tick, news poll
 
 **Live prices**:
-The 15-minute run of the `quotes` Job in market hours (`quotes.yml`, 09:35 to 15:20 IST, weekdays). It asks Yahoo for a delayed quote of every listed NSE stock (20 a call, one call a second) and writes the `prices` Overlay, with `at` (the time of the newest quote), through the signed door when a quote changed. A row or pane shows a quote only while it is fresh (`QUOTE_FRESH_MINUTES`, 40) and labels it "about 15 minutes delayed" with its time; a stale quote is dropped and the screen shows the last close with its date. A list page says delayed only when a row shows a live quote. If Yahoo throttles the sweep the run keeps the quotes it got and its summary says how many were skipped; if no quote comes back the run fails and writes nothing, so the last good quotes stay and age out the same way. BSE-only stocks are not quoted.
+The 15-minute run of the `quotes` Job in market hours (`quotes.yml`, 09:35 to 15:20 IST, weekdays). It asks Yahoo for a delayed quote of every listed NSE stock (20 a call, one call a second) and writes the `prices` Overlay, with `at` (the time of the newest quote), through the signed door when a quote changed. A screen shows a quote only through **Live price**, which drops it once it is stale (`QUOTE_FRESH_MINUTES`, 40) and shows the last close with its date. A list page says delayed only when a row shows a live quote. If Yahoo throttles the sweep the run keeps the quotes it got and its summary says how many were skipped; if no quote comes back the run fails and writes nothing, so the last good quotes stay and age out the same way. BSE-only stocks are not quoted.
 _Avoid_: tick, price poll, real-time prices
 
+**Live price**:
+The price a stock shows, and whether it is live: one decision for every screen (`useLivePrice` for a stock, `useLiveRows` for a list, in `web/src/panekit/livePrice.ts`). It starts from the every-stock bundle's close, call and chance, lays the `prices` Overlay over the close while the quote is fresh and a call recomputed today (the `calls` Overlay) over the call, and returns the price, the day move, the day or live time it is of (labelled "about 15 minutes delayed" with its time when live) and the Crossing mark. The stock head, numbers and chart, every list row and every News card read it, so one stock shows one price at one moment; it is the only reader of the `prices` Overlay.
+_Avoid_: quote field, price now
+
 **Crossing mark**:
-The yellow dot, with "Now above/below ₹X: our view moves up/down", on a stock whose live quote has reached the call's `up_at` or `down_at` (the price at which the verdict moves one step). The browser decides it (`crossing` in `web/src/panekit/crossing.ts`) from the prices Overlay and the levels the row or the stock's call carries; a close never marks, only a live quote. Ideas rows have no call, so no levels. Not a Change feed entry: nothing is stored.
+The yellow dot, with "Now above/below ₹X: our view moves up/down", on a stock whose live quote has reached the call's `up_at` or `down_at` (the price at which the verdict moves one step). **Live price** decides it, from the live quote and the levels the row or the stock's call carries (the recomputed call's where the calls Overlay holds one); a close never marks, only a live quote. Ideas rows have no call, so no levels. Not a Change feed entry: nothing is stored.
 _Avoid_: alert, breakout flag
 
 **Neighbour**:
@@ -375,7 +383,7 @@ A stock linked to another by the same industry, by prices that move together, or
 _Avoid_: peer, comp
 
 **Scorecard**:
-The dated results of every call and prediction against what happened; the only basis for changing weights or letting the LLM move rank (ADR 0015, 0016).
+The reader of the calls history that gives every past call, newest first, with the scores the **Live scorer** has written for it (one per window that has ended). The dated results of every call and prediction against what happened; the only basis for changing weights or letting the LLM move rank (ADR 0015, 0016).
 _Avoid_: backtest, leaderboard
 
 ## Funds

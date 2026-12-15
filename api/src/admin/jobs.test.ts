@@ -22,7 +22,7 @@ it("lists exactly the registry's Jobs, with the health each one posted", async (
     rows: 12,
     at: "2026-12-05T08:10:00+05:30",
   });
-  await writeHealth({ d1: db }, "rank", {
+  await writeHealth({ d1: db }, "forecast", {
     status: "red",
     rows: 0,
     at: "2026-12-05T08:20:00+05:30",
@@ -40,7 +40,7 @@ it("lists exactly the registry's Jobs, with the health each one posted", async (
     rows: 12,
     at: "2026-12-05T08:10:00+05:30",
   });
-  expect(o.jobs.find((j) => j.job === "rank")).toMatchObject({
+  expect(o.jobs.find((j) => j.job === "forecast")).toMatchObject({
     status: "red",
     detail: "no prices",
   });
@@ -76,18 +76,18 @@ const retry = (app: Awaited<ReturnType<typeof withBot>>["app"], job: string) =>
 
 it("Try again dispatches run.yml for the Job and the card then shows it as requested", async () => {
   const { app, github } = await withBot();
-  const r = await retry(app, "rank");
+  const r = await retry(app, "forecast");
   expect(r.status).toBe(200);
   expect(github.dispatched).toEqual([
     {
       repo: "stockpilot-hq/stockpilot-engine",
       workflow: "run.yml",
       ref: "main",
-      inputs: { jobs: "rank" },
+      inputs: { jobs: "forecast" },
     },
   ]);
   const o = AdminOverview.parse(await (await app.request("/api/admin")).json());
-  expect(o.jobs.find((j) => j.job === "rank")?.requested_at).not.toBeNull();
+  expect(o.jobs.find((j) => j.job === "forecast")?.requested_at).not.toBeNull();
   expect(o.jobs.find((j) => j.job === "master")?.requested_at).toBeNull();
 });
 

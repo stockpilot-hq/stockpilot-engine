@@ -23,7 +23,6 @@ const row = (symbol: string, isin: string): StockListRow => ({
   up_at: null,
   down_at: null,
   call_on: "2026-12-03",
-  model_view: { on: "2026-12-03", call: "buy", chance_pct: 61, two_views: true },
 });
 const owner: OwnerData = {
   watch: [
@@ -106,7 +105,6 @@ describe("narrowScreen", () => {
     expect(rows[0]).toMatchObject({
       price: 100,
       verdict: "Hold",
-      model_view: { call: "buy" },
       stop_at: 80,
     });
     expect(rows[0]).toMatchObject({ spark: [], sector: "Textiles", delivery_pct: 41.5, rank: 7 });

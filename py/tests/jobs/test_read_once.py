@@ -5,7 +5,7 @@ import shutil
 import pytest
 from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS
 
-from stockpilot.jobs import events, flows, indices, master, movers, news_tag, prices_nse, rank, stock_call, stock_chart, stock_list
+from stockpilot.jobs import events, flows, indices, master, forecast, movers, news_tag, prices_nse, stock_chart, stock_list
 from stockpilot.model import fake
 from stockpilot.platform import Job, run
 from stockpilot.platform.model_store import SharedFolder
@@ -20,7 +20,7 @@ def morning(real_run, tmp_path_factory):
     remote = DirReleases(root)
     mp = pytest.MonkeyPatch()
     mp.setattr(news_tag, "asker", lambda: fake.answer)
-    mods = dict(stock_list=stock_list, rank=rank, stock_call=stock_call, stock_chart=stock_chart, prices_nse=prices_nse, master=master, indices=indices, events=events, flows=flows, movers=movers, news_tag=news_tag)
+    mods = dict(stock_list=stock_list, forecast=forecast, stock_chart=stock_chart, prices_nse=prices_nse, master=master, indices=indices, events=events, flows=flows, movers=movers, news_tag=news_tag)
     try:
         reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=SharedFolder(remote, tmp_path_factory.mktemp("shared")), env=REAL_ENV, start=REAL_START, end=REAL_END, symbols=REAL_SYMBOLS)
     finally:

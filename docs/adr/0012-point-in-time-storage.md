@@ -13,3 +13,5 @@ status: accepted
 - A benchmark comparison is always total-return against total-return.
 
 **Consequences.** Tables are larger and queries must say "as of". Any model table can be rebuilt as it stood on any past date. A source with no knowable-from time gets the date we first fetched it, which is recorded as such. Supersedes nothing; ADR 0011's "Published data is rebuilt" still holds for derived tables, and this rule governs the facts they are built from.
+
+**Amendment (ADR 0032).** The Replay's application of the last rule: both sides are total return. The stock's side is its split-adjusted close with dividends added back and delisted names booked to their last price; the index side is the Nifty 50 TRI.

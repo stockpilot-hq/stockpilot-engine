@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CallChange } from "../calls/calls";
 import { EventRow } from "../screens/events";
-import { LevelFields, ListModelView } from "../screens/stock-list";
+import { LevelFields } from "../screens/stock-list";
 
 const num = z.number().nullable();
 
@@ -73,8 +73,6 @@ export const TodayCall = z.object({
   rank: z.number().int().min(1).nullable(),
   /** What moved since the call before this one (R29); null or absent when nothing moved. */
   change: CallChange.nullable().optional(),
-  /** The model's newest read of the stock beside the mechanical call (#459); the row shows its word, its day and the "two views" mark. */
-  model_view: ListModelView.nullable().optional(),
   ...LevelFields,
   /** Why the row is there, plain sentences in both languages. */
   why: z.array(said).min(1),
@@ -82,7 +80,7 @@ export const TodayCall = z.object({
 export type TodayCall = z.infer<typeof TodayCall>;
 
 /** A row of the groups under the calls: a held stock to keep, or one not held that is closest to a buy. */
-export const TodayListed = TodayCall.extend({ action: z.enum(["keep", "closest", "two_views"]) });
+export const TodayListed = TodayCall.extend({ action: z.enum(["keep", "closest"]) });
 export type TodayListed = z.infer<typeof TodayListed>;
 
 export const TodayResponse = z.object({
@@ -93,9 +91,6 @@ export const TodayResponse = z.object({
   keeps: z.array(TodayListed),
   /** Stocks not held that come closest to a buy (action "closest"), best chance first, at most five. */
   closest: z.array(TodayListed),
-  /** Held or watched stocks whose two views disagree (action "two_views"), held first then by symbol, that are not already a call. Never
-   * part of the headline. */
-  two_views: z.array(TodayListed).default([]),
   /** The day the calls were made (the newest call's day); null with no call Part at all. */
   as_of: z.string().nullable(),
   /** The day of the most recent Kite sync the holdings come from; null when there is none. */

@@ -1,9 +1,10 @@
 {
   "empty": "Nothing to follow right now.",
+  "watching": "On your watchlist",
   "follow": "Ideas",
-  "title": "Stocks with the strongest momentum",
+  "title": "Our best stocks you do not hold",
   "funnel": "{ranked:count} of {universe:count} stocks ranked; the rest trade too thinly or lack a year of prices.",
   "asof": "Prices as of {day:day}",
-  "g.rank": "Strongest momentum first",
-  "g.rankP": "Ranked on the rise over the past year and on how close each price is to its 1-year high, against stocks like it."
+  "g.rank": "Best first",
+  "g.rankP": "Ranked by our forecast of how each stock will do against the Nifty over 3 months. A stock you already watch is marked."
 }

@@ -1,54 +1,44 @@
-"""model_read on the Job platform (#447): the model reads the stocks the triggers pick, under the daily cap, and writes its own dated view
-(English and Bengali) to the `model_views` history. It never touches the rank, the calls or Ideas. Seams: `view.read` with a scripted model
-(what is kept and what is refused) and the platform's `run` on the real recordings with the fake model and a seeded calls history.
-No network, no Claude."""
+"""model_read on the Job platform (ADR 0032): the model reads the Forecast's score and facts of the stocks the triggers pick, under the daily cap,
+and writes reasons only (English and Bengali, every number in the facts) to the `model_reasons` history. It has no call or chance of its own and
+never touches the calls, the rank or Ideas. Seams: `read` with a scripted model (what is kept and what is refused) and the platform's `run` on the
+real recordings with the fake model and a seeded calls history and shards. No network, no Claude."""
 import json
 import shutil
 
 import pytest
 from helpers import REAL_ENV, REAL_START
+from stockpilot.analysis import calls as call_rules
 from stockpilot.jobs import model_read
-from stockpilot.model.brief import build
-from stockpilot.jobs.model_read import view
-from stockpilot.model import fake
+from stockpilot.model import fake, reasons
 from stockpilot.model.client import NoModelToken
 from stockpilot.platform import Job, run
 from stockpilot.platform.calls_history import CALLS, row
+from stockpilot.platform.job import Output
 from stockpilot.platform.publish import MODEL_TAG, ModelReader, publish_table, read_table
 from stockpilot.platform.releases import DirReleases
+from stockpilot.platform.screens import _keep_in_shards, current_screens
 
 DAY, BEFORE = "2026-12-03", "2026-12-02"
-CALL = {"verdict": "Weak", "chance": 0.35, "months": 3, "low": 90.0, "high": 120.0, "base_rate": 0.4,
-        "sentences": [{"en": "It fell below its 200 day average."}]}
-HISTORY = [{"date": f"d{i}", "close": 100 + i * 0.2} for i in range(300)]
+CALL = {"verdict": "Weak", "chance": 0.35, "months": 3, "base_rate": 0.4, "score": 0.31, "contributions": {"momentum": 0.3}, "facts": {"m12": -12.5}}
 
 
 def brief():
-    return build("ABC", DAY, history=HISTORY, news=[], call=CALL, name="Abc Ltd")
+    return reasons.build("ABC", DAY, name="Abc Ltd", sector="Metals", call=CALL)
 
 
-def good(**over):
-    form = {"call": "avoid", "chance_pct": 35, "summary_en": "Weak, and it fell below its 200 day average.",
-            "summary_bn": "দুর্বল, ২০০ দিনের গড়ের নিচে নেমেছে।",
-            "reasons": [{"text_en": "It fell below its 200 day average.", "text_bn": "এটি ২০০ দিনের গড়ের নিচে নেমেছে।", "evidence": ["call"]}],
-            "risks": [{"text_en": "Prices can fall further.", "text_bn": "দাম আরও পড়তে পারে।"}]}
-    return json.dumps({**form, **over}, ensure_ascii=False)
+def said(en="It is down 12.5% in a year.", bn="এক বছরে ১২.৫% কমেছে।"):
+    return json.dumps({"reasons": [{"text_en": en, "text_bn": bn}]}, ensure_ascii=False)
 
 
-def test_a_checked_answer_becomes_the_models_own_view_with_both_languages():
-    got = view.read(brief(), lambda prompt: good())
-    assert (got["call"], got["chance_pct"], got["code_call"], got["code_chance_pct"]) == ("avoid", 35, "avoid", 35)
-    assert got["summary_en"] and got["summary_bn"] and json.loads(got["reasons_json"])[0]["text_bn"]
+def test_a_checked_answer_becomes_reasons_in_both_languages_and_nothing_else():
+    got = model_read.read(brief(), lambda prompt: said())
+    assert set(got) == {"reasons_json", "model"} and got["model"] == "haiku"
+    assert json.loads(got["reasons_json"]) == [{"text_en": "It is down 12.5% in a year.", "text_bn": "এক বছরে ১২.৫% কমেছে।"}]
 
 
-def test_the_model_may_disagree_with_the_code_when_it_cites_evidence():
-    got = view.read(brief(), lambda prompt: good(call="watch", chance_pct=45, moved_because="The plant restart is not in the numbers."))
-    assert (got["call"], got["code_call"]) == ("watch", "avoid")
-
-
-@pytest.mark.parametrize("bad", ["not json", good(summary_bn="no bengali"), good(call="watch"), good(summary_en="It could reach 777 soon.")])
-def test_an_answer_the_checks_refuse_is_not_a_view(bad):
-    assert view.read(brief(), lambda prompt: bad) is None
+@pytest.mark.parametrize("bad", ["not json", said(bn="no bengali"), said(en="It could reach 777 soon.", bn="শীঘ্রই ৭৭৭ ছুঁতে পারে।")])
+def test_an_answer_the_checks_refuse_is_not_stored(bad):
+    assert model_read.read(brief(), lambda prompt: bad) is None
 
 
 def test_no_model_token_is_raised_so_the_job_stops_asking():
@@ -56,14 +46,14 @@ def test_no_model_token_is_raised_so_the_job_stops_asking():
         raise NoModelToken("none")
 
     with pytest.raises(NoModelToken):
-        view.read(brief(), no_token)
+        model_read.read(brief(), no_token)
 
 
 def test_a_failing_model_call_leaves_the_stock_unread():
     def fails(prompt):
         raise RuntimeError("the model call failed")
 
-    assert view.read(brief(), fails) is None
+    assert model_read.read(brief(), fails) is None
 
 
 # ---- the whole Job on the real recordings, with the fake model ----
@@ -75,19 +65,23 @@ def seeded(real_run, tmp_path):
     store = DirReleases(tmp_path)
     for name in [n for n in store.assets(MODEL_TAG) if n.startswith("calls.")]:  # the recorded run's own calls: this test seeds the calls history itself
         (tmp_path / MODEL_TAG / name).unlink()
-    isins = sorted({r["isin"] for r in read_table(store, "prices_raw") if r["series"] == "EQ" and r["date"].isoformat() == DAY})[:3]
-    rows = []
-    for isin, today, before in ((isins[0], "Weak", "Hold"), (isins[1], "Hold", "Hold"), (isins[2], "Weak", "Hold")):
-        for day, verdict in ((DAY, today), (BEFORE, before)):
-            rows.append(row(date=day, isin=isin, symbol=isin, exchange="NSE", kind="forecast", horizon_days=63, verdict=verdict, chance=0.35 if verdict == "Weak" else 0.5,
-                            sell_at_once_at=90.0, could_rise_to=120.0, base_rate=0.4, sentences_json="[]"))
+    named = {r["isin"]: r["symbol"] for r in read_table(store, "prices_raw") if r["series"] == "EQ" and r["date"].isoformat() == DAY}
+    isins = sorted(named)[:4]
+    rows, bodies = [], {}
+    # 0: verdict changed; 1: nothing happened; 2: verdict changed; 3: no chance today (too thin), so nothing to explain
+    for n, isin in enumerate(isins):
+        for day, verdict in ((DAY, "Weak" if n != 1 else "Hold"), (BEFORE, "Hold")):
+            rows.append(row(date=day, isin=isin, symbol=named[isin], exchange="NSE", kind="forecast", horizon_days=63, verdict=verdict,
+                            chance=None if n == 3 else 0.35 if verdict == "Weak" else 0.5, base_rate=0.4, sentences_json="[]"))
+        bodies[named[isin]] = call_rules.call_body(named[isin], DAY, None if n == 3 else 0.35, 0.31, {"momentum": 0.3}, {"m12": -12.5}, 100, 0.4, thin=n == 3)
     publish_table(store, CALLS, rows, known_from=DAY)
-    return store, isins
+    _keep_in_shards(store, "call", bodies)
+    return store, isins, named
 
 
-def read(store, tracked=None, token=True, notes=None):
+def read(store, tracked=None, token=True, notes=None, ask=None):
     mp = pytest.MonkeyPatch()
-    mp.setattr(model_read, "asker", (lambda: fake.answer) if token else _no_token)
+    mp.setattr(model_read, "asker", (lambda: ask or fake.answer) if token else _no_token)
     mp.setattr(model_read, "tracked", lambda master: tracked)
     try:
         reports = run([Job.from_module("model_read", model_read)], releases=store, env=REAL_ENV, start=REAL_START, end=DAY)
@@ -96,68 +90,86 @@ def read(store, tracked=None, token=True, notes=None):
     assert all(r.ok for r in reports), [r.error for r in reports]
     if notes is not None:
         notes.extend(str(v) for r in reports for k, v in r.notes.items() if k == "model_read")
-    return read_table(store, "model_views")
+    return read_table(store, "model_reasons")
 
 
 def _no_token():
     raise NoModelToken("none")
 
 
-def test_the_job_reads_the_stocks_whose_verdict_changed_and_keeps_the_view_dated(seeded):
-    store, isins = seeded
-    views = {v["isin"]: v for v in read(store)}
-    assert {isins[0], isins[2]} <= set(views) and isins[1] not in views
-    v = views[isins[0]]
-    assert (str(v["date"]), v["tier"], v["triggers"], v["call"]) == (DAY, "action", "verdict changed", "avoid")
-    assert v["summary_en"] and v["summary_bn"] and v["model"] == "haiku"
+def test_the_job_explains_the_stocks_whose_verdict_changed_and_keeps_the_reasons_dated(seeded):
+    store, isins, _ = seeded
+    got = {v["isin"]: v for v in read(store)}
+    assert set(got) == {isins[0], isins[2]}  # the unchanged stock and the one with no chance are not read
+    v = got[isins[0]]
+    assert (str(v["date"]), v["tier"], v["triggers"], v["model"]) == (DAY, "action", "verdict changed", "haiku")
+    assert json.loads(v["reasons_json"])[0]["text_bn"]
+    assert not {"call", "chance_pct", "code_call", "summary_en"} & set(v)  # the model has no call or chance of its own
 
 
 def test_the_daily_cap_holds_and_a_rerun_the_same_day_asks_for_nothing_more(seeded, monkeypatch):
-    store, isins = seeded
+    store, isins, _ = seeded
     monkeypatch.setattr(model_read, "RUN_CAP", 1)
     first = read(store)
-    assert len(first) == 1 and first[0]["isin"] in (isins[0], isins[2]) and first[0]["tier"] in ("daily", "action")  # one of the two stocks whose verdict changed
+    assert len(first) == 1 and first[0]["isin"] in (isins[0], isins[2])
     assert read(store) == first
 
 
 def test_the_model_never_touches_the_calls_history(seeded):
-    store, _ = seeded
+    store, _, _ = seeded
     before = read_table(store, "calls")
     read(store)
     assert read_table(store, "calls") == before
 
 
-def test_the_models_latest_read_goes_into_the_stocks_shard_dated_with_the_two_views_mark(seeded):
-    """#459: the `view` section of a stock holds the model's read in both languages, its day, and whether it disagrees with the mechanical call."""
-    from stockpilot.platform.screens import current_screens
-
-    store, isins = seeded
-    views = {v["isin"]: v for v in read(store)}
+def test_the_newest_reasons_go_into_the_stocks_shard_dated_and_no_view_section_remains(seeded):
+    store, isins, named = seeded
+    read(store)
     [section] = model_read.SECTIONS
-    assert (section.key, section.section, section.stock) == ("stock", "view", True)
-    built = section.build(ModelReader(store))
-    body = built[views[isins[0]]["symbol"]]
-    assert (body["as_of"], body["call"], body["code_call"], body["two_views"]) == (DAY, "avoid", "avoid", False)
-    assert body["summary_en"] and body["summary_bn"] and body["reasons"][0]["text_bn"] and body["risks"][0]["text_en"]
-    assert "evidence" not in body["reasons"][0]
+    assert (section.key, section.section, section.stock) == ("stock", "reasons", True)
+    body = section.build(ModelReader(store))[named[isins[0]]]
+    assert (body["as_of"], body["symbol"], body["model"]) == (DAY, named[isins[0]], "haiku")
+    assert body["reasons"][0]["text_en"] and body["reasons"][0]["text_bn"]
+    assert set(body) == {"as_of", "symbol", "reasons", "model"}
     shards = [s for k, s in current_screens(store).items() if k.startswith("stock-")]
-    assert any(e.get("view", {}).get("as_of") == DAY for s in shards for e in s["body"]["stocks"].values())
+    entries = [e for s in shards for e in s["body"]["stocks"].values()]
+    assert any(e.get("reasons", {}).get("as_of") == DAY for e in entries)
+    assert not any("view" in e for e in entries)
+
+
+def test_a_model_answer_citing_a_number_not_in_the_facts_is_not_stored(seeded):
+    store, _, _ = seeded
+    assert read(store, ask=lambda prompt: said(en="It will reach 777 soon.", bn="শীঘ্রই ৭৭৭ ছুঁবে।")) == []
+
+
+def test_past_model_outputs_stay_stored(seeded):
+    """The old Job's `model_views` rows are what the model said on those days: a run never wipes or rewrites them."""
+    store, isins, _ = seeded
+    old = Output(table="model_views", key=("date", "isin"), by_date=True,
+                 columns={"date": "date", "isin": "string", "symbol": "string", "call": "string", "chance_pct": "int64", "summary_en": "string"})
+    kept = [{"date": BEFORE, "isin": isins[0], "symbol": "OLD", "call": "buy", "chance_pct": 70, "summary_en": "said before"}]
+    publish_table(store, old, kept)
+    before = read_table(store, "model_views")
+    assert len(before) == 1
+    read(store)
+    read(store)
+    assert read_table(store, "model_views") == before
 
 
 def test_every_tracked_stock_is_read_each_morning_though_nothing_happened_to_it(seeded):
-    store, isins = seeded
-    views = {v["isin"]: v for v in read(store, tracked={isins[1]})}
-    assert isins[1] in views and views[isins[1]]["tier"] == "daily" and views[isins[1]]["triggers"] == ""
-    assert {isins[0], isins[2]} <= set(views)  # the triggered stocks are still read
+    store, isins, _ = seeded
+    got = {v["isin"]: v for v in read(store, tracked={isins[1]})}
+    assert isins[1] in got and got[isins[1]]["tier"] == "daily" and got[isins[1]]["triggers"] == ""
+    assert {isins[0], isins[2]} <= set(got)  # the triggered stocks are still read
 
 
 def test_an_untracked_stock_with_no_trigger_is_not_read(seeded):
-    store, isins = seeded
+    store, isins, _ = seeded
     assert isins[1] not in {v["isin"] for v in read(store, tracked=set())}
 
 
 def test_a_run_with_no_token_reads_nothing_and_says_how_many_it_would_have_read(seeded):
-    store, isins = seeded
+    store, isins, _ = seeded
     notes = []
     assert read(store, tracked={isins[1]}, token=False, notes=notes) == []
     assert any("would read 3 stocks" in n for n in notes), notes

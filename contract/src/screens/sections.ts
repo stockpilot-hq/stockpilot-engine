@@ -4,6 +4,7 @@ import { SearchRows } from "../search/search";
 import { EventsSection } from "./events";
 import { IdeasRanking } from "./ideas";
 import { MarketFlows, MarketIndices, MarketMovers, MarketNews, MarketSector } from "./market";
+import { RecordScores } from "./record";
 import { StockList } from "./stock-list";
 import {
   StockCall,
@@ -11,11 +12,11 @@ import {
   StockFacts,
   StockFilings,
   StockHead,
-  StockModelView,
   StockNews,
   StockNumbers,
   StockPromoters,
   StockRank,
+  StockReasons,
   StockResults,
   StockValuation,
 } from "./stock-sections";
@@ -36,6 +37,7 @@ export const PAYLOAD_SECTIONS = {
   "today.news": MarketNews,
   "watchlist.stocks": StockList,
   "search.rows": SearchRows,
+  "record.scores": RecordScores,
   "stock.head": StockHead,
   "stock.chart": StockChart,
   "stock.call": StockCall,
@@ -47,5 +49,5 @@ export const PAYLOAD_SECTIONS = {
   "stock.filings": StockFilings,
   "stock.promoters": StockPromoters,
   "stock.valuation": StockValuation,
-  "stock.view": StockModelView,
+  "stock.reasons": StockReasons,
 } as const satisfies Record<string, z.ZodType>;

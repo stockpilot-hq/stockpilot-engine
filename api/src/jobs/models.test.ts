@@ -6,7 +6,7 @@ it("a model Job asked 100 times in a day is never answered 'Next update tomorrow
   const t = await jobsApp();
   for (let i = 0; i < 100; i++) {
     const res = await t.signed("POST", "/api/model/claim", {
-      kind: "analyse",
+      kind: "model_read",
       model: "haiku",
       brief_hash: `brief-${i}`,
     });

@@ -2,14 +2,14 @@
 import { expect, it } from "vitest";
 import { jobsApp } from "./testkit";
 
-const ask = (t: Awaited<ReturnType<typeof jobsApp>>, brief: string, kind = "analyse") =>
+const ask = (t: Awaited<ReturnType<typeof jobsApp>>, brief: string, kind = "model_read") =>
   t.signed("POST", "/api/model/claim", { kind, model: "haiku", brief_hash: brief });
 
 it("a repeat brief returns the cached answer and costs nothing", async () => {
   const t = await jobsApp();
   expect(await (await ask(t, "same")).json()).toEqual({ cached: false });
   const stored = await t.signed("POST", "/api/model/answer", {
-    kind: "analyse",
+    kind: "model_read",
     model: "haiku",
     brief_hash: "same",
     answer: "Hold.",
@@ -26,13 +26,13 @@ it("the cache is keyed by model and by day", async () => {
   let now = new Date("2026-11-27T05:00:00Z");
   const t = await jobsApp({ now: () => now });
   await t.signed("POST", "/api/model/answer", {
-    kind: "analyse",
+    kind: "model_read",
     model: "haiku",
     brief_hash: "x",
     answer: "A",
   });
   const other = await t.signed("POST", "/api/model/claim", {
-    kind: "analyse",
+    kind: "model_read",
     model: "sonnet",
     brief_hash: "x",
   });
