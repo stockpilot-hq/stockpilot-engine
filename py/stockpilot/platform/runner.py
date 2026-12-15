@@ -41,7 +41,7 @@ from .releases import raw_name, raw_tag
 from .report import Gap, JobReport, SourceTally, post_summaries, refusal_text
 from .source_health import system_of
 from stockpilot.sources.outcome import SourceFailed
-from .screens import BUNDLE_SCREEN, publish, publish_overlays, publish_screens
+from .screens import BUNDLE_SCREEN, overlay_key, publish, publish_overlays, publish_screens
 from .watermark import Watermarks
 
 STATE = "_state.json"
@@ -470,9 +470,10 @@ def _save_state(store, wm: Watermarks, http: HttpCache) -> None:
 def _blame(jobs: list[Job], store, held: list[str]) -> dict[str, int]:
     """Held keys by the Job that feeds each: a screen is fed by the Jobs with a section of its name (the `stock-NN` shards and the bundle by those with a
     stock section, `marks` by those feeding Today), an overlay by the Job whose builder makes it. A key no Job claims (`prices`) is blamed on every Job that publishes."""
+    overlay_prefix = overlay_key("")  # a key's format is spelled only in the contract
     publishing = [j.name for j in jobs if j.screen_sections or j.stock_sections or j.overlays]
     made: dict[str, set[str]] = {}
-    if any(k.startswith("pointer:overlay:") for k in held):
+    if any(k.startswith(overlay_prefix) for k in held):
         reader = ModelReader(store)
         for j in jobs:
             if j.overlays:
@@ -480,10 +481,10 @@ def _blame(jobs: list[Job], store, held: list[str]) -> dict[str, int]:
                     made.setdefault(name, set()).add(j.name)
     count: dict[str, int] = {}
     for key in held:
-        if key.startswith("pointer:overlay:"):
-            owners = made.get(key.removeprefix("pointer:overlay:"), set())
+        if key.startswith(overlay_prefix):
+            owners = made.get(key.removeprefix(overlay_prefix), set())
         else:
-            screen = key.split(":", 2)[2] if key.count(":") >= 2 else key
+            screen = key.rsplit(":", 1)[-1]  # the screen's name is the key's last part
             stock = screen == BUNDLE_SCREEN or screen.startswith("stock-")
             owners = {j.name for j in jobs if any(s.stock if stock else s.key == ("today" if screen == "marks" else screen) for s in j.sections)}
         for name in owners or publishing:
