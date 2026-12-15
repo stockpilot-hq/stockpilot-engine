@@ -15,7 +15,7 @@ Merged and deployed (#689, #690). Owner steps that remain:
 1. Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests": turn it on once, or the weekly live check's pull request step fails.
 2. After the first Saturday run, read its summary and merge its `live-check/<day>` recordings pull request. It holds the first Yahoo, shareholding, surveillance and Atom captures; replace the hand-built fixtures in their tests with it. Checks do not start by themselves on a pull request the workflow opens: close and reopen it.
 3. After a normal weekday, read Admin's Limits card. If KV writes pass 40% of the limit, the stock shards are the cause (ADR 0029 names the fix: about 24 daily shards, a new ticket).
-4. The leftovers from the spec are in its follow-up issue (see #640's closing comment).
+4. The leftovers from the spec are in #692.
 
 ### #641 v4.4 Web and forecast (account 2)
 
