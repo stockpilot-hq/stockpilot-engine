@@ -221,6 +221,75 @@ it("lists a newer failure above an older one", async () => {
   expect(cards[1]?.textContent).toContain("26 Nov");
 });
 
+const source = (name: string, over: Record<string, unknown> = {}) => ({
+  source: name,
+  label: name,
+  colour: "green",
+  text: "Answering as expected.",
+  last_good: "2026-11-28T08:10:00+05:30",
+  today: { asked: 100, answered: 97, share: 0.97 },
+  refusals: [],
+  changed: null,
+  issue: null,
+  ...over,
+});
+const sourcesServer = (sources: unknown[]) =>
+  vi.fn(async (url: string) =>
+    url === "/api/admin" ? Response.json({ ...overview, sources }) : Response.json({ ok: true }),
+  );
+
+it.each(["en", "bn"] as const)(
+  "the Sources section shows a green, an amber and a red source; the red one links to its issue (%s)",
+  async (lang) => {
+    await mount(
+      sourcesServer([
+        source("nse_archives"),
+        source("bse", { colour: "amber", today: { asked: 10, answered: 4, share: 0.4 } }),
+        source("yahoo", {
+          colour: "red",
+          last_good: null,
+          changed: { at: "2026-11-28T08:00:00+05:30", what: "column Symbol is gone" },
+          issue: 777,
+        }),
+        source("amfi", {
+          colour: "unknown",
+          last_good: null,
+          today: { asked: 0, answered: 0, share: null },
+        }),
+      ]),
+      lang,
+    );
+    const rows = await screen.findAllByTestId("admin-source");
+    // Trouble first: red, amber, not heard yet, then green.
+    expect(rows.map((r) => r.getAttribute("data-colour"))).toEqual([
+      "red",
+      "amber",
+      "unknown",
+      "green",
+    ]);
+    const [red, amber, , green] = rows as HTMLElement[];
+    if (lang === "en") {
+      expect(green?.textContent).toContain("NSE daily files");
+      expect(green?.textContent).toContain("97 of 100 (97%)");
+      expect(green?.textContent).toContain("28 Nov");
+      expect(red?.textContent).toContain("column Symbol is gone");
+    }
+    expect(within(green as HTMLElement).queryByRole("link")).toBeNull();
+    expect(within(amber as HTMLElement).queryByRole("link")).toBeNull();
+    const link = within(red as HTMLElement).getByRole("link");
+    expect(link.getAttribute("href")).toBe(
+      "https://github.com/stockpilot-hq/stockpilot-engine/issues/777",
+    );
+    expect(screen.getByTestId("admin-sources").textContent).not.toMatch(KEY);
+  },
+);
+
+it("a red source without an issue shows no link", async () => {
+  await mount(sourcesServer([source("bse", { colour: "red" })]));
+  const row = await screen.findByTestId("admin-source");
+  expect(within(row).queryByRole("link")).toBeNull();
+});
+
 // A key the word table lacks shows as itself (`console.job.quotes`); no Job of the registry may reach the screen that way.
 const KEY = /\b[a-z][a-z0-9_]*\.[a-z0-9_]+(\.[a-z0-9_]+)*\b/;
 const everyState = (name: string) => [

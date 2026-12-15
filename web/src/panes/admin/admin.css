@@ -301,3 +301,57 @@
   gap: var(--sp-2);
   font-size: var(--fs-cell);
 }
+
+/* source rows reuse the job grid; the colour sets the dot and the border */
+.ad-source {
+  --s: var(--gain);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--sp-3) var(--sp-4);
+}
+.ad-source.c-red {
+  --s: var(--loss);
+  border-color: color-mix(in srgb, var(--loss) 45%, var(--line-2));
+  background: color-mix(in srgb, var(--loss) 5%, var(--surface));
+}
+.ad-source.c-amber {
+  --s: var(--warn);
+}
+.ad-source.c-unknown {
+  --s: var(--text-2);
+}
+.ad-source header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.ad-source header h3 {
+  margin: 0;
+  font-size: var(--fs-cell);
+  font-weight: 700;
+}
+.ad-source p {
+  margin: 0;
+}
+.ad-source dl {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+}
+.ad-source dt {
+  font-size: var(--fs-note);
+  color: var(--text-2);
+}
+.ad-source dd {
+  margin: 0;
+  font-weight: 700;
+  font-size: var(--fs-cell);
+}
+.ad-source .ad-raw-text {
+  overflow-wrap: anywhere;
+}
+.ad-source .ad-jst {
+  flex: none;
+  white-space: nowrap;
+}
