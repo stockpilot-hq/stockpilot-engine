@@ -50,6 +50,12 @@ def earliest_industry(model: ModelReader) -> dict[str, str]:
     return {k: v[1] for k, v in out.items()}
 
 
+def results_filings(rows: list[dict]) -> list[dict]:
+    """The `results` rows as the Replay reads a revisable table: each known from the day the exchange had it (`filed_on`), not the day the engine read it
+    (a backfilled row's own `known_from`); a row with no filed-on day is left out."""
+    return [{**r, "known_from": r["filed_on"]} for r in rows if r.get("filed_on")]
+
+
 def load_inputs(history: RealHistory, since: str = "2008-01-01") -> Inputs:
     """Every main-board stock priced from `since` on, as a stream (one stock's rows alive at a time)."""
     model = ModelReader(history.store())
@@ -66,4 +72,5 @@ def load_inputs(history: RealHistory, since: str = "2008-01-01") -> Inputs:
             yield Stock(isins[a], rows, actions_of(rows, actions), industry.get(isins[a], ""))
 
     index = model.rows("index_levels", ["date", "index", "close", "div_yield"])
-    return Inputs(dates, stocks(), extend_tri(read_tri(history.tri_csv), [r for r in index if r["index"] == "Nifty 50"]))
+    results = results_filings(model.rows("results", ["isin", "period_end", "filed_on"]))
+    return Inputs(dates, stocks(), extend_tri(read_tri(history.tri_csv), [r for r in index if r["index"] == "Nifty 50"]), {"results": results})

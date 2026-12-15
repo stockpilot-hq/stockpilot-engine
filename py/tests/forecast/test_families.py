@@ -46,7 +46,7 @@ def test_a_family_that_scores_no_stock_does_not_vote():
 
 def test_every_family_is_graded_a_or_b_and_named_once():
     names = [f.name for f in families.FAMILIES]
-    assert names == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood"]
+    assert names == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift"]
     assert len(set(names)) == len(names) and {f.grade for f in families.FAMILIES} <= {"A", "B"}
 
 

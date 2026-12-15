@@ -90,6 +90,16 @@
    "spread": -0.009081832675050087,
    "status": "failed",
    "t_stat": -1.8223932821630133
+  },
+  {
+   "grade": "B",
+   "hit": 0.7971014492753623,
+   "ic": 0.03342829685372387,
+   "months": 69,
+   "name": "earnings_drift",
+   "spread": 0.014857418869340546,
+   "status": "passed",
+   "t_stat": 3.5786763162101187
   }
  ],
  "reliability": [

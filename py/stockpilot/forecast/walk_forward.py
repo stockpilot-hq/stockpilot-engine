@@ -1,6 +1,6 @@
 """The Forecast as a Replay configuration (GLOSSARY: Replay), walk-forward by calendar year.
 
-    wf = WalkForward(levels)                        # `levels`: the sector indices' closes by day (`families.sector_levels`); {} where there are none
+    wf = WalkForward(levels, filed=filed)           # `levels`: the sector indices' closes by day (`families.sector_levels`); {} where there are none; `filed`: `drift.filed_days`
     measure = replay(inputs, wf.config(), ...)      # the top 25 of each replayed day
     wf.reliability(first_year)                      # the out-of-sample reliability table
 
@@ -26,8 +26,8 @@ from .fit import Fit
 
 
 class WalkForward:
-    def __init__(self, levels: dict[str, dict[str, float]], floor: float = LIQUIDITY_FLOOR):
-        self.levels, self.floor = levels, floor
+    def __init__(self, levels: dict[str, dict[str, float]], floor: float = LIQUIDITY_FLOOR, filed: dict[str, list[str]] | None = None):
+        self.levels, self.floor, self.filed = levels, floor, filed
         self._tape: Tape | None = None
         self._scores_at: dict[int, dict[str, np.ndarray]] = {}  # day -> each family's score (float32)
         self._test_days: dict[int, list[tuple[float, float] | None]] = {}  # family-test day -> each family's (IC, best fifth minus worst fifth)
@@ -81,10 +81,10 @@ class WalkForward:
 
     def _bind(self, tape: Tape) -> Tape:
         if tape is not self._tape:  # a caller measuring another history starts clean
-            self.__init__(self.levels, self.floor)
+            self.__init__(self.levels, self.floor, self.filed)
             self._tape = tape
             panel = method.Panel(tape.dates, tape.isins, tape.close, tape.value, tape.tri)
-            self._ctx = context_of(self.levels, panel, tape.sector, np.full(len(tape.dates), np.nan))
+            self._ctx = context_of(self.levels, panel, tape.sector, np.full(len(tape.dates), np.nan), self.filed)
         return tape
 
     def _scores(self, tape: Tape, t: int) -> dict[str, np.ndarray]:

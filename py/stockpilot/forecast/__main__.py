@@ -22,6 +22,7 @@ from stockpilot.replay import Measure, Tape, replay
 from stockpilot.replay.baseline import _pct, render, todays_rank
 from stockpilot.replay.inputs import load_inputs
 
+from .drift import filed_days
 from .fit import save
 from .walk_forward import WalkForward
 
@@ -68,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     tape = Tape.build(inputs)
     kw = dict(first_year=a.first_year, last_year=a.last_year, tape=tape)
     base = replay(inputs, todays_rank(levels), **kw)
-    wf = WalkForward(levels)
+    wf = WalkForward(levels, filed=filed_days(inputs.filings["results"]))
     forecast = replay(inputs, wf.config(), **kw)
     print(f"## Today's rank, read from {a.since}\n\n{render(base)}\n\n## Forecast\n\n{render(forecast)}\n\n## Families counted\n\n{render_counted(wf.counted())}")
     print(f"\n## Reliability of the chance, {a.first_year} on, told before each year\n\n{render_reliability(wf.reliability(a.first_year))}")

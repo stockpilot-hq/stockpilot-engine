@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from stockpilot.forecast.framework import Family, Method
-from stockpilot.forecast.pass_rule import Verdict, decide, render, retest
+from stockpilot.forecast.families import FAMILIES
+from stockpilot.forecast.pass_rule import Verdict, decide, judge, render, retest
 from stockpilot.replay import Bin, Inputs, Measure, Stock, YearMeasure
 
 DAYS = 1700
@@ -67,3 +68,35 @@ def test_retest_keeps_the_family_that_picks_risers_and_sends_its_opposite_to_the
 def test_the_comment_table_names_every_family_and_its_decision():
     text = render([Verdict("risers", 0.04, 0.02, 0.02, 1.0, True, (2024, 2025)), Verdict("fallers", 0.01, 0.03, -0.02, 0.5, False, (2024, 2025))])
     assert "| risers | +4.0% | +2.0% | +2.0% | 100% | counts |" in text and "| fallers | +1.0% | +3.0% | -2.0% | 50% | shadow rank |" in text
+
+
+def market_with_results(follow: float):
+    """Every stock files results every 60 days; on the filing day it jumps up or down, and for the 60 days after it keeps moving the same way at `follow` of
+    a steady 0.3% a day (negative: it gives the jump back). Filings are rows of `results`, filed on the jump day."""
+    inputs = market(lambda i: 0.0)
+    rng = np.random.default_rng(5)
+    cal = [r["date"] for r in inputs.stocks[0].rows]
+    filings = []
+    for s in inputs.stocks:
+        ret = np.array([r["close"] / p - 1 for r, p in zip(s.rows, [s.rows[0]["close"], *[r["close"] for r in s.rows]])])
+        for f in range(40 + int(rng.integers(0, 20)), DAYS - 62, 60):
+            jump = float(rng.choice([-0.06, 0.06]))
+            filings.append({"isin": s.isin, "filed_on": cal[f].isoformat(), "known_from": cal[f].isoformat()})
+            ret[f] += jump
+            ret[f + 1 : f + 61] += follow * 0.003 * np.sign(jump)
+        close = 100 * np.cumprod(1 + ret)
+        for k, r in enumerate(s.rows):
+            r["close"], r["open"], r["high"], r["low"] = close[k], close[k], close[k] * 1.01, close[k] * 0.99
+            r["prev_close"] = close[k - 1] if k else close[k]
+    inputs.filings["results"] = filings
+    return inputs
+
+
+def test_judge_keeps_earnings_drift_when_stocks_go_on_in_the_direction_of_their_results_and_sends_it_to_the_shadow_rank_when_they_give_it_back():
+    drift = next(f for f in FAMILIES if f.name == "earnings_drift")
+    quiet = Family("quiet", (Method("quiet", lambda i: -i["vol"]),), grade="B")
+    follows = judge(market_with_results(+1.0), {}, drift, [quiet], first_year=2024, top=5, floor=1e7)
+    reverses = judge(market_with_results(-1.0), {}, drift, [quiet], first_year=2024, top=5, floor=1e7)
+    assert follows.passed and follows.lift > 0 and follows.positive_share >= 0.5
+    assert not reverses.passed and reverses.lift < 0
+    assert judge(market_with_results(+1.0), {}, drift, [], first_year=2024, top=5, floor=1e7).without_excess == 0  # nothing counting: the index is the alternative

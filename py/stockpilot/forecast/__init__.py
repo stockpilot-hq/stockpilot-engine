@@ -25,7 +25,7 @@ from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, panel_of, stocks_by
 BINS = 10  # tenths of the score's percentile: the calibration's bins and the published reliability table's
 LOW, HIGH = 0.05, 0.95  # the chance a call may state (`calls.check`)
 MIN_PAIRS = 300  # out-of-sample (percentile, hit) pairs the calibration needs; fewer and it says nothing
-FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "liq")  # the numbers behind the families, kept on each row
+FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "drift", "liq")  # the numbers behind the families, kept on each row
 
 
 @dataclass(frozen=True)
@@ -161,7 +161,7 @@ def day_of(model, calibration: Calibration | None = None, counting: Sequence[str
     if not panel.symbols:
         return Day(None, [], None, {}, None, [])
     labels = [sector[s] for s in panel.symbols]
-    ctx = build_context(model, panel, labels)
+    ctx = build_context(model, panel, labels, [ids[s] for s in panel.symbols])
     inputs, scores = day_scores(ctx, len(panel.dates) - 1, labels)
     return Day(panel.dates[-1], rows_of([(ids[s], s) for s in panel.symbols], inputs, scores, counting, calibration), ctx, scores, inputs, labels)
 
