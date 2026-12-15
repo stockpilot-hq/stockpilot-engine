@@ -19,11 +19,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .filed import Readings, balance_sheet, known_at, quarters_of, read_from, readings_of, year_of
+from .filed import MAX_AGE, Readings, balance_sheet, known_at, quarters_of, read_from, readings_of, year_of
 from .quality import BALANCE_AGE
 
 NAMES = ("earnings_yield", "book_yield", "sales_yield", "dividend_yield")
-MAX_AGE = 126  # trading days a filing's per-share figures stand
 DIVIDEND_DAYS = 252  # trading days of dividends added up
 
 

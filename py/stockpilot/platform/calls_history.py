@@ -16,11 +16,12 @@ import sqlite3
 import sys
 import tempfile
 
+from stockpilot.contract_generated import NO_VIEW  # the verdict of a stock the forecast had too little for: no call was made
+
 from .aliases import alias_table, isin_on
 from .job import Output
 from .publish import ModelReader, publish_table, read_table
 
-NO_VIEW = "No view yet"  # the verdict of a stock the forecast had too little for: no call was made
 MODEL_VERSION = "forecast-1"  # D1 rows keep the version they were made with
 
 CALLS = Output(
@@ -33,7 +34,7 @@ CALLS = Output(
              "buy_line": "float64", "could_rise_to": "float64", "would_buy_at": "float64", "sell_at_once_at": "float64",
              "limited": "int64", "sentences_json": "string", "similar_n": "int64", "similar_beat": "int64", "model_version": "string",
              "low": "float64", "likely": "float64", "high": "float64", "up_at": "float64", "down_at": "float64", "rank": "int64", "of": "int64",
-             "score": "float64"})
+             "score": "float64", "thin": "int64"})
 SCORES = Output(
     table="call_scores", key=("call_id", "window_days"), by_date=True,  # the file's date is the day the window ended
     columns={"date": "date", "call_id": "string", "isin": "string", "window_days": "int64", "hit": "int64", "stock_ret": "float64",

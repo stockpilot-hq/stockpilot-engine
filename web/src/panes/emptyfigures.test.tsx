@@ -77,6 +77,8 @@ describe("Holdings", () => {
             price: 120,
             prev_close: 100,
             price_on: "2026-11-27",
+            delivery_pct: null,
+            rank: null,
           },
         ],
       }),

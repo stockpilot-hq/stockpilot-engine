@@ -20,7 +20,7 @@ from stockpilot.forecast.families import sector_levels
 from stockpilot.platform.publish import ModelReader
 from stockpilot.platform.real_history import DEFAULT_FOLDER, HistoryMissing, RealHistory
 from stockpilot.replay import Measure, Tape, replay
-from stockpilot.replay.baseline import _pct, render, todays_rank
+from stockpilot.replay.baseline import pct, render, todays_rank
 from stockpilot.replay.inputs import load_inputs
 
 from . import challenger
@@ -31,7 +31,7 @@ from .walk_forward import WalkForward
 
 def render_reliability(table) -> str:
     rows = ["| Bin | Cases | Chance told | Beat the TRI | Verdict |", "|---|---|---|---|---|"]
-    rows += [f"| {b.bin} | {b.n} | {_pct(b.predicted, False, 0)} | {_pct(b.observed, False, 0)} | {calls.verdict(b.predicted)} |" for b in table]
+    rows += [f"| {b.bin} | {b.n} | {pct(b.predicted, False, 0)} | {pct(b.observed, False, 0)} | {calls.verdict(b.predicted)} |" for b in table]
     return "\n".join(rows)
 
 
@@ -45,8 +45,8 @@ def same_years(base: Measure, forecast: Measure) -> str:
     mean = lambda m, h: float(np.mean([getattr(m.years[y], f"excess{h}") for y in both]))  # noqa: E731
     pos = lambda m: sum(m.years[y].excess63 > 0 for y in both) / len(both)  # noqa: E731
     missing = ", ".join(str(y) for y in sorted(set(base.years) - set(forecast.years))) or "none"
-    return (f"Over the {len(both)} years both have a score for: mean excess at 63 days Forecast {_pct(mean(forecast, 63))} against rank {_pct(mean(base, 63))}, at 21 days "
-            f"{_pct(mean(forecast, 21))} against {_pct(mean(base, 21))}; positive in {_pct(pos(forecast), False, 0)} against {_pct(pos(base), False, 0)} of them. "
+    return (f"Over the {len(both)} years both have a score for: mean excess at 63 days Forecast {pct(mean(forecast, 63))} against rank {pct(mean(base, 63))}, at 21 days "
+            f"{pct(mean(forecast, 21))} against {pct(mean(base, 21))}; positive in {pct(pos(forecast), False, 0)} against {pct(pos(base), False, 0)} of them. "
             f"Years with no score (no family counted): {missing}.")
 
 
@@ -54,13 +54,13 @@ def side_by_side(average: Measure, challenger_measure: Measure, decision: Decisi
     """The challenger's 63-day excess beside the average's by year, and what the switch decided on the years held out."""
     rows = ["| Year | Average | LightGBM |", "|---|---|---|"]
     for y in sorted(set(average.years) | set(challenger_measure.years)):
-        cell = lambda m: _pct(m.years[y].excess63) if y in m.years else "none"  # noqa: E731
+        cell = lambda m: pct(m.years[y].excess63) if y in m.years else "none"  # noqa: E731
         rows.append(f"| {y} | {cell(average)} | {cell(challenger_measure)} |")
     if not decision.years or decision.average is None:
         verdict = f"Held out for the decision: from {holdout_from} on, too few years ({len(decision.years)}; at least {challenger.MIN_YEARS}). Stays a shadow."
     else:
         verdict = (f"Held out for the decision: {decision.years[0]} to {decision.years[-1]} ({len(decision.years)} years, whole years the challenger's choices never read): "
-                   f"mean excess at 63 days LightGBM {_pct(decision.challenger)} against the average {_pct(decision.average)}, ahead in {decision.ahead} of {len(decision.years)}, "
+                   f"mean excess at 63 days LightGBM {pct(decision.challenger)} against the average {pct(decision.average)}, ahead in {decision.ahead} of {len(decision.years)}, "
                    f"positive in {decision.positive}. " + ("Switches the live Forecast." if decision.switch else "Stays a shadow."))
     return "\n".join([*rows, "", verdict])
 

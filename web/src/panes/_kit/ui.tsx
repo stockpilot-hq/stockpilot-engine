@@ -235,6 +235,10 @@ export function StockRow({
               <span className={`lchip call ${st.verdict}`} data-part="call">
                 {t(`stock.verdict.${chipKey(st.verdict, relation === "hold")}`)}
               </span>
+            ) : st.thin ? (
+              <span className="lchip call watch" data-part="call" data-testid="thin-chip">
+                {t("stock.nv.thin")}
+              </span>
             ) : null}
           </span>
           <span className="lquote">

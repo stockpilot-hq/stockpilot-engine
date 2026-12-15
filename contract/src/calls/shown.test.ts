@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHIPS, chipKey, type RuleWord, shownCall } from "../index";
+import { CHIPS, chipKey, type RuleWord, shownCall, strengthOf } from "../index";
 
 type Case = {
   name: string;
@@ -126,6 +126,13 @@ it("a Hold chip reads as its held variant only on a stock we hold", () => {
   expect(chipKey("sell", true)).toBe("sell");
 });
 
+it("states a chance as one whole percent, and none as null", () => {
+  expect(strengthOf(0.624)).toBe(62);
+  expect(strengthOf(0.625)).toBe(63);
+  expect(strengthOf(null)).toBeNull();
+  expect(strengthOf(undefined)).toBeNull();
+});
+
 describe("the Shown call owns the call words", () => {
   const ROOT = join(import.meta.dirname, "../../..");
   const SKIP = new Set(["node_modules", "dist", ".claude", ".git", "py", "docs", "fixtures"]);
@@ -158,5 +165,8 @@ describe("the Shown call owns the call words", () => {
       offenders(/\bverdictOf\b|\bverdictKey\b|\bcallChip\b|\bCALL_VERDICTS\b|\bcallWord\b/),
     ).toEqual([]);
     expect(offenders(/["']trim["'], ?["']weak["']/)).toEqual([]);
+  });
+  it("rounds a chance to a percent only here", () => {
+    expect(offenders(/Math\.round\([^()]*chance[^()]* \* 100\)/)).toEqual([]);
   });
 });

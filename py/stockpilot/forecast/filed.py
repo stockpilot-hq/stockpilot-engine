@@ -13,6 +13,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+MAX_AGE = 126  # trading days a filing's reading stands (two quarters), whichever family reads it
+HISTORY = 8  # past year-on-year EPS changes the EPS families (surprise, quality) look at
+MIN_CHANGES = 4  # fewer than this and their deviation is not known
+
 
 def month_of(d) -> int:
     """A date's month as a count, so a quarter a year before is 12 less and the one before it 3 less."""
@@ -31,6 +35,12 @@ def quarters_of(rows: Iterable[dict]) -> dict[str, dict[int, dict]]:
         if k not in mine or (r["basis"] != "consolidated", str(r["filed_on"])) < (mine[k]["basis"] != "consolidated", str(mine[k]["filed_on"])):
             mine[k] = r
     return best
+
+
+def eps_change(quarters: Mapping[int, dict], k: int) -> float | None:
+    """Quarter `k`'s basic EPS minus the same quarter's a year before, both on one basis; None when either quarter is missing or the year-old one is on another basis."""
+    now, then = quarters.get(k), quarters.get(k - 12)
+    return now["eps"] - then["eps"] if now and then and then["basis"] == now["basis"] else None
 
 
 def known_at(quarters: Mapping[int, dict], filed: str) -> dict[int, dict]:

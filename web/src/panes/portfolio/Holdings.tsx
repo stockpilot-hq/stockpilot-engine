@@ -2,7 +2,12 @@
 // date: the reader may skip a Sync, so the page says "as of" and never pretends the snapshot is live. One read
 // (GET /api/portfolio/overview) carries the rows, the names and prices, the calls and the holdings outside India, so
 // the screen opens on one answer; a figure that is blank always says why.
-import { type OverviewResponse, type RawHolding, screenRoutes } from "@stockpilot/contract";
+import {
+  type OverviewResponse,
+  type RawHolding,
+  screenRoutes,
+  strengthOf,
+} from "@stockpilot/contract";
 import { useState } from "react";
 import { AsOfLine, Pane } from "../../panekit";
 import { useT, v } from "../../words";
@@ -32,6 +37,9 @@ type Line = {
   value: number | null;
   cost: number | null;
   sector: string | null;
+  /** The share of the price day's volume taken for delivery (percent) and the place in the momentum ranking; null with none. */
+  delivery: number | null;
+  rank: number | null;
   call: { chip: Chip; chance: number | null } | null;
 };
 
@@ -54,6 +62,8 @@ export function linesOf(d: OverviewResponse): Line[] {
       value: price === null ? null : price * r.quantity,
       cost: r.avg_price * r.quantity,
       sector: q?.sector ?? null,
+      delivery: q?.delivery_pct ?? null,
+      rank: q?.rank ?? null,
       call: r.kind === "stock" ? (call.get(r.symbol) ?? null) : null,
     };
   });
@@ -69,6 +79,8 @@ export function linesOf(d: OverviewResponse): Line[] {
     value: o.value_inr,
     cost: o.value_inr === null ? null : o.cost_basis_inr,
     sector: null,
+    delivery: null,
+    rank: null,
     call: null,
   }));
   return [...held, ...outside];
@@ -149,6 +161,8 @@ function Table({ d }: { d: OverviewResponse }) {
               <th className="r">{t("pf.hGain")}</th>
               <th>{t("pf.hShare")}</th>
               <th className="r">{t("pf.chance")}</th>
+              <th className="r">{t("pf.hDelivery")}</th>
+              <th className="r">{t("pf.hRank")}</th>
               <th className="r">{t("pf.lotQ")}</th>
             </tr>
           </thead>
@@ -230,7 +244,21 @@ function Table({ d }: { d: OverviewResponse }) {
                     {l.call?.chance == null ? (
                       <span className="k-note">{noCall(l)}</span>
                     ) : (
-                      t("fig.pct", { v: v.pct(l.call.chance * 100, 0) })
+                      t("fig.pct", { v: v.pct(strengthOf(l.call.chance), 0) })
+                    )}
+                  </td>
+                  <td className="r num">
+                    {l.delivery === null ? (
+                      <span className="k-note">{t("pf.noFigure")}</span>
+                    ) : (
+                      t("fig.pct", { v: v.pct(l.delivery) })
+                    )}
+                  </td>
+                  <td className="r num">
+                    {l.rank === null ? (
+                      <span className="k-note">{t("pf.noFigure")}</span>
+                    ) : (
+                      t("fig.num", { v: v.num(l.rank) })
                     )}
                   </td>
                   <td className="r num">

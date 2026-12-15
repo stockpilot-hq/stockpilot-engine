@@ -47,7 +47,8 @@ export async function readOverview(
   ]);
 
   const quotes: HoldingQuote[] = symbols.map((symbol) => {
-    const head = entries.get(symbol)?.head;
+    const entry = entries.get(symbol);
+    const head = entry?.head;
     return {
       symbol,
       name: head?.name ?? null,
@@ -55,6 +56,8 @@ export async function readOverview(
       price: head?.close ?? null,
       prev_close: head?.prev_close ?? null,
       price_on: head?.as_of ?? null,
+      delivery_pct: head?.delivery_pct ?? null,
+      rank: entry?.rank?.rank ?? null,
     };
   });
   const calls: HoldingCall[] = [];

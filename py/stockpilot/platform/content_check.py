@@ -7,7 +7,7 @@ import re
 from collections import Counter
 from datetime import date, timedelta
 
-from .calls_history import NO_VIEW
+from stockpilot.contract_generated import NO_VIEW
 from .price_reader import STOCK_SERIES, one_per_day
 from .publish import ModelReader, table_years
 from .screens import _canonical, current_screens

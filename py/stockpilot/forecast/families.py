@@ -74,7 +74,7 @@ class Context:
     sector_close: np.ndarray  # (T, S) the sector indices' closes, filled forward; NaN before an index's first day
     sector_names: list[str]  # (S,)
     flows: np.ndarray  # (T,) FII and DII net buying in rupees crore; NaN on a day with no flows file
-    reactions: drift.Reactions | None = None  # the stocks' reactions to their results filings; None: no filings held, so no stock has a drift
+    reactions: Readings | None = None  # the stocks' reactions to their results filings; None: no filings held, so no stock has a drift
     surprises: Readings | None = None  # the stocks' earnings surprises; None: no filings held, so no stock has one
     quality: Readings | None = None  # the stocks' return on equity, debt and EPS stability; None: no filings held
     promoters: Readings | None = None  # the stocks' promoter holding change (shadow-only); None: no shareholding filings held

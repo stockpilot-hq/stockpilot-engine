@@ -166,6 +166,14 @@ describe("layLive: a list of rows", () => {
     const [a] = lay([row("ABOVE", { noCall: true, prev: 104 })], { ABOVE: line() }, null, null);
     expect(a).toMatchObject({ price: 105, prev: 104.5, verdict: null, strength: null });
   });
+  it("carries a thinly traded stock's mark from the bundle's line, and drops it once a real call is laid over", () => {
+    const thin = line({ verdict: "No view yet", chance: null, thin: true });
+    expect(lay([row("ABOVE")], { ABOVE: thin }, null, null)[0]).toMatchObject({
+      verdict: null,
+      thin: true,
+    });
+    expect(lay([row("ABOVE")], { ABOVE: line() }, null, null)[0]).toMatchObject({ thin: false });
+  });
   it("keeps a word the portfolio rule has set", () => {
     const [a] = lay([row("ABOVE", { verdict: "trim" })], { ABOVE: line() }, null, null);
     expect(a).toMatchObject({ verdict: "trim", price: 105 });

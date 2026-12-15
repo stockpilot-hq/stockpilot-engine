@@ -26,6 +26,8 @@ export type StockView = {
   crossing?: Crossing | null;
   /** The share of the price day's volume taken for delivery (percent); null when we hold none. */
   delivery?: number | null;
+  /** True for a stock too thinly traded to forecast: it has no word, and the row says why. */
+  thin?: boolean;
   /** What moved since the call before (R29); the row shows an amber dot and the change in numbers. */
   change?: CallChange | null;
   /** True for a stock whose snooze ended in the last week. */

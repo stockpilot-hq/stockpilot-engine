@@ -190,7 +190,7 @@ def forecast_rows(bodies: dict[str, dict], model) -> list[dict]:
             date=b["as_of"], isin=isin[symbol], symbol=symbol, exchange=who[symbol][1], kind="forecast", horizon_days=b["horizon_days"], verdict=b["verdict"],
             chance=b["chance"], base_cases=n, base_rate=rate, sell_line=calls.SELL_AT, buy_line=calls.BUY_AT, limited=int(b["limited"]),
             sentences_json=json.dumps(b["sentences"], ensure_ascii=False), similar_n=n, similar_beat=round(rate * n) if rate is not None else 0,
-            model_version=MODEL_VERSION, score=b["score"]))
+            model_version=MODEL_VERSION, score=b["score"], thin=int(b["thin"])))
     return out
 
 

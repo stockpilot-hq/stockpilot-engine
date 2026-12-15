@@ -1,10 +1,10 @@
 // The change mark on a list row: shown until the row is opened, remembered in this browser only (a convenience, never
 // state that must survive). The key holds the change itself, so a later change shows again.
-import { type CallChange, shownCall } from "@stockpilot/contract";
+import { type CallChange, shownCall, strengthOf } from "@stockpilot/contract";
 
 const KEY = "sp.seenchg";
 export const changeKey = (symbol: string, c: CallChange) =>
-  `${symbol}:${c.verdict}:${c.chance === null ? "" : Math.round(c.chance * 100)}`;
+  `${symbol}:${c.verdict}:${strengthOf(c.chance) ?? ""}`;
 const read = (): string[] => {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
@@ -29,6 +29,6 @@ export function changeLine(c: CallChange): string {
   const parts: string[] = [];
   if (c.from_verdict !== c.verdict) parts.push(`${word(c.from_verdict)}→${word(c.verdict)}`);
   if (c.from_chance !== null && c.chance !== null && c.from_chance !== c.chance)
-    parts.push(`${Math.round(c.from_chance * 100)}→${Math.round(c.chance * 100)}%`);
+    parts.push(`${strengthOf(c.from_chance)}→${strengthOf(c.chance)}%`);
   return parts.join(" · ");
 }

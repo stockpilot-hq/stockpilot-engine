@@ -6,7 +6,7 @@ more triggers first, then by symbol. The tracked ISINs come in from the Worker's
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from stockpilot.platform.calls_history import NO_VIEW
+from stockpilot.contract_generated import NO_VIEW
 from stockpilot.platform.stock_panel import IDEAS_TOP
 
 IDEAS_MARGIN = 10  # "about to enter": this many places below the list

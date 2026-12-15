@@ -30,6 +30,8 @@ export const StockListRow = z.object({
   stop_at: z.number().nullable(),
   ...LevelFields,
   call_on: IsoDate.nullable(),
+  /** True for a stock too thinly traded to forecast: its call is "No view yet" and the row says why. Absent on an older screen. */
+  thin: z.boolean().optional(),
   /** What moved since the call before this one (R29): the earlier call's day, word and chance. Null or absent when nothing moved. */
   change: z
     .object({

@@ -29,6 +29,13 @@ export type ChipKey = Chip | "keep.held";
 export const chipKey = (chip: Chip, held: boolean): ChipKey =>
   chip === "keep" && held ? "keep.held" : chip;
 
+/** A call's chance as the whole percent every screen shows (0.62 is 62); null when there is none. */
+export function strengthOf(chance: number): number;
+export function strengthOf(chance: number | null | undefined): number | null;
+export function strengthOf(chance: number | null | undefined): number | null {
+  return chance == null ? null : Math.round(chance * 100);
+}
+
 export type ShownCall = {
   /** The English word every screen shows; null when there is no view. */
   word: string | null;

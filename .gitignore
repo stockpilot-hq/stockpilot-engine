@@ -13,3 +13,4 @@ api/.generated/
 .claude/worktrees/
 .history-cache/
 py/stockpilot/keys_generated.py
+py/stockpilot/contract_generated.py

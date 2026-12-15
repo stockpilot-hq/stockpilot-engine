@@ -19,6 +19,8 @@ export const BundleStock = z.object({
   verdict: Verdict.nullable(),
   chance: z.number().min(0).max(1).nullable(),
   call_on: IsoDate.nullable(),
+  /** True for a stock too thinly traded to forecast (its word is then "No view yet"). Absent on an older bundle. */
+  thin: z.boolean().optional(),
 });
 export type BundleStock = z.infer<typeof BundleStock>;
 

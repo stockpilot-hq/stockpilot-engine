@@ -4,6 +4,7 @@ import {
   type StockEntry,
   type StockReasons,
   shownCall,
+  strengthOf,
 } from "@stockpilot/contract";
 import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
@@ -30,7 +31,7 @@ function CallBody({ c }: { c: StockCall }) {
       {chipKey !== null && c.chance !== null ? (
         <p>
           <span className={`chip v-${shown.chip}`}>{t(`stock.verdict.${chipKey}`)}</span>{" "}
-          <b className="num">{t("fig.pct", { v: v.pct(Math.round(c.chance * 100), 0) })}</b>{" "}
+          <b className="num">{t("fig.pct", { v: v.pct(strengthOf(c.chance), 0) })}</b>{" "}
           <span>{t("stock.chanceCap")}</span>
           {c.limited ? (
             <span className="k-pill worse" title={t("stock.rzLimitedTip")}>

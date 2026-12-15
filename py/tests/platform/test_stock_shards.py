@@ -79,11 +79,19 @@ def test_the_bundle_holds_every_stocks_fast_content_and_its_shard_keeps_only_the
     bundle = screens["bundle"]
     assert bundle["key"] == "bundle" and bundle["as_of"] == DAY
     assert bundle["body"]["stocks"] == {
-        "TCS": {"close": 100.0, "prev_close": 99.0, "delivery_pct": None, "price_on": DAY, "verdict": "Buy", "chance": 0.6, "call_on": DAY},
-        "A": {"close": 50.0, "prev_close": 99.0, "delivery_pct": None, "price_on": DAY, "verdict": None, "chance": None, "call_on": None},
+        "TCS": {"close": 100.0, "prev_close": 99.0, "delivery_pct": None, "price_on": DAY, "verdict": "Buy", "chance": 0.6, "call_on": DAY, "thin": False},
+        "A": {"close": 50.0, "prev_close": 99.0, "delivery_pct": None, "price_on": DAY, "verdict": None, "chance": None, "call_on": None, "thin": False},
     }
     shard_call = screens["stock-54"]["body"]["stocks"]["TCS"]["call"]
     assert "verdict" not in shard_call and "chance" not in shard_call and "as_of" not in shard_call and shard_call["contributions"] == {"momentum": 0.7}
+
+
+def test_a_stock_too_thinly_traded_says_so_in_the_bundle(tmp_path):
+    rel = DirReleases(tmp_path)
+    publish(rel, job("head", {"TCS": head("TCS", 100.0)}), [], NOW)
+    publish(rel, job("call", {"TCS": {**call("TCS", "No view yet", None), "thin": True}}), [], NOW)
+    line = current_screens(rel)["bundle"]["body"]["stocks"]["TCS"]
+    assert (line["verdict"], line["chance"], line["thin"]) == ("No view yet", None, True)
 
 
 def run_of(rel, run):

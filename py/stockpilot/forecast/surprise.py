@@ -15,20 +15,16 @@ from collections.abc import Iterable, Sequence
 
 import numpy as np
 
-from .filed import Readings, quarters_of, readings_of
-
-HISTORY = 8  # past year-on-year changes whose deviation scales a surprise
-MIN_CHANGES = 4  # fewer than this and the deviation is not known
-MAX_AGE = 126  # trading days a readable surprise stands
+from .filed import HISTORY, MAX_AGE, MIN_CHANGES, Readings, eps_change, quarters_of, readings_of
 
 
 def _events(quarters: dict[int, dict]) -> list[tuple[str, float]]:
     """One stock's surprises as (filed-on day, value), the day ascending."""
     change: dict[int, float] = {}
     for k, r in quarters.items():
-        base = quarters.get(k - 12)
-        if base and base["basis"] == r["basis"] and str(base["filed_on"]) <= str(r["filed_on"]):
-            change[k] = r["eps"] - base["eps"]
+        c = eps_change(quarters, k)
+        if c is not None and str(quarters[k - 12]["filed_on"]) <= str(r["filed_on"]):
+            change[k] = c
     out = []
     for k in sorted(change):
         known = [change[j] for j in sorted(change) if j < k and str(quarters[j]["filed_on"]) <= str(quarters[k]["filed_on"])][-HISTORY:]

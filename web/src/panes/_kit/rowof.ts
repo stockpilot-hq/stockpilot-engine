@@ -7,6 +7,7 @@ import {
   ruleWord,
   type StockListRow,
   shownCall,
+  strengthOf,
   type TodayCall,
   type TodayListed,
 } from "@stockpilot/contract";
@@ -34,16 +35,15 @@ const BARE = {
   delivery: null,
   change: null,
   rank: null,
+  thin: false,
 } as const;
-
-const strengthOf = (chance: number | null | undefined) =>
-  chance == null ? null : Math.round(chance * 100);
 
 /** The row a list draws for a stock, whichever contract shape the screen holds it in. A stock with no view has no word and no strength: no chip. */
 export function listRow(shape: ListShape): StockView {
   switch (shape.kind) {
     case "list": {
       const s = shape.row;
+      const shown = shownCall({ verdict: s.verdict, rule: shape.rule?.rule, thin: s.thin });
       return {
         ...BARE,
         id: s.symbol,
@@ -51,7 +51,8 @@ export function listRow(shape: ListShape): StockView {
         name: s.name,
         isin: s.isin,
         sector: s.sector ?? "",
-        verdict: shownCall({ verdict: s.verdict, rule: shape.rule?.rule }).chip,
+        verdict: shown.chip,
+        thin: shown.outcome === "too_thin",
         strength: strengthOf(s.chance),
         price: s.price,
         prev: s.prev_close,

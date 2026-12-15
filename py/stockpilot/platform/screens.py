@@ -150,12 +150,13 @@ def _slow(entry: dict) -> dict:
 
 
 def _bundle_row(entry: dict) -> dict | None:
-    """One stock's line of the every-stock bundle: its price, and its call's word and chance (null with no call). None for a stock with no head."""
+    """One stock's line of the every-stock bundle: its price, and its call's word and chance (null with no call) and whether the stock is too thinly traded to forecast. None for a stock with no head."""
     head, call = entry.get("head"), entry.get("call")
     if not head:
         return None
     return {"close": head["close"], "prev_close": head["prev_close"], "delivery_pct": head["delivery_pct"], "price_on": head["as_of"],
-            "verdict": call["verdict"] if call else None, "chance": call["chance"] if call else None, "call_on": call["as_of"] if call else None}
+            "verdict": call["verdict"] if call else None, "chance": call["chance"] if call else None, "call_on": call["as_of"] if call else None,
+            "thin": bool(call and call.get("thin"))}
 
 
 def _screen(key: str, as_of: str, body: dict) -> dict:

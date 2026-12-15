@@ -65,12 +65,28 @@ it("only the newest statement of each outside holding is listed", async () => {
   expect((await overview(t)).outside.map((o) => o.as_of)).toEqual(["2026-06-30"]);
 });
 
+it("gives each held stock its delivery share and its place in the ranking, as the other lists show them", async () => {
+  const t = await seeded();
+  await t.db.exec(
+    "update screen_store set body = json_set(body, '$.body.stocks.ARTX.delivery_pct', 47) where key like '%bundle'",
+  );
+  const quote = (await overview(t)).quotes.find((q) => q.symbol === "ARTX");
+  expect(quote).toMatchObject({ delivery_pct: 47, rank: 1 });
+});
+
 it("leaves a held stock the screens do not hold blank, never zero", async () => {
   const t = await seeded();
   await t.db.exec("delete from screen_store");
   const d = await overview(t);
   const quote = d.quotes.find((q) => q.symbol === "ARTX");
-  expect(quote).toMatchObject({ name: null, price: null, prev_close: null, price_on: null });
+  expect(quote).toMatchObject({
+    name: null,
+    price: null,
+    prev_close: null,
+    price_on: null,
+    delivery_pct: null,
+    rank: null,
+  });
   expect(d.calls).toEqual([]);
   expect(d.calls_as_of).toBeNull();
 });

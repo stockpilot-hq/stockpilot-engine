@@ -19,17 +19,14 @@ from collections.abc import Iterable, Sequence
 
 import numpy as np
 
-from .filed import Readings, balance_sheet, known_at, quarters_of, readings_of, year_of
+from .filed import HISTORY, MAX_AGE, MIN_CHANGES, Readings, balance_sheet, eps_change, known_at, quarters_of, readings_of, year_of
 
 NAMES = ("roe", "debt_to_equity", "eps_stability")
-HISTORY = 8  # year-on-year EPS changes whose deviation is the instability
-MIN_CHANGES = 4
 BALANCE_AGE = 6  # months a balance sheet may be older than the newest quarter
-MAX_AGE = 126  # trading days a reading stands
 
 
 def _eps_stability(known: dict[int, dict], basis: str) -> float:
-    changes = sorted((k, r["eps"] - known[k - 12]["eps"]) for k, r in known.items() if r["basis"] == basis and (b := known.get(k - 12)) and b["basis"] == basis)[-HISTORY:]
+    changes = sorted((k, c) for k, r in known.items() if r["basis"] == basis and (c := eps_change(known, k)) is not None)[-HISTORY:]
     if len(changes) < MIN_CHANGES:
         return np.nan
     scale = float(np.mean([abs(known[k]["eps"]) for k, _ in changes]))

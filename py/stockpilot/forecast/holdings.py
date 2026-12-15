@@ -13,10 +13,9 @@ from collections.abc import Iterable, Sequence
 
 import numpy as np
 
-from .filed import Readings, month_of, readings_of
+from .filed import MAX_AGE, Readings, month_of, readings_of
 
 NAMES = ("promoter_change",)
-MAX_AGE = 126  # trading days a reading stands
 
 
 def promoter_change_of(rows: Iterable[dict], isins: Sequence[str], dates: Sequence[str]) -> Readings:

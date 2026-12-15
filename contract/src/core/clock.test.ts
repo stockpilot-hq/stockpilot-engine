@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   closeTime,
   inMarketHours,
@@ -8,7 +8,9 @@ import {
   istDay,
   istText,
   lastMarketDay,
+  now,
   openTime,
+  setNow,
   tradingDaysBack,
 } from "./clock";
 
@@ -101,7 +103,28 @@ describe("market clock owns the close time and the IST offset", () => {
   it("writes no 15:30 outside the module", () => {
     expect(offenders(/15:30/)).toEqual([]);
   });
+  it("is the only way the web reads the wall clock", () => {
+    const web = walk(join(ROOT, "web/src")).filter((f) =>
+      /new Date\(\)/.test(readFileSync(f, "utf8")),
+    );
+    expect(web.map((f) => relative(ROOT, f))).toEqual([]);
+  });
+  afterEach(() => setNow(null));
   it("writes no IST offset outside the module", () => {
     expect(offenders(/\+05:30|5\.5 ?\* ?3600|330 ?\* ?60/)).toEqual([]);
+  });
+});
+
+describe("market clock: now", () => {
+  it("reads the real time until a test sets it, then the set moment, until it is cleared", () => {
+    expect(Math.abs(now().getTime() - Date.now())).toBeLessThan(1000);
+    setNow(at("2026-12-04T10:00:00Z"));
+    expect(now().toISOString()).toBe("2026-12-04T10:00:00.000Z");
+    let t = 0;
+    setNow(() => new Date(++t));
+    expect(now().getTime()).toBe(1);
+    expect(now().getTime()).toBe(2);
+    setNow(null);
+    expect(now().getTime()).toBeGreaterThan(1e12);
   });
 });
