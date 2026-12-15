@@ -10,7 +10,6 @@ from types import SimpleNamespace
 
 import pytest
 from helpers import REAL
-
 from stockpilot.platform.client import Client, Request, Response, replay_transport
 from stockpilot.platform.job import Window
 from stockpilot.sources import bse
