@@ -1,28 +1,27 @@
 // The header (RULES 19): name, role chip, symbol and exchange, price and change; then the call chip and the call in one sentence.
 // The watch star and its two siblings sit under it.
 
-import { ownerLens } from "@stockpilot/contract";
-import { clock, dayMove, money, pct, shortDay } from "../../format";
+import { ownerLens, shownCall } from "@stockpilot/contract";
+import { dayMove } from "../../format";
 import { Bannered, crossing, priceNow, usePrices } from "../../panekit";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";
-import { verdictKey, verdictOf } from "../_kit/stockbits";
+import { useOwnerMarks } from "../_kit/ownerMarks";
 import { CrossingDot, CrossingNote } from "../_kit/ui";
-import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
 import "../_kit/row.css"; // the role and call chips the list rows use
 import { callLine } from "./callLine";
-import { atClose, Section } from "./Section";
+import { Section } from "./Section";
 import { useShownCall } from "./useShownCall";
 
 /** The watch star and "Hide for 30 days": the same writes the lists make. */
 function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: string }) {
-  const t = useWords();
-  useStarsLoaded();
-  const w = useWatch();
-  const on = w.star.has(symbol);
-  const hidden = w.snooze.has(symbol);
-  const never = w.never.has(symbol);
+  const t = useT();
+  const marks = useOwnerMarks();
+  const ref = { symbol, isin };
+  const on = marks.isStarred(ref);
+  const hidden = marks.isSnoozed(ref);
+  const never = marks.isNever(ref);
   return (
     <div className="sk-acts">
       <button
@@ -31,7 +30,7 @@ function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: s
         aria-pressed={on}
         data-testid="stock-watch"
         onClick={() =>
-          watch.toggleStar({ id: symbol, name, isin }, t("_kit.added"), t("_kit.removed"))
+          marks.toggleStar({ id: symbol, name, isin }, t("_kit.added"), t("_kit.removed"))
         }
       >
         {on ? `★ ${t("stock.inWl")}` : `＋ ${t("stock.addWl")}`}
@@ -42,9 +41,7 @@ function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: s
         aria-pressed={hidden}
         data-testid="stock-hide"
         onClick={() =>
-          hidden
-            ? watch.set("snooze", symbol, false, undefined, isin)
-            : watch.set("snooze", symbol, true, t("stock.snoozed"), isin)
+          hidden ? marks.setSnoozed(ref, false) : marks.setSnoozed(ref, true, t("stock.snoozed"))
         }
       >
         {hidden ? t("_kit.backSnooze") : t("stock.snooze")}
@@ -55,9 +52,7 @@ function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: s
         aria-pressed={never}
         data-testid="stock-never"
         onClick={() =>
-          never
-            ? watch.set("never", symbol, false)
-            : watch.set("never", symbol, true, t("stock.dismissed"))
+          never ? marks.setNever(ref, false) : marks.setNever(ref, true, t("stock.dismissed"))
         }
       >
         {never ? t("_kit.backSnooze") : t("stock.dismiss")}
@@ -76,7 +71,7 @@ function useRole(symbol: string, isin: string): "hold" | "watch" | "idea" | null
 }
 
 function Role({ symbol, isin }: { symbol: string; isin: string }) {
-  const t = useWords();
+  const t = useT();
   const role = useRole(symbol, isin);
   if (!role) return null;
   return (
@@ -86,19 +81,7 @@ function Role({ symbol, isin }: { symbol: string; isin: string }) {
   );
 }
 
-/** The call's word as the list row says it: a portfolio rule's word (Trim for size, Sell on a broken stop) wins. The rule is read only for a stock that has a call. */
-function Chip({ symbol, isin, verdict }: { symbol: string; isin: string; verdict: string }) {
-  const t = useWords();
-  const rule = useShownCall(symbol);
-  const held = useRole(symbol, isin) === "hold";
-  const v = verdictOf(rule?.why ? rule.word : verdict);
-  return (
-    <span className={`lchip call ${v ?? ""}`} data-testid="stock-head-verdict">
-      {v ? t(verdictKey(v, held)) : verdict}
-    </span>
-  );
-}
-
+/** The call's word as the list row says it (the Shown call): a portfolio rule's word (Trim for size, Sell on a broken stop) wins; with no view, "No view yet". */
 function VerdictChip({
   symbol,
   isin,
@@ -108,18 +91,18 @@ function VerdictChip({
   isin: string;
   verdict: string | null;
 }) {
-  const t = useWords();
-  return verdict ? (
-    <Chip symbol={symbol} isin={isin} verdict={verdict} />
-  ) : (
-    <span className="lchip call" data-testid="stock-head-verdict">
-      {t("stock.nv.title")}
+  const t = useT();
+  const held = useRole(symbol, isin) === "hold";
+  const shown = useShownCall(symbol, verdict, held);
+  return (
+    <span className={`lchip call ${shown.chip ?? ""}`} data-testid="stock-head-verdict">
+      {shown.chipKey ? t(`stock.verdict.${shown.chipKey}`) : t("stock.nv.title")}
     </span>
   );
 }
 
 function Head({ symbol }: { symbol: string }) {
-  const t = useWords();
+  const t = useT();
   const lang = getLang();
   const prices = usePrices();
   return (
@@ -128,7 +111,7 @@ function Head({ symbol }: { symbol: string }) {
       id="stock-head"
       title={symbol}
       symbol={symbol}
-      updatedAt={(e) => (e?.head ? atClose(e.head.as_of) : null)}
+      updatedAt={(e) => e?.head?.as_of}
       windowHours={72}
     >
       {(e) => {
@@ -139,7 +122,7 @@ function Head({ symbol }: { symbol: string }) {
               {t("stock.d.unknown")}
             </p>
           );
-        const call = e.call && e.call.verdict !== "No view yet" ? e.call : null;
+        const call = e.call && shownCall({ verdict: e.call.verdict }).hasView ? e.call : null;
         const line = callLine(e, lang, t("stock.nv.head"));
         const now = priceNow(h, symbol, prices);
         const day = dayMove(now.close, now.prev_close);
@@ -153,9 +136,11 @@ function Head({ symbol }: { symbol: string }) {
                 <span className="sk-sx">{[h.symbol, h.exchange].join(" · ")}</span>
                 <span className="sk-sp" />
                 <span className="sk-pq">
-                  <span className="sk-price num">{money(now.close)}</span>
+                  <span className="sk-price num">{t("fig.money", { v: v.money(now.close) })}</span>
                   {day === null ? null : (
-                    <span className={`sk-pmv num ${day >= 0 ? "up" : "dn"}`}>{pct(day)}</span>
+                    <span className={`sk-pmv num ${day >= 0 ? "up" : "dn"}`}>
+                      {t("fig.signedPct", { v: v.signedPct(day) })}
+                    </span>
                   )}
                 </span>
               </div>
@@ -169,8 +154,8 @@ function Head({ symbol }: { symbol: string }) {
               </div>
               <p className="sk-pl">
                 {"at" in now && now.at
-                  ? t("stock.d.priceLive").replace("{time}", clock(now.at).replace(" ", "\u00a0"))
-                  : t("stock.d.priceOn").replace("{day}", shortDay(now.as_of))}
+                  ? t("stock.d.priceLive", { time: v.time(now.at) })
+                  : t("stock.d.priceOn", { day: v.day(now.as_of) })}
               </p>
               {crossed ? (
                 <p className="sk-pl">

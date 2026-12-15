@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { stored } from "../../panekit";
+import { setLang } from "../../theme/theme";
 import { WordsProvider } from "../../words";
 
 // built from parts so no ISIN-shaped literal sits in the repo
@@ -29,6 +30,7 @@ window.matchMedia ??= (() => ({
   removeEventListener() {},
 })) as never;
 afterEach(() => {
+  setLang("en");
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -176,6 +178,7 @@ function show(
       held: [],
       held_as_of: null,
       not_now: [],
+      never_show: [],
       back_from_snooze: [],
       money_left: null,
       ...owner,
@@ -188,6 +191,7 @@ function show(
       return hit ? Response.json(hit[1]) : Response.json({ error: "none" }, { status: 404 });
     }),
   );
+  setLang(lang);
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
     lang,
@@ -214,7 +218,7 @@ describe("the numbers grid", () => {
     const growth = await block("growth");
     expect(growth.textContent).toContain("Sales growth");
     expect(growth.textContent).toContain("+11%");
-    expect(growth.textContent).toContain("-4%");
+    expect(growth.textContent).toContain("−4%");
     const trade = await block("trading");
     expect(trade.textContent).toContain("52-week range");
     expect(trade.textContent).toContain("80-120");
@@ -299,6 +303,14 @@ describe("the numbers grid", () => {
     expect(document.querySelector("[data-testid=numbers-grid]")?.textContent).not.toContain(
       "No figure for this stock yet",
     );
+  });
+
+  it("writes its numbers in Bengali digits, with the one minus sign", async () => {
+    show({ chart: bars(30), numbers: NUMBERS, results: RESULTS }, "bn");
+    const val = await block("valuation");
+    expect(val.textContent).toContain("₹৫০,০০০ কোটি");
+    expect((await block("growth")).textContent).toContain("−৪%");
+    expect((await block("trading")).textContent).toContain("৮০-১২০");
   });
 });
 

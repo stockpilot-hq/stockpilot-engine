@@ -1,7 +1,9 @@
 // The secret expiry tracker: each listed secret with its expiry (a date, or null when it does not
 // expire) and the days left. `due` are the ones inside the warning window not yet emailed.
+
+import { istDay, istText } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { type Ctx, istDay, istText, rawBody } from "../app";
+import { type Ctx, rawBody } from "../app";
 import { secretsEmailHtml } from "./email";
 import { SECRET_NAMES, WARN_DAYS } from "./list";
 

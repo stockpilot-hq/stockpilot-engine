@@ -2,9 +2,7 @@
 // companies with a year of made-up prices, calls, facts, news, a small watchlist and made-up holdings. Nothing in
 // here is real: the names, prices, quantities and codes are all invented, and the codes are not ISINs.
 // Run after `seedPreview`; running it again replaces its own rows. `now` is the clock (the seed is the same each day).
-
-import type { StockListRow } from "@stockpilot/contract";
-import { istDay, istText } from "../../src/app";
+import { istDay, istText, type StockListRow } from "@stockpilot/contract";
 import { marketWrite, marksWrite, type SeedNews, seedStories, stockSections } from "./detail";
 import { HELD_FUNDS, madeUpFunds } from "./funds";
 import { companyRow, ideasWrite, listWrites } from "./lists";

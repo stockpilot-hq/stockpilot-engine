@@ -1,7 +1,8 @@
 // Watchlist: the stocks we chose to watch, picked out of the `watchlist` screen (every stock) by the owner-data call. Star on and off,
-// and Hide for 30 days (with Undo), write to the API through the shared watch store (/api/watchlist, /api/not-now).
+// and Hide for 30 days (with Undo), are written by the owner marks (/api/watchlist, /api/not-now).
 
 import {
+  CHIPS,
   isBannered,
   type OwnerData,
   type StockListRow,
@@ -10,21 +11,20 @@ import {
 } from "@stockpilot/contract";
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
-import { pct, shortDay } from "../../format";
 import { Pane, useFlags } from "../../panekit";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
+import { useOwnerMarks } from "../_kit/ownerMarks";
 import { Toast } from "../_kit/Toast";
-import type { Verdict } from "../_kit/types";
-import { useWatch, watch } from "../_kit/watch";
+import { stockDetail } from "../stock";
 import { meta } from "./meta";
 import { fundRows, SORTS, type Sort, sortRows, watchedRows } from "./rows";
 
 function Hidden({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
-  const t = useWords();
-  const w = useWatch();
+  const t = useT();
+  const marks = useOwnerMarks();
   const stocks = stockIndex(list);
   const names = new Map(
     owner.not_now.map((n) => [
@@ -32,15 +32,14 @@ function Hidden({ list, owner }: { list: readonly StockListRow[]; owner: OwnerDa
       stocks.find(n)?.name ?? owner.watch.find((i) => i.id === n.symbol)?.name ?? n.symbol,
     ]),
   );
-  const ids = [...w.snooze];
-  if (!ids.length) return null;
+  if (!owner.not_now.length) return null;
   return (
     <section className="k-tile card wl-hidden">
       <h2 className="k-eyebrow">{t("watchlist.setHidden")}</h2>
-      {ids.map((id) => (
-        <div key={id} className="wl-hrow">
-          <b>{names.get(id) ?? id}</b>
-          <button type="button" className="k-link" onClick={() => watch.set("snooze", id, false)}>
+      {owner.not_now.map((n) => (
+        <div key={n.symbol} className="wl-hrow">
+          <b>{names.get(n.symbol) ?? n.symbol}</b>
+          <button type="button" className="k-link" onClick={() => marks.setSnoozed(n, false)}>
             {t("_kit.backSnooze")}
           </button>
         </div>
@@ -50,9 +49,9 @@ function Hidden({ list, owner }: { list: readonly StockListRow[]; owner: OwnerDa
 }
 
 function Funds({ owner }: { owner: OwnerData }) {
-  const t = useWords();
-  const w = useWatch();
-  const funds = fundRows(owner).filter((f) => w.star.has(f.id));
+  const t = useT();
+  const marks = useOwnerMarks();
+  const funds = fundRows(owner);
   if (!funds.length) return null;
   return (
     <section className="k-tile card wl-funds">
@@ -64,7 +63,7 @@ function Funds({ owner }: { owner: OwnerData }) {
             type="button"
             className="k-link"
             onClick={() =>
-              watch.toggleStar(
+              marks.toggleStar(
                 { id: f.id, name: f.name, kind: "fund" },
                 t("_kit.added"),
                 t("_kit.removed"),
@@ -108,8 +107,8 @@ function useSort() {
 }
 
 function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData }) {
-  const t = useWords();
-  const w = useWatch();
+  const t = useT();
+  const marks = useOwnerMarks();
   const flags = useFlags();
   // The date added: a part of the screen the owner switches on (Admin, Screens); hidden until then.
   const showAdded = !isBannered(flags, "watchlist", "added");
@@ -117,7 +116,7 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
   // A star taken off, or a stock hidden, leaves the list at once, before the owner call is read again.
   const [sort, setSort] = useSort();
   const rows = sortRows(
-    all.filter((s) => w.star.has(s.id)),
+    all.filter((s) => marks.isStarred({ symbol: s.symbol, isin: s.isin ?? null })),
     sort,
     added,
   );
@@ -125,12 +124,15 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
     .filter((s) => s.strength !== null)
     .sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0))[0];
   const near = rows.filter((s) => s.verdict === "buy").length;
-  const sub = t("watchlist.line")
-    .replace("{n}", String(near))
-    .replace("{b}", best ? `${best.name} ${pct(best.strength ?? 0, 0).replace("+", "")}` : "–");
+  const sub = t("watchlist.line", {
+    n: v.count(near),
+    name: best?.name ?? "–",
+    chance: v.pct(best?.strength ?? 0, 0),
+  });
   return (
     <>
       <ListPage
+        detail={stockDetail}
         live
         // The rows are in the owner's sort; inside each call group the list keeps it.
         keepOrder
@@ -141,7 +143,7 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
           options: SORTS.map((id) => ({ id, label: t(SORT_WORD[id]) })),
         }}
         eyebrow={t("watchlist.watchlist")}
-        title={`${rows.length} ${t("v3.watching")}`}
+        title={t("v3.watching", { n: v.count(rows.length) })}
         sub={best && (best.strength ?? 0) > 0 ? sub : ""}
         rows={rows}
         chips={[{ id: "all", label: t("_kit.all"), test: () => true }]}
@@ -150,9 +152,7 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
           label: t(`stock.group.${s.verdict ?? "none"}`),
           cls: `r-${s.verdict ?? "none"}`,
         })}
-        groupOrder={
-          ["sell", "trim", "weak", "buy", "keep", "watch", "none"] satisfies (Verdict | "none")[]
-        }
+        groupOrder={[...CHIPS, "none"]}
         empty={t("v3.watchEmpty")}
         tableCols={["sector", "delivery"]}
         // The one line under a row: delivery and rank, then the day added when the owner has switched that on (the price day is in the page's
@@ -162,11 +162,9 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
           const parts = [
             s.price === null || s.delivery == null
               ? null
-              : t("watchlist.delivery").replace("{n}", s.delivery.toFixed(1)),
-            s.price === null || s.rank == null
-              ? null
-              : t("watchlist.rank").replace("{n}", String(s.rank)),
-            addedOn ? t("watchlist.added").replace("{day}", shortDay(addedOn)) : null,
+              : t("watchlist.delivery", { n: v.pct(s.delivery) }),
+            s.price === null || s.rank == null ? null : t("watchlist.rank", { n: v.count(s.rank) }),
+            addedOn ? t("watchlist.added", { day: v.day(addedOn) }) : null,
           ].filter(Boolean);
           return parts.length ? <span data-testid="wl-quote">{parts.join(" \u00b7 ")}</span> : null;
         }}
@@ -181,7 +179,7 @@ function Body({ list, owner }: { list: readonly StockListRow[]; owner: OwnerData
 const NO_STOCKS: StockListRow[] = [];
 
 function Watchlist() {
-  const t = useWords();
+  const t = useT();
   useOwnerData(); // starts beside the screen read; the body shares its answer
   return (
     <Pane<WatchlistScreen>
@@ -191,12 +189,12 @@ function Watchlist() {
       screen="watchlist"
       asOf="panes.asof.list"
       // The prices are as fresh as the day the screen was built from.
-      updatedAt={(d) => (d.as_of ? `${d.as_of}T15:30:00+05:30` : null)}
+      updatedAt={(d) => d.as_of}
       windowHours={96}
     >
       {(screen) => {
         const list = screen.body.sections.stocks?.stocks ?? NO_STOCKS;
-        return <OwnerGate list={list}>{(owner) => <Body list={list} owner={owner} />}</OwnerGate>;
+        return <OwnerGate>{(owner) => <Body list={list} owner={owner} />}</OwnerGate>;
       }}
     </Pane>
   );

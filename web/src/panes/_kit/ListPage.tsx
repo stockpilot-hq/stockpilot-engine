@@ -1,24 +1,23 @@
 // One list page shape for Today, Watchlist and Ideas: the PageHead (title, as-of lines, banners, Print) above the shared ListFrame, whose list
 // column holds the chips, sort and List / Table, then the rows (the one StockRow); the stock pane stands beside it.
 
-import { BUNDLE_SCREEN, ownerLens } from "@stockpilot/contract";
+import { BUNDLE_SCREEN, CHIPS, ownerLens } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { clock, money, shortDay } from "../../format";
-import { AsOfLine, fill, usePrices, useScreen } from "../../panekit";
+import type { WordKey } from "../../generated/words";
+import { AsOfLine, usePrices, useScreen } from "../../panekit";
 import { ListFrame } from "../../shell/ListFrame";
 import { PageHead } from "../../shell/PageHead";
-import { useWords } from "../../words";
-import { Detail } from "../stock";
-import { StockDetail } from "../stock/StockDetail";
+import { keyOf, useT, v } from "../../words";
 import { changeLine, changeSeen, markChangeSeen } from "./changed";
 import { type Fold, useFold } from "./fold";
+import { type ChipDef, listState, stepTarget, urlSync } from "./liststate";
 import { useOwnerData } from "./ownerData";
+import { useOwnerMarks } from "./ownerMarks";
 import { priceNote, withBundle, withPricesNow } from "./pricesnow";
 import { Toast } from "./Toast";
 import type { StockView } from "./types";
 import { type RowRole, Seg, StockRow, StockTable } from "./ui";
 import { isNarrow, useUrlStock } from "./urlstock";
-import { useStarsLoaded, useWatch, watch } from "./watch";
 
 export type Group = { id: string; label: string; sentence?: string; cls: string };
 /** A sort menu beside the chips: the page keeps the choice and orders the rows it passes in (with `keepOrder`). */
@@ -28,10 +27,14 @@ export type SortMenu = {
   onChange: (id: string) => void;
   options: { id: string; label: string }[];
 };
-export type ChipDef = { id: string; label: string; test: (s: StockView) => boolean };
+/** The pane beside the list, given by the page's screen so the kit never imports a pane: the detail of a listed row, and of a stock
+ *  the address names that the list does not hold. */
+export type DetailSlot = {
+  of: (st: StockView) => ReactNode;
+  bySymbol: (symbol: string) => ReactNode;
+};
 
-/** The keys that step the selected row: arrows, and j / k as in a mail client. */
-const STEP: Record<string, 1 | -1 | undefined> = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 };
+const refOf = (s: StockView) => ({ symbol: s.symbol, isin: s.isin ?? null });
 
 export function ListPage({
   eyebrow,
@@ -53,6 +56,7 @@ export function ListPage({
   plain,
   fold,
   sort,
+  detail,
 }: {
   eyebrow: string;
   title: string;
@@ -82,10 +86,10 @@ export function ListPage({
   /** Groups the owner can fold: a folded group shows its header and count only. The state is kept in this browser. */
   fold?: Fold;
   sort?: SortMenu;
+  detail: DetailSlot;
 }) {
-  const t = useWords();
-  useStarsLoaded();
-  const w = useWatch();
+  const t = useT();
+  const marks = useOwnerMarks();
   const owner = useOwnerData().data;
   const prices = usePrices();
   const lines = useScreen(BUNDLE_SCREEN, { select: (b) => b.body.stocks }).data;
@@ -100,47 +104,51 @@ export function ListPage({
   const [sel, setSel] = useState<string>("");
   const [full, setFull] = useState(false);
   const [sf, setSf] = useState<Record<string, string>>({});
-  const def = chips.find((c) => c.id === chip);
-  const vis = rows.filter(
-    (s) =>
-      !w.snooze.has(s.id) &&
-      !w.never.has(s.id) &&
-      (s.name + s.symbol).toLowerCase().includes(q.toLowerCase()) &&
-      (!def || chip === "all" || def.test(s)),
-  );
-  const ordered = [...vis].sort(
-    (a, b) =>
-      groupOrder.indexOf(groupOf(a).id) - groupOrder.indexOf(groupOf(b).id) ||
-      (keepOrder ? 0 : (b.strength ?? -1) - (a.strength ?? -1)),
-  );
   const folds = useFold(fold);
-  // The rows on screen: a folded group has none, so neither the pane nor the arrow keys land on it.
-  const shown = ordered.filter((s) => folds.isOpen(groupOf(s).id));
-  const cur = shown.find((s) => s.id === sel) ?? shown[0];
+  const {
+    visible: vis,
+    ordered,
+    shown,
+    current: cur,
+  } = listState({
+    rows,
+    hidden: (s) => marks.isSnoozed(refOf(s)) || marks.isNever(refOf(s)),
+    chips,
+    chip,
+    q,
+    groupOf,
+    groupOrder,
+    keepOrder: !!keepOrder,
+    isOpen: folds.isOpen,
+    sel,
+  });
   // A stock named in the address (search keeps the tab and sets it): selected and scrolled to if listed, else shown beside the list.
   const urlSym = useUrlStock();
   const [outside, setOutside] = useState("");
   const applied = useRef("");
   const listRef = useRef<HTMLElement>(null);
-  const hit = urlSym ? ordered.find((s) => s.symbol === urlSym) : undefined;
-  const hitId = hit?.id;
-  const hitGroup = hit ? groupOf(hit).id : "";
-  const listed = ordered.length > 0;
   useEffect(() => {
-    if (!urlSym) {
+    const step = urlSync({
+      urlSym,
+      ordered,
+      groupOf,
+      applied: applied.current,
+      outside,
+      narrow: isNarrow(),
+    });
+    if (step.kind === "clear") {
       applied.current = "";
       setOutside("");
-    } else if (hitId) {
-      if (applied.current === urlSym && !outside) return;
-      applied.current = urlSym;
+    } else if (step.kind === "select") {
+      applied.current = step.symbol;
       setOutside("");
-      setSel(hitId);
-      setFull(isNarrow());
-      if (!folds.isOpen(hitGroup)) folds.toggle(hitGroup);
-    } else if (listed) {
-      applied.current = urlSym;
-      setOutside(urlSym);
-      setFull(isNarrow());
+      setSel(step.id);
+      setFull(step.full);
+      if (!folds.isOpen(step.group)) folds.toggle(step.group);
+    } else if (step.kind === "outside") {
+      applied.current = step.symbol;
+      setOutside(step.symbol);
+      setFull(step.full);
     }
   });
   const curId = outside ? "" : cur?.id;
@@ -155,13 +163,11 @@ export function ListPage({
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
       if (e.key === "Escape") setFull(false);
-      const dir = STEP[e.key];
-      if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
-      const i = shown.findIndex((x) => x.id === cur?.id);
-      const n = shown[Math.max(0, Math.min(shown.length - 1, i + dir))];
-      if (n) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const to = stepTarget(shown, cur?.id, e.key);
+      if (to) {
         e.preventDefault();
-        setSel(n.id);
+        setSel(to);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -171,7 +177,6 @@ export function ListPage({
     const ch = rows.find((r) => r.id === id)?.change;
     if (ch) {
       markChangeSeen(id, ch);
-      watch.markSeen([id]);
     }
     setSel(id);
     setOutside("");
@@ -182,7 +187,7 @@ export function ListPage({
   const roleOf = (s: StockView): RowRole =>
     lens?.heldQuantity({ symbol: s.symbol, isin: s.isin ?? null }) != null
       ? "hold"
-      : w.star.has(s.id) || lens?.isWatched({ symbol: s.symbol, isin: s.isin ?? null })
+      : marks.isStarred(refOf(s))
         ? "watch"
         : "idea";
   const lineFor = (s: StockView): ReactNode => {
@@ -190,13 +195,13 @@ export function ListPage({
     if (s.crossing)
       return (
         <span className="k-chg" data-testid="crossing-note">
-          {fill(t(s.crossing.side === "up" ? "_kit.crossUp" : "_kit.crossDown"), {
-            level: money(s.crossing.level),
+          {t(s.crossing.side === "up" ? "_kit.crossUp" : "_kit.crossDown", {
+            level: v.money(s.crossing.level),
           })}
         </span>
       );
     if (unseen) return <span className="k-chg">{changeLine(unseen)}</span>;
-    if (w.back.has(s.id)) return <span data-testid="back-snooze">{t("marks.back")}</span>;
+    if (marks.isBack(s.id)) return <span data-testid="back-snooze">{t("marks.back")}</span>;
     return lineOf?.(s);
   };
   let last = "";
@@ -260,15 +265,14 @@ export function ListPage({
           {updated ? <p className="k-note">{updated}</p> : null}
           {note.liveAt ? (
             <p className="k-note" data-testid="prices-live">
-              {t("_kit.pricesLive").replace("{time}", clock(note.liveAt).replace(" ", "\u00a0"))}
+              {t("_kit.pricesLive", { time: v.time(note.liveAt) })}
             </p>
           ) : null}
           {note.closeOn ? (
             <p className="k-note" data-testid="prices-close">
-              {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose").replace(
-                "{day}",
-                shortDay(note.closeOn),
-              )}
+              {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose", {
+                day: v.day(note.closeOn),
+              })}
             </p>
           ) : null}
         </>
@@ -285,15 +289,15 @@ export function ListPage({
         <button
           type="button"
           className="k-link"
-          onClick={() => watch.toggleStar({ id: outside }, t("_kit.added"), t("_kit.removed"))}
+          onClick={() => marks.toggleStar({ id: outside }, t("_kit.added"), t("_kit.removed"))}
         >
           {t("stock.addWl")}
         </button>
       </p>
-      <StockDetail key={outside} symbol={outside} />
+      {detail.bySymbol(outside)}
     </>
   ) : cur ? (
-    <Detail st={cur} />
+    detail.of(cur)
   ) : (
     <p className="k-note">{t("v3.pickRow")}</p>
   );
@@ -360,7 +364,7 @@ export function ListPage({
                 )}
                 {open && (
                   <StockRow
-                    st={w.back.has(s.id) ? { ...s, back: true } : s}
+                    st={marks.isBack(s.id) ? { ...s, back: true } : s}
                     relation={roleOf(s)}
                     active={!outside && cur?.id === s.id}
                     onClick={() => pick(s.id)}
@@ -380,13 +384,13 @@ export function ListPage({
 
 const SCREEN: Record<
   string,
-  { label: string; opts: { id: string; label: string; test: (s: StockView) => boolean }[] }
+  { label: WordKey; opts: { id: string; label: WordKey; test: (s: StockView) => boolean }[] }
 > = {
   verdict: {
     label: "v3.fVerdict",
-    opts: (["sell", "trim", "weak", "buy", "keep", "watch"] as const).map((v) => ({
+    opts: CHIPS.map((v) => ({
       id: v,
-      label: `stock.verdict.${v}`,
+      label: keyOf(`stock.verdict.${v}`),
       test: (s: StockView) => s.verdict === v,
     })),
   },
@@ -415,7 +419,7 @@ function Screener({
   setSf: (v: Record<string, string>) => void;
   total: number;
 }) {
-  const t = useWords();
+  const t = useT();
   const any = Object.values(sf).some(Boolean);
   return (
     <div className="k-screen card">

@@ -12,7 +12,7 @@
   "line.result": "New results filed: {to}.",
   "line.announcement": "New announcement: {to}.",
   "line.news": "In the news: {to}.",
-  "strip.count": "{n} stocks changed since you last looked",
+  "strip.count": "{n:count} stocks changed since you last looked",
   "strip.one": "1 stock changed since you last looked",
   "strip.all": "See what changed",
   "back": "Back from snooze"

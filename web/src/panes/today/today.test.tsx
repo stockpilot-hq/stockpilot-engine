@@ -86,6 +86,7 @@ const mine = {
   ],
   held_as_of: "2026-11-26",
   not_now: [],
+  never_show: [],
   back_from_snooze: [],
   money_left: null,
 };

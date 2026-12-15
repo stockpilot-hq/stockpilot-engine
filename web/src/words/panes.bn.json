@@ -8,11 +8,11 @@
   "how": "কীভাবে হিসাব করা হয়েছে",
   "fresh.never": "এখনও হালনাগাদ হয়নি",
   "fresh.now": "এইমাত্র হালনাগাদ",
-  "fresh.today": "আজ {time} এ হালনাগাদ",
-  "fresh.on": "{day} {time} এ হালনাগাদ",
+  "fresh.today": "আজ {time:time} এ হালনাগাদ",
+  "fresh.on": "{day:day} {time:time} এ হালনাগাদ",
   "banner.title": "এই অংশটি ঠিক করা হচ্ছে",
   "banner.body": "ঠিক না হওয়া পর্যন্ত আমরা এটি আপাতত বন্ধ রেখেছি। শীঘ্রই ফিরে আসবে। কিছুই হারায়নি।",
-  "asof.prices": "দাম, {when} পর্যন্ত",
-  "asof.calls": "মতামত, {when} পর্যন্ত",
-  "asof.list": "তালিকা, {when} পর্যন্ত"
+  "asof.prices": "দাম, {when:dayTime} পর্যন্ত",
+  "asof.calls": "মতামত, {when:dayTime} পর্যন্ত",
+  "asof.list": "তালিকা, {when:dayTime} পর্যন্ত"
 }

@@ -1,11 +1,11 @@
 // The stock's own announcements to the exchange, newest first (the events Job's `filings` Part). Absent while there are none.
-import { plainText, stamp } from "../../format";
+import { plainText } from "../../format";
 import { Bannered } from "../../panekit";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { Section, Titled } from "./Section";
 
 function Filings({ symbol }: { symbol: string }) {
-  const t = useWords();
+  const t = useT();
   return (
     <Titled title={t("stock.filingsH")}>
       <Section
@@ -33,7 +33,10 @@ function Filings({ symbol }: { symbol: string }) {
                     ) : (
                       <b>{plainText(f.headline)}</b>
                     )}
-                    <span className="k-note"> {stamp(f.disclosed_at)}</span>
+                    <span className="k-note">
+                      {" "}
+                      {t("fig.dayTime", { v: v.dayTime(f.disclosed_at) })}
+                    </span>
                   </span>
                 </li>
               ))}

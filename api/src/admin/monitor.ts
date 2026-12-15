@@ -1,8 +1,10 @@
 // The budget monitor: D1 size is measured here; reads, writes, Worker requests and Workers Builds
 // minutes are reported by the scheduler (it holds the Cloudflare read access). Public, no data:
 // the dispatchers read it on /api/monitor to pace themselves.
+
+import { istDay, istText } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { type Ctx, istDay, istText, rawBody } from "../app";
+import { type Ctx, rawBody } from "../app";
 
 export const METRICS = ["d1_reads", "d1_writes", "worker_requests", "build_minutes"] as const;
 

@@ -15,11 +15,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { screenAnswers } from "../../panekit";
+import { setLang } from "../../theme/theme";
 import { WordsProvider } from "../../words";
 import pane from "./index";
 
 beforeEach(() => window.history.replaceState({}, "", "/market")); // a picked row is named in the address
 afterEach(() => {
+  setLang("en");
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -46,6 +48,7 @@ const owner = {
   held: [{ symbol: "AAA", isin: "INE000AAA000", quantity: 10 }],
   held_as_of: "2026-12-03",
   not_now: [],
+  never_show: [],
   back_from_snooze: [],
   marks_seen: {},
   money_left: null,
@@ -145,6 +148,7 @@ function show(
       ),
     ),
   );
+  setLang(opts.lang ?? "en");
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
     opts.lang ?? "en",

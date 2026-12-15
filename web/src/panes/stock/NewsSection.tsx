@@ -2,10 +2,10 @@
 // behind one button. Anything older is in Market's Past news, by day. While none does, the section says so in one line.
 import type { NewsStory } from "@stockpilot/contract";
 import { useState } from "react";
-import { plainText, shortDay, stamp } from "../../format";
+import { plainText } from "../../format";
 import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import "../market/market.css"; // the meta line and direction chips the list rows use
 import { Section, Titled } from "./Section";
 
@@ -14,7 +14,7 @@ const SHOWN = 6;
 
 /** The pane's fuller row (RULES 25): the headline, a meta line (source, time, which way it moves this stock), then why it matters, 2 lines at most. */
 function Story({ n, symbol }: { n: NewsStory; symbol: string }) {
-  const t = useWords();
+  const t = useT();
   const lang = getLang();
   const mine = n.stocks.find((x) => x.symbol === symbol);
   const why = mine ? (lang === "bn" ? mine.why_bn : mine.why_en) : "";
@@ -25,7 +25,7 @@ function Story({ n, symbol }: { n: NewsStory; symbol: string }) {
       </a>
       <p className="mk-meta">
         <span>{n.source}</span>
-        <span>{stamp(n.published_at)}</span>
+        <span>{t("fig.dayTime", { v: v.dayTime(n.published_at) })}</span>
         {mine ? (
           <span className={`mk-dir ${mine.direction}`} data-testid="news-impact">
             {t(`mk.news.dir.${mine.direction}`)}
@@ -38,7 +38,7 @@ function Story({ n, symbol }: { n: NewsStory; symbol: string }) {
 }
 
 function Stories({ stories, symbol }: { stories: NewsStory[]; symbol: string }) {
-  const t = useWords();
+  const t = useT();
   const [all, setAll] = useState(false);
   const shown = all ? stories : stories.slice(0, SHOWN);
   const older = stories.length - shown.length;
@@ -51,7 +51,7 @@ function Stories({ stories, symbol }: { stories: NewsStory[]; symbol: string }) 
       </ul>
       {older > 0 ? (
         <button type="button" className="k-newsmore" onClick={() => setAll(true)}>
-          {t("stock.d.newsMore").replace("{n}", String(older))}
+          {t("stock.d.newsMore", { n: v.count(older) })}
         </button>
       ) : null}
     </>
@@ -59,7 +59,7 @@ function Stories({ stories, symbol }: { stories: NewsStory[]; symbol: string }) 
 }
 
 function News({ symbol }: { symbol: string }) {
-  const t = useWords();
+  const t = useT();
   return (
     <Titled title={t("stock.newsH")}>
       <Section
@@ -80,10 +80,7 @@ function News({ symbol }: { symbol: string }) {
           ) : (
             <>
               <p className="note" data-testid="stock-news-asof">
-                {t("stock.d.newsAsOf").replace(
-                  "{day}",
-                  `${shortDay(newest)} ${newest.slice(0, 4)}`,
-                )}
+                {t("stock.d.newsAsOf", { day: v.day(newest, { year: true }) })}
               </p>
               <Stories stories={stories} symbol={symbol} />
             </>

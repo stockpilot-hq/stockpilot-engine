@@ -55,23 +55,33 @@ def _ffill(level: dict[str, float], dates: list[str]) -> np.ndarray:
     return out
 
 
-def build_context(model, panel: method.Panel, industry: list[str]) -> Context:
-    """The sector indices and flows of the model tables laid on the panel's days. `industry` is each panel stock's Industry."""
+def sector_levels(model, industry: list[str]) -> dict[str, dict[str, float]]:
+    """The closes by day of the sector indices the stocks' industries belong to, from the model's `index_levels`."""
     wanted = sorted({SECTOR_INDEX[i] for i in industry if i in SECTOR_INDEX})
     levels = model.table("index_levels", ["date", "index", "close"])
     levels = levels.filter(is_in(levels["index"], wanted))
     by_index: dict[str, dict[str, float]] = {}
     for d, name, close in zip(levels["date"].to_pylist(), levels["index"].to_pylist(), levels["close"].to_pylist()):
         by_index.setdefault(name, {})[str(d)] = close
-    names = [n for n in wanted if n in by_index]
+    return by_index
+
+
+def context_of(by_index: dict[str, dict[str, float]], panel: method.Panel, industry: list[str], flows: np.ndarray) -> Context:
+    """The sector indices (`sector_levels`) and flows laid on the panel's days. `industry` is each panel stock's Industry."""
+    names = sorted(by_index)
     close = np.column_stack([_ffill(by_index[n], panel.dates) for n in names]) if names else np.full((len(panel.dates), 0), np.nan)
     where = {n: j for j, n in enumerate(names)}
     sector_of = np.array([where.get(SECTOR_INDEX.get(i, ""), -1) for i in industry], dtype=int)
+    return Context(panel, sector_of, close, names, flows)
+
+
+def build_context(model, panel: method.Panel, industry: list[str]) -> Context:
+    """The sector indices and flows of the model tables laid on the panel's days. `industry` is each panel stock's Industry."""
     net: dict[str, float] = {}
     for r in model.rows("flows", ["date", "category", "net"]):
         if r["net"] is not None:
             net[str(r["date"])] = net.get(str(r["date"]), 0.0) + r["net"]
-    return Context(panel, sector_of, close, names, np.array([net.get(d, np.nan) for d in panel.dates]))
+    return context_of(sector_levels(model, industry), panel, industry, np.array([net.get(d, np.nan) for d in panel.dates]))
 
 
 def _beta(panel: method.Panel, t: int) -> np.ndarray:

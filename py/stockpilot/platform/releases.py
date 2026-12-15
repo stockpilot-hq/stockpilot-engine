@@ -50,6 +50,7 @@ class DirReleases:
     def __init__(self, root: str | Path):
         self.root = Path(root)
         self.puts = 0
+        self._hashes: dict[Path, tuple[int, int, str]] = {}  # path -> (mtime_ns, size, sha256): a full local copy is listed again and again, and hashing a gigabyte each time is no listing
         self.reads: Counter[tuple[str, str]] = Counter()  # downloads by (tag, name), of files that exist: the fake store counts them, so a test fails when reads grow
 
     def _dir(self, tag: str) -> Path:
@@ -61,8 +62,12 @@ class DirReleases:
             return {}
         out = {}
         for p in sorted(d.iterdir()):
-            b = p.read_bytes()
-            out[p.name] = Asset(p.name, hashlib.sha256(b).hexdigest(), len(b))
+            st = p.stat()
+            kept = self._hashes.get(p)
+            if kept is None or kept[:2] != (st.st_mtime_ns, st.st_size):
+                kept = (st.st_mtime_ns, st.st_size, hashlib.sha256(p.read_bytes()).hexdigest())
+                self._hashes[p] = kept
+            out[p.name] = Asset(p.name, kept[2], kept[1])
         return out
 
     def get(self, tag: str, name: str) -> bytes | None:
@@ -102,7 +107,7 @@ class GithubReleases:
 
     def _http(self, method: str, url: str, body: bytes | None = None, ctype: str = "application/json", accept: str = "application/vnd.github+json"):
         headers = {"Accept": accept, "Content-Type": ctype, "User-Agent": "stockpilot-job"}
-        if "/releases/download/" not in url:  # the download URL answers anyone; the token is for the API
+        if self.token and "/releases/download/" not in url:  # the download URL answers anyone, and so does the API for a public repo; the token is for the API's limit and writes
             headers["Authorization"] = f"Bearer {self.token}"
         with urllib.request.urlopen(urllib.request.Request(url, data=body, method=method, headers=headers), timeout=120) as r:
             return r.read()

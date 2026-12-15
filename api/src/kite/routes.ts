@@ -1,10 +1,11 @@
 // Sync: tap, log in to Kite, the callback stores raw holdings and trades (read endpoints only) and says
 // how many things changed. Refresh: the button starts the documents workflow in the private repo.
 import type { SyncStatus } from "@stockpilot/contract";
+import { istDay } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type KiteClient, kiteFromEnv } from "../../../adapters/src/kite";
-import { type Ctx, istDay } from "../app";
+import type { Ctx } from "../app";
 import { PRIVATE_REPO } from "../dispatch";
 import { lastSync, storeSync } from "./sync";
 import { syncDot } from "./syncdot";

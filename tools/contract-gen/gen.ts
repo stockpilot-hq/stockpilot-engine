@@ -2,11 +2,20 @@
 // Output is git-ignored and rebuilt by `pnpm gen` (CI runs it before anything reads it).
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { wordShapes, wordShapesModule } from "../../web/src/words/shapes";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const src = join(root, "contract/src");
@@ -143,6 +152,14 @@ ${Object.entries(KEY_FORMATS as Record<string, string>)
   .join("\n")}
 `,
 );
+// 5. The word keys and what each asks of `t`, as a type, from the English words files.
+const wordsDir = join(root, "web/src/words");
+const wordFiles = Object.fromEntries(
+  readdirSync(wordsDir)
+    .filter((f) => f.endsWith(".en.json"))
+    .map((f) => [f.replace(/\.json$/, ""), JSON.parse(readFileSync(join(wordsDir, f), "utf8"))]),
+);
+writeAtomic(join(root, "web/src/generated/words.ts"), wordShapesModule(wordShapes(wordFiles)));
 // Drop schemas of ingest tables and routes that no longer exist, only now that the new ones are in place.
 for (const name of readdirSync(outSchemas)) {
   const p = join(outSchemas, name);

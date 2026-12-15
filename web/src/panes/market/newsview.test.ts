@@ -23,6 +23,7 @@ const owner = {
   held: [{ symbol: "AAA", isin: "INE000AAA000", quantity: 10 }],
   held_as_of: "2026-12-03",
   not_now: [],
+  never_show: [],
   back_from_snooze: [],
   marks_seen: {},
   money_left: null,
@@ -79,7 +80,7 @@ describe("stock cards", () => {
       stockListRow("BBB", { verdict: "Hold", chance: 0.5 }),
     ];
     const cards = stockCards(stories, held, called, "ranked");
-    expect(cards.map((c) => [c.symbol, c.rule?.word])).toEqual([
+    expect(cards.map((c) => [c.symbol, c.rule?.rule])).toEqual([
       ["BBB", undefined],
       ["AAA", "Trim"],
     ]);

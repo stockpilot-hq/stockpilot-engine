@@ -90,7 +90,7 @@ export const ideaCandidate = (n: number, over: Partial<IdeaCandidate> = {}): Ide
   name: `Stock ${n}`,
   sector: "",
   close: 100 + n,
-  day: null,
+  prev_close: null,
   m6: 5,
   m12: 10,
   gap: 3,

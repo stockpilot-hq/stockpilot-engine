@@ -3,10 +3,12 @@
 // This area is discovered first by name (`auth` sorts before every other area), so the headers it sets
 // reach every route registered after it. The person guard does not depend on that order: it fails
 // closed until `ctx.setPersonGuard` installs this one, and areas hold a stable delegating guard.
+
+import { istText } from "@stockpilot/contract";
 import { eq } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { authLimits, authLinks } from "../../drizzle/auth";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 import { GOOGLE_AUTH_URL, verifyIdToken } from "./google";
 import {
   ADDRESS_LIMIT,

@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { Pane } from "../../areas";
 import { feedbackKey } from "../../panekit";
 import { PageHead } from "../../shell/PageHead";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { meta } from "./meta";
 
 async function send<T>(
@@ -37,7 +37,7 @@ const MAX = 2000;
 
 /** Where an ask stands: five steps, the reached ones filled. Not planned is its own end, shown plainly. */
 function Track({ status }: { status: FeedbackAsk["status"] }) {
-  const t = useWords();
+  const t = useT();
   const at = STEPS.indexOf(status);
   if (at < 0) return <p className="fb-np">{t("feedback.status.not_planned")}</p>;
   return (
@@ -52,8 +52,6 @@ function Track({ status }: { status: FeedbackAsk["status"] }) {
   );
 }
 
-const when = (at: string) => at.replace("T", " ").slice(5, 16);
-
 /** The owner's own buttons on an ask: Archive (or Restore on the Archived tab) and Delete, which asks once more before it deletes. */
 function OwnerActions({
   ask,
@@ -62,7 +60,7 @@ function OwnerActions({
   ask: FeedbackAsk;
   act: (path: string, method: "POST" | "DELETE") => void;
 }) {
-  const t = useWords();
+  const t = useT();
   const [asking, setAsking] = useState(false);
   const base = `/api/feedback/${encodeURIComponent(ask.id)}`;
   if (asking)
@@ -94,7 +92,7 @@ function OwnerActions({
 }
 
 export function FeedbackPane() {
-  const t = useWords();
+  const t = useT();
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const [tab, setTab] = useState<"all" | "archived">("all");
@@ -205,7 +203,7 @@ export function FeedbackPane() {
               <span className={`chip ${TONE[a.status]}`} data-testid="status">
                 {t(`feedback.status.${a.status}`)}
               </span>
-              <span className="k-note num">{when(a.created_at)}</span>
+              <span className="k-note num">{t("fig.dayTime", { v: v.dayTime(a.created_at) })}</span>
               <span className="k-note fb-job" data-testid="job">
                 {t("feedback.job")} {a.job ? `#${a.job}` : t("feedback.noJob")}
               </span>

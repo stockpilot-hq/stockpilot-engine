@@ -1,10 +1,10 @@
 // One stock's impact line on a story, in the reader's language: which way it moves the stock and why (Haiku's tag).
 import type { StoryStock } from "@stockpilot/contract";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
+import { useT } from "../../words";
 
 export function ImpactLine({ x, named = true }: { x: StoryStock; named?: boolean }) {
-  const t = useWords();
+  const t = useT();
   const why = getLang() === "bn" ? x.why_bn : x.why_en;
   const tone = x.direction === "good" ? "better" : x.direction === "bad" ? "worse" : "";
   return (

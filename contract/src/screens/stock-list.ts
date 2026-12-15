@@ -1,8 +1,8 @@
 // The shared stock list that Today and Watchlist read: one row per priced stock, with its latest call.
 import { z } from "zod";
-import type { CallChange } from "../calls/calls";
+import { type CallChange, Verdict } from "../calls/calls";
 import { IsoDate } from "../core/time";
-import { CALL_VERDICTS, ModelCall } from "./stock-sections";
+import { ModelCall } from "./stock-sections";
 
 /** The model's read as a list row carries it: its word and chance, the day it was read and the "two views" mark. */
 export const ListModelView = z.object({
@@ -34,7 +34,7 @@ export const StockListRow = z.object({
   delivery_pct: z.number().nullable(),
   spark: z.array(z.number()),
   rank: z.number().int().min(1).nullable(),
-  verdict: z.enum(CALL_VERDICTS).nullable(),
+  verdict: Verdict.nullable(),
   chance: z.number().min(0).max(1).nullable(),
   /** The call's stop: where it says to sell at once; null with no view. */
   stop_at: z.number().nullable(),
@@ -44,7 +44,7 @@ export const StockListRow = z.object({
   change: z
     .object({
       since: IsoDate,
-      from_verdict: z.enum(CALL_VERDICTS),
+      from_verdict: Verdict,
       from_chance: z.number().nullable(),
     })
     .nullable()

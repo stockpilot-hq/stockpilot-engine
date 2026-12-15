@@ -3,11 +3,11 @@
 // and its rows, and how to draw them.
 import type { AnyScreenName, ScreenRoute } from "@stockpilot/contract";
 import type { ReactNode } from "react";
-import { useWords } from "../words";
+import { useT, useWords, v } from "../words";
 import { AsOfContext } from "./asof";
 import { Boundary } from "./Boundary";
 import type { PaneFetcher } from "./fetchPane";
-import { asOfWhen, fill, isStale } from "./freshness";
+import { asOfAt, isStale } from "./freshness";
 import { FreshnessChip } from "./parts";
 import { type ReadTarget, useReading, useRefresh } from "./screenReading";
 
@@ -25,7 +25,7 @@ export type PaneProps<T> = {
   /** The dataset's updated time (IST text) in an answer. */
   updatedAt: (data: T) => string | null | undefined;
   /** Words key of the small grey "<Label> as of <Day time>" line a screen draws under its title with `AsOfLine`. */
-  asOf?: string;
+  asOf?: "panes.asof.prices" | "panes.asof.calls" | "panes.asof.list";
   /** How long the dataset may go before the chip turns amber. */
   windowHours: number;
   isEmpty?: (data: T) => boolean;
@@ -55,7 +55,7 @@ function Failed({ id, retry }: { id: string; retry: () => void }) {
 }
 
 function Inner<T>(p: PaneProps<T>) {
-  const t = useWords();
+  const t = useT();
   const target: ReadTarget = p.screen
     ? { screen: p.screen }
     : { route: p.route ?? p.path ?? "", params: p.params };
@@ -96,8 +96,8 @@ function Inner<T>(p: PaneProps<T>) {
   }
   const data = held as T;
   if (p.hideWhenEmpty && p.isEmpty?.(data)) return null;
-  const when = p.asOf ? asOfWhen(p.updatedAt(data)) : undefined;
-  const asOfText = p.asOf && when ? fill(t(p.asOf), { when }) : null;
+  const when = p.asOf ? asOfAt(p.updatedAt(data)) : undefined;
+  const asOfText = p.asOf && when ? t(p.asOf, { when: v.dayTime(when, { weekday: true }) }) : null;
   return (
     <Wrap className={cls} data-pane={p.id}>
       <AsOfContext.Provider value={asOfText}>

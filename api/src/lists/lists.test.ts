@@ -36,3 +36,16 @@ it("a star and a Not now keep the ISIN the screen gave them", async () => {
   expect(star).toEqual({ isin: "INE000A01010" });
   expect(snooze).toEqual({ isin: "INE000A01010" });
 });
+
+it("Never show is a row that comes back with the owner data, keeps the ISIN, and Undo removes it", async () => {
+  const { app, db } = await makeApp();
+  const post = poster(app);
+  const read = async () => (await (await app.request("/api/owner-data")).json()) as OwnerData;
+  expect((await post("/api/never-show", { symbol: "abc", isin: "INE000A01010" })).status).toBe(200);
+  expect((await post("/api/never-show", { symbol: "ABC" })).status).toBe(200);
+  expect((await post("/api/never-show", {})).status).toBe(400);
+  expect((await read()).never_show).toMatchObject([{ symbol: "ABC", isin: "INE000A01010" }]);
+  expect(await db.prepare("select count(*) as n from never_show").first()).toEqual({ n: 1 });
+  await app.request("/api/never-show/abc", { method: "DELETE" });
+  expect((await read()).never_show).toEqual([]);
+});

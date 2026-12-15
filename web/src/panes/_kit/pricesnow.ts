@@ -1,8 +1,7 @@
 // A list row's price now: the prices overlay's when it is of the row's price day or later, else the screen's own (ADR 0023). A live
 // quote also marks the row whose price has crossed a level that changes our view (ticket 450).
-import type { BundleStock, PricesOverlay } from "@stockpilot/contract";
+import { type BundleStock, type PricesOverlay, shownCall } from "@stockpilot/contract";
 import { crossing, type Price, priceNow } from "../../panekit";
-import { verdictOf } from "./stockbits";
 import type { StockView } from "./types";
 
 /** A list row's price, call word and chance from the every-stock bundle, joined by stock id: the stock pane reads the same line, so the two say
@@ -21,7 +20,7 @@ export function withBundle(rows: StockView[], lines: Record<string, BundleStock>
       ...(s.verdict === "trim"
         ? {}
         : {
-            verdict: verdictOf(line.verdict),
+            verdict: shownCall({ verdict: line.verdict }).chip,
             strength: line.chance == null ? null : Math.round(line.chance * 100),
           }),
     };

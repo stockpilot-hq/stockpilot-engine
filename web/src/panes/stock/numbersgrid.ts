@@ -2,17 +2,14 @@
 // none of yet. One pure function from a stock's entry to the blocks; the component only draws them. Only figures a Job collects are listed:
 // a figure is a row when its source gave it for this stock, else its label joins the block's line, so a row is never drawn blank.
 import type { StockEntry } from "@stockpilot/contract";
-import { money, shortDay } from "../../format";
-import { fill } from "../../panekit";
+import { type T, v } from "../../words";
 import { isCompany } from "./company";
 import { rangePosition } from "./figures";
-
-type T = (key: string) => string;
 
 /** A mark against the usual range: the shaded `zone` is "usual"; the mark sits at `value`. All in the row's own units. */
 export type Bar = { min: number; max: number; value: number; zone: [number, number] | null };
 export type Row = {
-  key: string;
+  key: RowKey;
   label: string;
   value: string;
   /** The plain-words meaning, shown under the grid on hover or focus. */
@@ -32,13 +29,28 @@ const MAX_ROWS = 8;
 /** A volume ratio needs this many earlier days to mean anything. */
 const MIN_VOLUME_DAYS = 10;
 
-const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
-/** A price as plain Indian-grouped digits, no sign or space: the range value stays short so its label keeps its room. */
-const plain = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 0 });
-/** A ratio or percent to one place with its unit; null when the section has none (or is a screen stored before it was built). */
-const ratio = (v: number | null | undefined, unit: "x" | "%"): string | null =>
-  v == null ? null : `${v.toFixed(1)}${unit}`;
-const signed = (v: number) => `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(0)}%`;
+/** The rows a numbers block can hold: each has its label (`stock.g.<key>`) and its plain-words meaning (`stock.g.m.<key>`). */
+type RowKey =
+  | "range"
+  | "vol"
+  | "deliv"
+  | "rank"
+  | "flags"
+  | "sector"
+  | "promo"
+  | "insid"
+  | "cap"
+  | "pe"
+  | "peInd"
+  | "eps"
+  | "pb"
+  | "bv"
+  | "dy"
+  | "salesQ"
+  | "profitQ"
+  | "pm"
+  | "om"
+  | "de";
 
 /** Shares today against the mean of the 20 days before: null with too few days or no volume. */
 export function volumeRatio(volumes: (number | null)[]): number | null {
@@ -49,7 +61,7 @@ export function volumeRatio(volumes: (number | null)[]): number | null {
   return avg > 0 ? today / avg : null;
 }
 
-type Spec = { key: string; label: string; row: Row | null };
+type Spec = { key: RowKey; label: string; row: Row | null };
 
 /** The rows of one block: those with data, then the labels of the rest. `spec.row` is null when the source has nothing. */
 function block(id: Block["id"], title: string, specs: Spec[]): Block {
@@ -71,10 +83,17 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
   const f = e?.facts;
   const p = e?.promoters;
   const asOf = (day: string | undefined, stale = false) =>
-    day ? ` ${fill(t(stale ? "stock.n.older" : "stock.n.asOf"), { day: dayYear(day) })}.` : "";
-  const label = (k: string) => t(`stock.g.${k}`);
+    day
+      ? ` ${t(stale ? "stock.n.older" : "stock.n.asOf", { day: v.day(day, { year: true }) })}.`
+      : "";
+  const label = (k: RowKey) => t(`stock.g.${k}`);
+  const money = (x: number) => t("fig.money", { v: v.money(x) });
+  const pct = (x: number | null | undefined, dp = 1) =>
+    x == null ? null : t("fig.pct", { v: v.pct(x, dp) });
+  const times = (x: number | null | undefined, dp = 1) =>
+    x == null ? null : t("stock.g.timesV", { n: v.num(x, dp) });
   const spec = (
-    key: string,
+    key: RowKey,
     value: string | null,
     o: { bar?: Bar | null; on?: string; stale?: boolean } = {},
   ): Spec => ({
@@ -104,37 +123,44 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
           value: pe,
           zone: medians.length ? [Math.min(...medians) * 0.85, Math.max(...medians) * 1.15] : null,
         };
-  const growth = (v: number | null | undefined): string | null => (v == null ? null : signed(v));
-  const gbar = (v: number | null | undefined): Bar | null =>
-    v == null ? null : { min: -30, max: 30, value: Math.max(-30, Math.min(30, v)), zone: [0, 10] };
+  const growth = (x: number | null | undefined): string | null =>
+    x == null ? null : t("fig.signedPct", { v: v.signedPct(x, 0) });
+  const gbar = (x: number | null | undefined): Bar | null =>
+    x == null ? null : { min: -30, max: 30, value: Math.max(-30, Math.min(30, x)), zone: [0, 10] };
   const vol = e?.chart ? volumeRatio(e.chart.v) : null;
   const delivery = e?.head?.delivery_pct ?? null;
-  const own = (v: number | null | undefined): Bar | null =>
-    v == null ? null : { min: 0, max: 100, value: v, zone: [40, 75] };
+  const own = (x: number | null | undefined): Bar | null =>
+    x == null ? null : { min: 0, max: 100, value: x, zone: [40, 75] };
   const latest = p?.quarters[p.quarters.length - 1];
   /** The day a figure from the filings stands for (the Job dates it by the filing, apart from the price-day figures). */
   const filing = { on: n?.filings_as_of ?? undefined, stale: n?.stale };
 
   const trading = block("trading", t("stock.g.trading"), [
-    spec("range", n?.week52 ? `${plain(n.week52.low)}-${plain(n.week52.high)}` : null, {
-      bar:
-        n?.week52 && price !== null
-          ? { min: n.week52.low, max: n.week52.high, value: price, zone: null }
-          : null,
-      on: n?.as_of,
-      stale: n?.stale,
-    }),
-    spec("vol", vol === null ? null : `${vol.toFixed(1)}x`, {
+    spec(
+      "range",
+      n?.week52
+        ? t("stock.g.rangeV", { low: v.num(n.week52.low), high: v.num(n.week52.high) })
+        : null,
+      {
+        bar:
+          n?.week52 && price !== null
+            ? { min: n.week52.low, max: n.week52.high, value: price, zone: null }
+            : null,
+        on: n?.as_of,
+        stale: n?.stale,
+      },
+    ),
+    spec("vol", vol === null ? null : times(vol), {
       bar: vol === null ? null : { min: 0, max: 3, value: Math.min(vol, 3), zone: [0.8, 1.2] },
       on: e?.chart?.as_of,
     }),
-    spec("deliv", delivery === null ? null : `${delivery.toFixed(0)}%`, {
+    spec("deliv", pct(delivery, 0), {
       bar: delivery === null ? null : { min: 0, max: 100, value: delivery, zone: [35, 60] },
       on: e?.head?.as_of,
     }),
     spec(
       "rank",
-      e?.rank ? fill(t("stock.g.rankV"), { n: String(e.rank.rank), of: String(e.rank.of) }) : null,
+      e?.rank ? t("stock.g.rankV", { n: v.count(e.rank.rank), of: v.count(e.rank.of) }) : null,
       { on: e?.rank?.as_of },
     ),
     spec(
@@ -147,11 +173,11 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
     ...(isCompany(e)
       ? [
           spec("sector", f?.sector ?? null, { on: f?.as_of, stale: f?.stale }),
-          spec("promo", latest ? `${latest.promoter_pct.toFixed(1)}%` : null, {
+          spec("promo", latest ? pct(latest.promoter_pct) : null, {
             bar: own(latest?.promoter_pct),
             on: p?.as_of,
           }),
-          spec("insid", f?.insiders_pct == null ? null : `${f.insiders_pct.toFixed(0)}%`, {
+          spec("insid", pct(f?.insiders_pct, 0), {
             bar: own(f?.insiders_pct),
             on: f?.as_of,
             stale: f?.stale,
@@ -166,28 +192,28 @@ export function numberBlocks(e: StockEntry | undefined, price: number | null, t:
     block("valuation", t("stock.g.valuation"), [
       spec(
         "cap",
-        n?.market_cap_cr == null
-          ? null
-          : fill(t("stock.n.capV"), {
-              v: n.market_cap_cr.toLocaleString("en-IN", { maximumFractionDigits: 0 }),
-            }),
+        n?.market_cap_cr == null ? null : t("stock.n.capV", { v: v.num(n.market_cap_cr) }),
         { on: n?.as_of, stale: n?.stale },
       ),
-      spec("pe", pe === null ? null : `${pe.toFixed(0)}x`, { bar: peBar, on: peDay }),
-      spec("peInd", val?.sector ? `${val.sector.median.toFixed(0)}x` : null, { on: val?.as_of }),
-      spec("eps", res?.valuation ? money(res.valuation.eps_ttm, 1) : null, {
+      spec("pe", times(pe, 0), { bar: peBar, on: peDay }),
+      spec("peInd", times(val?.sector?.median, 0), { on: val?.as_of }),
+      spec("eps", res?.valuation ? money(res.valuation.eps_ttm) : null, {
         on: res?.valuation?.price_on,
       }),
-      spec("pb", ratio(n?.pb, "x"), { on: n?.as_of, stale: n?.stale }),
+      spec("pb", times(n?.pb), { on: n?.as_of, stale: n?.stale }),
       spec("bv", n?.book_value == null ? null : money(n.book_value), filing),
-      spec("dy", ratio(n?.dividend_yield_pct, "%"), { on: n?.as_of, stale: n?.stale }),
+      spec("dy", pct(n?.dividend_yield_pct), { on: n?.as_of, stale: n?.stale }),
     ]),
     block("growth", t("stock.g.growth"), [
       spec("salesQ", growth(q?.revenue_yoy), { bar: gbar(q?.revenue_yoy), on: q?.filed_on }),
       spec("profitQ", growth(q?.profit_yoy), { bar: gbar(q?.profit_yoy), on: q?.filed_on }),
-      spec("pm", ratio(n?.profit_margin_pct, "%"), filing),
-      spec("om", ratio(n?.operating_margin_pct, "%"), filing),
-      spec("de", n?.debt_to_equity == null ? null : n.debt_to_equity.toFixed(2), filing),
+      spec("pm", pct(n?.profit_margin_pct), filing),
+      spec("om", pct(n?.operating_margin_pct), filing),
+      spec(
+        "de",
+        n?.debt_to_equity == null ? null : t("fig.num", { v: v.num(n.debt_to_equity, 2) }),
+        filing,
+      ),
     ]),
     trading,
   ];

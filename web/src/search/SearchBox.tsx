@@ -4,7 +4,7 @@ import { findInSearch, type SearchRow } from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { forwardRef, useEffect, useMemo, useState } from "react";
-import { useStarsLoaded, useWatch, watch } from "../panes/_kit/watch";
+import { useOwnerMarks } from "../panes/_kit/ownerMarks";
 import { useWords } from "../words";
 import { loadSearch } from "./loadSearch";
 import { searchTarget } from "./target";
@@ -25,8 +25,7 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
   // `list`: undefined while loading, null when the file cannot be read, else the published master rows.
   const [list, setList] = useState<SearchRow[] | null | undefined>(undefined);
   const [q, setQ] = useState("");
-  useStarsLoaded();
-  const w = useWatch();
+  const marks = useOwnerMarks();
 
   // The list is read when the box is first used, not when the page opens: a tab stays one request (ADR 0020).
   const [wanted, setWanted] = useState(false);
@@ -77,18 +76,18 @@ export const SearchBox = forwardRef<HTMLInputElement>(function SearchBox(_props,
               <button
                 type="button"
                 className="search-star"
-                aria-pressed={w.star.has(e[1])}
+                aria-pressed={marks.isStarred({ symbol: e[1], isin: e[0] })}
                 aria-label={`${t("_kit.watchStar")}: ${e[2]}`}
                 title={t("_kit.watchStar")}
                 onClick={() =>
-                  watch.toggleStar(
+                  marks.toggleStar(
                     { id: e[1], name: e[2], isin: e[0] },
                     t("_kit.added"),
                     t("_kit.removed"),
                   )
                 }
               >
-                {w.star.has(e[1]) ? "★" : "☆"}
+                {marks.isStarred({ symbol: e[1], isin: e[0] }) ? "★" : "☆"}
               </button>
             </li>
           ))}

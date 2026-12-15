@@ -10,7 +10,7 @@ import {
   UploadStatus,
 } from "@stockpilot/contract";
 import { useEffect, useRef, useState } from "react";
-import { useWords } from "../../words";
+import { keyOf, useT, v } from "../../words";
 
 type Line = {
   key: number;
@@ -40,7 +40,7 @@ const newId = () =>
     .slice(0, 36)}`;
 
 export function Upload({ pollMs = 3000 }: { pollMs?: number }) {
-  const t = useWords();
+  const t = useT();
   const [lines, setLines] = useState<Line[]>([]);
   const next = useRef(0);
   const alive = useRef(true);
@@ -54,25 +54,23 @@ export function Upload({ pollMs = 3000 }: { pollMs?: number }) {
   const set = (key: number, patch: Partial<Line>) =>
     alive.current && setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const failed = (key: number, code: string) =>
-    set(key, { state: "failed", text: t(`documents.reason.${code}`) });
+    set(key, { state: "failed", text: t(keyOf(`documents.reason.${code}`)) });
 
   /** What a final status says, in words. */
   const worded = (s: UploadStatus): Partial<Line> => {
     if (s.state === "failed")
-      return { state: "failed", text: t(`documents.reason.${s.message ?? "broken"}`) };
+      return { state: "failed", text: t(keyOf(`documents.reason.${s.message ?? "broken"}`)) };
     const c = s.counts;
     if (!c) return { state: "done", text: "" };
     return {
       state: "done",
-      kind: t(`documents.kind.${c.kind}`),
+      kind: t(keyOf(`documents.kind.${c.kind}`)),
       text: c.stored
-        ? t("documents.done")
-            .replace("{found}", String(c.found))
-            .replace(
-              "{unit}",
-              t(c.kind === "fidelity_lots" ? "documents.unit.lots" : "documents.unit.trades"),
-            )
-            .replace("{already}", String(c.already))
+        ? t("documents.done", {
+            found: v.count(c.found),
+            unit: t(c.kind === "fidelity_lots" ? "documents.unit.lots" : "documents.unit.trades"),
+            already: v.count(c.already),
+          })
         : t("documents.notStored"),
     };
   };

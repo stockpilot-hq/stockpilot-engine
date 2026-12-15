@@ -1,8 +1,9 @@
 // Admin's Limits card: today's Cloudflare use against the free daily limits, the time to their reset and the model calls
 // the Jobs reported today. The analytics read is kept in Worker memory for 10 minutes: no D1 row and no KV key is written.
 import type { AdminLimits } from "@stockpilot/contract";
+import { istDay } from "@stockpilot/contract";
 import registry from "../../../config/jobs.json";
-import { type Ctx, istDay } from "../app";
+import type { Ctx } from "../app";
 import { writeDoor } from "../screenstore/door";
 import { readHealth } from "./healthtable";
 import { readCloudflareUsage, type Usage } from "./monitor-usage";

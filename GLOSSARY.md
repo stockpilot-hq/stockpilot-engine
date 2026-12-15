@@ -18,6 +18,10 @@ _Avoid_: settings, config
 Every instrument stockpilot prices on a given day: stocks on any board (NSE main and SME, BSE-only) and ETFs (an **Instrument**; a fund is not priced, it has a NAV).
 _Avoid_: index, coverage
 
+**Market clock**:
+The one module that knows India's offset, the exchange's open and close, and which days trade: the close time of a day, the last market day, N market days back, and market hours, all from an injected now. A plain day given as a dataset's time means that day's close. Weekdays trade; exchange holidays go here when they are known.
+_Avoid_: IST helper, trading calendar
+
 **Liquidity floor**:
 The minimum average daily traded value a stock needs to enter the full screen.
 _Avoid_: volume filter
@@ -42,6 +46,18 @@ A candidate that judgement did not turn into a call, shown with the reason and w
 **Brief**:
 The self-contained set of facts handed to judgement for one run.
 _Avoid_: prompt, context, packet
+
+**Shown call**:
+The one call a stock shows on every screen, made by the contract from the stock's call and the portfolio rule: the word (the rule's Sell, Trim or Buy where one acts on the stock, else the call's own), its chip, the held variant of a Hold, and whether there is a view at all. It has one list of words, and "No view yet" (or "Too thinly traded to forecast") for a stock with none; no screen keeps its own mapping.
+_Avoid_: verdict mapping, call chip
+
+**List row**:
+The row every list draws for a stock (name, call word and chip, chance, price, day move, delivery, rank), made by one adapter from any contract stock shape (the shared list's row, a Today call, an idea, a news quote). Its call word is the Shown call's; no list builds a row by hand.
+_Avoid_: stock row builder, row view
+
+**Words**:
+Every fixed sentence the app shows, one file per area in English and Bengali (`web/src/words/`), read through `t(key, values)`. `t` takes typed values (money, percent, signed percent, count, number, day, time, day and time) and writes them in the current language: the minus sign, digits, month names, lakh and crore. A word's placeholders (`{n:count}`) become a generated key type, so a missing or misspelt key or value fails the type check. No pane formats a number or fills a template itself.
+_Avoid_: translations, strings, i18n
 
 **Base rate**:
 How often stocks with this setup, in this market health, beat the Nifty over the horizon in the backtest.
@@ -112,6 +128,10 @@ _Avoid_: login, refresh
 
 **Watchlist**:
 The stocks the owners want watched, edited on the dashboard. Always analysed, whatever the screen says.
+
+**Owner marks**:
+What the owner has marked on a stock: a star, a snooze ("Hide for 30 days"), a hold, or "Never show". They are fields of the owner data, kept in the database, and one web module reads and writes them; a write shows at once and is taken back with a notice if it fails.
+_Avoid_: flags, watch store
 
 **Budget**:
 The money the owners can invest in a calendar month. It resets monthly.
@@ -224,6 +244,14 @@ _Avoid_: pane query, fetch hook
 **Price reader**:
 The one in-process module (`py/stockpilot/platform/price_reader.py`) that works out a stock's price on a day from the `prices_raw` **Model table**, with two answers: daily bars over a window, and the latest close with the previous close. Its rules: the best series wins, one row per stock per day; an empty exchange previous close is the previous trading day's close; it sizes its own read window. SME and BSE-only stocks are priced like any other.
 _Avoid_: price helper, quote service
+
+**Replay**:
+The one past-data test (`py/stockpilot/replay/__init__.py`): a forecast configuration and a date range in, the measure out, over **Real local history**. Each day's universe is built from that day's prices, so a stock that later delists stays in it and is booked to its last price; returns are total return on both sides (dividends added back, the index side the Nifty 50 TRI); a stock locked at its circuit limit (high = low = close, a move of 1.9% or more) takes no fill that day; a read of a revisable table sees only what was filed by the day. Windows are expanding walk-forward by year with a 63-day purge and a 5-day embargo before each test year. The measure, by year: the top 25's mean excess return over the TRI at 63 trading days (main) and 21 (shown), hit share, rank IC, ten reliability bins, turnover, and the share of stocks with no known sector (Unclassified, taken against the whole market).
+_Avoid_: backtest, simulation
+
+**Real local history**:
+The `model` and `history-prices` releases copied into one folder outside git (`python -m stockpilot.platform.real_history`), read as a local release folder by the model store port. Prices before 2013 come from `history-prices` joined to ISINs and written beside `prices_raw`; with `data/nifty50_tri.csv` it is all the real data the Replay and the factor families read, through the stock panel and the **Price reader**. It reports what it holds and every gap (years, exchanges, the index span, dated master coverage) and never fills one; a missing folder stops past-data work. The made-up local database is never read by it.
+_Avoid_: local seed, history cache
 
 **Stock panel**:
 The one in-process module (`py/stockpilot/platform/stock_panel/__init__.py`) over the **Model tables** that every Job and the content check ask about stocks, built on the **Price reader**. It owns split and bonus adjustment from the corporate actions table (ADR 0024), one row per stock per day, the liquidity floor, the stock lookups by ISIN and by symbol, and every stock's adjusted close as one days-by-stocks matrix beside the Nifty 50. Matching a **Stock ref** stays with `StockIndex`. No Job imports another Job for any of these, so a rule such as the rank runs on a small panel built in memory.

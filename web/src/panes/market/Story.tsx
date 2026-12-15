@@ -2,18 +2,18 @@
 // direction. The card row sits in a stock's card; the feed row (India, World, Archive) adds a topic tile, a "Region · Topic" label and chips
 // for stocks of ours.
 import type { NewsStory, StoryStock } from "@stockpilot/contract";
-import { plainText, stamp } from "../../format";
-import { useWords } from "../../words";
+import { plainText } from "../../format";
+import { useT, v } from "../../words";
 import { StockLink } from "../_kit/StockLink";
 
 type Direction = StoryStock["direction"];
 
 function Meta({ s, direction, big }: { s: NewsStory; direction: Direction | null; big: boolean }) {
-  const t = useWords();
+  const t = useT();
   return (
     <p className="mk-meta">
       <span>{s.source}</span>
-      <span>{stamp(s.published_at)}</span>
+      <span>{t("fig.dayTime", { v: v.dayTime(s.published_at) })}</span>
       {direction ? (
         <span className={`mk-dir ${direction}`}>{t(`mk.news.dir.${direction}`)}</span>
       ) : null}
@@ -72,7 +72,7 @@ export function FeedStoryRow({
   big?: boolean;
   onPick: () => void;
 }) {
-  const t = useWords();
+  const t = useT();
   const topic = s.sector ?? t(`mk.news.kind.${s.kind}`);
   const direction = ours[0]?.direction ?? null;
   return (
