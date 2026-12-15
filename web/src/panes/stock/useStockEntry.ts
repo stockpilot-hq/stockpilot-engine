@@ -3,8 +3,9 @@
 import {
   BUNDLE_SCREEN,
   type BundleStock,
+  CALLS_OVERLAY,
   CallOverlay,
-  callOverlayName,
+  CallsOverlay,
   joinStock,
   type StockEntry,
   stockScreenName,
@@ -24,8 +25,12 @@ export const emptyShard: PaneFetcher = async (url, init) => {
   });
 };
 
-/** The call recomputed during the day, kept fresh; undefined until read, null when none is written. */
-export const useFreshCall = (symbol: string) => useOverlay(callOverlayName(symbol), CallOverlay);
+/** The stock's call recomputed during the day, from the one calls overlay every pane shares, kept fresh; undefined until read, null when the
+ *  overlay is not written or holds none for the stock. */
+export function useFreshCall(symbol: string): CallOverlay | null | undefined {
+  const calls = useOverlay(CALLS_OVERLAY, CallsOverlay);
+  return calls === undefined ? undefined : (calls?.calls[symbol] ?? null);
+}
 
 /** The entry with the recomputed call laid over its own: the overlay wins only when it is of a later day than the shard's call, so the
  *  morning run's call is the later word from the next close on. */

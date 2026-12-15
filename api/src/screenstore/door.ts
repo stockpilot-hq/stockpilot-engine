@@ -1,6 +1,7 @@
 // The write door (ADR 0029): the only code that writes Workers KV. It counts the writes that land per quota day (Cloudflare
 // resets at 00:00 UTC) and key kind in D1, so counting spends no KV write, and it holds low-priority keys as the day fills.
 import {
+  CALLS_OVERLAY,
   CONTROL_KEYS,
   isPointerKey,
   isScreenKey,
@@ -30,7 +31,7 @@ export const HELD_PAST: Record<KvKind, number | null> = {
 };
 
 const overlayKind = (name: string): KvKind =>
-  name === "calls" || name.startsWith("call.")
+  name === CALLS_OVERLAY
     ? "calls"
     : name.startsWith("news.") || name === "news-days"
       ? "archive"

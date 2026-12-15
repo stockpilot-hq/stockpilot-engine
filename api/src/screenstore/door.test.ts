@@ -30,7 +30,6 @@ async function door() {
 const CASES: [string, string, number][] = [
   ["screen:r1:market", "screen", 850],
   ["screen:r1:stock-07", "shard", 850],
-  ["pointer:overlay:call.TCS", "calls", 700],
   ["pointer:overlay:calls", "calls", 700],
   ["pointer:overlay:news.2026-12", "archive", 500],
   ["pointer:overlay:news-days", "archive", 500],

@@ -156,11 +156,11 @@ The stocks the owners hold (the newest snapshot of each source) or watch, read t
 _Avoid_: portfolio stocks, owned stocks
 
 **Recompute**:
-The call of a Tracked stock made again in market hours when something moved since its last forecast: its price 2%, a story or filing tagged to it, its sector 2% or the Nifty 1.5% further than at its last recompute (`recompute` Job, `jobs/recompute/triggers.py`; at most 25 stocks a run). It runs the partial `stock_call` at the live price and writes each result as an **Overlay call**. A stock with no view keeps the morning's call.
+The call of a Tracked stock made again in market hours when something moved since its last forecast: its price 2%, a story or filing tagged to it, its sector 2% or the Nifty 1.5% further than at its last recompute (`recompute` Job, `jobs/recompute/triggers.py`; at most 25 stocks a run). It runs the partial `stock_call` at the live price and writes the day's results as one **Overlay call**. A stock with no view keeps the morning's call.
 _Avoid_: live call, intraday call, refresh (that is the News refresh)
 
 **Overlay call**:
-The `call.<SYMBOL>` Overlay: one recomputed call, as the stock pane reads `stock.call`, with `at`, the time of the quote. One KV write each; the pane lays it over its shard's call without a reload.
+The `calls` Overlay: every call recomputed on the day, keyed by stock symbol, each as the stock pane reads `stock.call`, with `at`, the time of the quote. One KV write a run, whatever the number of stocks; the pane lays its stock's entry over its shard's call without a reload.
 _Avoid_: live call
 
 **Content check**:

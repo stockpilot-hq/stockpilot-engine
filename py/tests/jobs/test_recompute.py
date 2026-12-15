@@ -1,5 +1,5 @@
 """recompute (#527, spec #510 phase C): on the quotes refresh, a tracked stock that moved over 2% since its last forecast gets a partial `stock_call`, written
-as its own `call.<SYMBOL>` overlay. Seam: the platform's `run` on the recorded year (fitted thin, as stock_call's tests do), the Worker's tracked read
+as its one `calls` overlay, keyed by stock. Seam: the platform's `run` on the recorded year (fitted thin, as stock_call's tests do), the Worker's tracked read
 faked, the overlays seen at the screen-store sink. No network."""
 import json
 import shutil
@@ -66,16 +66,28 @@ def refresh(store, sink):
     return rep
 
 
-def test_only_the_tracked_stocks_that_moved_get_their_own_overlay(world):
+def test_one_calls_overlay_holds_every_tracked_stock_that_moved(world):
     store, who = world
     sink = Sink()
     rep = refresh(store, sink)
     assert rep.ok, rep.error
-    assert set(sink.puts) == {f"pointer:overlay:call.{who['A']}", f"pointer:overlay:call.{who['C']}"}  # B moved but is not tracked, D is tracked but did not move
-    for body in sink.puts.values():
-        check("overlay.call", body)
-        assert body["as_of"] == LIVE_DAY and body["at"] == AT
-    assert sink.puts[f"pointer:overlay:call.{who['A']}"]["symbol"] == who["A"]
+    assert set(sink.puts) == {"pointer:overlay:calls"}  # one KV write, whatever the number of stocks; B moved but is not tracked, D is tracked but did not move
+    body = sink.puts["pointer:overlay:calls"]
+    check("overlay.calls", body)
+    assert set(body["calls"]) == {who["A"], who["C"]}
+    for symbol, call in body["calls"].items():
+        assert call["as_of"] == LIVE_DAY and call["at"] == AT and call["symbol"] == symbol
+
+
+def test_a_later_run_rewrites_the_one_overlay_with_the_earlier_stocks_kept(world, monkeypatch):
+    store, who = world
+    first = Sink()
+    assert refresh(store, first).ok
+    publish_table(store, quotes.OUTPUT, [{**r, "close": round(r["close"] * 1.05, 2)} if r["symbol"] == who["D"] else r for r in read_table(store, "quotes")], known_from=LIVE_DAY)
+    second = Sink()
+    assert refresh(store, second).ok
+    assert set(second.puts) == {"pointer:overlay:calls"}
+    assert set(second.puts["pointer:overlay:calls"]["calls"]) == {who["A"], who["C"], who["D"]}
 
 
 def _event(n, isins, filing="", at_="2026-12-04T11:45:00+05:30"):
@@ -96,7 +108,7 @@ def test_a_new_tagged_story_or_filing_recomputes_only_its_tracked_stock(world):
     publish_table(store, news_tag.OUTPUT, [_tag(1, isin[who["D"]]), _tag(2, isin[who["B"]])], known_from=LIVE_DAY)
     sink = Sink()
     assert refresh(store, sink).ok
-    assert set(sink.puts) == {f"pointer:overlay:call.{who[k]}" for k in "ACD"}  # D on its story (it did not move), A and C on price; B is not tracked
+    assert set(sink.puts) == {"pointer:overlay:calls"}  # D on its story (it did not move), A and C on price; B is not tracked
     again = Sink()
     assert refresh(store, again).ok and again.puts == {}  # the story is now behind D's recompute
 
@@ -108,7 +120,7 @@ def test_a_sharp_nifty_move_recomputes_every_tracked_stock_that_has_not_seen_it(
     publish_table(store, quotes.OUTPUT, rows, known_from=LIVE_DAY)
     sink = Sink()
     assert refresh(store, sink).ok
-    assert set(sink.puts) == {f"pointer:overlay:call.{who[k]}" for k in "ACD"}
+    assert set(sink.puts) == {"pointer:overlay:calls"}
     again = Sink()
     assert refresh(store, again).ok and again.puts == {}  # recorded: the same move is not recomputed on again
 
@@ -124,7 +136,7 @@ def test_a_sharp_sector_move_recomputes_the_tracked_stocks_of_that_sector(world,
     publish_table(store, quotes.OUTPUT, [{**r, "close": round(r["prev_close"] * 0.981, 2)} for r in read_table(store, "quotes")], known_from=LIVE_DAY)
     sink = Sink()
     assert refresh(store, sink).ok
-    assert set(sink.puts) == {f"pointer:overlay:call.{who[k]}" for k in "ACD"}  # the tracked three, not B
+    assert set(sink.puts) == {"pointer:overlay:calls"}  # the tracked three, not B
     assert {r["why"] for r in read_table(store, "recompute")} == {"sector moved -1.9%"}
 
 

@@ -32,11 +32,9 @@ export const isPointerKey = (key: string) => POINTER_KEYS.some((p) => p.test(key
 export const NEWS_DAYS_OVERLAY = "news-days";
 /** The latest news, rewritten every 15 minutes in market hours (#446). */
 export const NEWS_LATEST_OVERLAY = "news-latest";
+/** The calls recomputed in market hours: one overlay holds them all, keyed by stock symbol (one KV write a run). */
+export const CALLS_OVERLAY = "calls";
 export const newsDayOverlayName = (day: string) => `news.${day}`;
-
-/** The recomputed call of one stock (#527): `call.TCS`, the same spelling as the Analyse overlay's. */
-export const callOverlayName = (symbol: string) =>
-  `call.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
 
 /** The Analyse overlay of one stock: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`). */
 export const analyseOverlayName = (symbol: string) =>

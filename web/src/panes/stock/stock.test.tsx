@@ -754,13 +754,17 @@ describe("overlays", () => {
   });
 
   const recomputed = (over: Record<string, unknown>) => ({
-    "/api/pointer/overlay/call.DEMO": {
-      ...callPart({}).body,
-      as_of: "2026-11-28",
-      at: "2026-11-28T11:45:00+05:30",
-      verdict: "Sell",
-      chance: 0.21,
-      ...over,
+    "/api/pointer/overlay/calls": {
+      calls: {
+        DEMO: {
+          ...callPart({}).body,
+          as_of: "2026-11-28",
+          at: "2026-11-28T11:45:00+05:30",
+          verdict: "Sell",
+          chance: 0.21,
+          ...over,
+        },
+      },
     },
   });
 
@@ -780,7 +784,7 @@ describe("overlays", () => {
     await waitFor(() => expect(screen.getByTestId("stock-call").textContent).toContain("63%"));
     await waitFor(() =>
       expect(vi.mocked(fetch).mock.calls.map(([u]) => String(u))).toContain(
-        "/api/pointer/overlay/call.DEMO",
+        "/api/pointer/overlay/calls",
       ),
     );
     expect(screen.getByTestId("stock-call").textContent).not.toContain("21%");
