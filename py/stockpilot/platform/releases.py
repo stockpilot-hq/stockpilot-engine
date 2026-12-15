@@ -7,24 +7,24 @@ import json
 import os
 import re
 import time
-import urllib.error
-import urllib.request
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+from .client import Client, Missing, Refused, Transport, urllib_transport
+from .job import Policy
+
 ASSETS_PER_PAGE = 100  # GitHub lists at most this many assets in a release answer or a page; a release with that many may have more
-RETRY_CODES = (403, 429, 502, 503, 504)  # refused for rate, or GitHub briefly unable to answer
-RETRIES = 6  # a call refused with 403 or 429 is retried this many times, waiting longer each time
-MAX_WAIT = 900.0  # seconds; the longest single wait (GitHub's hourly limit is waited out by the next run, not by one call)
+RETRIES = 6  # a call refused with 403 or 429 (or a cut-off body, or a 5xx) is retried this many times, waiting longer each time
+POLICY = Policy(retries=RETRIES + 1, backoff=2.0, breaker=10**9, final=(400, 401, 410, 422))  # one policy for every GitHub call; 422 is "it exists", an answer
 
 
-class GithubError(urllib.error.HTTPError):
-    """An HTTPError that says which call failed: a Job report carries only `str(error)`, and a bare `HTTP Error 404: Not Found` named no URL."""
+class GithubError(Exception):
+    """A GitHub call that failed, saying which: a Job report carries only `str(error)`, and a bare `HTTP Error 404: Not Found` named no URL."""
 
-    def __init__(self, method: str, e: urllib.error.HTTPError):
-        super().__init__(e.url or e.filename, e.code, e.msg, e.headers, e.fp)
-        self.method = method
+    def __init__(self, method: str, url: str, code: int, reason: str):
+        super().__init__(method, url, code, reason)
+        self.method, self.url, self.code, self.msg = method, url, code, reason
 
     def __str__(self) -> str:
         return f"GitHub {self.method} {self.url}: HTTP {self.code} {self.msg}"
@@ -93,41 +93,30 @@ class GithubReleases:
     left), else after a growing wait. A release is one call and carries its assets; files are read from their download URLs, which
     are not API calls."""
 
-    def __init__(self, repo: str, token: str | None = None, call=None, sleep=time.sleep, now=time.time):
+    def __init__(self, repo: str, token: str | None = None, transport: Transport | None = None, sleep=time.sleep):
         self.repo, self.token = repo, token or os.environ.get("GITHUB_TOKEN", "")
         self._ids: dict[str, int] = {}
         self._cache: dict[str, dict[str, dict]] = {}
         self.puts = 0
-        self._send, self._sleep, self._now = call or self._http, sleep, now
-
-    def _http(self, method: str, url: str, body: bytes | None = None, ctype: str = "application/json", accept: str = "application/vnd.github+json"):
-        headers = {"Accept": accept, "Content-Type": ctype, "User-Agent": "stockpilot-job"}
-        if "/releases/download/" not in url:  # the download URL answers anyone; the token is for the API
-            headers["Authorization"] = f"Bearer {self.token}"
-        with urllib.request.urlopen(urllib.request.Request(url, data=body, method=method, headers=headers), timeout=120) as r:
-            return r.read()
-
-    def _wait(self, e: urllib.error.HTTPError, attempt: int) -> float:
-        h = e.headers or {}
-        if h.get("Retry-After"):
-            return min(float(h["Retry-After"]), MAX_WAIT)
-        if h.get("X-RateLimit-Remaining") == "0" and h.get("X-RateLimit-Reset"):
-            return min(max(float(h["X-RateLimit-Reset"]) - self._now(), 0) + 1, MAX_WAIT)
-        return min(2.0 ** (attempt + 1), MAX_WAIT)
+        self._client = Client(transport or urllib_transport, POLICY, "r0", sleep=sleep, source="github")
 
     def _call(self, method: str, url: str, body: bytes | None = None, ctype: str = "application/json", accept: str = "application/vnd.github+json"):
-        for attempt in range(RETRIES + 1):
-            try:
-                return self._send(method, url, body, ctype, accept)
-            except urllib.error.HTTPError as e:
-                if e.code not in RETRY_CODES or attempt == RETRIES:
-                    raise GithubError(method, e) from e
-                self._sleep(self._wait(e, attempt))
+        """The answer's bytes, through the outbound call (a refusal, a reset or a cut-off body waits and asks again). A failure that is left
+        is a `GithubError` naming the call and the status."""
+        headers = {"Accept": accept, "Content-Type": ctype}
+        if "/releases/download/" not in url:  # the download URL answers anyone; the token is for the API
+            headers["Authorization"] = f"Bearer {self.token}"
+        try:
+            return self._client.call(url, method, body, headers).body
+        except (Missing, Refused) as e:
+            res = e.response
+            code = res.status if res is not None else 0
+            raise GithubError(method, url, code, res.body[:200].decode("utf-8", "replace") if res is not None and res.status != 404 else "Not Found") from e
 
     def _find(self, tag: str) -> dict | None:
         try:
             return json.loads(self._call("GET", f"https://api.github.com/repos/{self.repo}/releases/tags/{tag}"))
-        except urllib.error.HTTPError as e:
+        except GithubError as e:
             if e.code == 404:
                 return None
             raise
@@ -139,7 +128,7 @@ class GithubReleases:
         if rel is None and create:
             try:
                 rel = json.loads(self._call("POST", f"https://api.github.com/repos/{self.repo}/releases", json.dumps({"tag_name": tag, "name": tag, "body": "Public data written by Jobs."}).encode()))
-            except urllib.error.HTTPError as e:
+            except GithubError as e:
                 if e.code != 422:
                     raise
                 rel = self._find(tag)  # another runner created it a moment ago
@@ -201,7 +190,7 @@ class GithubReleases:
             self._call("DELETE", old["url"])
         try:
             up = self._call("POST", f"https://uploads.github.com/repos/{self.repo}/releases/{rid}/assets?name={name}", data, "application/octet-stream")
-        except urllib.error.HTTPError as e:
+        except GithubError as e:
             if e.code != 422:
                 raise
             self._cache.pop(tag, None)  # another runner uploaded this name first: it is there, so it is done

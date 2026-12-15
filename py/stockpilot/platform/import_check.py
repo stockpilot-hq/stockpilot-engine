@@ -1,4 +1,4 @@
-"""The import check: a Job imports no other Job, and the platform imports no Job. What two Jobs share (a constant, a helper, a
+"""The import check: a Job imports no other Job, the platform imports no Job, and no module but the outbound call's transports opens a URL. What two Jobs share (a constant, a helper, a
 source's polling policy) lives in a module outside both, and the platform loads Jobs by name (`registry`), never by import.
 It reads import statements only, relative ones resolved, so a check on a fixture tree and on the repo are the same call."""
 from __future__ import annotations
@@ -21,6 +21,21 @@ def _targets(node: ast.AST, package: list[str], top: str) -> list[str]:
     return [f"{module}.{a.name}" for a in node.names] if module == f"{top}.jobs" else [module]
 
 
+TRANSPORTS = "platform/client.py"  # the transports under the outbound call: the one file that may open a URL
+WIRE_MODULES = ("urllib.request", "http.client", "socket", "curl_cffi", "requests", "httpx", "aiohttp")  # a module that opens connections
+
+
+def _opens_urls(node: ast.AST) -> list[str]:
+    """The wire modules an import statement names (`from urllib import request` is `urllib.request`)."""
+    if isinstance(node, ast.Import):
+        names = [a.name for a in node.names]
+    elif isinstance(node, ast.ImportFrom) and not node.level:
+        names = [f"{node.module}.{a.name}" for a in node.names] if node.module in ("urllib", "http") else [node.module or ""]
+    else:
+        return []
+    return [n for n in names if any(n == m or n.startswith(m + ".") for m in WIRE_MODULES)]
+
+
 def problems(root: Path) -> list[str]:
     """Every import under `root` (the `stockpilot` package folder) that breaks the rule, one line each."""
     top = root.name
@@ -28,6 +43,9 @@ def problems(root: Path) -> list[str]:
     for path in sorted(root.rglob("*.py")):
         rel = path.relative_to(root)
         area = rel.parts[0]
+        if rel.as_posix() != TRANSPORTS:
+            for node in ast.walk(ast.parse(path.read_text())):
+                out += [f"{rel.as_posix()}:{node.lineno}: opens a URL itself ({m}); every outside request goes through the outbound call (`{TRANSPORTS}`)" for m in _opens_urls(node)]
         if area not in ("jobs", "platform"):
             continue
         package = [top, *rel.parts[:-1]]  # the package a relative import counts from

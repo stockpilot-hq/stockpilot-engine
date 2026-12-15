@@ -11,8 +11,7 @@ import hashlib
 import hmac
 import json
 import os
-import urllib.error
-import urllib.request
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -29,34 +28,41 @@ class DoorError(RuntimeError):
     pass
 
 
-def urllib_transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> tuple[int, object]:
-    # Cloudflare refuses Python's default User-Agent on workers.dev (403, error code 1010).
-    req = urllib.request.Request(url, data=body, headers={"user-agent": "stockpilot-job", **headers}, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=30) as res:
-            raw = res.read()
-            if raw[:2] == b"\x1f\x8b":  # published files are served gzipped, and urllib does not undo that
-                raw = gzip.decompress(raw)
-            return res.status, json.loads(raw or b"null")
-    except urllib.error.HTTPError as err:
-        return err.code, _refusal_body(err)
+def outbound(sleep: Callable[[float], None] = time.sleep, wire: Callable | None = None) -> Transport:
+    """The door's transport: each request leaves through the outbound call. Cloudflare refuses Python's default User-Agent on workers.dev
+    (403, error code 1010); the wire sends its own. An answer is (status, parsed JSON); a refusal keeps the server's reason."""
+
+    def send(method: str, url: str, headers: dict[str, str], body: bytes | None) -> tuple[int, object]:
+        from stockpilot.platform.client import Client, Missing, Refused, urllib_transport  # the platform imports `io`, so `io` reaches it only when a request is sent
+        from stockpilot.platform.job import Policy
+
+        # A reset, a cut-off body, a 429 or a 5xx waits and asks again; any other 4xx is the Worker's answer, asked once.
+        policy = Policy(retries=3, backoff=1.0, breaker=10**9, final=tuple(c for c in range(400, 500) if c not in (404, 429)))
+        try:
+            res = Client(wire or urllib_transport, policy, "door", sleep=sleep, source="worker").call(url, method, body, headers)
+        except (Refused, Missing) as e:
+            if e.response is None:
+                return 599, {"error": str(e)}
+            return e.response.status, _refusal_body(e.response.body, e.response.status)
+        return res.status, json.loads(_plain(res.body) or b"null")
+
+    return send
 
 
-def _refusal_body(err: urllib.error.HTTPError) -> object:
+def _plain(raw: bytes) -> bytes:
+    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw  # published files are served gzipped, and urllib does not undo that
+
+
+def _refusal_body(raw: bytes, status: int) -> object:
     """The server's reason for a non-2xx answer: its JSON body, else its text, else the status line. Never blank."""
-    try:
-        raw = err.read() or b""
-    except Exception:  # noqa: BLE001 - an unreadable body still leaves the status
-        raw = b""
-    if raw[:2] == b"\x1f\x8b":
-        with contextlib.suppress(Exception):
-            raw = gzip.decompress(raw)
+    with contextlib.suppress(Exception):
+        raw = _plain(raw)
     text = raw.decode("utf-8", "replace").strip()
     with contextlib.suppress(ValueError):
         parsed = json.loads(text)
         if isinstance(parsed, dict) and (parsed.get("error") or parsed.get("reason") or parsed.get("message")):
             return parsed
-    return {"error": text[:300] or str(err.reason or f"HTTP {err.code}")}
+    return {"error": text[:300] or f"HTTP {status}"}
 
 
 def new_run_id(kind: str, now: datetime | None = None) -> str:
@@ -67,7 +73,7 @@ def new_run_id(kind: str, now: datetime | None = None) -> str:
 class Door:
     base_url: str
     key: str
-    transport: Transport = urllib_transport
+    transport: Transport = outbound()
 
     @classmethod
     def from_env(cls) -> "Door":

@@ -1,28 +1,20 @@
-"""The feeds Job saves the FII/DII cash flows (source X8, latest day only) as one compressed release asset per day."""
+"""The feeds Job saves the FII/DII cash flows (source X8, latest day only) as one compressed release asset per day, through the raw store's
+file port (`DirReleases` here, `GithubReleases` over a fake GitHub transport for the wire) and the NSE answer through the outbound call."""
 import json
 import urllib.error
 from pathlib import Path
 
 import pytest
 import zstandard
+from fake_github import FakeGithub
 
 from stockpilot.jobs import feeds
+from stockpilot.platform.client import Request, Response
+from stockpilot.platform.releases import DirReleases, GithubReleases
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/feeds/fiidii.json"
 RECORDED = json.loads(FIXTURE.read_text())
-
-
-class MemoryStore:
-    def __init__(self):
-        self.assets = {}
-        self.puts = 0
-
-    def get(self, name):
-        return self.assets.get(name)
-
-    def put(self, name, data):
-        self.puts += 1
-        self.assets[name] = data
+ASSET = "flows-2026-11-27.json.zst"
 
 
 def answer(value):
@@ -34,24 +26,28 @@ def answer(value):
     return fetch_json
 
 
-def test_a_run_writes_one_asset_named_for_the_day_and_lists_it():
-    store = MemoryStore()
+def saved(store):
+    return sorted(store.assets(feeds.TAG))
+
+
+def test_a_run_writes_one_asset_named_for_the_day_and_lists_it(tmp_path):
+    store = DirReleases(tmp_path)
     summary = feeds.save(answer(RECORDED), store)
-    assert list(store.assets) == ["flows/2026-11-27.json.zst"]
-    assert json.loads(zstandard.ZstdDecompressor().decompress(store.assets["flows/2026-11-27.json.zst"])) == RECORDED
-    assert "flows/2026-11-27.json.zst" in summary
+    assert saved(store) == [ASSET]
+    assert json.loads(zstandard.ZstdDecompressor().decompress(store.get(feeds.TAG, ASSET))) == RECORDED
+    assert ASSET in summary
 
 
-def test_a_second_run_with_identical_bytes_replaces_nothing():
-    store = MemoryStore()
+def test_a_second_run_with_identical_bytes_replaces_nothing(tmp_path):
+    store = DirReleases(tmp_path)
     feeds.save(answer(RECORDED), store)
     summary = feeds.save(answer(RECORDED), store)
     assert store.puts == 1
     assert "unchanged" in summary
 
 
-def test_changed_bytes_for_the_same_day_replace_the_asset():
-    store = MemoryStore()
+def test_changed_bytes_for_the_same_day_replace_the_asset(tmp_path):
+    store = DirReleases(tmp_path)
     feeds.save(answer(RECORDED), store)
     changed = [dict(RECORDED[0], netValue="1.00"), RECORDED[1]]
     feeds.save(answer(changed), store)
@@ -59,11 +55,33 @@ def test_changed_bytes_for_the_same_day_replace_the_asset():
 
 
 @pytest.mark.parametrize("reply", [[], {"error": "blocked"}, urllib.error.URLError("down"), [{"category": "x"}]])
-def test_an_error_or_empty_feed_is_reported_and_does_not_fail(reply):
-    store = MemoryStore()
+def test_an_error_or_empty_feed_is_reported_and_does_not_fail(tmp_path, reply):
+    store = DirReleases(tmp_path)
     summary = feeds.save(answer(reply), store)
-    assert store.assets == {}
+    assert saved(store) == []
     assert "no flows saved" in summary
+
+
+def test_a_feed_the_source_refuses_after_every_retry_is_reported_and_does_not_fail(tmp_path):
+    store = DirReleases(tmp_path)
+    fetch = feeds.fetch_json_over(lambda req: Response(403, b"<html>denied</html>"), sleep=lambda s: None)
+    assert "no flows saved" in feeds.save(fetch, store)
+    assert saved(store) == []
+
+
+def test_the_feed_is_asked_through_the_outbound_call_with_the_browser_identity_and_a_cut_off_body_is_retried(tmp_path):
+    from stockpilot.platform.client import BROWSER_AGENT
+
+    seen = []
+    replies = [Response(599, b"body cut off: 4 of 900 bytes"), Response(200, json.dumps(RECORDED).encode())]
+
+    def wire(req: Request) -> Response:
+        seen.append(req)
+        return replies.pop(0)
+
+    store = DirReleases(tmp_path)
+    assert ASSET in feeds.save(feeds.fetch_json_over(wire, sleep=lambda s: None), store)
+    assert [r.url for r in seen] == [feeds.HOST + feeds.PATH] * 2 and seen[0].headers["User-Agent"] == BROWSER_AGENT
 
 
 def test_a_replayed_run_reads_the_recorded_feed_and_reaches_no_network(monkeypatch):
@@ -72,49 +90,31 @@ def test_a_replayed_run_reads_the_recorded_feed_and_reaches_no_network(monkeypat
 
     monkeypatch.setenv("STOCKPILOT_REPLAY", str(REAL))
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)  # the real store needs it; a replayed run must not ask for it
-    assert feeds.run(None).startswith(("saved flows/", "no flows saved: the feed answered"))
+    assert feeds.run(None).startswith(("saved flows-", "no flows saved: the feed answered"))
 
 
-class FakeGitHub:
-    """The release API as GitHub answers it: an asset's URL gives the file only when asked for `application/octet-stream`, and its JSON description otherwise."""
-
-    def __init__(self, files):
-        self.files, self.calls = files, []
-
-    def __call__(self, request, timeout=None):
-        import io
-        accept = request.get_header("Accept")
-        self.calls.append((request.get_method(), request.full_url, accept))
-        url = request.full_url
-        if url.endswith("/releases/tags/raw-flows"):
-            body = json.dumps({"upload_url": "https://uploads.example/assets{?name,label}",
-                               "assets": [{"name": n, "url": f"https://api.example/assets/{n}"} for n in self.files]}).encode()
-        elif url.startswith("https://api.example/assets/") and request.get_method() == "GET":
-            name = url.rsplit("/", 1)[1]
-            body = self.files[name] if accept == "application/octet-stream" else json.dumps({"name": name, "size": len(self.files[name])}).encode()
-        else:
-            body = b"{}"
-        return io.BytesIO(body)
+def test_the_saved_asset_is_read_back_as_the_file_through_github_and_identical_bytes_upload_nothing():
+    """Regression (7 Dec deploy rerun): a read of the day's asset must give the file, not its JSON description."""
+    fake = FakeGithub()
+    files = GithubReleases("o/r", "token", transport=fake, sleep=lambda s: None)
+    assert ASSET in feeds.save(answer(RECORDED), files)
+    fake.calls.clear()
+    assert "unchanged" in feeds.save(answer(RECORDED), GithubReleases("o/r", "token", transport=fake, sleep=lambda s: None))
+    assert not [c for c in fake.calls if c[0] != "GET"]
 
 
-def test_the_saved_asset_is_read_back_as_the_file_not_as_its_json_description(monkeypatch):
-    """Regression (7 Dec deploy rerun): the day's asset was fetched with the JSON Accept header, so the asset's description reached the
-    decompressor and the Job died with 'error determining content size from frame header'."""
-    raw = json.dumps(RECORDED, separators=(",", ":"), sort_keys=True).encode()
-    github = FakeGitHub({"flows-2026-11-27.json.zst": zstandard.ZstdCompressor(level=19).compress(raw)})
-    monkeypatch.setattr(feeds, "_open", github)
-    summary = feeds.save(answer(RECORDED), feeds.ReleaseStore("token"))
-    assert "unchanged" in summary
-    assert not [c for c in github.calls if c[0] != "GET"], "identical bytes upload nothing"
+def test_a_day_saved_while_the_file_download_is_cut_off_midway_is_read_again_not_overwritten_blind():
+    fake = FakeGithub()
+    feeds.save(answer(RECORDED), GithubReleases("o/r", "token", transport=fake, sleep=lambda s: None))
+    cut = {"left": 1}
 
+    def transport(req):
+        if "/download/" in req.url and cut["left"]:
+            cut["left"] -= 1
+            return Response(599, b"body cut off: 9 of 100 bytes")
+        return fake(req)
 
-def test_the_token_does_not_follow_a_redirect_to_another_host():
-    """The asset API redirects to pre-signed storage: sending the GitHub token there leaks it and makes the storage host refuse the request."""
-    import urllib.request
-
-    handler = feeds._DropAuthOffHost()
-    req = urllib.request.Request("https://api.github.com/assets/1", headers={"Authorization": "Bearer t", "Accept": "application/octet-stream"})
-    off = handler.redirect_request(req, None, 302, "Found", {}, "https://objects.example.net/signed?x=1")
-    same = handler.redirect_request(req, None, 302, "Found", {}, "https://api.github.com/assets/2")
-    assert not off.has_header("Authorization") and off.get_header("Accept") == "application/octet-stream"
-    assert same.has_header("Authorization")
+    fake.calls.clear()
+    summary = feeds.save(answer(RECORDED), GithubReleases("o/r", "token", transport=transport, sleep=lambda s: None))
+    assert "unchanged" in summary and cut["left"] == 0
+    assert not [c for c in fake.calls if c[0] != "GET"]

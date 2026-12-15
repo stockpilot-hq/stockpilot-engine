@@ -21,6 +21,7 @@ class Policy:
     headers: Mapping[str, str] = field(default_factory=dict)
     reject: Callable[[object], str | None] | None = None  # a Response -> reason, for a 200 that is an error page
     absent: Callable[[object], str | None] | None = None  # a Response -> reason, for a 200 that means "no file for this day" (BSE's stub on a holiday): a gap, not a refusal
+    final: tuple[int, ...] = ()  # statuses that are the source's answer, not a failure (GitHub's 422 for a duplicate): asked once, never retried, never counted by the breaker
     halt: tuple[int, ...] = ()  # statuses that mean "slow down" (a 429): the first one opens the circuit at once, so a sweep stops and keeps what arrived
 
 

@@ -60,11 +60,19 @@ class ReplayMiss(Exception):
 
 
 class Missing(Exception):
-    """The source has no such file (404). A gap, not a failure."""
+    """The source has no such file (404). A gap, not a failure. `response` is the answer that said so (None for a 200 read as absent)."""
+
+    def __init__(self, reason: str, response: "Response | None" = None):
+        super().__init__(reason)
+        self.response = response
 
 
 class Refused(Exception):
-    """The source refused after every retry; another runner may still get it."""
+    """The source refused after every retry; another runner may still get it. `response` is the last answer (None if none came)."""
+
+    def __init__(self, reason: str, response: "Response | None" = None):
+        super().__init__(reason)
+        self.response = response
 
 
 def _headers(h) -> dict:
@@ -311,7 +319,7 @@ class Client:
         return self.call(url, headers=headers)
 
     def call(self, url: str, method: str = "GET", body: bytes | None = None, headers: dict | None = None) -> Response:
-        """The 200 or 304 answer to any request. Raises Missing (404) or Refused; ReplayMiss passes straight through."""
+        """The 2xx or 304 answer to any request. Raises Missing (404) or Refused; ReplayMiss passes straight through."""
         headers = {**self.policy.headers, **(headers or {})}
         reason = self._last
         renewed = False
@@ -337,21 +345,23 @@ class Client:
                 reason = f"HTTP {res.status}: the source said slow down; stopped"
                 with self._lock:
                     self._failures, self._last = self.policy.breaker, reason
-                raise Refused(reason)
+                raise Refused(reason, res)
+            if res.status in self.policy.final:  # an answer, not a failure: asked once, and the breaker is left alone
+                raise Refused(f"HTTP {res.status}", res)
             if res.status == 401 and self.signin:
                 if renewed:
-                    raise Refused("HTTP 401 after signing in again")
+                    raise Refused("HTTP 401 after signing in again", res)
                 renewed = True
                 self._session = None  # the crumb went stale: sign in again, once, and go on at once
                 continue
             if res.status == 404:
-                raise Missing("404 no file")
+                raise Missing("404 no file", res)
             if res.status == 200 and self.policy.absent:
                 gone = self.policy.absent(res)
                 if gone:
                     raise Missing(gone)
             bad = None
-            if res.status in (200, 304):
+            if 200 <= res.status < 300 or res.status == 304:
                 bad = self.policy.reject(res) if (self.policy.reject and res.status == 200) else None
             else:
                 bad = f"HTTP {res.status}"
@@ -365,4 +375,4 @@ class Client:
                 self._last = reason
             if attempt + 1 < self.policy.retries:
                 self.sleep(self._backoff(attempt, res))
-        raise Refused(reason)
+        raise Refused(reason, res)

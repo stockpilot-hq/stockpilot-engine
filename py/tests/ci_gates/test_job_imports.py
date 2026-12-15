@@ -39,3 +39,18 @@ def test_a_job_importing_itself_and_the_platform_passes(tmp_path):
 
 def test_the_repo_passes():
     assert import_check.problems(Path(import_check.__file__).resolve().parents[1]) == []
+
+
+def test_a_module_that_opens_a_url_itself_fails(tmp_path):
+    """#645: every outside request leaves through the outbound call; only its transports (`platform/client.py`) may open a URL."""
+    pkg = tree(tmp_path, {"jobs/a/__init__.py": "import urllib.request\n", "io/b.py": "from urllib import request\n", "sources/c.py": "from urllib.request import urlopen\n",
+                          "sources/d.py": "import http.client\n", "sources/e.py": "def f():\n    from curl_cffi import requests\n", "sources/f.py": "import requests\n",
+                          "platform/g.py": "import socket\n", "platform/client.py": "import urllib.request\nimport http.client\n"})
+    found = import_check.problems(pkg)
+    assert len(found) == 7 and not any(p.startswith("platform/client.py") for p in found)
+    assert all("outbound call" in p for p in found)
+
+
+def test_urllib_parse_and_urllib_error_open_nothing(tmp_path):
+    pkg = tree(tmp_path, {"sources/a.py": "import urllib.parse\nfrom urllib.parse import quote\nimport urllib.error\nfrom urllib import parse\n"})
+    assert import_check.problems(pkg) == []
