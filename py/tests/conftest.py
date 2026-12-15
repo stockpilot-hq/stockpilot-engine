@@ -30,14 +30,14 @@ def real_run(tmp_path_factory, request):
     """The platform Jobs run once over the whole recorded window on the real recordings: (releases, reports by Job name)."""
     from helpers import REAL_END, REAL_ENV, REAL_START, REAL_SYMBOLS, RESULTS_START, RESULTS_SYMBOLS, real_transport
 
-    from stockpilot.jobs import events, flows, indices, master, movers, prices_nse, rank, results, stock_call, stock_chart, stock_list
+    from stockpilot.jobs import events, flows, forecast, indices, master, movers, prices_nse, results, stock_chart, stock_list
     from stockpilot.jobs import fundamentals, news_tag
     from stockpilot.model import fake
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
 
     def build(root):
-        mods = dict(stock_list=stock_list, rank=rank, stock_call=stock_call, stock_chart=stock_chart, prices_nse=prices_nse, master=master, indices=indices, events=events, flows=flows, movers=movers, results=results, news_tag=news_tag, fundamentals=fundamentals)  # out of order on purpose: the platform runs each Job after what it reads
+        mods = dict(stock_list=stock_list, forecast=forecast, stock_chart=stock_chart, prices_nse=prices_nse, master=master, indices=indices, events=events, flows=flows, movers=movers, results=results, news_tag=news_tag, fundamentals=fundamentals)  # out of order on purpose: the platform runs each Job after what it reads
         asked, inner = [], real_transport()  # the recordings plus the old index's date-range answers made from them (helpers.real_transport)
 
         def counting(req):
@@ -46,6 +46,8 @@ def real_run(tmp_path_factory, request):
 
         mp = pytest.MonkeyPatch()
         mp.setattr(news_tag, "asker", lambda: fake.answer)  # the fake model tags the stories
+        write_fit(fit := tmp_path_factory.mktemp("fit") / "forecast_fit.json")
+        mp.setattr(forecast, "FIT", fit)  # the families that count and the calibration the Replay would have decided
         try:
             reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=DirReleases(root), env={}, start=REAL_START, end=REAL_END, symbols=REAL_SYMBOLS, sleep=lambda s: None, transport=counting)
         finally:
@@ -127,3 +129,31 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if item.nodeid.startswith(named):
             item.add_marker(skip)
+
+
+COUNTING = ("momentum", "low_volatility", "near_high")
+
+
+def write_fit(path, counting=COUNTING):
+    """A Forecast fit of its own for a test (`data/forecast_fit.json` is the Replay's): the given families count, and the calibration tells 40% to 60%."""
+    from stockpilot.forecast import Calibration, ReliabilityBin
+    from stockpilot.forecast.families import FAMILIES
+    from stockpilot.forecast.family_test import Result
+    from stockpilot.forecast.fit import Fit, save
+
+    families = tuple(Result(f.name, f.grade, "passed" if f.name in counting else "failed", 40, 0.05, 0.6, 0.02, 3.0) for f in FAMILIES)
+    hit = tuple(0.40 + 0.2 * i / 9 for i in range(10))
+    save(path, Fit("2026-12-03", tuple(counting), Calibration(hit, (100,) * 10), families, tuple(ReliabilityBin(b + 1, 100, hit[b], hit[b]) for b in range(10))))
+
+
+@pytest.fixture(scope="module")
+def a_fit(tmp_path_factory):
+    """The forecast Job reads a fit of the test's own for the whole module."""
+    from stockpilot.jobs import forecast
+
+    path = tmp_path_factory.mktemp("fit") / "forecast_fit.json"
+    write_fit(path)
+    mp = pytest.MonkeyPatch()
+    mp.setattr(forecast, "FIT", path)
+    yield path
+    mp.undo()

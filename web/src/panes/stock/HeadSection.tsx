@@ -85,17 +85,21 @@ function VerdictChip({
   symbol,
   isin,
   verdict,
+  thin,
 }: {
   symbol: string;
   isin: string;
   verdict: string | null;
+  thin: boolean;
 }) {
   const t = useT();
   const held = useRole(symbol, isin) === "hold";
-  const shown = useShownCall(symbol, verdict, held);
+  const shown = useShownCall(symbol, verdict, held, thin);
   return (
     <span className={`lchip call ${shown.chip ?? ""}`} data-testid="stock-head-verdict">
-      {shown.chipKey ? t(`stock.verdict.${shown.chipKey}`) : t("stock.nv.title")}
+      {shown.chipKey
+        ? t(`stock.verdict.${shown.chipKey}`)
+        : t(shown.outcome === "too_thin" ? "stock.nv.thin" : "stock.nv.title")}
     </span>
   );
 }
@@ -160,7 +164,8 @@ function Head({ symbol }: { symbol: string }) {
             </p>
           );
         const call = e.call && shownCall({ verdict: e.call.verdict }).hasView ? e.call : null;
-        const line = callLine(e, lang, t("stock.nv.head"));
+        const thin = e.call?.thin ?? false;
+        const line = callLine(e, lang, t(thin ? "stock.nv.thin" : "stock.nv.head"));
         return (
           <>
             <header className="sk-ph">
@@ -172,7 +177,12 @@ function Head({ symbol }: { symbol: string }) {
                 <HeadPrice symbol={symbol} levels={e.call ?? null} />
               </div>
               <div className="sk-ph2">
-                <VerdictChip symbol={symbol} isin={h.isin} verdict={call?.verdict ?? null} />
+                <VerdictChip
+                  symbol={symbol}
+                  isin={h.isin}
+                  verdict={call?.verdict ?? null}
+                  thin={thin}
+                />
                 {line ? (
                   <span className="sk-callsum" data-testid="stock-head-call" title={line}>
                     {line}

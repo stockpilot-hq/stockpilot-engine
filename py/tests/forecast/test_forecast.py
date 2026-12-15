@@ -8,7 +8,7 @@ import pyarrow as pa
 import pytest
 
 from stockpilot.forecast import MIN_PAIRS, Calibration, counting_of, fit_calibration, forecast_of
-from stockpilot.jobs.rank.backtest import Result
+from stockpilot.forecast.family_test import Result
 
 
 class MemoryModel:

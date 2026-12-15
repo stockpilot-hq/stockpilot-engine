@@ -46,7 +46,7 @@ def test_an_owner_name_or_pan_still_fails_inside_the_fixtures_folder():
 
 # ---- owner's change of 5 Dec 2026: INE000 placeholder ISINs everywhere, rupee figures in test files and the e2e checks ----
 
-TEST_FILES = ("py/tests/jobs/test_stock_call.py", "api/src/today/today.test.ts", "web/src/panes/stock/stock.test.tsx",
+TEST_FILES = ("py/tests/jobs/test_forecast_job.py", "api/src/today/today.test.ts", "web/src/panes/stock/stock.test.tsx",
               "money/src/callline/holdcalls.test.ts", "tools/e2e/checks.json")
 NOT_TEST_FILES = ("py/stockpilot/jobs/x.py", "web/src/panes/stock/stock.tsx", "docs/notes.md", "py/tests/helpers.py", "tools/e2e/other.json",
                   "tools/e2e/checks.json.bak", "py/tests/jobs/test_x.py.txt", "api/src/today.test.ts.md")

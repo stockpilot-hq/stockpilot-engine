@@ -27,7 +27,7 @@ from stockpilot.platform.tracked import tracked
 
 from . import triggers, view
 
-AFTER = ("prices_nse", "master", "events", "news_tag", "stock_call", "rank")
+AFTER = ("prices_nse", "master", "events", "news_tag", "forecast")
 SOURCES: list = []
 READS = ("master", "events", "news_tags")
 ARROW_READS = {

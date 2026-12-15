@@ -6,10 +6,10 @@ from datetime import date
 import numpy as np
 import pytest
 
-from stockpilot.jobs import rank
+from stockpilot.jobs import forecast
 from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR
-from stockpilot.jobs.rank import flags
-from stockpilot.jobs.rank.framework import ranks_of
+from stockpilot.forecast import flags
+from stockpilot.forecast.framework import ranks_of
 from stockpilot.platform.publish import ModelReader
 
 DAY = "2026-12-03"
@@ -106,32 +106,33 @@ def listed(isins, day=DAY, kind="asm"):
     return [{"date": date.fromisoformat(day), "isin": i, "list": kind, "stage": "LT ASM Stage I"} for i in isins]
 
 
-def test_a_stock_on_the_surveillance_list_ranks_below_the_cap_though_its_score_is_the_best(real_run, monkeypatch):
+def test_a_stock_on_the_surveillance_list_ranks_below_the_cap_though_its_score_is_the_best(real_run, a_fit, monkeypatch):
     store, _ = real_run
-    base = rank.ranking_of(ModelReader(store))
+    base = forecast.ranking_of(ModelReader(store))
     best, best_isin = base["stocks"][0]["symbol"], base["stocks"][0]["isin"]
     monkeypatch.setattr(flags, "CAP", 5)
-    got = rank.ranking_of(WithSurveillance(store, listed([best_isin])))
+    got = forecast.ranking_of(WithSurveillance(store, listed([best_isin])))
     place = {s["symbol"]: s["rank"] for s in got["stocks"]}
     assert place[best] >= 5 and len(got["stocks"]) == len(base["stocks"])  # capped, not dropped
     assert next(s for s in got["stocks"] if s["symbol"] == best)["flags"] == ["surveillance"]
-    assert [s["shadow"] for s in got["stocks"] if s["symbol"] == best] == [1]  # the shadow rank is the vote without the cap
+    shadow = lambda r: {s["symbol"]: s["shadow"] for s in r["stocks"]}  # noqa: E731
+    assert shadow(got) == shadow(base)  # the shadow rank is the vote without the cap
 
 
-def test_a_list_older_than_a_week_is_no_flag(real_run, monkeypatch):
+def test_a_list_older_than_a_week_is_no_flag(real_run, a_fit, monkeypatch):
     store, _ = real_run
-    top = rank.ranking_of(ModelReader(store))["stocks"][0]
+    top = forecast.ranking_of(ModelReader(store))["stocks"][0]
     best = top["symbol"]
     monkeypatch.setattr(flags, "CAP", 5)
-    got = rank.ranking_of(WithSurveillance(store, listed([top["isin"]], day="2026-11-20")))
+    got = forecast.ranking_of(WithSurveillance(store, listed([top["isin"]], day="2026-11-20")))
     assert next(s for s in got["stocks"] if s["symbol"] == best)["rank"] == 1
 
 
-def test_the_newest_list_wins_over_an_older_one(real_run, monkeypatch):
+def test_the_newest_list_wins_over_an_older_one(real_run, a_fit, monkeypatch):
     store, _ = real_run
-    top = rank.ranking_of(ModelReader(store))["stocks"][0]
+    top = forecast.ranking_of(ModelReader(store))["stocks"][0]
     best = top["symbol"]
     monkeypatch.setattr(flags, "CAP", 5)
     rows = listed([top["isin"]], day="2026-12-01") + listed(["INE000Z00000"], day=DAY)  # the stock left the list since
-    got = rank.ranking_of(WithSurveillance(store, rows))
+    got = forecast.ranking_of(WithSurveillance(store, rows))
     assert next(s for s in got["stocks"] if s["symbol"] == best)["rank"] == 1

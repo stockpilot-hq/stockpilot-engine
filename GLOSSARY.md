@@ -179,12 +179,8 @@ Running a Job again: dispatch `run.yml` for it (Admin's Try again, or by hand). 
 The stocks the owners hold (the newest snapshot of each source) or watch, read through the Worker's signed `/api/ingest/tracked` (`platform/tracked.py`; symbols and ISINs only, no account, quantity or price). A Job that knows them keeps them out of every public record and log: the summary counts, never names. Unknown in a dry run or a local run.
 _Avoid_: portfolio stocks, owned stocks
 
-**Recompute**:
-The call of a Tracked stock made again in market hours when something moved since its last forecast: its price 2%, a story or filing tagged to it, its sector 2% or the Nifty 1.5% further than at its last recompute (`recompute` Job, `jobs/recompute/triggers.py`; at most 25 stocks a run). It runs the partial `stock_call` at the live price and writes the day's results as one **Overlay call**. A stock with no view keeps the morning's call.
-_Avoid_: live call, intraday call, refresh (that is the News refresh)
-
 **Overlay call**:
-The `calls` Overlay: every call recomputed on the day, keyed by stock symbol, each as the stock pane reads `stock.call`, with `at`, the time of the quote. One KV write a run, whatever the number of stocks; the pane lays its stock's entry over its shard's call without a reload.
+The `calls` Overlay: every call recomputed on the day, keyed by stock symbol (no Job writes it since the Forecast replaced `recompute`; the readers stay until the next cleanup), each as the stock pane reads `stock.call`, with `at`, the time of the quote. One KV write a run, whatever the number of stocks; the pane lays its stock's entry over its shard's call without a reload.
 _Avoid_: live call
 
 **Content check**:
@@ -250,7 +246,7 @@ The one in-process module (`py/stockpilot/platform/price_reader.py`) that works 
 _Avoid_: price helper, quote service
 
 **Forecast**:
-The one code-driven score for every stock that clears the liquidity floor (`py/stockpilot/forecast/__init__.py`): the universe on a date and the model tables in (through the **Stock panel**), one row per stock out with its score, verdict, chance, each **Factor family**'s contribution and the facts behind them. Its chance is the score's percentile through a ten-bin calibration fitted only on out-of-sample predictions, and that reliability table is published; the verdict word keeps today's lines on the chance. A stock below the floor has no score, chance or view ("Too thinly traded to forecast"). It runs in shadow beside the rank and `stock_call` until its **Replay** is at least as good as theirs on the main measure.
+The one code-driven score for every stock that clears the liquidity floor (`py/stockpilot/forecast/__init__.py`): the universe on a date and the model tables in (through the **Stock panel**), one row per stock out with its score, verdict, chance, each **Factor family**'s contribution and the facts behind them. Its chance is the score's percentile through a ten-bin calibration fitted only on out-of-sample predictions, and that reliability table is published; the verdict word keeps today's lines on the chance. A stock below the floor has no score, chance or view ("Too thinly traded to forecast"). It replaced the rank and `stock_call` when its **Replay** was not lower than the rank's on the main measure (ADR 0032); the `forecast` Job publishes it (`py/stockpilot/jobs/forecast/__init__.py`) from the families that count and the calibration in `data/forecast_fit.json`, which `python -m stockpilot.forecast --write-fit` writes from **Real local history**. Its verdict and chance go in the every-stock bundle, its score, contributions and facts in the stock shard.
 _Avoid_: prediction, model call
 
 **Replay**:
@@ -333,7 +329,7 @@ The merge rule of the prices Job (ADR 0024): NSE's row wins for a stock and day 
 _Avoid_: fallback price, second source
 
 **Factor family**:
-A group of related methods that turns stocks and a date into a score per stock, plus the facts behind it, reading only what was known on that date. Each score is a percentile inside the stock's own sector; the **Forecast** is their equal-weighted mean over the families that count. A family counts only after its past-data test passed (the **Replay**); an untested or failing one goes to the **Shadow rank** with its scores kept. Today's six (momentum, low volatility, near high, sector leader, sector tide, market mood) are in `py/stockpilot/jobs/rank/families.py`.
+A group of related methods that turns stocks and a date into a score per stock, plus the facts behind it, reading only what was known on that date. Each score is a percentile inside the stock's own sector; the **Forecast** is their equal-weighted mean over the families that count. A family counts only after its past-data test passed (the **Replay**); an untested or failing one goes to the **Shadow rank** with its scores kept. Today's six (momentum, low volatility, near high, sector leader, sector tide, market mood) are in `py/stockpilot/forecast/families.py`.
 _Avoid_: family, factor group, bucket
 
 **Shadow rank**:

@@ -153,15 +153,19 @@ def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_
 
     from helpers import REAL_END, REAL_ENV, REAL_START
 
-    from stockpilot.jobs import rank, stock_call, stock_chart
-    from stockpilot.analysis import method, stock_calls
+    from conftest import write_fit
+
+    from stockpilot.jobs import forecast, stock_chart
     from stockpilot.platform import Job, run
     from stockpilot.platform.releases import DirReleases
     from stockpilot.platform.screens import stock_screens
 
     shutil.copytree(real_run[0].root, tmp_path, dirs_exist_ok=True)  # the recorded run's prices, master and indices; the calls Jobs below are what this test reruns
+    for calls_file in (tmp_path / "model").glob("calls.*parquet"):
+        calls_file.unlink()  # no day's calls yet
     store = DirReleases(tmp_path)
-    mods = dict(stock_chart=stock_chart, stock_call=stock_call, rank=rank, stock_list=stock_list)
+    mods = dict(stock_chart=stock_chart, forecast=forecast, stock_list=stock_list)
+    monkeypatch.setattr(forecast, "FIT", tmp_path / "no_fit.json")  # the Replay's fit is not there yet
 
     def go():
         reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END)
@@ -169,11 +173,12 @@ def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_
         return rows_of(stock_list.build([], ModelReader(store)))
 
     assert {r["verdict"] for r in go().values()} == {"No view yet"}  # the day's file is first written with no view
-    monkeypatch.setattr(stock_calls, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
+    write_fit(fit := tmp_path / "fit.json")
+    monkeypatch.setattr(forecast, "FIT", fit)
     real = go()
-    assert "No view yet" not in {r["verdict"] for r in real.values()}
+    assert {r["verdict"] for r in real.values()} - {"No view yet"}  # the liquid stocks now hold a verdict
     bundle = stock_screens(store)["bundle"]["body"]["stocks"]
     for symbol, row in real.items():
         assert bundle[symbol]["verdict"] == row["verdict"]
-    monkeypatch.undo()  # a later run that holds no view again
+    monkeypatch.setattr(forecast, "FIT", tmp_path / "no_fit.json")  # a later run that holds no view again
     assert {s: r["verdict"] for s, r in go().items()} == {s: r["verdict"] for s, r in real.items()}

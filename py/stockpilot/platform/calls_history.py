@@ -23,7 +23,7 @@ from .job import Output
 from .publish import ModelReader, publish_table, read_table
 
 NO_VIEW = "No view yet"  # the verdict of a stock the forecast had too little for: no call was made
-MODEL_VERSION = "stock_call-1"  # D1 rows keep the version they were made with
+MODEL_VERSION = "forecast-1"  # D1 rows keep the version they were made with
 
 CALLS = Output(
     table="calls",

@@ -17,12 +17,12 @@ it("starts a Job by dispatching run.yml in the engine repo", async () => {
 
 it("sends no subject for a Job that has none", async () => {
   const github = fakeGithub();
-  await startRun(github, { jobs: "rank" });
-  expect(github.dispatched[0]?.inputs).toEqual({ jobs: "rank" });
+  await startRun(github, { jobs: "forecast" });
+  expect(github.dispatched[0]?.inputs).toEqual({ jobs: "forecast" });
 });
 
 it("lets a refused dispatch reach the caller", async () => {
   await expect(
-    startRun(fakeGithub({ failDispatch: () => true }), { jobs: "rank" }),
+    startRun(fakeGithub({ failDispatch: () => true }), { jobs: "forecast" }),
   ).rejects.toThrow();
 });

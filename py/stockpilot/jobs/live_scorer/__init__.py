@@ -23,7 +23,7 @@ from stockpilot.platform.real_history import TRI_CSV
 from stockpilot.platform.stock_panel import actions_by_isin, actions_of, adjust
 from stockpilot.replay.inputs import extend_tri, read_tri
 
-AFTER = ("prices_nse", "indices", "stock_call")
+AFTER = ("prices_nse", "indices", "forecast")
 SOURCES: list = []
 OUTPUT = SCORES
 READS = ("call_scores",)

@@ -49,9 +49,10 @@ export type StockShardHead = z.infer<typeof StockShardHead>;
 export const StockChart = ChartResponse.extend({ as_of: IsoDate });
 export type StockChart = z.infer<typeof StockChart>;
 
-/** `stock.call`: the mechanical forecast of one stock (the stock_call Job): the verdict with its chance and price range for the
- * horizon, the two levels (the range's edges), the walk-forward cases behind the base rate, and the reasons in both languages.
- * A stock the history is too thin for says "No view yet" with no chance and no range. */
+/** `stock.call`: the Forecast of one stock (the forecast Job): the verdict with its chance for the horizon, the out-of-sample cases behind the
+ * base rate, the reasons in both languages, and the score with each counting family's share of it and the facts behind them. The price range and
+ * the levels are null: the Forecast says no price. A stock the history is too thin for says "No view yet" with no chance; one traded under the
+ * liquidity floor also has `thin` ("Too thinly traded to forecast"). */
 export const StockCall = z.object({
   as_of: IsoDate,
   symbol: z.string().min(1),
@@ -73,6 +74,13 @@ export const StockCall = z.object({
   sentences: z.array(
     z.object({ key: z.string().min(1), en: z.string().min(1), bn: z.string().min(1) }),
   ),
+  /** The score from 0 to 1 the chance comes from; null with no view. */
+  score: z.number().min(0).max(1).nullable().optional(),
+  /** Traded under the liquidity floor: no score, no chance. */
+  thin: z.boolean().optional(),
+  /** Each counting family's share of the score (they add up to it), and the numbers behind the families. */
+  contributions: z.record(z.string(), z.number()).optional(),
+  facts: z.record(z.string(), z.number().nullable()).optional(),
 });
 export type StockCall = z.infer<typeof StockCall>;
 

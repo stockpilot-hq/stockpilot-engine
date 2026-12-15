@@ -589,17 +589,44 @@ describe("Our view (RULES 22)", () => {
   });
 });
 
+describe("a stock traded under the liquidity floor says it is too thinly traded to forecast", () => {
+  const THIN = {
+    ...NO_VIEW,
+    thin: true,
+    sentences: [{ key: "why_thin", en: "Too thinly traded to forecast.", bn: "খুব কম লেনদেন।" }],
+  };
+  const phone = () =>
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  it("in English, in the head chip and the call box, at desktop width", async () => {
+    show({ chart: bars(300), call: THIN });
+    expect((await screen.findByTestId("stock-noview")).textContent).toContain(
+      "Too thinly traded to forecast",
+    );
+    expect((await screen.findByTestId("stock-head-verdict")).textContent).toBe(
+      "Too thinly traded to forecast",
+    );
+  });
+  it("in Bengali, at phone width", async () => {
+    phone();
+    show({ chart: bars(300), call: THIN }, "bn");
+    expect((await screen.findByTestId("stock-noview")).textContent).toContain("খুব কম লেনদেন হয়");
+    expect((await screen.findByTestId("stock-head-verdict")).textContent).toMatch(/[ঀ-৿]/);
+  });
+  it("a no-view stock that is not thin keeps the plain No view yet", async () => {
+    show({ chart: bars(300), call: NO_VIEW });
+    expect((await screen.findByTestId("stock-head-verdict")).textContent).toBe("No view yet");
+  });
+});
+
 describe("a chart with no forecast says why in one line under it", () => {
   const line = async () => (await screen.findByTestId("stock-chart-noforecast")).textContent ?? "";
   it("too little price history", async () => {
     show({ chart: bars(40), call: NO_VIEW });
     expect(await line()).toContain("40 price days");
-  });
-  it("a share that trades too thinly", async () => {
-    const thin = bars(300);
-    thin.v = thin.v.map((_, i) => (i % 2 === 0 ? 0 : 10));
-    show({ chart: thin, call: NO_VIEW });
-    expect(await line()).toContain("trades too thinly");
   });
   it("not a company share", async () => {
     show({ chart: bars(300), call: NO_VIEW, head: { ...HEAD, isin: ISIN_ETF } });

@@ -66,12 +66,12 @@ def test_a_name_that_is_neither_a_job_nor_a_group_is_refused():
 
 def test_the_morning_group_is_the_jobs_the_email_checks_plus_the_flows_saver():
     assert R.expand(["morning"]) == ["feeds", "prices_nse", "master", "indices", "events", "flows", "surveillance",
-                                      "movers", "news_tag", "stock_chart", "stock_call", "rank", "model_read", "stock_list", "live_scorer"]
+                                      "movers", "news_tag", "stock_chart", "forecast", "model_read", "stock_list", "live_scorer"]
 
 
 def test_privacy_and_environment_come_from_the_registry():
     assert R.privacy("documents") == "private" and R.privacy("analyse") == "public"
-    assert R.environment_for(["rank", "analyse"]) == "models" and R.environment_for(["rank"]) == "none"
+    assert R.environment_for(["forecast", "analyse"]) == "models" and R.environment_for(["forecast"]) == "none"
     assert R.privacy("not_registered") == "private"  # unknown stays quiet
 
 
@@ -101,4 +101,4 @@ def test_a_derived_view_loads_with_no_source_no_rows_and_the_sections_it_declare
 
 def test_the_repo_derived_views_are_the_built_only_jobs():
     kinds = {n: e.kind for n, e in R.entries().items()}
-    assert sorted(n for n, k in kinds.items() if k == "derived") == ["movers", "rank", "stock_call", "stock_chart", "stock_list"]
+    assert sorted(n for n, k in kinds.items() if k == "derived") == ["forecast", "movers", "stock_chart", "stock_list"]

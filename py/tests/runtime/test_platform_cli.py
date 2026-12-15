@@ -23,7 +23,7 @@ def test_plan_names_the_environment_and_whether_anything_fetches(capsys):
     assert capsys.readouterr().out.split() == ["environment=models", "fetches=false"]
     assert cli.main(["--jobs", "morning", "--plan"]) == 0
     assert capsys.readouterr().out.split() == ["environment=models", "fetches=true"]
-    assert cli.main(["--jobs", "rank", "--plan"]) == 0
+    assert cli.main(["--jobs", "forecast", "--plan"]) == 0
     assert capsys.readouterr().out.split() == ["environment=none", "fetches=true"]
 
 

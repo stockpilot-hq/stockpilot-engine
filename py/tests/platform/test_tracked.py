@@ -1,4 +1,4 @@
-"""The owners' tracked stocks, from the Worker's signed read (the seam `model_read` and `recompute` share)."""
+"""The owners' tracked stocks, from the Worker's signed read."""
 from stockpilot.io import Door
 from stockpilot.platform.tracked import tracked
 

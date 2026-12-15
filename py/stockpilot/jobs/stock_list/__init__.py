@@ -1,13 +1,12 @@
 """stock_list: the one public list of stocks the Today and Watchlist screens share (spec #394). Every stock the newest price day priced,
 with its last two closes, delivery share, sector, a month of closes, momentum rank and latest call, and (#459) the model's latest dated read with the "two views" mark. It holds no owner data: the browser
-picks the held and watched stocks out of it by ISIN. Built from `prices_raw`, `master` and the `calls` history (what `stock_call` and
-`rank` appended the same run), so it adds no model work of its own. A Job on the platform (ADR 0018)."""
+picks the held and watched stocks out of it by ISIN. Built from `prices_raw`, `master` and the `calls` history (what `forecast` appended the same run), so it adds no model work of its own. A Job on the platform (ADR 0018)."""
 from stockpilot.model import two_views
 from stockpilot.platform.stock_panel import head_of, stocks_by_symbol
 from stockpilot.platform.price_reader import one_per_day
 from stockpilot.platform.job import Section
 
-AFTER = ("prices_nse", "master", "stock_call", "rank", "model_read")
+AFTER = ("prices_nse", "master", "forecast", "model_read")
 
 SPARK_DAYS = 30  # the closes behind a row's small chart
 

@@ -77,7 +77,7 @@ it("shows KV and D1 use, the time to the daily reset and today's model calls", a
   await writeHealth({ d1 }, "model_read", { status: "ok", rows: 40, at: today });
   await writeHealth({ d1 }, "news_tag", { status: "ok", rows: 25, at: today });
   await writeHealth({ d1 }, "analyse", { status: "ok", rows: 9, at: "2026-12-06T08:10:00+05:30" });
-  await writeHealth({ d1 }, "rank", { status: "ok", rows: 700, at: today });
+  await writeHealth({ d1 }, "forecast", { status: "ok", rows: 700, at: today });
   const l = await open();
   expect(l).toMatchObject({
     available: true,

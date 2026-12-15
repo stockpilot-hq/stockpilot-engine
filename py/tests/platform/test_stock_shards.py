@@ -17,10 +17,10 @@ def head(symbol, close=100.0, day=DAY):
     return {"as_of": day, "symbol": symbol, "name": symbol + " Ltd", "isin": "INE000", "exchange": "NSE", "close": close, "prev_close": 99.0, "delivery_pct": None}
 
 
-def call(symbol, verdict="Buy", chance=0.6, low=90.0):
-    return {"as_of": DAY, "symbol": symbol, "verdict": verdict, "chance": chance, "horizon_days": 63, "months": 36, "low": low, "likely": 100.0, "high": 120.0,
-            "could_rise_to": 120.0, "sell_at_once_at": 90.0, "up_at": None, "down_at": None, "base_rate": 0.5, "base_cases": 40, "limited": False,
-            "sentences": [{"key": "k", "en": "e", "bn": "b"}]}
+def call(symbol, verdict="Buy", chance=0.6):
+    return {"as_of": DAY, "symbol": symbol, "verdict": verdict, "chance": chance, "horizon_days": 63, "months": 3, "low": None, "likely": None, "high": None,
+            "could_rise_to": None, "sell_at_once_at": None, "up_at": None, "down_at": None, "base_rate": 0.5, "base_cases": 40, "limited": False,
+            "sentences": [{"key": "k", "en": "e", "bn": "b"}], "score": 0.7, "thin": False, "contributions": {"momentum": 0.7}, "facts": {"mom12": 0.2}}
 
 
 def rank(symbol):
@@ -83,7 +83,7 @@ def test_the_bundle_holds_every_stocks_fast_content_and_its_shard_keeps_only_the
         "A": {"close": 50.0, "prev_close": 99.0, "delivery_pct": None, "price_on": DAY, "verdict": None, "chance": None, "call_on": None},
     }
     shard_call = screens["stock-54"]["body"]["stocks"]["TCS"]["call"]
-    assert "verdict" not in shard_call and "chance" not in shard_call and "as_of" not in shard_call and shard_call["low"] == 90.0
+    assert "verdict" not in shard_call and "chance" not in shard_call and "as_of" not in shard_call and shard_call["contributions"] == {"momentum": 0.7}
 
 
 def run_of(rel, run):
@@ -143,7 +143,7 @@ def _day_sections(close, day):
         d += datetime.timedelta(1)
     chart = chart_of(rows)
     price = rows[-1]["close"]
-    body = calls.call_body("TCS", day, 0.6, (price * 0.9, price, price * 1.2), 40, 0.5, levels=(price * 1.05, price * 0.95))
+    body = calls.call_body("TCS", day, 0.6, 0.7 + (close - 100.0) / 1000, {"momentum": 0.7}, {"mom12": 0.2 + (close - 100.0) / 1000}, 40, 0.5)
     news = {"as_of": day, "symbol": "TCS", "stories": [{"id": "n1", "title": "T", "link": "https://x.test/1", "source": "s", "source_count": 1, "published_at": "2026-12-01T05:00:00Z", "thumbnail": "",
                                                           "kind": "wire", "region": "india", "weight": 1, "fade": 0.5, "slow_fade": 0.5, "size": None, "sector": None, "stocks": []}]}
     return {"head": head("TCS", price, day), "chart": {"as_of": chart["d"][-1], "symbol": "TCS", **chart}, "call": {**body, "as_of": day},
@@ -152,7 +152,7 @@ def _day_sections(close, day):
 
 def test_a_price_only_day_changes_a_shard_only_in_the_sections_that_follow_the_price(tmp_path):
     """The finding behind ADR 0029's fast/slow split: the sections of a stock's shard that move on a day only the price moved. The chart gains
-    a candle, the call's range, levels and sentences follow the price, the rank is a place among all stocks, the results' price-to-earnings
+    a candle, the call's score and facts follow the price, the rank is a place among all stocks, the results' price-to-earnings
     follows the close; the news, which has not changed, carries only the price day's stamp."""
     rel = DirReleases(tmp_path)
     seen = []

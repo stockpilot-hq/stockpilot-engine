@@ -110,7 +110,7 @@ class _Fetch:
 
 class Tables(dict):
     """The model tables handed to a Job's `transform` and `also` ({table: rows or Arrow table}), and `model`, the reader of the whole store for a Job that
-    loads a long table only when it needs it (`recompute` runs the forecast only when a stock is due)."""
+    loads a long table only when it needs it."""
 
     def __init__(self, tables, model):
         super().__init__(tables)

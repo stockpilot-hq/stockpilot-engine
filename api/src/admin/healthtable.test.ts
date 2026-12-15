@@ -74,8 +74,12 @@ it("a Job's report through the signed route writes one row and no KV key, and Ad
 it("a morning Job's report prunes rows older than 30 days", async () => {
   const { app, db, signed } = await makeApp({ now: () => new Date("2026-12-15T02:10:00Z") });
   await app.request("/api/ping");
-  await writeHealth({ d1: db }, "rank", { status: "ok", rows: 1, at: "2026-11-01T07:00:00+05:30" });
+  await writeHealth({ d1: db }, "forecast", {
+    status: "ok",
+    rows: 1,
+    at: "2026-11-01T07:00:00+05:30",
+  });
   await signed("POST", "/api/health/job", { job: "prices_nse", outcome: "ok", rows: 1 });
-  expect(await readHealth({ d1: db }, "rank")).toBeNull();
+  expect(await readHealth({ d1: db }, "forecast")).toBeNull();
   expect((await readHealth({ d1: db }, "prices_nse"))?.status).toBe("ok");
 });

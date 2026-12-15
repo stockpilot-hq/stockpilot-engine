@@ -1,84 +1,25 @@
-"""rank: the method framework (ADR 0016) with the momentum Family, ranking the stocks the exchange traded at least 1 crore of on the
-newest day. Seams: the framework's rules as tables of numbers, and the Job through the platform's `run` on the real recordings
-(30 stocks, 394 trading days to 3 Dec 2026). No network."""
-import dataclasses
-import io
+"""forecast: the Forecast published (ADR 0032). Seam: the Job through the platform's `run` on the real recordings (30 stocks, 394 trading days to
+3 Dec 2026) with a fit of the test's own (`conftest.write_fit`: the Replay's decision is not in the recordings). No network."""
 import json
 import re
 import shutil
 
 import numpy as np
 import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
 
-from stockpilot.jobs import rank
-from stockpilot.platform.stock_panel import IDEAS_TOP
-from stockpilot.jobs.rank import framework
-from stockpilot.analysis import method
+from stockpilot.analysis import calls
+from stockpilot.jobs import forecast
 from stockpilot.platform import Job
 from stockpilot.platform.publish import ModelReader, is_in, read_table
 from stockpilot.platform.releases import DirReleases
-from stockpilot.platform.screens import current_screens, publish
+from stockpilot.platform.screens import current_screens, publish, stock_screens
+from stockpilot.platform.stock_panel import IDEAS_TOP
 
+pytestmark = pytest.mark.usefixtures("a_fit")
 DAY = "2026-12-03"
 nan = float("nan")
 
-
-# -- the framework: rank-normalised within sector, equal votes, a liquidity gate
-
-def test_a_score_is_a_percentile_inside_its_own_sector():
-    x = np.arange(10.0)
-    sector = ["A"] * 5 + ["B"] * 5
-    assert framework.rank_in_sector(x, sector, min_size=5).tolist() == [0, 0.25, 0.5, 0.75, 1] * 2
-
-
-def test_a_sector_too_small_to_rank_inside_is_ranked_against_every_stock():
-    x = np.arange(8.0)
-    sector = ["A"] * 6 + ["B"] * 2
-    got = framework.rank_in_sector(x, sector, min_size=5)
-    assert got[:6].tolist() == [0, 0.2, 0.4, 0.6, 0.8, 1.0]
-    assert got[6:].tolist() == pytest.approx([6 / 7, 1.0])  # the whole universe's percentile
-    assert framework.rank_in_sector(x, [""] * 8, min_size=5).tolist() == pytest.approx([i / 7 for i in range(8)])
-
-
-def test_a_stock_with_no_number_has_no_percentile_and_does_not_count_in_its_sector():
-    x = np.array([1.0, nan, 3.0, 2.0, 5.0, 4.0])
-    got = framework.rank_in_sector(x, ["A"] * 6, min_size=5)
-    assert np.isnan(got[1]) and got[[0, 3, 2, 5, 4]].tolist() == [0, 0.25, 0.5, 0.75, 1.0]
-
-
-def test_methods_in_a_family_weigh_the_same_and_families_vote_equally():
-    a = framework.Family("a", (framework.Method("one", lambda i: i["x"]), framework.Method("two", lambda i: -i["x"])))
-    b = framework.Family("b", (framework.Method("three", lambda i: i["y"]),))
-    inputs = {"x": np.array([1.0, 2.0, 3.0]), "y": np.array([30.0, 10.0, 20.0])}
-    sector = [""] * 3
-    assert framework.family_score(a, inputs, sector, min_size=1).tolist() == [0.5, 0.5, 0.5]  # opposite methods cancel
-    assert framework.vote([framework.family_score(f, inputs, sector, min_size=1) for f in (a, b)]).tolist() == [0.75, 0.25, 0.5]
-
-
-def test_a_stock_one_method_cannot_score_is_not_scored_by_the_family():
-    f = framework.Family("f", (framework.Method("one", lambda i: i["x"]), framework.Method("two", lambda i: i["y"])))
-    got = framework.family_score(f, {"x": np.array([1.0, 2.0, 3.0]), "y": np.array([1.0, nan, 3.0])}, [""] * 3, min_size=1)
-    assert np.isnan(got[1]) and got[0] < got[2]
-
-
-def test_ranks_run_from_one_best_first_and_a_tie_goes_to_the_earlier_symbol():
-    score = np.array([0.2, 0.9, 0.9, nan, 0.5])
-    assert framework.ranks_of(score, ["A", "B", "C", "D", "E"]).tolist() == [4, 1, 2, 0, 3]  # 0: not ranked
-    assert framework.ranks_of(score, ["A", "C", "B", "D", "E"]).tolist() == [4, 2, 1, 0, 3]
-
-
-def test_a_stock_under_the_liquidity_floor_or_without_history_is_not_ranked():
-    n = 7
-    inputs = {"mom12": np.arange(n, dtype=float), "mom6": np.arange(n, dtype=float), "near": np.arange(n, dtype=float),
-              "liq": np.array([2e7, 2e7, 9_999_999.0, 1e7, 2e7, nan, 2e7])}
-    inputs["mom12"][4] = nan
-    scored = rank.score_stocks(inputs, [""] * n, rank.FAMILIES[:1])  # the momentum Family
-    assert np.isnan(scored[[2, 4, 5]]).all() and np.isfinite(scored[[0, 1, 3, 6]]).all()  # exactly one crore passes
-
-
-# -- the Job on the real recordings
 
 def prices(store):
     return read_table(store, "prices_raw")
@@ -87,9 +28,9 @@ def prices(store):
 @pytest.fixture(scope="module")
 def built(real_run):
     store, reports = real_run
-    assert reports["rank"].ok, reports["rank"].error
-    body = rank.SECTIONS[0].build([], ModelReader(store))
-    return store, body, rank.SECTIONS[1].build(ModelReader(store))
+    assert reports["forecast"].ok, reports["forecast"].error
+    body = forecast.SECTIONS[0].build([], ModelReader(store))
+    return store, body, forecast.SECTIONS[2].build(ModelReader(store))
 
 
 def adjusted(store, symbol):
@@ -107,14 +48,14 @@ def rows_of(body):
 
 def test_the_rank_is_the_same_on_every_run_over_the_recordings(built):
     store, body, _ = built
-    assert rank.SECTIONS[0].build([], ModelReader(store)) == body
+    assert forecast.SECTIONS[0].build([], ModelReader(store)) == body
     assert body["as_of"] == DAY and body["universe"] == 30 and 20 <= body["ranked"] <= 30 and len(body["top"]) == body["ranked"]
 
 
 def test_the_recorded_day_s_ranking_is_pinned_and_a_stock_with_an_uncorrected_split_is_ranked_on_adjusted_prices(built):
     _, body, _ = built
     symbols = [t["symbol"] for t in body["top"]]
-    assert symbols[:3] == ["INDHOTEL", "KOTAKBANK", "ICICIBANK"] and symbols[-1] == "INFY" and body["ranked"] == 30
+    assert symbols[:3] == ["HAL", "KOTAKBANK", "INDHOTEL"] and symbols[-1] == "INFY" and body["ranked"] == 30
     assert "KOTAKBANK" in symbols  # its 14 Jan 2026 5:1 split is in the exchange's file with an uncorrected previous close
 
 
@@ -145,31 +86,26 @@ def test_momentum_figures_are_the_six_and_twelve_month_rise_skipping_the_last_mo
         assert by[sym]["gap"] == pytest.approx((1 - c[-1] / max(c[-252:])) * 100, abs=0.051)
 
 
-def test_the_rank_is_the_vote_of_the_counted_families_and_the_shadow_rank_the_vote_of_all(built):
+def test_the_rank_is_the_forecasts_score_and_the_shadow_rank_the_vote_of_every_family(built):
     _, body, per_stock = built
     by_name = {f["name"]: f for f in body["families"]}
     assert list(by_name) == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood"]
-    # a year of recordings holds too few months to judge a Family: untested, so every graded Family counts until history says otherwise
-    assert all(f["status"] == "untested" and f["counted"] and f["ic"] is None and f["months"] < 24 for f in by_name.values())
+    assert {n for n, f in by_name.items() if f["counted"]} == {"momentum", "low_volatility", "near_high"}  # the fit's: the Replay's decision, not the recordings'
     scores = [per_stock[t["symbol"]]["score"] for t in body["top"]]
     assert scores == sorted(scores, reverse=True) and all(0 <= x <= 1 for x in scores)
-    shadow = [t["shadow"] for t in body["top"]]
-    assert shadow == list(range(1, len(shadow) + 1))  # every Family counts, so the shadow rank is the rank
+    assert sorted(t["shadow"] for t in body["top"]) == list(range(1, len(body["top"]) + 1))
 
 
-def test_a_family_that_fails_its_past_data_test_votes_in_the_shadow_rank_only(built, monkeypatch):
+def test_a_family_the_fit_does_not_count_votes_in_the_shadow_rank_only(built, tmp_path, monkeypatch):
+    from conftest import write_fit
+
     store, body, _ = built
-    real = rank.backtest.past_test
-
-    def failing_mood(ctx, fams, sector=None):
-        return [r if r.name != "market_mood" else dataclasses.replace(r, status="failed") for r in real(ctx, fams, sector)]
-
-    monkeypatch.setattr(rank.backtest, "past_test", failing_mood)
-    got = rank.ranking_of(ModelReader(store))
-    assert {f["name"]: f["counted"] for f in got["families"]} == {**{f: True for f in ("momentum", "low_volatility", "near_high", "sector_leader", "sector_tide")}, "market_mood": False}
-    assert [s["symbol"] for s in got["stocks"]] != [t["symbol"] for t in body["top"]]  # five Families vote, not six
-    assert sorted(s["shadow"] for s in got["stocks"]) == list(range(1, len(got["stocks"]) + 1))  # the shadow rank still has all six
-    assert [s["symbol"] for s in sorted(got["stocks"], key=lambda s: s["shadow"])] == [t["symbol"] for t in body["top"]]
+    write_fit(tmp_path / "fit.json", counting=("momentum", "low_volatility", "near_high", "market_mood"))
+    monkeypatch.setattr(forecast, "FIT", tmp_path / "fit.json")
+    got = forecast.ranking_of(ModelReader(store))
+    assert {f["name"]: f["counted"] for f in got["families"]}["market_mood"] is True
+    assert [s["symbol"] for s in got["stocks"]] != [t["symbol"] for t in body["top"]]  # four families count, not three
+    assert [s["symbol"] for s in sorted(got["stocks"], key=lambda s: s["shadow"])] == [s["symbol"] for s in sorted(body["top"], key=lambda s: s["shadow"])]  # the shadow rank is the same vote of all six
 
 
 def test_the_sector_strength_series_is_each_sector_index_over_the_nifty_a_point_a_week(built):
@@ -194,10 +130,10 @@ def test_the_ideas_screen_carries_the_top_forty_each_with_one_plain_sentence(bui
         assert set(re.findall(r"\d+(?:\.\d+)?", why["bn"])) <= set(re.findall(r"\d+(?:\.\d+)?", why["en"])), why
 
 
-def test_the_ideas_screen_and_a_rank_for_every_ranked_stock_are_kept_for_the_screens(real_run, built):
+def test_the_ideas_screen_a_call_and_a_rank_for_every_ranked_stock_are_kept_for_the_screens(real_run, built):
     store, _, per_stock = built
-    job = Job.from_module("rank", rank)
-    assert publish(store, job, [], lambda: "2026-12-04T07:40:00+05:30") == 1 + len(per_stock)
+    job = Job.from_module("forecast", forecast)
+    assert publish(store, job, [], lambda: "2026-12-04T07:40:00+05:30") == 1 + 30 + len(per_stock)
     screens = current_screens(store)
     ranked = {s: e["rank"] for screen in screens.values() if screen["key"].startswith("stock-") for s, e in screen["body"]["stocks"].items() if "rank" in e}
     assert set(ranked) == set(per_stock) and all(r["as_of"] == DAY for r in ranked.values())
@@ -211,9 +147,8 @@ def test_a_full_market_still_fits_one_screen_under_200_kb(built):
 
 
 def test_the_job_names_what_it_reads_and_runs_after_it(real_run):
-    assert rank.AFTER == ("prices_nse", "master", "indices", "flows")
-    assert [s.key for s in rank.SECTIONS] == ["ideas", "stock"] and [s.section for s in rank.SECTIONS] == ["ranking", "rank"]
-    assert method.rank01(np.array([3.0, 1.0, 2.0])).tolist() == [1.0, 0.0, 0.5]  # the percentile the framework builds on
+    assert forecast.AFTER == ("prices_nse", "master", "indices", "flows")
+    assert [s.key for s in forecast.SECTIONS] == ["ideas", "stock", "stock"] and [s.section for s in forecast.SECTIONS] == ["ranking", "call", "rank"]
 
 
 # -- a model table with no file reads as all-null columns, which must filter as matching nothing, never raise (the morning run's ArrowTypeError)
@@ -223,7 +158,7 @@ def test_a_ranking_over_a_store_missing_a_table_does_not_fail(built, tmp_path, g
     shutil.copytree(built[0].root, tmp_path, dirs_exist_ok=True)
     for p in (tmp_path / "model").glob(f"{gone}.*parquet"):
         p.unlink()
-    got = rank.ranking_of(ModelReader(DirReleases(tmp_path)))
+    got = forecast.ranking_of(ModelReader(DirReleases(tmp_path)))
     assert (gone == "index_levels") == bool(got["stocks"])  # no sector indices still ranks; no stocks or master list ranks nothing
     assert got["sector_strength"]["series"] == []
 
@@ -232,3 +167,61 @@ def test_a_filter_by_values_over_an_all_null_column_matches_nothing():
     t = pa.table({"x": pa.nulls(3)})
     assert is_in(t["x"], ["a"]).to_pylist() == [False] * 3
     assert is_in(pa.chunked_array([["a", None, "b"]]), ["a"]).to_pylist() == [True, False, False]
+
+
+# -- the call: one per stock, a verdict and chance from the calibration, and the thin-stock outcome
+
+@pytest.fixture(scope="module")
+def called(real_run):
+    store, _ = real_run
+    return {s: b for s, b in forecast.SECTIONS[1].build(ModelReader(store)).items()}
+
+
+def test_every_stock_has_one_call_and_every_liquid_one_a_score_a_chance_and_the_verdict_the_lines_give(called, built):
+    _, body, per_stock = built
+    assert len(called) == 30
+    for symbol, c in called.items():
+        if symbol in per_stock:
+            assert 0.05 <= c["chance"] <= 0.95 and c["verdict"] == calls.verdict(c["chance"]) and c["thin"] is False
+            assert c["score"] == pytest.approx(per_stock[symbol]["score"], abs=1e-3)
+            assert sum(c["contributions"].values()) == pytest.approx(c["score"]) and set(c["contributions"]) == {"momentum", "low_volatility", "near_high"}
+            assert c["low"] is None and c["could_rise_to"] is None and c["sell_at_once_at"] is None  # the Forecast says no price
+            assert re.search("[ঀ-৿]", c["sentences"][0]["bn"])
+        else:
+            assert c["verdict"] == "No view yet" and c["chance"] is None and c["score"] is None
+
+
+def test_a_stock_under_the_liquidity_floor_says_too_thinly_traded_to_forecast_in_both_languages():
+    c = calls.call_body("THIN", DAY, None, None, {}, {}, 0, None, thin=True)
+    assert (c["verdict"], c["chance"], c["thin"]) == ("No view yet", None, True) and c["sentences"] == [calls.say("why_thin")]
+    assert c["sentences"][0]["en"] == "Too thinly traded to forecast." and re.search("[ঀ-৿]", c["sentences"][0]["bn"]) and calls.check(c) is None
+
+
+def test_the_bundle_holds_one_verdict_and_chance_per_liquid_stock_and_the_shard_the_slow_content(real_run, built):
+    store, _ = real_run
+    _, _, per_stock = built
+    screens = stock_screens(store)
+    bundle = screens["bundle"]["body"]["stocks"]
+    assert sum(1 for r in bundle.values() if r["chance"] is not None) == len(per_stock)
+    shards = {s: e for sc in screens.values() if sc["key"].startswith("stock-") for s, e in sc["body"]["stocks"].items()}
+    for symbol in per_stock:
+        assert bundle[symbol]["verdict"] in {"Buy", "Watch", "Hold", "Weak", "Sell"} and "chance" not in shards[symbol]["call"] and "verdict" not in shards[symbol]["call"]
+        assert set(shards[symbol]["call"]["contributions"]) and shards[symbol]["call"]["facts"]["mom12"] is not None
+
+
+def test_the_calls_history_holds_a_forecast_and_a_rank_row_per_ranked_stock_and_a_no_view_makes_none(real_run, built):
+    store, _ = real_run
+    _, _, per_stock = built
+    rows = [r for r in read_table(store, "calls") if r["date"].isoformat() == DAY]
+    assert sum(r["kind"] == "forecast" for r in rows) == len(per_stock) == sum(r["kind"] == "rank" for r in rows)
+
+
+def test_with_no_fit_no_stock_has_a_chance_so_none_has_a_view(real_run, tmp_path, monkeypatch):
+    monkeypatch.setattr(forecast, "FIT", tmp_path / "missing.json")
+    got = forecast.SECTIONS[1].build(ModelReader(real_run[0]))
+    assert {c["verdict"] for c in got.values()} == {"No view yet"}
+
+
+def test_the_verdict_lines_on_the_replays_chances_read_hold_for_all_but_the_lowest_tenth():
+    """The settled thresholds (buy 57%, watch 52%, sell 40%) against the chance the Replay's calibration tells (38% to 50%): no stock reads Buy or Watch."""
+    assert {calls.verdict(c) for c in np.linspace(0.38, 0.50, 25)} == {"Weak", "Hold"}

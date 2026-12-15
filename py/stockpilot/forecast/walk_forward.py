@@ -16,12 +16,13 @@ from __future__ import annotations
 import numpy as np
 
 from stockpilot.analysis import method
-from stockpilot.jobs.rank import backtest
-from stockpilot.jobs.rank.families import FAMILIES, context_of
+from . import family_test as backtest
+from .families import FAMILIES, context_of
 from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR
 from stockpilot.replay import FILL_WAIT, MAIN, STEP, Config, Scorer, Tape, View, Window, excess_of, windows
 
 from . import BINS, Calibration, ReliabilityBin, combine, counting_of, day_scores, fit_calibration, rank_pct
+from .fit import Fit
 
 
 class WalkForward:
@@ -31,6 +32,7 @@ class WalkForward:
         self._scores_at: dict[int, dict[str, np.ndarray]] = {}  # day -> each family's score (float32)
         self._test_days: dict[int, list[tuple[float, float] | None]] = {}  # family-test day -> each family's (IC, best fifth minus worst fifth)
         self._counting: dict[int, tuple[str, ...]] = {}  # train_end -> the families that count
+        self._results: dict[int, list] = {}  # train_end -> each family's past-data result
         self._pairs: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}  # year -> the days, the percentiles and the hits of its replayed days
         self._calibration: dict[int, Calibration | None] = {}  # train_end -> its calibration
         self._told: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}  # year -> percentile, the chance told before it, whether it hit
@@ -52,6 +54,16 @@ class WalkForward:
         bin_of = np.minimum((pct * BINS).astype(int), BINS - 1)
         return [ReliabilityBin(b + 1, int((bin_of == b).sum()), float(chance[bin_of == b].mean()) if (bin_of == b).any() else None,
                                float(hit[bin_of == b].mean()) if (bin_of == b).any() else None) for b in range(BINS)]
+
+    def live_fit(self, tape: Tape, first_year: int = 2010) -> Fit:
+        """What the live Forecast runs on, fitted as of the tape's last day exactly as a test year is: the families that count, their results and the
+        calibration of every earlier year's out-of-sample predictions. Run after `replay`, it also holds the reliability table told before each year."""
+        tape = self._bind(tape)
+        end = len(tape.dates) - 1
+        last = windows(tape.dates, 0)[-1]
+        calibration = self._calibration_at(tape, Window(last.year + 1, end, end + 1, end + 1))
+        counting = self._counting_at(tape, end)
+        return Fit(tape.dates[-1], counting, calibration, tuple(self._results[end]), tuple(self.reliability(first_year)))
 
     # -- the fit of a test year
 
@@ -92,6 +104,7 @@ class WalkForward:
                 got = [d[i] for d in tested if d[i] is not None]
                 results.append(backtest.result_of(f, [g[0] for g in got], [g[1] for g in got]))
             self._counting[train_end] = counting_of(results)
+            self._results[train_end] = results
         return self._counting[train_end]
 
     def _test_day(self, tape: Tape, t: int) -> list[tuple[float, float] | None]:

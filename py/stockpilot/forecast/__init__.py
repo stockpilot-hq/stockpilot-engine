@@ -1,26 +1,25 @@
 """The Forecast (GLOSSARY): one code-driven score for every stock that clears the liquidity floor, and the verdict and chance that follow from it.
 
-    forecast_of(model, calibration=None, counting=None) -> [Row]     # the newest priced day, one row per stock
+    forecast_of(model, calibration=None, counting=()) -> [Row]       # the newest priced day, one row per stock
     WalkForward(levels).config()                                     # the same method as a Replay configuration (`walk_forward`)
 
-It merges the rank's scoring and `stock_call`'s (both read the same price numbers) into one: the Factor families (`jobs.rank.families`) each give a stock a
-percentile inside its own sector, and the score is the mean over the families that count. A family counts only after its past-data test passed
-(`counting_of`): an untested one does not. The score's percentile among the day's scored stocks becomes a chance through a ten-bin `Calibration`
+The Factor families (`families`) each give a stock a
+percentile inside its own sector, and the score is the mean over the families that count. A family counts only after the Replay's past-data test passed
+(`counting_of`, kept in the `Fit`): an untested one does not. The score's percentile among the day's scored stocks becomes a chance through a ten-bin `Calibration`
 fitted only on out-of-sample predictions, and the verdict word comes from that chance by `analysis.calls`' lines. Below the liquidity floor a stock
-has no score, no chance and no view. Pure numpy over the model tables, no source, no clock. Shadow: the rank and `stock_call` stay live until the
-Forecast replaces them.
+has no score, no chance and no view. Pure numpy over the model tables, no source, no clock.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
 from stockpilot.analysis import calls, method
-from stockpilot.jobs.rank import backtest
-from stockpilot.jobs.rank.families import FAMILIES, Context, build_context, family_scores, inputs_for
-from stockpilot.jobs.rank.framework import vote
+from . import family_test as backtest
+from .families import FAMILIES, Context, build_context, family_scores, inputs_for
+from .framework import vote
 from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, panel_of, stocks_by_isin
 
 BINS = 10  # tenths of the score's percentile: the calibration's bins and the published reliability table's
@@ -131,10 +130,22 @@ def rows_of(ids: list[tuple[str, str]], inputs: dict[str, np.ndarray] | None, sc
     return out
 
 
-def forecast_of(model, calibration: Calibration | None = None, counting: Sequence[str] | None = None) -> list[Row]:
+@dataclass(frozen=True)
+class Day:
+    """The Forecast of the newest priced day with what built it, for the Job that publishes it."""
+
+    as_of: str | None
+    rows: list[Row]
+    ctx: Context | None
+    scores: dict[str, np.ndarray]  # every Factor family's score, counting or not (the shadow rank reads them)
+    inputs: dict[str, np.ndarray] | None
+    labels: list[str]  # each stock's sector, in `ctx.panel.symbols` order
+
+
+def day_of(model, calibration: Calibration | None = None, counting: Sequence[str] = (), on_stock: Callable[[str, str, list[dict]], None] | None = None) -> Day:
     """The Forecast of the newest priced day: a row for every stock on the master list still trading, through the stock panel.
-    `counting` names the families that count (default: those whose past-data test passes over the panel's own history, `backtest.past_test`);
-    `calibration` turns the score into a chance (default: none, so no chance and no view). Held by the caller: the days after it are not known here."""
+    `counting` names the Factor families that count (the Replay's decision, `Fit`); `calibration` turns the score into a chance (none: no chance, no view).
+    `on_stock(isin, symbol, rows)` sees each stock's price rows as they pass, so a caller reads what it needs of them without a second pass."""
     master = {r["isin"]: r["industry"] or "" for r in model.rows("master", ["isin", "industry"])}
     ids: dict[str, str] = {}
     sector: dict[str, str] = {}
@@ -142,14 +153,19 @@ def forecast_of(model, calibration: Calibration | None = None, counting: Sequenc
     def passing():  # each stock's ISIN and sector are taken as its rows pass, so twenty years of rows for every stock are never held at once
         for isin, symbol, rows in stocks_by_isin(model):
             ids[symbol], sector[symbol] = isin, master.get(isin, "")
+            if on_stock:
+                on_stock(isin, symbol, rows)
             yield symbol, rows
 
     panel = panel_of(model, passing())
     if not panel.symbols:
-        return []
+        return Day(None, [], None, {}, None, [])
     labels = [sector[s] for s in panel.symbols]
     ctx = build_context(model, panel, labels)
-    if counting is None:
-        counting = counting_of(backtest.past_test(ctx, FAMILIES, labels))
     inputs, scores = day_scores(ctx, len(panel.dates) - 1, labels)
-    return rows_of([(ids[s], s) for s in panel.symbols], inputs, scores, counting, calibration)
+    return Day(panel.dates[-1], rows_of([(ids[s], s) for s in panel.symbols], inputs, scores, counting, calibration), ctx, scores, inputs, labels)
+
+
+def forecast_of(model, calibration: Calibration | None = None, counting: Sequence[str] = ()) -> list[Row]:
+    """The rows of `day_of`."""
+    return day_of(model, calibration, counting).rows

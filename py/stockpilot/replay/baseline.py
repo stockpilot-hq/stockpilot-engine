@@ -16,8 +16,8 @@ import sys
 import numpy as np
 
 from stockpilot.analysis import method
-from stockpilot.jobs.rank import backtest
-from stockpilot.jobs.rank.families import FAMILIES, context_of, inputs_for, score_stocks, sector_levels
+from stockpilot.forecast import family_test as backtest
+from stockpilot.forecast.families import FAMILIES, context_of, inputs_for, score_stocks, sector_levels
 from stockpilot.platform.publish import ModelReader
 from stockpilot.platform.real_history import DEFAULT_FOLDER, HistoryMissing, RealHistory
 

@@ -71,6 +71,7 @@ function CallBody({ c }: { c: StockCall }) {
 
 /** Why a stock has no view: the call's own first sentence, else the reason the data gives (`noForecastReason`). */
 export function noViewReason(e: StockEntry | undefined, t: T): string {
+  if (e?.call?.thin) return t("stock.nv.thin");
   const said = e?.call?.sentences[0];
   return said ? said[getLang()] || said.en : noForecastReason(e, t);
 }
@@ -80,8 +81,8 @@ function NoView({ e }: { e: StockEntry | undefined }) {
   const t = useT();
   return (
     <div className="sk-noview" data-testid="stock-noview">
-      <b>{t("stock.nv.title")}</b>
-      <p>{noViewReason(e, t)}</p>
+      <b>{t(e?.call?.thin ? "stock.nv.thin" : "stock.nv.title")}</b>
+      {e?.call?.thin ? null : <p>{noViewReason(e, t)}</p>}
     </div>
   );
 }

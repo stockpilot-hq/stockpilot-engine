@@ -4,7 +4,8 @@ answer to), no network, no store. The 20-year real history is not in CI (the #43
 import numpy as np
 import pytest
 
-from stockpilot.jobs.rank import backtest, families, framework
+from stockpilot.forecast import families, framework
+from stockpilot.forecast import family_test as backtest
 from stockpilot.analysis import method
 
 nan = float("nan")

@@ -10,17 +10,19 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 import numpy as np
 
 from stockpilot.analysis import calls
-from stockpilot.jobs.rank.families import sector_levels
+from stockpilot.forecast.families import sector_levels
 from stockpilot.platform.publish import ModelReader
 from stockpilot.platform.real_history import DEFAULT_FOLDER, HistoryMissing, RealHistory
 from stockpilot.replay import Measure, Tape, replay
 from stockpilot.replay.baseline import _pct, render, todays_rank
 from stockpilot.replay.inputs import load_inputs
 
+from .fit import save
 from .walk_forward import WalkForward
 
 
@@ -51,6 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--first-year", type=int, default=2010)
     ap.add_argument("--last-year", type=int)
     ap.add_argument("--since", default="2000-01-01")
+    ap.add_argument("--write-fit", metavar="PATH", help="also write the fit the live Job runs on (data/forecast_fit.json)")
     a = ap.parse_args(argv)
     history = RealHistory(a.folder)
     try:
@@ -70,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"## Today's rank, read from {a.since}\n\n{render(base)}\n\n## Forecast\n\n{render(forecast)}\n\n## Families counted\n\n{render_counted(wf.counted())}")
     print(f"\n## Reliability of the chance, {a.first_year} on, told before each year\n\n{render_reliability(wf.reliability(a.first_year))}")
     print(f"\n{same_years(base, forecast)}")
+    if a.write_fit:
+        save(Path(a.write_fit), wf.live_fit(tape, a.first_year))
     return 0
 
 
