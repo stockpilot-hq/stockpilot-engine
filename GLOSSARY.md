@@ -194,11 +194,11 @@ _Avoid_: connector, scraper
 _Avoid_: HTTP helper, fetcher
 
 **Source adapter**:
-One per outside source, in `sources/` (ADR 0030). It sits on the **Outbound call** and owns the source's addresses, cutovers, holiday, weekend and "not published yet" rules, the check that an HTML page is not a file, and the parsing of every field. A read answers typed rows or **Absent**, **Refused** or **Changed**; a Job never sees HTTP. The NSE archives adapter (`sources/nse_archives.py`) is the first: `NseArchives` reads through a `Client`, and its `*_items` and `*_rows` serve the Jobs on the platform runner.
+One per outside source, in `py/stockpilot/sources/` (ADR 0030). It sits on the **Outbound call** and owns the source's addresses, cutovers, holiday, weekend and "not published yet" rules, the check that an HTML page is not a file, and the parsing of every field. A read answers typed rows or **Absent**, **Refused** or **Changed**; a Job never sees HTTP. The NSE archives adapter (`py/stockpilot/sources/nse_archives.py`) is the first: `NseArchives` reads through a `Client`, and its `*_items` and `*_rows` serve the Jobs on the platform runner.
 _Avoid_: connector, scraper, fetcher
 
 **Absent / Refused / Changed**:
-The three answers a **Source adapter** gives besides rows (`sources/outcome.py`). **Absent**: the source has nothing for the ask and that is normal (a holiday, a weekend, a day before the file existed, today before the evening). **Refused(reason)**: it would not answer after every retry (an HTTP error, an HTML page where a file belongs, a slow-down); another run may get it. **Changed(what)**: it answered in a shape the adapter does not know (a column renamed, a file no longer a zip); `what` names the difference, and the Job's run fails.
+The three answers a **Source adapter** gives besides rows (`py/stockpilot/sources/outcome.py`). **Absent**: the source has nothing for the ask and that is normal (a holiday, a weekend, a day before the file existed, today before the evening). **Refused(reason)**: it would not answer after every retry (an HTTP error, an HTML page where a file belongs, a slow-down); another run may get it. **Changed(what)**: it answered in a shape the adapter does not know (a column renamed, a file no longer a zip); `what` names the difference, and the Job's run fails.
 _Avoid_: missing, failed, error
 
 **Fundamentals**:
