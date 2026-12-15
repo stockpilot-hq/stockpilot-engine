@@ -2,6 +2,8 @@
 # It runs the `weekly` group of config/jobs.json and sends its payloads through the signed ingest door. By hand it takes no input.
 # One platform run, built like morning.yml: the shared `model-writes` lock (ADR 0021), never cancelling. It needs no model token (no `models`
 # environment) and never reads production (no curl, no status or check call).
+# After its Jobs the weekly live check (spec #640, ADR 0030) asks each outside source one known request, compares the answers with the recordings by
+# shape, opens or updates one `needs-triage` issue per changed source and puts refreshed or missing recordings in one pull request from `live-check/<day>`.
 name: weekly
 on:
   workflow_dispatch:
@@ -11,6 +13,8 @@ on:
         default: ""
 permissions:
   contents: write
+  issues: write
+  pull-requests: write
 concurrency:
   group: model-writes   # one lock for every workflow that writes the model release (ADR 0021); never cancels a run
   cancel-in-progress: false
@@ -38,3 +42,27 @@ jobs:
         shell: bash
         timeout-minutes: 130
         run: uv run --frozen --project py python -m stockpilot.platform --scheduled "${SCHEDULED}" --jobs "${JOBS}" --job-minutes 90 --run-minutes 120 | tee -a "$GITHUB_STEP_SUMMARY"
+      # The weekly live check. It reads the sources with GET only, writes health rows through the signed door and issues with GITHUB_TOKEN; it never fails the run.
+      - name: Live check of the sources
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 20
+        run: uv run --frozen --project py python -m stockpilot.sources.live_check --recordings py/tests/fixtures/real --result "$RUNNER_TEMP/live-check.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Refreshed or missing recordings go in one pull request, which each changed source's issue links.
+      - name: Recordings pull request
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          if [ -z "$(git status --porcelain py/tests/fixtures/real)" ]; then echo "recordings unchanged"; exit 0; fi
+          branch="live-check/$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add py/tests/fixtures/real
+          git commit -m "Live check: refresh recordings"
+          git push --force origin "$branch"
+          url=$(gh pr create --base main --head "$branch" --title "Live check: refresh recordings" --body "Recordings written by the weekly live check from the live answers. Review the shapes before merging." --label needs-triage)
+          echo "recordings pull request: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+          for n in $(python3 -c "import json,os;print(*json.load(open(os.environ['RUNNER_TEMP']+'/live-check.json'))['issues'].values())"); do
+            gh issue comment "$n" --body "Recordings refreshed in $url"
+          done

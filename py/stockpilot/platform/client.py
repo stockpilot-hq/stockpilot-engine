@@ -216,19 +216,35 @@ def replay_transport(root: str | Path) -> Transport:
     return answer
 
 
+def store_answer(root: str | Path, url: str, res: Response) -> str:
+    """Save one answer in the replay layout (this year's bundle for its source) and answer the source's host. An earlier answer to the same
+    request is replaced, so a bundle holds one answer a request."""
+    host, name = _member(url)
+    bundle = Path(root) / host / f"{datetime.now(timezone.utc).year}.zip"
+    bundle.parent.mkdir(parents=True, exist_ok=True)
+    stale = []
+    if bundle.exists():
+        with zipfile.ZipFile(bundle) as z:
+            stale = [m for m in z.namelist() if m.rpartition(".")[0] == name]
+    if stale:  # rewrite the bundle without the old answer: a zip cannot drop a member in place
+        with zipfile.ZipFile(bundle) as z:
+            kept = [(m, z.read(m)) for m in z.namelist() if m not in stale]
+        with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
+            for m, body in kept:
+                z.writestr(m, body)
+    with zipfile.ZipFile(bundle, "a", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"{name}.{res.status}", res.body)
+    return host
+
+
 def record_into(root: str | Path, inner: Transport) -> Transport:
     """Wrap a transport so each answer is saved in the replay layout: appended to this year's bundle for its source."""
-    root = Path(root)
     lock = threading.Lock()
 
     def answer(req: Request) -> Response:
         res = inner(req)
-        host, name = _member(req.url)
-        bundle = root / host / f"{datetime.now(timezone.utc).year}.zip"
         with lock:
-            bundle.parent.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(bundle, "a", zipfile.ZIP_DEFLATED) as z:
-                z.writestr(f"{name}.{res.status}", res.body)
+            store_answer(root, req.url, res)
         return res
 
     return answer
