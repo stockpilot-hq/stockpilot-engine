@@ -1,5 +1,5 @@
 """The Replay's inputs from Real local history: stocks from every ISIN `prices_raw` ever priced on the main board (delisted ones included), their
-corporate actions, each stock's earliest known industry, and the Nifty 50 TRI from `data/nifty50_tri.csv`."""
+corporate actions, each stock's earliest known industry, and the Nifty 50 TRI from `data/nifty50_tri.csv` extended past its last day from `index_levels`."""
 from __future__ import annotations
 
 import csv
@@ -21,6 +21,23 @@ PRICE_COLUMNS = ["isin", "date", "series", "open", "high", "low", "close", "prev
 def read_tri(path) -> dict[str, float]:
     with open(path, newline="") as f:
         return {r["date"]: float(r["tri"]) for r in csv.DictReader(f) if r["tri"]}
+
+
+def extend_tri(tri: dict[str, float], index: list[dict]) -> dict[str, float]:
+    """The TRI carried past its last day from the Nifty 50's closes and dividend yields (`index_levels` rows with date, close, div_yield):
+    TRI_t = TRI_{t-1} x (P_t + P_{t-1} x DY_{t-1} / 100 / 365 x days) / P_{t-1}, `days` the calendar days between the two closes. The file's own days stay."""
+    out, last = dict(tri), max(tri)
+    rows = sorted((r for r in index if r["close"]), key=lambda r: r["date"])
+    before = [r for r in rows if r["date"].isoformat() <= last]
+    if not before:
+        return out
+    prev, level = before[-1], tri[last]
+    for r in (r for r in rows if r["date"].isoformat() > last):
+        days = (r["date"] - prev["date"]).days
+        level *= (r["close"] + prev["close"] * (prev["div_yield"] or 0.0) / 100 / 365 * days) / prev["close"]
+        out[r["date"].isoformat()] = level
+        prev = r
+    return out
 
 
 def earliest_industry(model: ModelReader) -> dict[str, str]:
@@ -48,4 +65,5 @@ def load_inputs(history: RealHistory, since: str = "2008-01-01") -> Inputs:
             rows = t.slice(a, b - a).to_pylist()
             yield Stock(isins[a], rows, actions_of(rows, actions), industry.get(isins[a], ""))
 
-    return Inputs(dates, stocks(), read_tri(history.tri_csv))
+    index = model.rows("index_levels", ["date", "index", "close", "div_yield"])
+    return Inputs(dates, stocks(), extend_tri(read_tri(history.tri_csv), [r for r in index if r["index"] == "Nifty 50"]))
