@@ -7,7 +7,7 @@ import pytest
 
 from stockpilot.forecast.framework import Family, Method
 from stockpilot.forecast.families import FAMILIES
-from stockpilot.forecast.pass_rule import Verdict, decide, judge, render, retest
+from stockpilot.forecast.pass_rule import Verdict, decide, judge, judged_against, render, retest
 from stockpilot.replay import Bin, Inputs, Measure, Stock, YearMeasure
 
 DAYS = 1700
@@ -63,6 +63,12 @@ def test_retest_keeps_the_family_that_picks_risers_and_sends_its_opposite_to_the
     assert got[0].lift < 0  # beside the risers it only dilutes them
     assert got[1].lift > 0 and got[1].without_excess == 0  # once alone, the risers are measured against the index itself
     assert [(v.name, v.passed) for v in retest(market(lambda i: (i - 20) * 0.0004), {}, [risers, fallers], first_year=2024, top=5, floor=1e7)] == [("risers", True), ("fallers", False)]  # whatever the order
+
+
+def test_a_family_that_counts_alongside_another_is_judged_with_it_even_when_it_does_not_count():
+    quality, value, momentum, drift = (Family("quality", (), counts=False), Family("value", (), alongside="quality"), Family("momentum", ()), Family("drift", (), counts=False))
+    assert [f.name for f in judged_against(value, [quality, value, momentum, drift])] == ["quality", "momentum"]
+    assert [f.name for f in judged_against(drift, [quality, value, momentum, drift])] == ["value", "momentum"]  # no companion: the ones that count
 
 
 def test_the_comment_table_names_every_family_and_its_decision():

@@ -14,7 +14,7 @@ from stockpilot.replay import Tape
 from stockpilot.replay.inputs import load_inputs
 
 from .families import FAMILIES, sector_levels
-from .pass_rule import judge, render, retest
+from .pass_rule import judge, judged_against, render, retest
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--last-year", type=int)
     ap.add_argument("--since", default="2000-01-01")
     ap.add_argument("--only", nargs="*", help="re-test just these families, in the registry's order")
-    ap.add_argument("--judge", help="judge this one family against the families that count now (`Family.counts`), taking their decisions as given")
+    ap.add_argument("--judge", help="judge this one family against the families that count now (`Family.counts`) and the one it counts alongside, taking their decisions as given")
     a = ap.parse_args(argv)
     history = RealHistory(a.folder)
     try:
@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     tape = Tape.build(inputs)
     if a.judge:
         candidate = next(f for f in FAMILIES if f.name == a.judge)
-        verdicts = [judge(inputs, levels, candidate, [f for f in FAMILIES if f.counts and f is not candidate], a.first_year, a.last_year, tape=tape)]
+        verdicts = [judge(inputs, levels, candidate, judged_against(candidate, FAMILIES), a.first_year, a.last_year, tape=tape)]
     else:
         candidates = [f for f in FAMILIES if not a.only or f.name in a.only]
         verdicts = retest(inputs, levels, candidates, a.first_year, a.last_year, tape=tape)

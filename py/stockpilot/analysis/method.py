@@ -17,6 +17,7 @@ class Panel:
     close: np.ndarray  # (T, N) split-adjusted close, NaN where not trading
     value: np.ndarray  # (T, N) traded value, NaN where not trading
     bench: np.ndarray  # (T,) the Nifty 50, filled forward, NaN before its first day
+    raw: np.ndarray | None = None  # (T, N) the close as traded (no split or bonus adjustment), NaN where not trading; None: the family that prices a filing is silent
 
 
 def rank01(x: np.ndarray) -> np.ndarray:

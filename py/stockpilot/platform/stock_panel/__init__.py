@@ -164,15 +164,15 @@ def panel_of(model, stocks: Iterable[tuple[str, list[dict]]] | None = None) -> m
         days = one_per_day(rows)
         factor = adjustment(days, actions_of(rows, by_isin))
         # only the numbers the model reads are kept, so twenty years of rows for 2,600 stocks never sit in memory as dicts
-        per_symbol[symbol] = ([str(d["date"]) for d in days], [d["close"] * f for d, f in zip(days, factor)], [d["turnover"] for d in days])
-    dates = sorted({d for days, _, _ in per_symbol.values() for d in days})
+        per_symbol[symbol] = ([str(d["date"]) for d in days], [d["close"] * f for d, f in zip(days, factor)], [d["turnover"] for d in days], [d["close"] for d in days])
+    dates = sorted({d for days, _, _, _ in per_symbol.values() for d in days})
     where = {d: i for i, d in enumerate(dates)}
     close = np.full((len(dates), len(per_symbol)), np.nan)
-    value = np.full_like(close, np.nan)
-    for j, (days, c, v) in enumerate(per_symbol.values()):
+    value, raw = np.full_like(close, np.nan), np.full_like(close, np.nan)
+    for j, (days, c, v, r) in enumerate(per_symbol.values()):
         at = [where[d] for d in days]
-        close[at, j], value[at, j] = c, v
-    return method.Panel(dates, list(per_symbol), close, value, _nifty(model, dates))
+        close[at, j], value[at, j], raw[at, j] = c, v, r
+    return method.Panel(dates, list(per_symbol), close, value, _nifty(model, dates), raw)
 
 
 def _nifty(model, dates: list[str]) -> np.ndarray:

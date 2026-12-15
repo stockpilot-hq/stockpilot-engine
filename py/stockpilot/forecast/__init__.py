@@ -19,13 +19,13 @@ import numpy as np
 from stockpilot.analysis import calls, method
 from . import family_test as backtest
 from .families import FAMILIES, Context, build_context, family_scores, inputs_for
-from .framework import Family, vote
+from .framework import Family, standing, vote
 from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, panel_of, stocks_by_isin
 
 BINS = 10  # tenths of the score's percentile: the calibration's bins and the published reliability table's
 LOW, HIGH = 0.05, 0.95  # the chance a call may state (`calls.check`)
 MIN_PAIRS = 300  # out-of-sample (percentile, hit) pairs the calibration needs; fewer and it says nothing
-FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "drift", "surprise", "liq")  # the numbers behind the families, kept on each row
+FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "drift", "surprise", "roe", "debt_to_equity", "eps_stability", "earnings_yield", "book_yield", "sales_yield", "dividend_yield", "liq")  # the numbers behind the families, kept on each row
 
 
 @dataclass(frozen=True)
@@ -65,8 +65,9 @@ class Row:
 
 
 def counting_of(families: Sequence[Family] = FAMILIES) -> tuple[str, ...]:
-    """The Factor families that count: those the Replay's pass rule kept (`Family.counts`). The rest go to the shadow rank."""
-    return tuple(f.name for f in families if f.counts)
+    """The Factor families that count: those the Replay's pass rule kept (`Family.counts`), a family that counts only alongside another (`Family.alongside`)
+    only while that one does. The rest go to the shadow rank."""
+    return standing(families, [f.name for f in families if f.counts])
 
 
 def _isotonic(hit: np.ndarray, weight: np.ndarray) -> np.ndarray:
@@ -102,7 +103,9 @@ def day_scores(ctx: Context, t: int, sector: list[str], families: Sequence[Famil
 
 
 def combine(scores: dict[str, np.ndarray], counting: Sequence[str], size: int) -> np.ndarray:
-    """The score: the mean of the counting families' sector percentiles; NaN where one has none, and everywhere when no family counts."""
+    """The score: the mean of the counting families' sector percentiles; NaN where one has none, and everywhere when no family counts. A family that counts
+    only alongside another (`Family.alongside`) is left out while that one is not in `counting`."""
+    counting = standing(FAMILIES, counting)
     return vote([scores[n] for n in counting]) if counting else np.full(size, np.nan)
 
 

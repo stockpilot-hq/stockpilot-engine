@@ -2,7 +2,7 @@
 Methods. Each score is made a percentile inside the stock's own sector (a sector too small to rank inside is ranked against
 every stock), Methods in a Family weigh the same, and Families vote equally. A stock any Method cannot score is not scored.
 Pure numpy: no source, no clock."""
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -17,6 +17,7 @@ class Method:
     name: str
     score: Callable[[dict[str, np.ndarray]], np.ndarray]  # the day's inputs -> a score a stock, higher is better; NaN when it cannot say
     across: bool = False  # the score is a fact about a whole sector or the market: rank it against every stock, not inside the sector
+    skippable: bool = False  # a stock it cannot score is scored on the Family's other Methods: the rule does not apply to it (a bank has no debt rule)
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class Family:
     methods: tuple[Method, ...]
     grade: str = "A"  # the evidence grade of ADR 0016 (docs/research/signals.md): "A" replicated, "B" published and plausible; "" none
     counts: bool = True  # the Replay's pass-rule decision (`pass_rule`): False sends the Family to the shadow rank, its scores kept
+    alongside: str = ""  # the Family it counts only beside: while that one does not count, this one does not either (value beside quality)
 
 
 def rank_across(x: np.ndarray) -> np.ndarray:
@@ -50,9 +52,21 @@ def rank_in_sector(x: np.ndarray, sector: list[str], min_size: int = MIN_SECTOR)
     return out
 
 
+def standing(families: Sequence[Family], counting: Sequence[str]) -> tuple[str, ...]:
+    """`counting` less the Families that count only alongside one that is not in it."""
+    need = {f.name: f.alongside for f in families}
+    return tuple(n for n in counting if not need.get(n) or need[n] in counting)
+
+
 def family_score(family: Family, inputs: dict[str, np.ndarray], sector: list[str], min_size: int = MIN_SECTOR) -> np.ndarray:
-    """The mean of the Family's Methods' sector percentiles; NaN where any Method gave none."""
-    return np.mean([rank_across(m.score(inputs)) if m.across else rank_in_sector(m.score(inputs), sector, min_size) for m in family.methods], axis=0)
+    """The mean of the Family's Methods' sector percentiles; NaN where any Method gave none, except a skippable Method, which a stock it cannot score goes without."""
+    parts = np.array([rank_across(m.score(inputs)) if m.across else rank_in_sector(m.score(inputs), sector, min_size) for m in family.methods])
+    missing = np.isnan(parts)
+    kept = (~missing).sum(axis=0)
+    needed = np.array([not m.skippable for m in family.methods])[:, None]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = np.where(missing, 0.0, parts).sum(axis=0) / kept
+    return np.where((missing & needed).any(axis=0) | (kept == 0), np.nan, mean)
 
 
 def vote(scores: list[np.ndarray]) -> np.ndarray:

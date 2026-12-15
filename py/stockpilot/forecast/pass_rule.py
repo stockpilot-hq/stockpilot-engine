@@ -54,10 +54,10 @@ def decide(name: str, with_family: Measure, without: Measure | None) -> Verdict:
 class _Scores:
     """Each family's score on a replayed day, worked out once however many sets are measured."""
 
-    def __init__(self, tape: Tape, levels: dict[str, dict[str, float]], families: Sequence[Family], results: list[dict]):
+    def __init__(self, tape: Tape, levels: dict[str, dict[str, float]], families: Sequence[Family], results: list[dict], dividends: list[dict]):
         self.tape, self.families = tape, families
-        panel = method.Panel(tape.dates, tape.isins, tape.close, tape.value, tape.tri)
-        self._ctx = context_of(levels, panel, tape.sector, np.full(len(tape.dates), np.nan), results)
+        panel = method.Panel(tape.dates, tape.isins, tape.close, tape.value, tape.tri, tape.raw)
+        self._ctx = context_of(levels, panel, tape.sector, np.full(len(tape.dates), np.nan), results, dividends=dividends)
         self._day: dict[int, dict[str, np.ndarray]] = {}
 
     def of(self, t: int) -> dict[str, np.ndarray]:
@@ -75,7 +75,7 @@ def retest(inputs: Inputs, levels: dict[str, dict[str, float]], candidates: Sequ
            top: int = TOP, floor: float = LIQUIDITY_FLOOR, tape: Tape | None = None) -> list[Verdict]:
     """One verdict per candidate, in order, each against the candidates still counting (see the module)."""
     tape = tape or Tape.build(inputs)
-    scores = _Scores(tape, levels, candidates, inputs.filings.get("results", []))
+    scores = _Scores(tape, levels, candidates, inputs.filings.get("results", []), inputs.filings.get("dividends", []))
     measure = lambda names: replay(inputs, scores.config(names), first_year, top, floor=floor, last_year=last_year, tape=tape)  # noqa: E731
     counting = [f.name for f in candidates]
     done: dict[str, Verdict] = {}
@@ -98,10 +98,16 @@ def judge(inputs: Inputs, levels: dict[str, dict[str, float]], candidate: Family
     itself when none count). The counting set is taken as given, so a family whose test years are fewer than the set's (filings from 2021) is judged on
     its own years without re-opening the others' decisions."""
     tape = tape or Tape.build(inputs)
-    scores = _Scores(tape, levels, [*counting, candidate], inputs.filings.get("results", []))
+    scores = _Scores(tape, levels, [*counting, candidate], inputs.filings.get("results", []), inputs.filings.get("dividends", []))
     measure = lambda names: replay(inputs, scores.config(names), first_year, top, floor=floor, last_year=last_year, tape=tape)  # noqa: E731
     base = [f.name for f in counting]
     return decide(candidate.name, measure([*base, candidate.name]), measure(base) if base else None)
+
+
+def judged_against(candidate: Family, families: Sequence[Family]) -> list[Family]:
+    """The families a candidate is judged against: those that count now, and the one it counts only alongside (`Family.alongside`) even when that one does not
+    count, so the lift measured is the one it would add beside it."""
+    return [f for f in families if f is not candidate and (f.counts or f.name == candidate.alongside)]
 
 
 def render(verdicts: Sequence[Verdict]) -> str:

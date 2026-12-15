@@ -1,10 +1,11 @@
 """The rank Families (ADR 0016) and the numbers they read, on a panel of adjusted closes with the Nifty 50, the NSE sector indices and the
 institutional flows beside it. Pure numpy over numbers: the Job gives it the panel, `backtest` replays it over the past.
 
-Eight Families, each graded from docs/research/signals.md. Each is judged by the pass rule (`pass_rule`, run by `python -m stockpilot.forecast.retest`);
+Ten Families, each graded from docs/research/signals.md. Each is judged by the pass rule (`pass_rule`, run by `python -m stockpilot.forecast.retest`);
 `counts` holds its decision, and one that failed ranks in the shadow rank only, its scores kept. Decided on 15 Dec 2026 over Real local history, 2010 to 2026:
 momentum and sector_leader count; low_volatility, near_high, sector_tide and market_mood do not. Earnings drift was judged the same day against those two
-over 2021 to 2026 (the years with filings) and does not count. Earnings surprise was judged the same way, against the same two.
+over 2021 to 2026 (the years with filings) and does not count. Earnings surprise and quality were judged the same way, against the same two, and do not count. Value was judged
+alongside quality (lift +0.9% against the two and quality) but counts only while quality does, so it does not either.
 - momentum (A): the rise from a year and from six months ago to a month ago, each divided by the volatility of the days it spans (NSE's recipe), blended 50/50.
 - low_volatility (B): a quiet stock beats a loud one; low volatility and low beta.
 - near_high (B): nearness to the 52-week high (George and Hwang 2004).
@@ -13,7 +14,9 @@ over 2021 to 2026 (the years with filings) and does not count. Earnings surprise
 - market_mood (B): the market's mood (index trend, breadth, institutional flows) tilts toward high-beta stocks in a good market and
   away from them in a bad one.
 - earnings_drift (B): how the market took the stock's last results, the 3-day abnormal return from the filed-on day (`drift`).
-- earnings_surprise (B): the last quarter's EPS change on the same quarter a year before, over the deviation of the past such changes (`surprise`)."""
+- earnings_surprise (B): the last quarter's EPS change on the same quarter a year before, over the deviation of the past such changes (`surprise`).
+- quality (B): return on equity, debt to equity (financials skip it), EPS stability (`quality`).
+- value (B): earnings, book, sales and dividend yields, only alongside quality (`value`)."""
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -23,11 +26,14 @@ from stockpilot.analysis import method
 from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, SECTOR_INDEX
 from stockpilot.platform.publish import is_in
 
-from . import drift, surprise
+from . import drift, quality, surprise, value
+from .filed import Readings
 from .framework import Family, Method, family_score, vote
 
 BETA_DAYS, RS_SHORT, RS_LONG, FLOW_DAYS, MIN_FLOW_DAYS = 125, 63, 126, 20, 10
 BENCHMARK = "Nifty 50"
+FINANCIALS = "Financial Services"  # the Industry with no debt rule: a bank's borrowings are its business
+RESULT_COLUMNS = ["isin", "period_end", "basis", "eps", "filed_on", "revenue_cr", "profit_cr", "equity_cr", "borrowings_cr", "paid_up_cr", "face_value"]
 
 FAMILIES = (
     Family("momentum", (Method("rise_12_1_per_volatility", lambda i: _per(i["mom12"], i["vol12"])), Method("rise_6_1_per_volatility", lambda i: _per(i["mom6"], i["vol6"]))), grade="A"),
@@ -38,6 +44,11 @@ FAMILIES = (
     Family("market_mood", (Method("mood_beta", lambda i: i["mood"] * (_pct(i["beta"]) - 0.5), across=True),), grade="B", counts=False),
     Family("earnings_drift", (Method("reaction_3d", lambda i: i["drift"]),), grade="B", counts=False),
     Family("earnings_surprise", (Method("eps_change_over_deviation", lambda i: i["surprise"]),), grade="B", counts=False),
+    Family("quality", (Method("return_on_equity", lambda i: i["roe"]), Method("low_debt_to_equity", lambda i: -i["debt_to_equity"], skippable=True),
+                       Method("steady_eps", lambda i: i["eps_stability"])), grade="B", counts=False),
+    Family("value", (Method("earnings_yield", lambda i: i["earnings_yield"]), Method("book_yield", lambda i: i["book_yield"]),
+                     Method("sales_yield", lambda i: i["sales_yield"]), Method("dividend_yield", lambda i: i["dividend_yield"], skippable=True)),
+           grade="B", counts=False, alongside="quality"),
 )
 
 
@@ -58,7 +69,10 @@ class Context:
     sector_names: list[str]  # (S,)
     flows: np.ndarray  # (T,) FII and DII net buying in rupees crore; NaN on a day with no flows file
     reactions: drift.Reactions | None = None  # the stocks' reactions to their results filings; None: no filings held, so no stock has a drift
-    surprises: surprise.Surprises | None = None  # the stocks' earnings surprises; None: no filings held, so no stock has one
+    surprises: Readings | None = None  # the stocks' earnings surprises; None: no filings held, so no stock has one
+    quality: Readings | None = None  # the stocks' return on equity, debt and EPS stability; None: no filings held
+    values: value.Values | None = None  # the stocks' yields; None: no filings held, or no unadjusted closes on the panel
+    financial: np.ndarray | None = None  # (N,) the stock is in Financial Services, which has no debt rule; None: none is
 
 
 def _ffill(level: dict[str, float], dates: list[str]) -> np.ndarray:
@@ -81,16 +95,20 @@ def sector_levels(model, industry: list[str]) -> dict[str, dict[str, float]]:
 
 
 def context_of(by_index: dict[str, dict[str, float]], panel: method.Panel, industry: list[str], flows: np.ndarray,
-               results: list[dict] | None = None, isins: list[str] | None = None) -> Context:
+               results: list[dict] | None = None, isins: list[str] | None = None, dividends: list[dict] | None = None) -> Context:
     """The sector indices (`sector_levels`) and flows laid on the panel's days. `industry` is each panel stock's Industry. `results` are the `results` rows
-    (isin, period_end, basis, eps, filed_on) the filings families read and `isins` the panel's columns' ISINs (default: the panel's symbols)."""
+    (`RESULT_COLUMNS`) the filings families read, `dividends` the dividend rows (isin, ex_date, amount) and `isins` the panel's columns' ISINs (default: the
+    panel's symbols)."""
     names = sorted(by_index)
     close = np.column_stack([_ffill(by_index[n], panel.dates) for n in names]) if names else np.full((len(panel.dates), 0), np.nan)
     where = {n: j for j, n in enumerate(names)}
     sector_of = np.array([where.get(SECTOR_INDEX.get(i, ""), -1) for i in industry], dtype=int)
     ids = isins or panel.symbols
     reactions = drift.reactions_of(drift.filed_days(results), ids, panel.dates, panel.close, panel.bench) if results else None
-    return Context(panel, sector_of, close, names, flows, reactions, surprise.surprises_of(results, ids, panel.dates) if results else None)
+    return Context(panel, sector_of, close, names, flows, reactions, surprise.surprises_of(results, ids, panel.dates) if results else None,
+                   quality.quality_of(results, ids, panel.dates) if results else None,
+                   value.values_of(results, dividends or [], ids, panel.dates, panel.raw, panel.close) if results and panel.raw is not None else None,
+                   np.array([i == FINANCIALS for i in industry]))
 
 
 def build_context(model, panel: method.Panel, industry: list[str], isins: list[str] | None = None) -> Context:
@@ -99,8 +117,9 @@ def build_context(model, panel: method.Panel, industry: list[str], isins: list[s
     for r in model.rows("flows", ["date", "category", "net"]):
         if r["net"] is not None:
             net[str(r["date"])] = net.get(str(r["date"]), 0.0) + r["net"]
-    results = model.rows("results", ["isin", "period_end", "basis", "eps", "filed_on"])
-    return context_of(sector_levels(model, industry), panel, industry, np.array([net.get(d, np.nan) for d in panel.dates]), results, isins)
+    results = model.rows("results", RESULT_COLUMNS)
+    dividends = [r for r in model.rows("corporate_actions", ["isin", "ex_date", "kind", "amount"]) if r["kind"] == "dividend"]
+    return context_of(sector_levels(model, industry), panel, industry, np.array([net.get(d, np.nan) for d in panel.dates]), results, isins, dividends)
 
 
 def _beta(panel: method.Panel, t: int) -> np.ndarray:
@@ -166,7 +185,11 @@ def inputs_for(ctx: Context, t: int) -> dict[str, np.ndarray] | None:
     ok = np.isfinite(base["vol"])
     out["drift"] = drift.drift_at(ctx.reactions, t) if ctx.reactions else np.full(n, np.nan)
     out["surprise"] = surprise.surprise_at(ctx.surprises, t) if ctx.surprises else np.full(n, np.nan)
-    out = {k: np.where(ok, v, np.nan) if k in ("beta", "lead3", "tide6", "drift", "surprise") else v for k, v in out.items()}
+    out.update(quality.quality_at(ctx.quality, t) if ctx.quality else {k: np.full(n, np.nan) for k in quality.NAMES})
+    out.update(value.value_at(ctx.values, t, p.close[t]) if ctx.values else {k: np.full(n, np.nan) for k in value.NAMES})
+    if ctx.financial is not None:
+        out["debt_to_equity"] = np.where(ctx.financial, np.nan, out["debt_to_equity"])
+    out = {k: np.where(ok, v, np.nan) if k in ("beta", "lead3", "tide6", "drift", "surprise", *quality.NAMES, *value.NAMES) else v for k, v in out.items()}
     out["mood"] = np.full(n, mood_at(ctx, t, base))
     return out
 

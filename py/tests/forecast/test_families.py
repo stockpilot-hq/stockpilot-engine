@@ -44,9 +44,25 @@ def test_a_family_that_scores_no_stock_does_not_vote():
     assert np.isnan(framework.vote([np.array([nan]), np.array([nan])])).all()
 
 
+def test_a_skippable_method_leaves_a_stock_it_cannot_score_to_the_others():
+    f = framework.Family("f", (framework.Method("a", lambda i: i["a"]), framework.Method("b", lambda i: i["b"], skippable=True)), grade="B")
+    inputs = {"a": np.array([1.0, 2, 3, 4]), "b": np.array([nan, 2, 3, 1])}
+    got = framework.family_score(f, inputs, [""] * 4, min_size=1)
+    assert got[0] == pytest.approx(0.0)  # no `b`: its percentile on `a` alone
+    assert got[1:].tolist() == pytest.approx([(1 / 3 + 1 / 2) / 2, (2 / 3 + 1.0) / 2, (1.0 + 0.0) / 2])
+    assert np.isnan(framework.family_score(f, {"a": np.array([nan, 2, 3, 4.0]), "b": inputs["b"]}, [""] * 4, min_size=1)[0])  # a Method that is not skippable still leaves it unscored
+    assert np.isnan(framework.family_score(f, {"a": np.full(4, nan), "b": np.full(4, nan)}, [""] * 4, min_size=1)).all()
+
+
+def test_a_family_counts_alongside_another_only_while_that_one_counts():
+    fams = [framework.Family("quality", ()), framework.Family("value", (), alongside="quality"), framework.Family("momentum", ())]
+    assert framework.standing(fams, ["momentum", "value"]) == ("momentum",)
+    assert framework.standing(fams, ["momentum", "quality", "value"]) == ("momentum", "quality", "value")
+
+
 def test_every_family_is_graded_a_or_b_and_named_once():
     names = [f.name for f in families.FAMILIES]
-    assert names == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift", "earnings_surprise"]
+    assert names == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift", "earnings_surprise", "quality", "value"]
     assert len(set(names)) == len(names) and {f.grade for f in families.FAMILIES} <= {"A", "B"}
 
 
