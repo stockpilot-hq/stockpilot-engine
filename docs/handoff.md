@@ -6,15 +6,16 @@ The current state, for the next session. Overwrite this file when you finish wor
 
 Two specs run in parallel, each in its own cloud session on its own account. They link only through native blocking edges between their tickets. Launch (#416, `ready-for-human`) is blocked by both.
 
-Done: #594 v4.2.1 Clean base. Superseded on 15 Dec: #613, #564, #566, #565 (their decisions are in the two specs below).
+Done: #594 v4.2.1 Clean base; #640 v4.3 Budget and sources. Superseded on 15 Dec: #613, #564, #566, #565 (their decisions are in the two specs below).
 
-### #640 v4.3 Budget and sources (account 1)
+### #640 v4.3 Budget and sources: done
 
-1. Do the spec's **Before the first ticket** steps. Its 19 tickets (#643–#661) are cut, with native blocking edges.
-2. Run `/implement-spec #640`, one implementer subagent at a time; merge to `main` at each phase boundary the spec names.
-3. Source health (#658) is on the integration branch: Admin's Sources section (#659) reads `sources` in the `/api/admin` answer (`AdminSource` in `contract/src/admin/admin.ts`).
-4. The weekly live check (#660) first runs the Saturday after deploy: the owner enables Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests" once, then reads that run's summary and merges its `live-check/<day>` recordings pull request (it holds the first Yahoo, shareholding, surveillance and Atom captures; replace the hand-built fixtures in their tests with it). Its checks do not start by themselves on a pull request the workflow opens: push an empty commit or close and reopen it.
-5. When the deploy check passes after the last merge, close the spec and overwrite this section.
+Merged and deployed (#689, #690). Owner steps that remain:
+
+1. Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests": turn it on once, or the weekly live check's pull request step fails.
+2. After the first Saturday run, read its summary and merge its `live-check/<day>` recordings pull request. It holds the first Yahoo, shareholding, surveillance and Atom captures; replace the hand-built fixtures in their tests with it. Checks do not start by themselves on a pull request the workflow opens: close and reopen it.
+3. After a normal weekday, read Admin's Limits card. If KV writes pass 40% of the limit, the stock shards are the cause (ADR 0029 names the fix: about 24 daily shards, a new ticket).
+4. The leftovers from the spec are in its follow-up issue (see #640's closing comment).
 
 ### #641 v4.4 Web and forecast (account 2)
 
@@ -33,8 +34,6 @@ Done: #594 v4.2.1 Clean base. Superseded on 15 Dec: #613, #564, #566, #565 (thei
 
 ## Notes
 
-- #640 needs the Worker's screen-store write door to count KV writes per quota day, and moves stock shard head, call and chance into one every-stock bundle. Its fast-content split changes what a stock shard holds, so read the empty-shard read in `web/src/panes/stock/useStockEntry.ts` first: a shard no stock hashes into is never stored.
 - After a merge to `main`, check that `ci` started; if no run appears, start `deploy` by `workflow_dispatch`.
 - Ideas for after the queue are in #612 (feature backlog); they go through `/triage`.
 - The forecast research is in `docs/research/forecast-factors-india.md`. Its sources were read only through search summaries, so check the PDFs before any number becomes a constant.
-- The glossary's Limits and Controls entries are out of date until #640's write door and health table land.
