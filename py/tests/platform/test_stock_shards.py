@@ -4,9 +4,7 @@ serves) and `publish_screens` (what goes to the store)."""
 import json
 from types import SimpleNamespace
 
-from stockpilot.platform.publish import publish_table
 from stockpilot.platform.screens import STOCK_SHARDS, current_screens, publish, publish_screens, stock_shard
-from stockpilot.platform.calls_history import CALLS
 from stockpilot.platform.job import Job, Output, Section
 from stockpilot.platform.releases import DirReleases
 
@@ -17,6 +15,12 @@ NOW = lambda: "t"  # noqa: E731
 
 def head(symbol, close=100.0, day=DAY):
     return {"as_of": day, "symbol": symbol, "name": symbol + " Ltd", "isin": "INE000", "exchange": "NSE", "close": close, "prev_close": 99.0, "delivery_pct": None}
+
+
+def call(symbol, verdict="Buy", chance=0.6, low=90.0):
+    return {"as_of": DAY, "symbol": symbol, "verdict": verdict, "chance": chance, "horizon_days": 63, "months": 36, "low": low, "likely": 100.0, "high": 120.0,
+            "could_rise_to": 120.0, "sell_at_once_at": 90.0, "up_at": None, "down_at": None, "base_rate": 0.5, "base_cases": 40, "limited": False,
+            "sentences": [{"key": "k", "en": "e", "bn": "b"}]}
 
 
 def rank(symbol):
@@ -51,9 +55,9 @@ def test_each_stocks_sections_from_different_jobs_land_in_its_shard_screen(tmp_p
     publish(rel, job("head", {"TCS": head("TCS"), "A": head("A")}), [], NOW)
     publish(rel, job("rank", {"TCS": rank("TCS")}), [], NOW)
     screens = current_screens(rel)
-    assert sorted(screens) == ["stock-11", "stock-54"]
+    assert sorted(screens) == ["bundle", "stock-11", "stock-54"]
     tcs = screens["stock-54"]["body"]["stocks"]["TCS"]
-    assert tcs["head"]["close"] == 100.0 and tcs["rank"]["rank"] == 1 and tcs["calls"] == []
+    assert tcs["head"] == {"symbol": "TCS", "name": "TCS Ltd", "isin": "INE000", "exchange": "NSE"} and tcs["rank"]["rank"] == 1
     assert "rank" not in screens["stock-11"]["body"]["stocks"]["A"]
     assert screens["stock-54"]["key"] == "stock-54" and screens["stock-54"]["as_of"] == DAY
 
@@ -63,23 +67,55 @@ def test_a_job_rerun_replaces_its_section_and_drops_a_stock_it_no_longer_builds(
     publish(rel, job("head", {"TCS": head("TCS", 100.0), "A": head("A")}), [], NOW)
     publish(rel, job("head", {"TCS": head("TCS", 105.0)}), [], NOW)
     screens = current_screens(rel)
-    assert screens["stock-54"]["body"]["stocks"]["TCS"]["head"]["close"] == 105.0
+    assert screens["bundle"]["body"]["stocks"]["TCS"]["close"] == 105.0 and sorted(screens["bundle"]["body"]["stocks"]) == ["TCS"]
     assert "stock-11" not in screens
 
 
-def test_a_shard_carries_the_stocks_recent_calls_newest_first(tmp_path):
+def test_the_bundle_holds_every_stocks_fast_content_and_its_shard_keeps_only_the_slow(tmp_path):
     rel = DirReleases(tmp_path)
-    publish(rel, job("head", {"TCS": head("TCS")}), [], NOW)
-    publish_table(rel, CALLS, [call_row("TCS", "2026-12-03", verdict="Hold"), call_row("TCS", DAY), call_row("OTHER", DAY)])
-    calls = current_screens(rel)["stock-54"]["body"]["stocks"]["TCS"]["calls"]
-    assert [(c["made_on"], c["verdict"], c["horizon_days"], c["exchange"]) for c in calls] == [(DAY, "Buy", 63, "NSE"), ("2026-12-03", "Hold", 63, "NSE")]
-    assert calls[0]["could_rise_to"] == 120.0 and calls[0]["sell_at_once_at"] == 90.0
+    publish(rel, job("head", {"TCS": head("TCS", 100.0), "A": head("A", 50.0)}), [], NOW)
+    publish(rel, job("call", {"TCS": call("TCS", "Buy", 0.6)}), [], NOW)
+    screens = current_screens(rel)
+    bundle = screens["bundle"]
+    assert bundle["key"] == "bundle" and bundle["as_of"] == DAY
+    assert bundle["body"]["stocks"] == {
+        "TCS": {"close": 100.0, "prev_close": 99.0, "delivery_pct": None, "price_on": DAY, "verdict": "Buy", "chance": 0.6, "call_on": DAY},
+        "A": {"close": 50.0, "prev_close": 99.0, "delivery_pct": None, "price_on": DAY, "verdict": None, "chance": None, "call_on": None},
+    }
+    shard_call = screens["stock-54"]["body"]["stocks"]["TCS"]["call"]
+    assert "verdict" not in shard_call and "chance" not in shard_call and "as_of" not in shard_call and shard_call["low"] == 90.0
+
+
+def run_of(rel, run):
+    store = Store()
+    publish_screens(rel, store, run)
+    return store
+
+
+def test_two_price_only_runs_write_the_pointer_the_bundle_and_no_stock_shard(tmp_path):
+    rel = DirReleases(tmp_path)
+    publish(rel, job("head", {"TCS": head("TCS", 100.0)}), [], NOW)
+    publish(rel, job("call", {"TCS": call("TCS")}), [], NOW)
+    assert any(":stock-" in k for k in run_of(rel, "r1").puts)
+    for run, close, verdict, chance in (("r2", 101.0, "Hold", 0.4), ("r3", 103.0, "Hold", 0.45)):
+        publish(rel, job("head", {"TCS": head("TCS", close)}), [], NOW)
+        publish(rel, job("call", {"TCS": call("TCS", verdict, chance)}), [], NOW)
+        assert list(run_of(rel, run).puts) == [f"screen:{run}:bundle", "pointer:overlay:prices", "pointer:run"]
+
+
+def test_a_run_where_one_stocks_slow_content_changes_rewrites_only_its_shard(tmp_path):
+    rel = DirReleases(tmp_path)
+    publish(rel, job("head", {"TCS": head("TCS"), "A": head("A")}), [], NOW)
+    publish(rel, job("rank", {"TCS": rank("TCS"), "A": rank("A")}), [], NOW)
+    run_of(rel, "r1")
+    publish(rel, job("rank", {"TCS": {**rank("TCS"), "rank": 2}, "A": rank("A")}), [], NOW)
+    assert [k for k in run_of(rel, "r2").puts if k.startswith("screen:")] == ["screen:r2:stock-54"]
 
 
 def test_shards_go_to_the_store_with_the_run_pointer_last_and_only_when_they_changed(tmp_path):
     rel, store = DirReleases(tmp_path), Store()
     publish(rel, job("head", {"TCS": head("TCS")}), [], NOW)
     assert publish_screens(rel, store, "r1") is True
-    assert list(store.puts) == ["screen:r1:stock-54", "pointer:overlay:prices", "pointer:run"]
+    assert list(store.puts) == ["screen:r1:bundle", "screen:r1:stock-54", "pointer:overlay:prices", "pointer:run"]
     assert json.loads(store.puts["screen:r1:stock-54"])["body"]["stocks"]["TCS"]["head"]["symbol"] == "TCS"
     assert publish_screens(rel, store, "r2") is False

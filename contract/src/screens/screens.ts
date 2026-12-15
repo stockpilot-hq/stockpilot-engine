@@ -4,6 +4,7 @@ import { IsoDate, IstTime } from "../core/time";
 import type { StockScreenName } from "../keys/keys";
 import { MarksSeen } from "../marks/marks";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
+import { BUNDLE_SCREEN, EveryStockBundle } from "./bundle";
 import { PayloadEnvelope } from "./envelope";
 import { IdeasPayload } from "./ideas";
 import { MarksScreen, SearchScreen, TodayScreen, WatchlistScreen } from "./list-screens";
@@ -20,6 +21,8 @@ import {
   StockPromoters,
   StockRank,
   StockResults,
+  StockShardCall,
+  StockShardHead,
   StockValuation,
 } from "./stock-sections";
 
@@ -45,6 +48,7 @@ export const SCREENS = {
   market: MarketPayload,
   marks: MarksScreen,
   search: SearchScreen,
+  [BUNDLE_SCREEN]: EveryStockBundle,
 } as const satisfies Record<string, z.ZodType>;
 export type ScreenName = keyof typeof SCREENS;
 /** Every screen a client can read: the named ones and the stock shards. */
@@ -56,35 +60,8 @@ export type ScreenOf<N extends AnyScreenName> = N extends ScreenName
 export const screenShape = (name: AnyScreenName): z.ZodType =>
   name.startsWith("stock-") ? StockShardScreen : SCREENS[name as ScreenName];
 
-/** One call as the stock pane reads it from the history: the newest days' calls of the stock, NSE first, every horizon. */
-export const CallLine = z.object({
-  made_on: IsoDate,
-  exchange: z.string().min(1),
-  horizon_days: z.number().int().min(0),
-  verdict: z.string(),
-  chance: z.number().nullable(),
-  could_rise_to: z.number().nullable(),
-  sell_at_once_at: z.number().nullable(),
-});
-export type CallLine = z.infer<typeof CallLine>;
-
-/** The call to show for a stock: the newest day's, NSE before BSE, then the shortest horizon. null when there is none. The one
- * rule every screen uses (one stock, one verdict). */
-export function pickCall<T extends CallLine>(calls: T[]): T | null {
-  const day = calls.reduce((m, c) => (c.made_on > m ? c.made_on : m), "");
-  return (
-    calls
-      .filter((c) => c.made_on === day)
-      .sort(
-        (a, b) =>
-          (a.exchange === "NSE" ? 0 : 1) - (b.exchange === "NSE" ? 0 : 1) ||
-          a.horizon_days - b.horizon_days,
-      )[0] ?? null
-  );
-}
-
-/** Everything the stock pane shows of one stock, from one shard: each section as its Job built it (absent while the stock has
- *  none) and the recent calls. Owner data (holding) never enters it. */
+/** Everything the stock pane shows of one stock: each section as its Job built it (absent while the stock has none), the head and the call
+ *  joined from the every-stock bundle (`joinStock`). Owner data (holding) never enters it. */
 export const StockEntry = z.object({
   head: StockHead.optional(),
   chart: StockChart.optional(),
@@ -98,9 +75,15 @@ export const StockEntry = z.object({
   promoters: StockPromoters.optional(),
   valuation: StockValuation.optional(),
   view: StockModelView.optional(),
-  calls: z.array(CallLine),
 });
 export type StockEntry = z.infer<typeof StockEntry>;
+
+/** A stock as its shard holds it: the slow content only (ADR 0029). */
+export const StockShardEntry = StockEntry.extend({
+  head: StockShardHead.optional(),
+  call: StockShardCall.optional(),
+});
+export type StockShardEntry = z.infer<typeof StockShardEntry>;
 
 /** The screen `stock-NN`: the envelope with the shard's stocks by symbol. */
 export const StockShardScreen = PayloadEnvelope.omit({
@@ -109,7 +92,7 @@ export const StockShardScreen = PayloadEnvelope.omit({
   body: true,
 }).extend({
   key: z.string().regex(/^stock-\d{2,3}$/),
-  body: z.object({ version: z.literal(1), stocks: z.record(z.string(), StockEntry) }),
+  body: z.object({ version: z.literal(1), stocks: z.record(z.string(), StockShardEntry) }),
 });
 export type StockShardScreen = z.infer<typeof StockShardScreen>;
 

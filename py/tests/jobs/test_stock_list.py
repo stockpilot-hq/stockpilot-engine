@@ -147,8 +147,8 @@ def test_a_row_carries_the_levels_that_change_its_view_from_the_same_forecast(bu
 
 
 def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_shards_after_a_rerun(real_run, monkeypatch, tmp_path):
-    """#541: the 7 Dec calls file was first written while the index held one day. The rerun's real calls replace those rows, so a list row, its
-    stock shard and the pane's call history say one word; and a real call is never replaced by a later run."""
+    """#541: the 7 Dec calls file was first written while the index held one day. The rerun's real calls replace those rows, so a list row and the
+    every-stock bundle say one word; and a real call is never replaced by a later run."""
     import shutil
 
     from helpers import REAL_END, REAL_ENV, REAL_START
@@ -172,9 +172,8 @@ def test_a_day_that_first_said_no_view_yet_shows_the_real_call_on_the_lists_and_
     monkeypatch.setattr(stock_calls, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
     real = go()
     assert "No view yet" not in {r["verdict"] for r in real.values()}
-    shards = {s: e for screen in stock_screens(store).values() for s, e in screen["body"]["stocks"].items()}
+    bundle = stock_screens(store)["bundle"]["body"]["stocks"]
     for symbol, row in real.items():
-        assert shards[symbol]["call"]["verdict"] == row["verdict"]
-        assert shards[symbol]["calls"][0]["verdict"] == row["verdict"]  # the pane's "What changed" reads this history
+        assert bundle[symbol]["verdict"] == row["verdict"]
     monkeypatch.undo()  # a later run that holds no view again
     assert {s: r["verdict"] for s, r in go().items()} == {s: r["verdict"] for s, r in real.items()}

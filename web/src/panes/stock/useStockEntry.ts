@@ -1,11 +1,15 @@
-// The stock's entry in its shard screen, read through the cache key every section's <Pane> uses: one request for all of them.
+// The stock's entry: its shard's slow content (read through the cache key every section's <Pane> uses: one request for all of them) joined
+// with its line of the every-stock bundle, the one source of its price, call word and chance (ADR 0029).
 import {
+  BUNDLE_SCREEN,
+  type BundleStock,
   CallOverlay,
   callOverlayName,
+  joinStock,
   type StockEntry,
   stockScreenName,
 } from "@stockpilot/contract";
-import { type PaneFetcher, useOverlay, useScreen } from "../../panekit";
+import { type PaneFetcher, type Reading, useOverlay, useScreen } from "../../panekit";
 
 /** A shard no stock hashes into is never stored (its screen answers 404): it is an empty shard, so its stocks are unknown, not failed. */
 export const emptyShard: PaneFetcher = async (url, init) => {
@@ -33,9 +37,13 @@ export function withFreshCall(
   return { ...entry, call: fresh };
 }
 
+/** The stock's line of the every-stock bundle: the one read of it every pane and list row shares. */
+export const useBundleLine = (symbol: string): Reading<BundleStock | null> =>
+  useScreen(BUNDLE_SCREEN, { select: (b) => b.body.stocks[symbol] ?? null }); // null, not undefined: a stock with no line is read, not loading
+
 export function useStockEntry(symbol: string): StockEntry | undefined {
-  const entry = useScreen(stockScreenName(symbol), { fetcher: emptyShard }).data?.body.stocks[
+  const shard = useScreen(stockScreenName(symbol), { fetcher: emptyShard }).data?.body.stocks[
     symbol
   ];
-  return withFreshCall(entry, useFreshCall(symbol));
+  return withFreshCall(joinStock(shard, useBundleLine(symbol).data), useFreshCall(symbol));
 }

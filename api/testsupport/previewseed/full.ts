@@ -2,6 +2,8 @@
 // `SEED=full pnpm dev:local` see what a screen costs at real scale. Invented names only; run after `seedScreens`, which it
 // extends in place (the same run, more stocks in each shard).
 import {
+  BUNDLE_SCREEN,
+  type EveryStockBundle,
   type StockListRow,
   type StockShardScreen,
   screenKey,
@@ -22,37 +24,33 @@ export const FULL_STOCKS = 8000;
 
 type D1 = Pick<SqliteD1, "raw">;
 
-/** The stocks the stored shard screens hold, as the seed wrote them. */
+/** The stocks the stored shard screens and the bundle hold, as the seed wrote them. */
 function storedStocks(r: D1["raw"]): { stocks: ShardStock[]; day: string } {
-  const rows = r.prepare("select body from screen_store where key like '%stock-%'").all() as {
+  const rows = r.prepare("select body from screen_store where key like '%:stock-%'").all() as {
     body: string;
   }[];
+  const stored = r
+    .prepare("select body from screen_store where key = ?")
+    .get(screenKey(DEMO_RUN, BUNDLE_SCREEN)) as { body: string } | undefined;
+  const lines = stored ? (JSON.parse(stored.body) as EveryStockBundle).body.stocks : {};
   let day = "";
   const stocks = rows.flatMap(({ body }) => {
     const screen = JSON.parse(body) as StockShardScreen;
     day = screen.as_of ?? day;
     return Object.values(screen.body.stocks).flatMap((e) => {
-      const call = e.calls[0];
-      if (!e.head) return [];
-      const { head: _h, calls: _c, ...sections } = e;
+      const line = lines[e.head?.symbol ?? ""];
+      if (!e.head || !line) return [];
+      const { head: _h, ...sections } = e;
       return {
         sections,
         symbol: e.head.symbol,
         name: e.head.name,
         isin: e.head.isin ?? "",
-        close: e.head.close,
-        prev_close: e.head.prev_close,
+        close: line.close,
+        prev_close: line.prev_close,
         call:
-          call &&
-          call.chance !== null &&
-          call.could_rise_to !== null &&
-          call.sell_at_once_at !== null
-            ? {
-                verdict: call.verdict,
-                chance: call.chance,
-                could_rise_to: call.could_rise_to,
-                sell_at_once_at: call.sell_at_once_at,
-              }
+          line.verdict && line.chance !== null
+            ? { verdict: line.verdict, chance: line.chance }
             : null,
       } satisfies ShardStock;
     });

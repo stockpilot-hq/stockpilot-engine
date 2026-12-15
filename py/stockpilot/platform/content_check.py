@@ -42,7 +42,9 @@ def _has_rows(node) -> bool:
 
 
 def empty_screens(screens: dict) -> list[str]:
-    return [f"The {name} screen was published empty." for name, screen in sorted(screens.items()) if not _has_rows(screen["body"])]
+    """The screens with no rows; the every-stock bundle holds a stock's line as numbers, so it is empty when it names no stock."""
+    return [f"The {name} screen was published empty." for name, screen in sorted(screens.items())
+            if not (bool(screen["body"].get("stocks")) if name == "bundle" else _has_rows(screen["body"]))]
 
 
 def big_shards(screens: dict) -> list[str]:
@@ -70,13 +72,9 @@ def _tally(verdicts) -> dict[str, int]:
 
 
 def verdict_counts(screens: dict) -> dict[str, int]:
-    """The stock shards' calls counted by verdict word (`Buy`, `Watch`, ..., `No view yet`)."""
-    calls = (
-        (entry.get("call") or {}).get("verdict")
-        for name, screen in screens.items() if name.startswith("stock-")
-        for entry in screen["body"].get("stocks", {}).values()
-    )
-    return _tally(v for v in calls if v)
+    """The every-stock bundle's calls counted by verdict word (`Buy`, `Watch`, ..., `No view yet`)."""
+    stocks = screens.get("bundle", {}).get("body", {}).get("stocks", {})
+    return _tally(row["verdict"] for row in stocks.values() if row["verdict"])
 
 
 def list_verdict_counts(screens: dict) -> dict[str, int]:
@@ -102,8 +100,8 @@ def _share(counts: dict[str, int], where: str) -> list[str]:
 
 
 def few_verdicts(screens: dict) -> list[str]:
-    """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict, in the stock shards or on the list screens (the lists read the `calls`
-    history, the shards read the Job's own bodies, so a run can be right in one and wrong in the other): the forecast ran on too little (a missing index,
+    """Under `MIN_VERDICT_SHARE` of the stocks with a call hold a real verdict, in the every-stock bundle or on the list screens (the lists read the `calls`
+    history, the bundle reads the Job's own bodies, so a run can be right in one and wrong in the other): the forecast ran on too little (a missing index,
     a thin price file). No call at all is `empty_screens`'s to report."""
     return [*_share(verdict_counts(screens), ""), *_share(list_verdict_counts(screens), " on the lists")]
 

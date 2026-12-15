@@ -6,7 +6,6 @@ import hashlib
 import json
 import zlib
 from collections.abc import Callable
-from datetime import date, timedelta
 from pathlib import Path
 
 from stockpilot import keys_generated as keys
@@ -14,7 +13,7 @@ from stockpilot.io.schemas import validate_section
 
 from .calls_history import CALLS
 from .marks import MARKS_STATE, marks_screen, next_state
-from .publish import MODEL_TAG, ModelReader, publish_table, read_table
+from .publish import MODEL_TAG, ModelReader, publish_table
 
 PAYLOAD_VERSION = 1
 SCREENS_SENT = "screens_sent.json"
@@ -22,7 +21,6 @@ OVERLAYS_SENT = "overlays_sent.json"  # overlay name -> hash of the body last wr
 MAX_OVERLAYS_PER_RUN = 300  # KV writes a run may spend on a Job's overlays; a first run over a long archive catches up over several runs
 RUN_POINTER = keys.RUN_POINTER   # the key formats are defined once, in contract/src/keys/keys.ts
 STOCK_SHARDS = json.loads((Path(__file__).resolve().parents[3] / "config" / "screens.json").read_text())["stock_shards"]  # the client reads the same file
-STOCK_CALL_DAYS = 30  # a stock's shard carries its calls of the last month
 
 
 def _canonical(body) -> bytes:
@@ -146,34 +144,48 @@ def publish(store, job, rows: list[dict], now: Callable[[], str]) -> int:
 
 # ---- serving: the current screens, sent to the screen store as a run ----
 
-def _recent_calls(store, newest: str) -> dict[str, list[dict]]:
-    """The forecasts of the last month by symbol, newest day first, NSE first within a day, the shortest horizon first."""
-    since = (date.fromisoformat(newest) - timedelta(days=STOCK_CALL_DAYS)).isoformat()
-    rows = [r for r in read_table(store, "calls", since=since) if r["kind"] == "forecast" and str(r["date"]) >= since]
-    rows.sort(key=lambda r: (-r["date"].toordinal(), r["exchange"] != "NSE", r["horizon_days"]))
-    out: dict[str, list[dict]] = {}
-    for r in rows:
-        out.setdefault(r["symbol"], []).append({"made_on": str(r["date"]), "exchange": r["exchange"], "horizon_days": r["horizon_days"], "verdict": r["verdict"],
-                                                "chance": r["chance"], "could_rise_to": r["could_rise_to"], "sell_at_once_at": r["sell_at_once_at"]})
+BUNDLE_SCREEN = "bundle"  # the every-stock bundle's screen name; the client's `BUNDLE_SCREEN` (contract/src/screens/bundle.ts)
+FAST_HEAD = frozenset({"as_of", "close", "prev_close", "delivery_pct"})  # a head's fast content: what a price day moves
+FAST_CALL = frozenset({"as_of", "verdict", "chance"})  # a call's fast content: its word, its chance and the day it was made
+
+
+def _slow(entry: dict) -> dict:
+    """A stock's sections as its shard keeps them: the head and the call without their fast content, every other section whole."""
+    out = dict(entry)
+    for section, fast in (("head", FAST_HEAD), ("call", FAST_CALL)):
+        if section in out:
+            out[section] = {k: v for k, v in out[section].items() if k not in fast}
     return out
 
 
+def _bundle_row(entry: dict) -> dict | None:
+    """One stock's line of the every-stock bundle: its price, and its call's word and chance (null with no call). None for a stock with no head."""
+    head, call = entry.get("head"), entry.get("call")
+    if not head:
+        return None
+    return {"close": head["close"], "prev_close": head["prev_close"], "delivery_pct": head["delivery_pct"], "price_on": head["as_of"],
+            "verdict": call["verdict"] if call else None, "chance": call["chance"] if call else None, "call_on": call["as_of"] if call else None}
+
+
+def _screen(key: str, as_of: str, body: dict) -> dict:
+    return {"key": key, "as_of": as_of, "hash": hashlib.sha256(_canonical(body)).hexdigest(), "body": body}
+
+
 def stock_screens(store) -> dict[str, dict]:
-    """The `stock-NN` screens: every stock's sections as its Jobs built them, with its recent calls. An empty shard has no screen."""
-    shards = {}
+    """The `stock-NN` screens (every stock's slow sections as its Jobs built them) and the every-stock bundle (its fast content, ADR 0029).
+    An empty shard has no screen, and the bundle none while no stock has a head."""
+    out, rows = {}, {}
     for n in range(STOCK_SHARDS):
         raw = store.get(MODEL_TAG, _shard_file(n))
-        if raw and json.loads(raw):
-            shards[n] = json.loads(raw)
-    newest = max((sec["as_of"] for stocks in shards.values() for e in stocks.values() for sec in e.values()), default=None)
-    calls = _recent_calls(store, newest) if newest else {}
-    out = {}
-    for n, stocks in shards.items():
-        as_of = max(sec["as_of"] for e in stocks.values() for sec in e.values())
-        stocks = {s: {**e, "calls": calls.get(s, [])} for s, e in stocks.items()}
-        body = {"version": PAYLOAD_VERSION, "stocks": stocks}
+        stocks = json.loads(raw) if raw else {}
+        if not stocks:
+            continue
         key = _stock_screen(n)
-        out[key] = {"key": key, "as_of": as_of, "hash": hashlib.sha256(_canonical(body)).hexdigest(), "body": body}
+        as_of = max(sec["as_of"] for e in stocks.values() for sec in e.values())
+        out[key] = _screen(key, as_of, {"version": PAYLOAD_VERSION, "stocks": {s: _slow(e) for s, e in stocks.items()}})
+        rows.update({s: row for s, e in stocks.items() if (row := _bundle_row(e))})
+    if rows:
+        out[BUNDLE_SCREEN] = _screen(BUNDLE_SCREEN, max(r["price_on"] for r in rows.values()), {"version": PAYLOAD_VERSION, "stocks": dict(sorted(rows.items()))})
     return out
 
 

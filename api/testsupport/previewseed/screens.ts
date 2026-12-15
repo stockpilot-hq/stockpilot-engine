@@ -359,15 +359,7 @@ export async function seedScreens(
       isin: demoIsin(k),
       close: tail.at(-1)?.close ?? c.price,
       prev_close: tail.at(-1)?.prev_close ?? null,
-      call:
-        c.chance === null
-          ? null
-          : {
-              verdict: c.verdict,
-              chance: c.chance,
-              could_rise_to: r2(c.price * 1.12),
-              sell_at_once_at: r2(c.price * 0.88),
-            },
+      call: c.chance === null ? null : { verdict: c.verdict, chance: c.chance },
     });
   });
 

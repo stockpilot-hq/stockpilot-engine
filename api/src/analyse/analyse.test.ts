@@ -105,16 +105,7 @@ describe("analyse routes", () => {
       stocks,
     });
     const abc = {
-      head: {
-        as_of: "2026-12-02",
-        symbol: "ABC",
-        name: "Abc Ltd",
-        isin: "INE000A01010",
-        exchange: "NSE",
-        close: 11,
-        prev_close: 10,
-        delivery_pct: null,
-      },
+      head: { symbol: "ABC", name: "Abc Ltd", isin: "INE000A01010", exchange: "NSE" },
       chart: {
         as_of: "2026-12-02",
         symbol: "ABC",
@@ -127,7 +118,7 @@ describe("analyse routes", () => {
         ma50: [null, null],
         ma200: [null, null],
       },
-      call: CALL,
+      call: CALL, // the shard holds the slow part; the bundle's line below holds the word and chance
       news: {
         as_of: "2026-12-02",
         symbol: "ABC",
@@ -156,7 +147,6 @@ describe("analyse routes", () => {
           ]),
         ],
       },
-      calls: [],
     };
     const shard = stockScreenName("ABC");
     await store.put(RUN_POINTER_KEY, '{"run":"r1"}');
@@ -167,6 +157,28 @@ describe("analyse routes", () => {
         as_of: "2026-12-02",
         hash: "0".repeat(8),
         body: { version: 1, stocks: { ABC: abc } },
+      }),
+    );
+    await store.put(
+      screenKey("r1", "bundle"),
+      JSON.stringify({
+        key: "bundle",
+        as_of: "2026-12-02",
+        hash: "0".repeat(8),
+        body: {
+          version: 1,
+          stocks: {
+            ABC: {
+              close: 11,
+              prev_close: 10,
+              delivery_pct: null,
+              price_on: "2026-12-02",
+              verdict: "Buy",
+              chance: 0.6,
+              call_on: "2026-12-02",
+            },
+          },
+        },
       }),
     );
     const body = (await (await t.signed("GET", "/api/analyse/inputs/abc")).json()) as unknown;

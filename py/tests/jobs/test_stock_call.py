@@ -182,7 +182,7 @@ def test_the_call_is_the_same_stocks_as_the_chart_and_every_stock_gets_its_call_
 
     assert publish(recorded[0], Job.from_module("stock_call", stock_call), [], lambda: "now") == 30
     stocks = {s: e for screen in current_screens(recorded[0]).values() if screen["key"].startswith("stock-") for s, e in screen["body"]["stocks"].items()}
-    assert stocks["RELIANCE"]["call"]["as_of"] == DAY and stocks["RELIANCE"]["call"]["verdict"] == "No view yet"
+    assert stocks["RELIANCE"]["call"]["symbol"] == "RELIANCE" and "verdict" not in stocks["RELIANCE"]["call"]  # the word and chance are the bundle's
     assert set(stock_chart.SECTIONS[1].build(recorded[1])) == set(stock_call.SECTIONS[0].build(recorded[1]))
 
 

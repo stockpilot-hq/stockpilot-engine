@@ -206,7 +206,7 @@ The port that keeps and reads the raw layer: put a file, then flush; read by rel
 _Avoid_: raw bucket
 
 **Bundle**:
-One zip of the raw files a leg fetched for one source-year, named by its content and listed in an index uploaded after it. Used only for the raw layer: the screen that holds a stock's sections is a Stock shard, never a bundle (ADR 0022).
+One zip of the raw files a leg fetched for one source-year, named by its content and listed in an index uploaded after it. Used only for the raw layer, apart from the screen the **Every-stock bundle** names (ADR 0022).
 _Avoid_: archive, chunk
 
 **Model table**:
@@ -214,7 +214,7 @@ A parquet table derived from the raw layer, keyed by ISIN, that scores and forec
 _Avoid_: silver, feature store
 
 **Screen payload**:
-What a screen reads: one envelope per key (`market`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; served by `GET /api/payload/:key` with an ETag (ADR 0013, ADR 0019).
+What a screen reads: one envelope per key (`market`, `today`, `stock-NN`, `bundle`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; read through the run pointer at the run that holds it (ADR 0013, ADR 0019, ADR 0020).
 _Avoid_: gold, view
 
 **Screen reading**:
@@ -230,8 +230,12 @@ The one in-process module (`py/stockpilot/platform/stock_panel/__init__.py`) ove
 _Avoid_: stock library, price helper
 
 **Stock shard**:
-The screen `stock-NN` (`stock-NNN` from shard 100) that holds every section of the stocks whose symbol hashes to that number (crc32 modulo 192), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
-_Avoid_: stock bundle, chunk
+The screen `stock-NN` (`stock-NNN` from shard 100) that holds the slow content of the stocks whose symbol hashes to that number (crc32 modulo 192): facts, results, risks, history and the rest of every section, but not the head's price or the call's word and chance, which are the **Every-stock bundle**'s. A price-only day rewrites no shard. The stock pane reads its stock's shard once, joins its line of the bundle by stock id, and draws only the sections that exist (ADR 0020, ADR 0029).
+_Avoid_: chunk
+
+**Every-stock bundle**:
+The screen `bundle`, written once a run: one line per stock with its last close, the close before, the delivery share, the price day, and the call's word, chance and day. The stock pane and every list row read it and join by stock id, so a stock shows one price, one call and one chance. Written always, up to the hard limit, by the **Write door** (ADR 0029).
+_Avoid_: stock bundle, prices screen
 
 **Screen store**:
 The port that holds built Screen payloads by a key that includes the run, so a stored payload never changes. Adapters: Workers KV (live), D1 (fallback), in-memory (tests) (ADR 0020).
