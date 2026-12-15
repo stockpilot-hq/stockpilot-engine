@@ -4,8 +4,9 @@ exchange filings (`results`: earnings, revenue, profit, share capital, book valu
 (`prices_raw`), the splits and dividends (`corporate_actions`), the promoter holding (`shareholding`) and the master list's industry. The arithmetic
 is `figures.compute`; the sources and what each costs are in docs/research/company-figures-from-filings.md.
 
-Derived data, rebuilt whole on every run (`cumulative=False`): a figure that stops being computable (a loss takes the price-to-earnings away) goes,
-it is not kept as a stale value. Runs in the `results` group, after `results`, so the figures follow each new filing. A stock with no filing yet
+A revisable table (ADR 0012, 0024): each figure is kept with `known_from`, the day the run filed it, and a changed figure appends a row, so a read
+as of an earlier day sees the figure as it stood then and never one filed later. The stock pane reads the latest. A figure that stops being
+computable (a loss takes the price-to-earnings away) appends an empty row, which a read skips: the latest shows no figure, an earlier day keeps it. Runs in the `results` group, after `results`, so the figures follow each new filing. A stock with no filing yet
 has the figures its prices give (the 52-week range) and no more. The run summary prints the share of listed stocks with each figure."""
 from collections import defaultdict
 from datetime import date
@@ -19,15 +20,15 @@ from . import figures, valuation
 SOURCE = "filings"
 AFTER = ("results", "prices_nse", "master", "shareholding", "corporate_actions")
 SOURCES: list = []
-READS = ("master", "shareholding")
+READS = ("master", "shareholding", "fundamentals")
 ARROW_READS = {"results": ("isin", "symbol", "period_end", "basis", "filed_on", "revenue_cr", "profit_cr", "eps", "paid_up_cr", "face_value", "equity_cr",
                            "borrowings_cr", "expenses_cr", "finance_costs_cr")}
 NUMBER_FIELDS = ("market_cap", "pe", "eps", "pb", "book_value", "profit_margin", "operating_margin", "debt_to_equity", "dividend", "dividend_yield", "week52_low", "week52_high", "insider_pct")
 TEXT_FIELDS = ("sector",)
 KINDS = ("stock", "etf")  # an ETF gets the 52-week range and a `kind` row, so the stock page can leave out the sections that are about a company
 
-COLUMNS = {"isin": "string", "symbol": "string", "field": "string", "number": "float64", "text": "string", "source": "string", "as_of": "date", "stale": "int64"}
-OUTPUT = Output(table="fundamentals", key=("isin", "field"), columns=COLUMNS, cumulative=False)
+COLUMNS = {"isin": "string", "symbol": "string", "field": "string", "number": "float64", "text": "string", "source": "string", "as_of": "date", "stale": "int64", "known_from": "date"}
+OUTPUT = Output(table="fundamentals", key=("isin", "field"), columns=COLUMNS, revisable=True)
 
 
 def _listed(master: list[dict], kinds: tuple[str, ...] = ("stock",)) -> dict[str, str]:
@@ -85,7 +86,14 @@ def transform(raw, tables):
             got["kind"] = (None, kind_of[isin], max(as_of for _, _, as_of in got.values()))
         rows += [{"isin": isin, "symbol": symbol, "field": name, "number": number, "text": text, "source": SOURCE, "as_of": as_of, "stale": 0}
                  for name, (number, text, as_of) in got.items()]
+    now = {(r["isin"], r["field"]) for r in rows}
+    rows += [{**r, "number": None, "text": None} for r in tables["fundamentals"] if (r["isin"], r["field"]) not in now and _held(r)]  # no longer computable: an empty row
     return rows
+
+
+def _held(row: dict) -> bool:
+    """A row that holds a figure (an empty row is one that says the figure went)."""
+    return row["number"] is not None or row["text"] is not None
 
 
 def also(rows, raw, tables):
@@ -103,9 +111,10 @@ def also(rows, raw, tables):
 CRORE = 1e7  # rupees
 
 
-def _by_stock(model) -> dict[str, dict[str, dict]]:
+def _by_stock(model, as_of: str | None = None) -> dict[str, dict[str, dict]]:
+    """{symbol: {field: the figure}} as it stood on `as_of` (the latest when None)."""
     out: dict[str, dict[str, dict]] = {}
-    for r in model.rows("fundamentals", ["symbol", "field", "number", "text", "as_of", "stale"]):
+    for r in filter(_held, model.rows("fundamentals", ["symbol", "field", "number", "text", "as_of", "stale"], as_of=as_of)):
         out.setdefault(r["symbol"], {})[r["field"]] = r
     return out
 
@@ -163,7 +172,7 @@ def _section(build):
 def _valuation(model) -> dict[str, dict]:
     """The `valuation` section: the PE (and sector) of each stock against its own quarter-end history (`results`, `prices_raw`) and its
     sector's peers. A stock with neither comparison gets none."""
-    rows = model.rows("fundamentals", ["isin", "symbol", "field", "number", "text", "as_of", "stale"])
+    rows = filter(_held, model.rows("fundamentals", ["isin", "symbol", "field", "number", "text", "as_of", "stale"]))
     fields: dict[str, dict[str, dict]] = {}
     isin_of: dict[str, str] = {}
     for r in rows:

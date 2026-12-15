@@ -23,7 +23,7 @@ def after_run(real_run):
 
 
 def figures(store, symbol):
-    return {r["field"]: r for r in read_table(store, "fundamentals") if r["symbol"] == symbol}
+    return {r["field"]: r for r in read_table(store, "fundamentals") if r["symbol"] == symbol and fundamentals._held(r)}
 
 
 def close_of(store, symbol):
@@ -115,16 +115,48 @@ def test_the_run_summary_prints_the_share_of_listed_stocks_with_each_figure(afte
     assert rep.notes["stocks"].endswith("listed")
 
 
-def test_a_stock_that_lost_the_ability_to_have_a_figure_loses_the_row_instead_of_keeping_a_stale_one(after_run, tmp_path):
+def _gone_store(store, tmp_path):
+    again = DirReleases(tmp_path / "again")
+    shutil.copytree(store.root, again.root, dirs_exist_ok=True)
+    from datetime import date
+
+    from stockpilot.platform.publish import publish_table
+
+    old = {"isin": "ZZ0000000000", "symbol": "GONE", "field": "pe", "number": 9.0, "text": None, "source": "filings", "as_of": date(2026, 1, 1), "stale": 0}
+    publish_table(again, fundamentals.OUTPUT, [old], known_from="2026-01-02")
+    run([Job.from_module("fundamentals", fundamentals)], releases=again, env=REAL_ENV, start=DAY, end=DAY, sleep=lambda s: None)
+    return again
+
+
+def test_a_stock_that_lost_the_ability_to_have_a_figure_shows_none_now_but_kept_it_on_earlier_days(after_run, tmp_path):
+    again = _gone_store(after_run[0], tmp_path)
+    assert "GONE" not in fundamentals._by_stock(ModelReader(again))  # the stock pane reads the latest: no stale value
+    assert fundamentals._by_stock(ModelReader(again), as_of="2026-06-01")["GONE"]["pe"]["number"] == 9.0  # the figure as it stood then is kept
+
+
+def test_a_figure_filed_later_is_invisible_to_a_read_as_of_an_earlier_day(after_run, tmp_path):
+    store, _ = after_run
+    again = _gone_store(store, tmp_path)
+    reader = ModelReader(again)
+    now = {r["field"]: r for r in reader.rows("fundamentals") if r["symbol"] == "RELIANCE"}
+    assert now["market_cap"]["known_from"].isoformat() == DAY
+    assert [r for r in reader.rows("fundamentals", as_of="2026-12-02") if r["symbol"] == "RELIANCE"] == []  # filed on DAY: unknown a day before
+    on = {r["field"]: r for r in reader.rows("fundamentals", as_of=DAY) if r["symbol"] == "RELIANCE"}
+    assert on["market_cap"]["number"] == now["market_cap"]["number"]
+
+
+def test_a_changed_figure_appends_a_row_and_the_old_one_stays_for_earlier_reads(after_run, tmp_path):
+    from stockpilot.platform.publish import publish_table
+
     store, _ = after_run
     again = DirReleases(tmp_path / "again")
     shutil.copytree(store.root, again.root, dirs_exist_ok=True)
-    from stockpilot.platform.publish import publish_table
-
-    stale = {"isin": "ZZ0000000000", "symbol": "GONE", "field": "pe", "number": 9.0, "text": None, "source": "filings", "as_of": __import__("datetime").date(2026, 1, 1), "stale": 0}
-    publish_table(again, fundamentals.OUTPUT, [stale], known_from=DAY)
-    run([Job.from_module("fundamentals", fundamentals)], releases=again, env=REAL_ENV, start=DAY, end=DAY, sleep=lambda s: None)
-    assert "GONE" not in {r["symbol"] for r in read_table(again, "fundamentals")}
+    old = next(r for r in read_table(again, "fundamentals") if r["symbol"] == "TCS" and r["field"] == "eps")
+    publish_table(again, fundamentals.OUTPUT, [{**old, "number": old["number"] + 1}], known_from="2026-12-10")
+    reader = ModelReader(again)
+    pick = lambda as_of: next(r for r in reader.rows("fundamentals", as_of=as_of) if r["symbol"] == "TCS" and r["field"] == "eps")["number"]  # noqa: E731
+    assert pick(DAY) == old["number"] and pick("2026-12-10") == old["number"] + 1
+    assert next(r for r in reader.rows("fundamentals") if r["symbol"] == "TCS" and r["field"] == "eps")["number"] == old["number"] + 1
 
 
 def test_an_etf_has_no_company_figures_but_its_range_and_says_what_it_is(after_run, tmp_path):
