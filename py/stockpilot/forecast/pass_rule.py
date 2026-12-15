@@ -21,7 +21,7 @@ from stockpilot.analysis import method
 from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR
 from stockpilot.replay import TOP, Config, Inputs, Measure, Tape, replay
 
-from . import combine, day_scores, drift
+from . import combine, day_scores
 from .families import context_of
 from .framework import Family
 
@@ -54,10 +54,10 @@ def decide(name: str, with_family: Measure, without: Measure | None) -> Verdict:
 class _Scores:
     """Each family's score on a replayed day, worked out once however many sets are measured."""
 
-    def __init__(self, tape: Tape, levels: dict[str, dict[str, float]], families: Sequence[Family], filed: dict[str, list[str]]):
+    def __init__(self, tape: Tape, levels: dict[str, dict[str, float]], families: Sequence[Family], results: list[dict]):
         self.tape, self.families = tape, families
         panel = method.Panel(tape.dates, tape.isins, tape.close, tape.value, tape.tri)
-        self._ctx = context_of(levels, panel, tape.sector, np.full(len(tape.dates), np.nan), filed)
+        self._ctx = context_of(levels, panel, tape.sector, np.full(len(tape.dates), np.nan), results)
         self._day: dict[int, dict[str, np.ndarray]] = {}
 
     def of(self, t: int) -> dict[str, np.ndarray]:
@@ -75,7 +75,7 @@ def retest(inputs: Inputs, levels: dict[str, dict[str, float]], candidates: Sequ
            top: int = TOP, floor: float = LIQUIDITY_FLOOR, tape: Tape | None = None) -> list[Verdict]:
     """One verdict per candidate, in order, each against the candidates still counting (see the module)."""
     tape = tape or Tape.build(inputs)
-    scores = _Scores(tape, levels, candidates, drift.filed_days(inputs.filings.get("results", [])))
+    scores = _Scores(tape, levels, candidates, inputs.filings.get("results", []))
     measure = lambda names: replay(inputs, scores.config(names), first_year, top, floor=floor, last_year=last_year, tape=tape)  # noqa: E731
     counting = [f.name for f in candidates]
     done: dict[str, Verdict] = {}
@@ -98,7 +98,7 @@ def judge(inputs: Inputs, levels: dict[str, dict[str, float]], candidate: Family
     itself when none count). The counting set is taken as given, so a family whose test years are fewer than the set's (filings from 2021) is judged on
     its own years without re-opening the others' decisions."""
     tape = tape or Tape.build(inputs)
-    scores = _Scores(tape, levels, [*counting, candidate], drift.filed_days(inputs.filings.get("results", [])))
+    scores = _Scores(tape, levels, [*counting, candidate], inputs.filings.get("results", []))
     measure = lambda names: replay(inputs, scores.config(names), first_year, top, floor=floor, last_year=last_year, tape=tape)  # noqa: E731
     base = [f.name for f in counting]
     return decide(candidate.name, measure([*base, candidate.name]), measure(base) if base else None)

@@ -100,6 +100,16 @@
    "spread": 0.014857418869340546,
    "status": "passed",
    "t_stat": 3.5786763162101187
+  },
+  {
+   "grade": "B",
+   "hit": 0.8043478260869565,
+   "ic": 0.024016046317919714,
+   "months": 46,
+   "name": "earnings_surprise",
+   "spread": 0.017398573401724876,
+   "status": "failed",
+   "t_stat": 1.0765087388496943
   }
  ],
  "reliability": [

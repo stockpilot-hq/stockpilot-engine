@@ -51,7 +51,7 @@ def market(drifts, turnover=None, days=300):
 
 
 DRIFTS = [0.0005 * (s - 6) for s in range(12)]
-ALL = ("momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift")
+ALL = ("momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift", "earnings_surprise")
 
 
 def test_every_liquid_stock_has_one_score_and_a_thin_one_has_none():

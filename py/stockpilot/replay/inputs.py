@@ -72,5 +72,5 @@ def load_inputs(history: RealHistory, since: str = "2008-01-01") -> Inputs:
             yield Stock(isins[a], rows, actions_of(rows, actions), industry.get(isins[a], ""))
 
     index = model.rows("index_levels", ["date", "index", "close", "div_yield"])
-    results = results_filings(model.rows("results", ["isin", "period_end", "filed_on"]))
+    results = results_filings(model.rows("results", ["isin", "period_end", "basis", "eps", "filed_on"]))
     return Inputs(dates, stocks(), extend_tri(read_tri(history.tri_csv), [r for r in index if r["index"] == "Nifty 50"]), {"results": results})

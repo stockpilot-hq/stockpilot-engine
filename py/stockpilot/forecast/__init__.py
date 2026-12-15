@@ -25,7 +25,7 @@ from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, panel_of, stocks_by
 BINS = 10  # tenths of the score's percentile: the calibration's bins and the published reliability table's
 LOW, HIGH = 0.05, 0.95  # the chance a call may state (`calls.check`)
 MIN_PAIRS = 300  # out-of-sample (percentile, hit) pairs the calibration needs; fewer and it says nothing
-FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "drift", "liq")  # the numbers behind the families, kept on each row
+FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "drift", "surprise", "liq")  # the numbers behind the families, kept on each row
 
 
 @dataclass(frozen=True)
