@@ -45,11 +45,17 @@ def read_head(path):
     return p.read_text(errors="replace") if p.is_file() else None
 
 
+def zip_findings(paths, deny):
+    """The members of each added or changed zip, as the branch holds it."""
+    return [f for path in paths if (ROOT / path).is_file() for f in privacy.scan_zip(path, (ROOT / path).read_bytes(), deny)]
+
+
 def gate_privacy(ev):
     deny = privacy.load_deny_terms(os.environ.get("PRIVACY_DENY_LIST"))
     pr = pr_of(ev) or {}
     diff = git("diff", "--unified=0", f"{base_sha(ev)}...HEAD")
-    return [str(f) for f in privacy.scan_pr(pr.get("title"), pr.get("body"), diff, deny, read=read_head)]
+    zips = git("diff", "--name-only", "--diff-filter=AM", f"{base_sha(ev)}...HEAD", "--", "*.zip").splitlines()
+    return [str(f) for f in privacy.scan_pr(pr.get("title"), pr.get("body"), diff, deny, read=read_head) + zip_findings(zips, deny)]
 
 
 def gate_never_order(ev):
