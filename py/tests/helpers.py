@@ -72,14 +72,20 @@ IF_PAGE = 20
 
 
 def real_transport():
-    """The real recordings as a transport, plus the whole-market date-range answers of the old results index (#536). The recorder asked that index one
-    stock at a time, so a range answer is made here from the recorded stocks' answers: every filing whose day (the broadcast day, else the quarter's
-    end) falls in the window. Everything else is replayed as recorded."""
+    """The real recordings as a transport, plus the whole-market answers (`with_market_answers`)."""
+    from stockpilot.platform.client import replay_transport
+
+    return with_market_answers(replay_transport(REAL))
+
+
+def with_market_answers(inner):
+    """`inner` (the recordings) plus the whole-market date-range answers of the old results index (#536) and the integrated filing (#655). The recorder
+    asked those one stock at a time, so a range answer is made here from the recorded stocks' answers: every filing whose day (the broadcast day, else
+    the quarter's end; the filing day for the integrated one) falls in the window. Everything else is replayed as recorded. The recorded e2e
+    (tools/e2e/replay_run.py) wraps its replay the same way."""
     from datetime import datetime
 
-    from stockpilot.platform.client import Request, Response, replay_transport
-
-    inner = replay_transport(REAL)
+    from stockpilot.platform.client import Request, Response
 
     def dmy(text):
         return datetime.strptime(text, "%d-%m-%Y").date()

@@ -13,7 +13,7 @@
 //   hover     a selector inside the section to move the mouse over (the chart's readout shows the bar under it);
 //   requests  { "<url part>": n }: exactly n responses came from urls holding the part (a stored screen opens in one request);
 //   widths    sizes to run at (default both);  visible / hidden: { "<size>": [selector] } that must (not) show at that size.
-// jobs.json may add `backfill` ({ jobs, from, to }: a run of the long-history recordings before the main one) and `trades` (INVENTED buys and sells the chart draws as dots, like `holdings`) and `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
+// jobs.json may add `backfill` ({ jobs, from, to }: a run of the long-history recordings before the main one), `results_backfill` (the same shape, and `symbols` to narrow the stocks: a run after the main one that reaches the results back to 2024, as production's backfill does) and `trades` (INVENTED buys and sells the chart draws as dots, like `holdings`) and `watchlist`: symbols starred in the app before the pages open (owner rows, so a run has a list to pick from),
 // and `analyse` ({ day, stocks }): the Analyse Job runs for each stock after the platform Jobs, on the fake model (STOCKPILOT_FAKE_MODEL),
 // and `holdings` (with `holdings_synced_at`): INVENTED holdings written as one Kite sync before the pages open (owner data never
 // enters the public repo, so a run has none of its own).
@@ -116,8 +116,7 @@ function runJobs(dir, spec) {
     "--project",
     "py",
     "python",
-    "-m",
-    "stockpilot.platform",
+    "tools/e2e/replay_run.py", // the platform entry, with the recordings' whole-market answers made from the per-stock ones
     "--jobs",
     jobs.join(","),
     "--local",
@@ -128,9 +127,10 @@ function runJobs(dir, spec) {
   // per-stock sources (the filing indexes) ask for the stocks the recording holds, not the whole master list
   args.push(
     "--symbols",
-    JSON.parse(readFileSync(join(root, "py/tests/fixtures/real/PLAN.json"), "utf8")).symbols.join(
-      ",",
-    ),
+    (
+      spec.symbols ??
+      JSON.parse(readFileSync(join(root, "py/tests/fixtures/real/PLAN.json"), "utf8")).symbols
+    ).join(","),
   );
   const r = spawnSync("uv", args, {
     cwd: root,
@@ -425,7 +425,8 @@ async function main() {
     // the corporate actions production holds (the weekly Job's table) go in once the backfill has priced the stocks they belong to
     if (
       (!spec.backfill || (runJobs(dir, spec.backfill) && prefill(dir, "corporate actions"))) &&
-      runJobs(dir, spec)
+      runJobs(dir, spec) &&
+      (!spec.results_backfill || runJobs(dir, spec.results_backfill))
     ) {
       runLiveCheck(app.base);
       runAnalyse(spec);
