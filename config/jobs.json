@@ -24,7 +24,7 @@
     "environment": "none",
     "kind": "derived"
   },
-  "forecast": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
+  "forecast": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived", "score": "average" },
   "model_read": { "group": "morning", "privacy": "public", "environment": "models" },
   "stock_list": {
     "group": "morning",

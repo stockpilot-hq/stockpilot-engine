@@ -16,6 +16,7 @@ REGISTRY_FILE = Path(__file__).resolve().parents[3] / "config" / "jobs.json"
 PRIVACY = ("public", "private")
 ENVIRONMENTS = ("none", "models")
 KINDS = ("job", "derived")  # a derived view has no source and no table of its own: it builds its sections from the model tables other Jobs wrote
+SCORES = ("average", "lightgbm")  # where the live Forecast's score comes from (the `forecast` Job's one switch): the families' average, or the LightGBM challenger
 NOT_DERIVED = ("SOURCES", "transform", "OUTPUT")  # what a derived view's module does not declare
 
 
@@ -30,6 +31,7 @@ class Entry:
     privacy: str  # "public" items: the log may name them; "private": counts only (#281)
     environment: str  # "models": needs the model token, the secret of the protected `models` environment (main only)
     coverage: float | None = None  # the share of its asks a run must get answered to be ok (Absent counts as answered); below it the Job is partial (amber). None: no source to judge
+    score: str = "average"  # the `forecast` Job's score source, one of `SCORES`: "lightgbm" switches the live Forecast to the challenger (set only on a win on unseen years)
     kind: str = "job"  # "derived": a view of the model tables, declared with only AFTER and SECTIONS (and OVERLAYS); "job": fetches, transforms and writes a table
 
 
@@ -120,6 +122,8 @@ def problems(registry: Mapping[str, Entry], *, modules: set[str], after: Mapping
             out.append(f"{e.name}: environment {e.environment!r} is not one of {ENVIRONMENTS}")
         if e.coverage is not None and not 0 < e.coverage <= 1:
             out.append(f"{e.name}: coverage {e.coverage!r} is not a share between 0 and 1")
+        if e.score not in SCORES:
+            out.append(f"{e.name}: score {e.score!r} is not one of {SCORES}")
         if e.kind not in KINDS:
             out.append(f"{e.name}: kind {e.kind!r} is not one of {KINDS}")
         elif e.kind == "derived" and (extra := sorted((declares or {}).get(e.name, ()))):

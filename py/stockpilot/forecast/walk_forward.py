@@ -70,15 +70,30 @@ class WalkForward:
 
     def _fit(self, view: View, train_end: int) -> Scorer:
         tape = self._bind(view.tape)
-        counting = self._counting_at(tape, train_end)
         window = next(w for w in windows(tape.dates, 0) if w.train_end == train_end)
-        self._counted[window.year] = counting
+        self._note_fit(tape, window)
         calibration = self._calibration_at(tape, window)
         if calibration:
             pct, hit = self._year_pairs(tape, window)[1:]
             self._told[window.year] = (pct, calibration.chance(pct), hit)
-        size = len(tape.isins)
-        return lambda day: combine(self._scores(tape, day.t), counting, size)
+        return lambda day: self._combine(tape, day.t, train_end)
+
+    def _note_fit(self, tape: Tape, w: Window) -> None:
+        self._counted[w.year] = self._counting_at(tape, w.train_end)
+
+    def _combine(self, tape: Tape, t: int, train_end: int) -> np.ndarray:
+        """The score of every stock on day `t`, as `train_end` knew how to give it."""
+        return combine(self._scores(tape, t), self._counting_at(tape, train_end), len(tape.isins))
+
+    def _outcomes(self, tape: Tape, t: int, score: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+        """The stocks `score` speaks for on day `t` (their columns) and each one's 63-day excess return over the TRI from its fill; None when the window is
+        incomplete, the day has too few stocks, or the TRI has no level yet."""
+        if t + FILL_WAIT + MAIN > len(tape.dates) - 1 or not np.isfinite(tape.tri[t]):
+            return None
+        cols = np.flatnonzero(np.isfinite(score))
+        if len(cols) < backtest.MIN_STOCKS:
+            return None
+        return cols, excess_of(tape, cols, tape.fill_day(cols, t), MAIN)
 
     def _bind(self, tape: Tape) -> Tape:
         if tape is not self._tape:  # a caller measuring another history starts clean
@@ -129,16 +144,12 @@ class WalkForward:
     def _year_pairs(self, tape: Tape, w: Window) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The replayed days of year `w` scored as its `train_end` knew how: the day of each (stock, day) pair, its score's percentile and whether it beat the TRI."""
         if w.year not in self._pairs:
-            counting = self._counting_at(tape, w.train_end)
             day, pct, hit = [], [], []
             for t in range(w.test_start, w.test_end + 1, STEP):
-                if t + FILL_WAIT + MAIN > len(tape.dates) - 1 or not np.isfinite(tape.tri[t]):
+                score = self._combine(tape, t, w.train_end).astype(float)
+                if (got := self._outcomes(tape, t, score)) is None:
                     continue
-                score = combine(self._scores(tape, t), counting, len(tape.isins)).astype(float)
-                cols = np.flatnonzero(np.isfinite(score))
-                if len(cols) < backtest.MIN_STOCKS:
-                    continue
-                ex = excess_of(tape, cols, tape.fill_day(cols, t), MAIN)
+                cols, ex = got
                 ok = np.isfinite(ex)
                 day.append(np.full(int(ok.sum()), t))
                 pct.append(rank_pct(score[cols])[ok])

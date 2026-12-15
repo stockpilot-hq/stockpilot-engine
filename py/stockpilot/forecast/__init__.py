@@ -115,20 +115,24 @@ def rank_pct(score: np.ndarray) -> np.ndarray:
 
 
 def rows_of(ids: list[tuple[str, str]], inputs: dict[str, np.ndarray] | None, scores: dict[str, np.ndarray], counting: Sequence[str],
-            calibration: Calibration | None) -> list[Row]:
-    """One row per stock of `ids` ((isin, symbol) pairs): the score, the chance and verdict it gives, the families' contributions and the facts."""
-    score = combine(scores, counting, len(ids))
+            calibration: Calibration | None, challenger=None) -> list[Row]:
+    """One row per stock of `ids` ((isin, symbol) pairs): the score, the chance and verdict it gives, the families' contributions and the facts.
+    `challenger` (a `challenger.Model`) gives the score in place of the families' average when the registry switches the live Forecast to it."""
+    score = challenger.score(scores) if challenger else combine(scores, counting, len(ids))
     speaking = [n for n in standing(FAMILIES, counting) if np.isfinite(scores[n]).any()]
+    parts = challenger.contributions(scores) if challenger else None
     chance = calibration.chance(rank_pct(score)) if calibration else np.full(len(ids), np.nan)
     liq = inputs["liq"] if inputs else np.full(len(ids), np.nan)
     num = lambda x: float(x) if np.isfinite(x) else None  # noqa: E731
+    names = [f.name for f in FAMILIES]
+    shares = (lambda i: {n: float(parts[i, j]) for j, n in enumerate(names) if np.isfinite(parts[i, j])}) if parts is not None else (lambda i: {n: float(scores[n][i]) / len(speaking) for n in speaking})  # noqa: E731
     out = []
     for i, (isin, symbol) in enumerate(ids):
         has = bool(np.isfinite(score[i]))
         c = num(chance[i]) if has else None
         out.append(Row(isin, symbol, num(score[i]), c, calls.verdict(c), bool(np.isfinite(liq[i]) and liq[i] < LIQUIDITY_FLOOR),
-                       {n: float(scores[n][i]) / len(speaking) for n in speaking} if has else {},
-                       {n: num(s[i]) for n, s in scores.items() if n not in speaking and np.isfinite(s[i])},
+                       shares(i) if has else {},
+                       {} if challenger else {n: num(s[i]) for n, s in scores.items() if n not in speaking and np.isfinite(s[i])},
                        {k: num(inputs[k][i]) for k in FACTS} if inputs else {}))
     return out
 
@@ -145,9 +149,9 @@ class Day:
     labels: list[str]  # each stock's sector, in `ctx.panel.symbols` order
 
 
-def day_of(model, calibration: Calibration | None = None, counting: Sequence[str] = (), on_stock: Callable[[str, str, list[dict]], None] | None = None) -> Day:
+def day_of(model, calibration: Calibration | None = None, counting: Sequence[str] = (), on_stock: Callable[[str, str, list[dict]], None] | None = None, challenger=None) -> Day:
     """The Forecast of the newest priced day: a row for every stock on the master list still trading, through the stock panel.
-    `counting` names the Factor families that count (the Replay's decision, `Fit`); `calibration` turns the score into a chance (none: no chance, no view).
+    `counting` names the Factor families that count (the Replay's decision, `Fit`), `challenger` the model that scores in their place (`challenger.Model`); `calibration` turns the score into a chance (none: no chance, no view).
     `on_stock(isin, symbol, rows)` sees each stock's price rows as they pass, so a caller reads what it needs of them without a second pass."""
     master = {r["isin"]: r["industry"] or "" for r in model.rows("master", ["isin", "industry"])}
     ids: dict[str, str] = {}
@@ -166,7 +170,7 @@ def day_of(model, calibration: Calibration | None = None, counting: Sequence[str
     labels = [sector[s] for s in panel.symbols]
     ctx = build_context(model, panel, labels, [ids[s] for s in panel.symbols])
     inputs, scores = day_scores(ctx, len(panel.dates) - 1, labels)
-    return Day(panel.dates[-1], rows_of([(ids[s], s) for s in panel.symbols], inputs, scores, counting, calibration), ctx, scores, inputs, labels)
+    return Day(panel.dates[-1], rows_of([(ids[s], s) for s in panel.symbols], inputs, scores, counting, calibration, challenger), ctx, scores, inputs, labels)
 
 
 def forecast_of(model, calibration: Calibration | None = None, counting: Sequence[str] = ()) -> list[Row]:

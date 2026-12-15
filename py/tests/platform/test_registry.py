@@ -102,3 +102,9 @@ def test_a_derived_view_loads_with_no_source_no_rows_and_the_sections_it_declare
 def test_the_repo_derived_views_are_the_built_only_jobs():
     kinds = {n: e.kind for n, e in R.entries().items()}
     assert sorted(n for n, k in kinds.items() if k == "derived") == ["forecast", "movers", "stock_chart", "stock_list"]
+
+
+def test_the_score_source_defaults_to_the_average_and_only_the_two_known_ones_are_allowed():
+    assert R.Entry("a", **PUBLIC_NONE).score == "average"
+    assert R.problems(entries(a={"score": "lightgbm"}), modules={"a"}, after={}) == []
+    assert any("score" in p for p in R.problems(entries(a={"score": "forest"}), modules={"a"}, after={}))
