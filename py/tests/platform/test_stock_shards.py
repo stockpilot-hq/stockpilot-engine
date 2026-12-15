@@ -119,3 +119,48 @@ def test_shards_go_to_the_store_with_the_run_pointer_last_and_only_when_they_cha
     assert list(store.puts) == ["screen:r1:bundle", "screen:r1:stock-54", "pointer:overlay:prices", "pointer:run"]
     assert json.loads(store.puts["screen:r1:stock-54"])["body"]["stocks"]["TCS"]["head"]["symbol"] == "TCS"
     assert publish_screens(rel, store, "r2") is False
+
+
+# ---- what a price-only day changes in a stock's shard (ADR 0029) ----
+
+def _results(close, day):
+    from stockpilot.jobs.results import section as results_section
+    rows = [{"period_end": p, "filed_on": f, "basis": "consolidated", "revenue_cr": 100.0 + i, "profit_cr": 10.0 + i, "eps": 2.5}
+            for i, (p, f) in enumerate([("2025-12-31", "2026-02-01"), ("2026-03-31", "2026-05-01"), ("2026-06-30", "2026-08-01"), ("2026-09-30", "2026-11-01")])]
+    return results_section.build(rows, close=close, price_on=day, as_of=day, symbol="TCS")
+
+
+def _day_sections(close, day):
+    """Every section of one stock as the Jobs build them for a day on which only the price moved: nothing filed, nothing in the news, no weekly Job ran."""
+    import datetime
+    from stockpilot.jobs.stock_chart import chart_of
+    from stockpilot.analysis import calls
+    rows, d, p = [], datetime.date(2025, 1, 1), 90.0
+    while str(d) <= day:
+        if d.weekday() < 5:
+            p = 90.0 + (d - datetime.date(2025, 1, 1)).days * 0.03 + (close - 100.0) * (str(d) == day)
+            rows.append({"date": d, "isin": "INE000", "symbol": "TCS", "open": p, "high": p * 1.01, "low": p * 0.99, "close": p, "prev_close": p - 1, "volume": 1000, "series": "EQ"})
+        d += datetime.timedelta(1)
+    chart = chart_of(rows)
+    price = rows[-1]["close"]
+    body = calls.call_body("TCS", day, 0.6, (price * 0.9, price, price * 1.2), 40, 0.5, levels=(price * 1.05, price * 0.95))
+    news = {"as_of": day, "symbol": "TCS", "stories": [{"id": "n1", "title": "T", "link": "https://x.test/1", "source": "s", "source_count": 1, "published_at": "2026-12-01T05:00:00Z", "thumbnail": "",
+                                                          "kind": "wire", "region": "india", "weight": 1, "fade": 0.5, "slow_fade": 0.5, "size": None, "sector": None, "stocks": []}]}
+    return {"head": head("TCS", price, day), "chart": {"as_of": chart["d"][-1], "symbol": "TCS", **chart}, "call": {**body, "as_of": day},
+            "rank": {**rank("TCS"), "as_of": day, "rank": 5 if close == 100.0 else 6}, "news": news, "results": _results(price, day)}
+
+
+def test_a_price_only_day_changes_a_shard_only_in_the_sections_that_follow_the_price(tmp_path):
+    """The finding behind ADR 0029's fast/slow split: the sections of a stock's shard that move on a day only the price moved. The chart gains
+    a candle, the call's range, levels and sentences follow the price, the rank is a place among all stocks, the results' price-to-earnings
+    follows the close; the news, which has not changed, carries only the price day's stamp."""
+    rel = DirReleases(tmp_path)
+    seen = []
+    for close, day in ((100.0, "2026-12-03"), (103.0, "2026-12-04")):
+        for section, body in _day_sections(close, day).items():
+            publish(rel, job(section, {"TCS": body}), [], NOW)
+        seen.append(json.loads(json.dumps(current_screens(rel)["stock-54"]["body"]["stocks"]["TCS"])))
+    before, after = seen
+    moved = {s for s in before if before[s] != after[s]}
+    assert moved == {"chart", "call", "rank", "results", "news"}
+    assert {k for k in before["news"] if before["news"][k] != after["news"][k]} == {"as_of"}  # a stamp, not a change
