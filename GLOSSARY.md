@@ -237,6 +237,10 @@ _Avoid_: pane query, fetch hook
 The one in-process module (`py/stockpilot/platform/price_reader.py`) that works out a stock's price on a day from the `prices_raw` **Model table**, with two answers: daily bars over a window, and the latest close with the previous close. Its rules: the best series wins, one row per stock per day; an empty exchange previous close is the previous trading day's close; it sizes its own read window. SME and BSE-only stocks are priced like any other.
 _Avoid_: price helper, quote service
 
+**Replay**:
+The one past-data test (`py/stockpilot/replay/__init__.py`): a forecast configuration and a date range in, the measure out, over **Real local history**. Each day's universe is built from that day's prices, so a stock that later delists stays in it and is booked to its last price; returns are total return on both sides (dividends added back, the index side the Nifty 50 TRI); a stock locked at its circuit limit (high = low = close, a move of 1.9% or more) takes no fill that day; a read of a revisable table sees only what was filed by the day. Windows are expanding walk-forward by year with a 63-day purge and a 5-day embargo before each test year. The measure, by year: the top 25's mean excess return over the TRI at 63 trading days (main) and 21 (shown), hit share, rank IC, ten reliability bins, turnover, and the share of stocks with no known sector (Unclassified, taken against the whole market).
+_Avoid_: backtest, simulation
+
 **Real local history**:
 The `model` and `history-prices` releases copied into one folder outside git (`python -m stockpilot.platform.real_history`), read as a local release folder by the model store port. Prices before 2013 come from `history-prices` joined to ISINs and written beside `prices_raw`; with `data/nifty50_tri.csv` it is all the real data the Replay and the factor families read, through the stock panel and the **Price reader**. It reports what it holds and every gap (years, exchanges, the index span, dated master coverage) and never fills one; a missing folder stops past-data work. The made-up local database is never read by it.
 _Avoid_: local seed, history cache
