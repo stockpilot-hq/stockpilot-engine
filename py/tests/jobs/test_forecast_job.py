@@ -56,7 +56,7 @@ def test_the_rank_is_the_same_on_every_run_over_the_recordings(built):
 def test_the_recorded_day_s_ranking_is_pinned_and_a_stock_with_an_uncorrected_split_is_ranked_on_adjusted_prices(built):
     _, body, _ = built
     symbols = [t["symbol"] for t in body["top"]]
-    assert symbols[:3] == ["HAL", "KOTAKBANK", "INDHOTEL"] and symbols[-1] == "INFY" and body["ranked"] == 30
+    assert symbols[:3] == ["KOTAKBANK", "HAL", "INDHOTEL"] and symbols[-1] == "INFY" and body["ranked"] == 30
     assert "KOTAKBANK" in symbols  # its 14 Jan 2026 5:1 split is in the exchange's file with an uncorrected previous close
 
 

@@ -1,9 +1,10 @@
 """The rank Families (ADR 0016) and the numbers they read, on a panel of adjusted closes with the Nifty 50, the NSE sector indices and the
 institutional flows beside it. Pure numpy over numbers: the Job gives it the panel, `backtest` replays it over the past.
 
-Six Families, each graded from docs/research/signals.md. Every Family is judged by the past-data test (`backtest`); one that fails ranks in
-the shadow rank only.
-- momentum (A): the rise from a year and from six months ago to a month ago.
+Six Families, each graded from docs/research/signals.md. Each is judged by the pass rule (`pass_rule`, run by `python -m stockpilot.forecast.retest`);
+`counts` holds its decision, and one that failed ranks in the shadow rank only, its scores kept. Decided on 15 Dec 2026 over Real local history, 2010 to 2026:
+momentum and sector_leader count; low_volatility, near_high, sector_tide and market_mood do not.
+- momentum (A): the rise from a year and from six months ago to a month ago, each divided by the volatility of the days it spans (NSE's recipe), blended 50/50.
 - low_volatility (B): a quiet stock beats a loud one; low volatility and low beta.
 - near_high (B): nearness to the 52-week high (George and Hwang 2004).
 - sector_leader (B): the stock's 3-month rise against its own sector index, ranked inside its sector.
@@ -25,13 +26,18 @@ BETA_DAYS, RS_SHORT, RS_LONG, FLOW_DAYS, MIN_FLOW_DAYS = 125, 63, 126, 20, 10
 BENCHMARK = "Nifty 50"
 
 FAMILIES = (
-    Family("momentum", (Method("rise_12_1", lambda i: i["mom12"]), Method("rise_6_1", lambda i: i["mom6"])), grade="A"),
-    Family("low_volatility", (Method("quiet", lambda i: -i["vol"]), Method("low_beta", lambda i: -i["beta"])), grade="B"),
-    Family("near_high", (Method("near_high", lambda i: i["near"]),), grade="B"),
+    Family("momentum", (Method("rise_12_1_per_volatility", lambda i: _per(i["mom12"], i["vol12"])), Method("rise_6_1_per_volatility", lambda i: _per(i["mom6"], i["vol6"]))), grade="A"),
+    Family("low_volatility", (Method("quiet", lambda i: -i["vol"]), Method("low_beta", lambda i: -i["beta"])), grade="B", counts=False),
+    Family("near_high", (Method("near_high", lambda i: i["near"]),), grade="B", counts=False),
     Family("sector_leader", (Method("lead_3m_in_sector", lambda i: i["lead3"]),), grade="B"),
-    Family("sector_tide", (Method("tide_6m", lambda i: i["tide6"], across=True),), grade="B"),
-    Family("market_mood", (Method("mood_beta", lambda i: i["mood"] * (_pct(i["beta"]) - 0.5), across=True),), grade="B"),
+    Family("sector_tide", (Method("tide_6m", lambda i: i["tide6"], across=True),), grade="B", counts=False),
+    Family("market_mood", (Method("mood_beta", lambda i: i["mood"] * (_pct(i["beta"]) - 0.5), across=True),), grade="B", counts=False),
 )
+
+
+def _per(rise: np.ndarray, vol: np.ndarray) -> np.ndarray:
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(vol > 0, rise / vol, np.nan)
 
 
 def _pct(x: np.ndarray) -> np.ndarray:

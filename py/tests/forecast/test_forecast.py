@@ -1,5 +1,5 @@
 """The Forecast (GLOSSARY): the universe on a date and the model tables in, one row per stock out. Seams: `forecast_of(model)` over a model whose tables
-are plain row lists, `counting_of` (past-data results in, the Factor families that count out) and `fit_calibration` (out-of-sample pairs in, the
+are plain row lists, `counting_of` (the registry in, the Factor families that count out) and `fit_calibration` (out-of-sample pairs in, the
 chance map out). No network, no real data, never the made-up seed."""
 from datetime import date, timedelta
 
@@ -7,8 +7,8 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
+from stockpilot.forecast.framework import Family
 from stockpilot.forecast import MIN_PAIRS, Calibration, counting_of, fit_calibration, forecast_of
-from stockpilot.forecast.family_test import Result
 
 
 class MemoryModel:
@@ -54,10 +54,6 @@ DRIFTS = [0.0005 * (s - 6) for s in range(12)]
 ALL = ("momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood")
 
 
-def result(name, status):
-    return Result(name, "B", status, 30, 0.05, 0.6, 0.02, 3.0)
-
-
 def test_every_liquid_stock_has_one_score_and_a_thin_one_has_none():
     rows = forecast_of(market(DRIFTS, turnover={3: 1e5}), counting=ALL)
     assert len(rows) == 12 and len({r.isin for r in rows}) == 12  # one row per stock
@@ -87,9 +83,9 @@ def test_a_family_with_no_passed_test_does_not_count():
     assert len(rows) == 12 and all(r.score is None and r.verdict == "No view yet" for r in rows)
 
 
-def test_only_a_passed_family_counts():
-    got = counting_of([result("momentum", "passed"), result("near_high", "failed"), result("low_volatility", "untested")])
-    assert got == ("momentum",)
+def test_only_the_families_the_pass_rule_kept_count():
+    assert counting_of() == ("momentum", "sector_leader")  # the Replay's decision of 15 Dec 2026 (spec #641, ticket #681)
+    assert counting_of([Family("a", (), counts=False), Family("b", ())]) == ("b",)
 
 
 # -- the chance

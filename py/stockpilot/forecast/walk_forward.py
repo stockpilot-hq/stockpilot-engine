@@ -5,8 +5,8 @@
     wf.reliability(first_year)                      # the out-of-sample reliability table
 
 For a test year, `fit` sees only the days up to `train_end` (the purge and the embargo before the year):
-- the Factor families that count are those whose past-data test passed on those days (`counting_of`), the test run on total returns with delisted names
-  booked to their last price, so a family is judged on the stocks that were there, not the ones still trading;
+- the Factor families that count are the registry's (`counting_of`): the Replay's pass rule decided them (`pass_rule`); each family's past-data result on those days
+  (total returns, delisted names booked to their last price) is kept beside them as a published fact;
 - the calibration is fitted on the percentile and outcome of every earlier year's replayed days, each scored by what was known at its own year's
   `train_end` and kept only when its outcome was known by this year's: so the chance told for a year was never fitted on it.
 The days a family test and a year's pairs read are scored once and kept (`_scores`): a family's score does not depend on which families count.
@@ -103,7 +103,7 @@ class WalkForward:
             for i, f in enumerate(FAMILIES):
                 got = [d[i] for d in tested if d[i] is not None]
                 results.append(backtest.result_of(f, [g[0] for g in got], [g[1] for g in got]))
-            self._counting[train_end] = counting_of(results)
+            self._counting[train_end] = counting_of()
             self._results[train_end] = results
         return self._counting[train_end]
 

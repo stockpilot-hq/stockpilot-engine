@@ -54,9 +54,9 @@ def _round(x: float | None, dp: int = 2) -> float | None:
     return None if x is None or not np.isfinite(x) else round(float(x), dp)
 
 
-def _family(r) -> dict:
-    """A Factor family's past-data result as published: whether it counts, and the figures behind it (the IC and t as is, the spread in percent)."""
-    return {"name": r.name, "grade": r.grade, "status": r.status, "counted": r.status == "passed", "months": r.months, "ic": _round(r.ic, 3),
+def _family(r, counting) -> dict:
+    """A Factor family's past-data result as published: whether it counts (the fit's), and the figures behind it (the IC and t as is, the spread in percent)."""
+    return {"name": r.name, "grade": r.grade, "status": r.status, "counted": r.name in counting, "months": r.months, "ic": _round(r.ic, 3),
             "hit": _round(r.hit, 2), "spread": _round(None if r.spread is None else r.spread * 100, 1), "t": _round(r.t_stat, 1)}
 
 
@@ -102,7 +102,7 @@ def ranking_of(model) -> dict:
     with its figures."""
     day, seen = forecast_day(model)
     fit = seen["fit"]
-    families = [_family(r) for r in fit.families] if fit else []
+    families = [_family(r, fit.counting) for r in fit.families] if fit else []
     nothing = {"families": families, "sector_strength": {"dates": [], "series": []}, "stocks": []}
     if not day.rows:
         return {"as_of": None, "universe": 0, **nothing}

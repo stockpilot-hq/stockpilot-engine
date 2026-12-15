@@ -85,6 +85,25 @@ def test_a_day_s_inputs_do_not_see_the_days_after_it():
         assert np.array_equal(before[k], after[k], equal_nan=True), k
 
 
+def test_momentum_is_each_rise_divided_by_the_volatility_of_the_days_it_spans_and_a_quiet_riser_beats_a_loud_one():
+    p = planted_panel(n=3, months=0)
+    t = len(p.dates) - 1
+    days = np.arange(t + 1)
+    zigzag = lambda amp: np.where(days % 2, amp, -amp)  # noqa: E731
+    base = 0.0015 * days  # the same drift for every stock, so the same 12-1 and 6-1 rise before volatility
+    p.close[:, 0] = 100 * np.exp(base + zigzag(0.002))  # steady riser
+    p.close[:, 1] = 100 * np.exp(base + zigzag(0.03))  # the same rise, loud
+    p.close[:, 2] = 100 * np.exp(0.0004 * days + zigzag(0.002))  # quiet but a small rise
+    inputs = families.inputs_for(context(p), t)
+    assert min(inputs["mom12"][:2]) > 0.3 and inputs["vol12"][1] > 5 * inputs["vol12"][0]  # both rose alike
+    c = p.close[t - 252 : t - 20, 0]
+    r = c[1:] / c[:-1] - 1  # the 12-1 rise spans the closes from a year to a month ago
+    assert inputs["vol12"][0] == pytest.approx(np.std(r, ddof=1))
+    momentum = next(f for f in families.FAMILIES if f.name == "momentum")
+    got = framework.family_score(momentum, inputs, [""] * 3, min_size=1)
+    assert got[0] > got[1] and got[0] > got[2]  # raw momentum would rank the loud stock level with the quiet one
+
+
 def test_beta_is_the_stock_s_move_for_a_move_of_the_market():
     p = planted_panel(n=3, months=0)
     t = len(p.dates) - 1

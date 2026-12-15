@@ -24,6 +24,7 @@ class Family:
     name: str
     methods: tuple[Method, ...]
     grade: str = "A"  # the evidence grade of ADR 0016 (docs/research/signals.md): "A" replicated, "B" published and plausible; "" none
+    counts: bool = True  # the Replay's pass-rule decision (`pass_rule`): False sends the Family to the shadow rank, its scores kept
 
 
 def rank_across(x: np.ndarray) -> np.ndarray:

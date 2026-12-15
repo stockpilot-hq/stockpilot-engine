@@ -343,11 +343,11 @@ The merge rule of the prices Job (ADR 0024): NSE's row wins for a stock and day 
 _Avoid_: fallback price, second source
 
 **Factor family**:
-A group of related methods that turns stocks and a date into a score per stock, plus the facts behind it, reading only what was known on that date. Each score is a percentile inside the stock's own sector; the **Forecast** is their equal-weighted mean over the families that count. A family counts only after its past-data test passed (the **Replay**); an untested or failing one goes to the **Shadow rank** with its scores kept. Today's six (momentum, low volatility, near high, sector leader, sector tide, market mood) are in `py/stockpilot/forecast/families.py`.
+A group of related methods that turns stocks and a date into a score per stock, plus the facts behind it, reading only what was known on that date. Each score is a percentile inside the stock's own sector; the **Forecast** is their equal-weighted mean over the families that count. A family counts only after it passed the pass rule (`py/stockpilot/forecast/pass_rule.py`, run over the **Replay**): adding it raises the top 25's mean 3-month excess return over the TRI and that excess is positive in at least half the test years; otherwise it goes to the **Shadow rank** with its scores kept. Today's six (momentum, which is each of the 12-1 and 6-1 returns divided by volatility, low volatility, near high, sector leader, sector tide, market mood) are in `py/stockpilot/forecast/families.py`, each with its decision in `Family.counts`.
 _Avoid_: family, factor group, bucket
 
 **Shadow rank**:
-A rank from methods that lack evidence grade. Run and scored, never counted in the real rank (ADR 0016).
+A rank from the **Factor families** that do not count: ones that failed the pass rule, or are shadow-only. Run and scored, their scores kept, never counted in the **Forecast** (ADR 0016); a family can be re-tested and move back.
 _Avoid_: experimental rank
 
 **Red flag**:

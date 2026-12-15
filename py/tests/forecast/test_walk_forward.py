@@ -52,5 +52,4 @@ def test_a_stock_under_the_floor_is_not_scored_and_a_year_with_no_past_test_has_
     cfg = Config(inner.name, lambda view, end: (lambda day, s=inner.fit(view, end): seen.append(s(day)) or seen[-1]))
     replay(market(lambda i: (i - 20) * 0.0004, thin=(39,)), cfg, first_year=2025, top=5, floor=1e7)
     assert seen and all(np.isnan(s[39]) for s in seen)  # the thin stock (the top by drift) never gets a score
-    early = replay(market(lambda i: (i - 20) * 0.0004), WalkForward({}, floor=1e7).config(), first_year=2022, top=5, floor=1e7)
-    assert 2022 not in early.years and 2023 not in early.years  # too little past to test any family: none counts, nothing is scored (never a guess)
+

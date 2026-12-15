@@ -4,8 +4,8 @@
     WalkForward(levels).config()                                     # the same method as a Replay configuration (`walk_forward`)
 
 The Factor families (`families`) each give a stock a
-percentile inside its own sector, and the score is the mean over the families that count. A family counts only after the Replay's past-data test passed
-(`counting_of`, kept in the `Fit`): an untested one does not. The score's percentile among the day's scored stocks becomes a chance through a ten-bin `Calibration`
+percentile inside its own sector, and the score is the mean over the families that count. A family counts only after it passed the Replay's pass rule
+(`counting_of`, kept in the `Fit`): a failing or untested one does not. The score's percentile among the day's scored stocks becomes a chance through a ten-bin `Calibration`
 fitted only on out-of-sample predictions, and the verdict word comes from that chance by `analysis.calls`' lines. Below the liquidity floor a stock
 has no score, no chance and no view. Pure numpy over the model tables, no source, no clock.
 """
@@ -19,7 +19,7 @@ import numpy as np
 from stockpilot.analysis import calls, method
 from . import family_test as backtest
 from .families import FAMILIES, Context, build_context, family_scores, inputs_for
-from .framework import vote
+from .framework import Family, vote
 from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, panel_of, stocks_by_isin
 
 BINS = 10  # tenths of the score's percentile: the calibration's bins and the published reliability table's
@@ -64,9 +64,9 @@ class Row:
     facts: dict[str, float | None]
 
 
-def counting_of(results: Sequence[backtest.Result]) -> tuple[str, ...]:
-    """The Factor families that count: only those whose past-data test passed. Failed and untested ones go to the shadow rank."""
-    return tuple(r.name for r in results if r.status == "passed")
+def counting_of(families: Sequence[Family] = FAMILIES) -> tuple[str, ...]:
+    """The Factor families that count: those the Replay's pass rule kept (`Family.counts`). The rest go to the shadow rank."""
+    return tuple(f.name for f in families if f.counts)
 
 
 def _isotonic(hit: np.ndarray, weight: np.ndarray) -> np.ndarray:
@@ -93,12 +93,12 @@ def fit_calibration(pct: np.ndarray, hit: np.ndarray) -> Calibration | None:
     return Calibration(tuple(float(x) for x in _isotonic(share, np.maximum(n, 1))), tuple(int(x) for x in n))
 
 
-def day_scores(ctx: Context, t: int, sector: list[str]) -> tuple[dict[str, np.ndarray] | None, dict[str, np.ndarray]]:
+def day_scores(ctx: Context, t: int, sector: list[str], families: Sequence[Family] = FAMILIES) -> tuple[dict[str, np.ndarray] | None, dict[str, np.ndarray]]:
     """Every Factor family's score for every stock on day `t` (NaN below the floor), and the numbers they read; None for the numbers before a year of closes."""
     inputs = inputs_for(ctx, t)
     if inputs is None:
-        return None, {f.name: np.full(len(ctx.panel.symbols), np.nan) for f in FAMILIES}
-    return inputs, {f.name: s for f, s in zip(FAMILIES, family_scores(inputs, sector, FAMILIES))}
+        return None, {f.name: np.full(len(ctx.panel.symbols), np.nan) for f in families}
+    return inputs, {f.name: s for f, s in zip(families, family_scores(inputs, sector, families))}
 
 
 def combine(scores: dict[str, np.ndarray], counting: Sequence[str], size: int) -> np.ndarray:

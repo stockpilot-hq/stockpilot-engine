@@ -53,7 +53,7 @@ def test_ranks_run_from_one_best_first_and_a_tie_goes_to_the_earlier_symbol():
 def test_a_stock_under_the_liquidity_floor_or_without_history_is_not_ranked():
     n = 7
     inputs = {"mom12": np.arange(n, dtype=float), "mom6": np.arange(n, dtype=float), "near": np.arange(n, dtype=float),
-              "liq": np.array([2e7, 2e7, 9_999_999.0, 1e7, 2e7, nan, 2e7])}
+              "vol12": np.ones(n), "vol6": np.ones(n), "liq": np.array([2e7, 2e7, 9_999_999.0, 1e7, 2e7, nan, 2e7])}
     inputs["mom12"][4] = nan
     scored = families.score_stocks(inputs, [""] * n, families.FAMILIES[:1])  # the momentum Family
     assert np.isnan(scored[[2, 4, 5]]).all() and np.isfinite(scored[[0, 1, 3, 6]]).all()  # exactly one crore passes
