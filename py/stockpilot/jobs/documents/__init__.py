@@ -82,8 +82,10 @@ def process(door, upload_id: str, pan: str, today: date | None = None) -> dict:
 
 
 def run(ctx) -> str:
-    """The Job: the subject is the upload id (the Worker sends it when the last piece arrives). Counts only, never a name."""
-    status = process(ctx.client.door, ctx.subject, os.environ.get("OWNER_PAN", ""))
+    """The Job: the subject is the upload id (the Worker sends it when the last piece arrives). Counts only, never a name. The read and the stores are
+    one commit: a Job past its time box starts none, and one begun is finished."""
+    with ctx.commit():
+        status = process(ctx.client.door, ctx.subject, os.environ.get("OWNER_PAN", ""))
     if status["state"] != "done":
         raise RuntimeError(f"documents: {status['state']} ({status['message']})")
     counts = status["counts"]

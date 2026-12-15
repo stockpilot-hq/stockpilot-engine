@@ -25,6 +25,4 @@ class FakeRuntimeWorker:
         if route == "/api/model/answer":
             self.cache[str((data["kind"], data["model"], data["brief_hash"]))] = data["answer"]
             return 200, {"ok": True}
-        if route == "/api/heartbeat":
-            return 400, {"error": "unknown part"}
         return 404, {"error": "no route"}

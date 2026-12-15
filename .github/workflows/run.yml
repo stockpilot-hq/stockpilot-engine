@@ -20,7 +20,7 @@ on:
         description: A Job's subject (Analyse - the stock's symbol; Documents - the upload id)
         default: ""
       day:
-        description: A runtime Job's day, YYYY-MM-DD (empty = today, IST)
+        description: An on-demand Job's day, YYYY-MM-DD (empty = today, IST)
         default: ""
       from:
         description: First day, YYYY-MM-DD (empty = the day after each source's watermark)

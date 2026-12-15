@@ -166,3 +166,33 @@ def test_the_browser_identity_exists_once():
     hits = [p.name for p in root.rglob("*.py") if re.search(r"Mozilla/5\.0", p.read_text())]
     assert hits == ["client.py"]
     assert BROWSER_AGENT.startswith("Mozilla/5.0")
+
+
+def test_any_2xx_is_an_answer_and_a_201_or_204_is_not_retried():
+    src = FakeSource({URL: [Response(201, b"made")], URL + "2": [Response(204, b"")]})
+    c, sleeps = make(src)
+    assert c.call(URL, "POST", b"{}").status == 201 and c.call(URL + "2", "DELETE").status == 204
+    assert sleeps == [] and len(src.calls) == 2
+
+
+def test_a_refusal_carries_the_last_answer_so_a_caller_can_read_its_body_and_status():
+    src = FakeSource({URL: [Response(503, b"down")]})
+    c, _ = make(src, Policy(retries=2, backoff=1.0, breaker=50))
+    with pytest.raises(Refused) as e:
+        c.get(URL)
+    assert e.value.response.status == 503 and e.value.response.body == b"down"
+    src = FakeSource({URL: [Response(404, b"nothing here")]})
+    c, _ = make(src)
+    with pytest.raises(Missing) as m:
+        c.get(URL)
+    assert m.value.response.body == b"nothing here"
+
+
+def test_a_final_status_is_an_answer_asked_once_and_leaves_the_breaker_alone():
+    src = FakeSource({URL: [Response(422, b"duplicate")]})
+    c, sleeps = make(src, Policy(retries=4, backoff=1.0, breaker=2, final=(422,)))
+    for _ in range(3):
+        with pytest.raises(Refused, match="HTTP 422") as e:
+            c.get(URL)
+        assert e.value.response.body == b"duplicate"
+    assert sleeps == [] and len(src.calls) == 3

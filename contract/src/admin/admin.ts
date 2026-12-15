@@ -22,6 +22,55 @@ export const AdminJob = z.object({
   requested_at: z.string().nullable(),
 });
 export type AdminJob = z.infer<typeof AdminJob>;
+/** The outside sources a Job reads (ADR 0030). The health table holds one row per source per run. */
+export const SOURCES = [
+  "nse_archives",
+  "bse",
+  "nse_api",
+  "yahoo",
+  "news_feeds",
+  "amfi",
+  "raw_store",
+] as const;
+export type SourceName = (typeof SOURCES)[number];
+
+/** What a run sends for each source it used: counts of its asks, and what Changed (the adapter's own words) if it did. */
+export const SourceRowIn = z.object({
+  source: z.enum(SOURCES),
+  asked: z.number().int().min(0),
+  answered: z.number().int().min(0),
+  absent: z.number().int().min(0),
+  refused: z.number().int().min(0),
+  changed: z.string().max(500).nullable().default(null),
+  /** A Job that reads this source ran below its coverage threshold in this run. */
+  short: z.boolean().default(false),
+  /** The open issue about this source (set by the weekly live check); a later row without one keeps it while the source stays Changed. */
+  issue: z.number().int().positive().optional(),
+});
+export type SourceRowIn = z.infer<typeof SourceRowIn>;
+export const SourceRows = z.object({ rows: z.array(SourceRowIn).max(20) });
+
+/** One source as Admin shows it: its colour, when it last answered properly, today's coverage, refusals by day, and what Changed. */
+export const AdminSource = z.object({
+  source: z.enum(SOURCES),
+  /** Plain name, for the row's title. */
+  label: z.string(),
+  /** `unknown`: no run has reported this source yet. */
+  colour: z.enum(["green", "amber", "red", "unknown"]),
+  /** One plain sentence on why it has this colour. */
+  text: z.string(),
+  /** IST time of the last run that got a good answer, or null. */
+  last_good: z.string().nullable(),
+  /** Today's asks: how many, and the share answered (Absent counts as answered); `share` is null when nothing was asked today. */
+  today: z.object({ asked: z.number(), answered: z.number(), share: z.number().nullable() }),
+  /** The last 7 IST days, oldest first, with the asks the source refused that day. */
+  refusals: z.array(z.object({ day: z.string(), refused: z.number() })),
+  /** The last time the source answered in a shape the adapter does not know, and what differed. */
+  changed: z.object({ at: z.string(), what: z.string() }).nullable(),
+  /** The open issue about it (a red row links to it), or null. */
+  issue: z.number().nullable(),
+});
+export type AdminSource = z.infer<typeof AdminSource>;
 export const AdminProblem = z.object({
   id: z.string(),
   at: IstTime,
@@ -47,6 +96,8 @@ export const AdminOverview = z.object({
   at: IstTime,
   needs_you: z.array(AdminNeed),
   jobs: z.array(AdminJob),
+  /** One row per outside source, in `SOURCES` order. */
+  sources: z.array(AdminSource).default([]),
   problems: z.array(AdminProblem),
   usage: z.array(AdminUsage),
   keys: z.array(AdminKey).default([]),

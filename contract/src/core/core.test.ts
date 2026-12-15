@@ -14,10 +14,8 @@ describe("core contract", () => {
     expect(Object.keys(INGEST_TABLES)).toEqual(["document_trades"]);
   });
   it("lists the door routes", () => {
-    expect(Object.keys(routes)).toEqual(
-      expect.arrayContaining(["ingest_write", "heartbeat_write"]),
-    );
-    for (const gone of ["job_begin", "job_end", "market_status"])
+    expect(Object.keys(routes)).toEqual(expect.arrayContaining(["ingest_write"]));
+    for (const gone of ["job_begin", "job_end", "market_status", "heartbeat_write"])
       expect(Object.keys(routes)).not.toContain(gone);
   });
 });

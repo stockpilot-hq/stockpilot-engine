@@ -43,6 +43,7 @@ class Swept:
     arrived: dict = field(default_factory=dict)
     missing: list = field(default_factory=list)
     stopped: str | None = None
+    refused: str | None = None  # the last refusal a skipped address got, so a sweep that got nothing can say why
 
 
 @dataclass(frozen=True)
@@ -60,11 +61,19 @@ class ReplayMiss(Exception):
 
 
 class Missing(Exception):
-    """The source has no such file (404). A gap, not a failure."""
+    """The source has no such file (404). A gap, not a failure. `response` is the answer that said so (None for a 200 read as absent)."""
+
+    def __init__(self, reason: str, response: "Response | None" = None):
+        super().__init__(reason)
+        self.response = response
 
 
 class Refused(Exception):
-    """The source refused after every retry; another runner may still get it."""
+    """The source refused after every retry; another runner may still get it. `response` is the last answer (None if none came)."""
+
+    def __init__(self, reason: str, response: "Response | None" = None):
+        super().__init__(reason)
+        self.response = response
 
 
 def _headers(h) -> dict:
@@ -207,19 +216,35 @@ def replay_transport(root: str | Path) -> Transport:
     return answer
 
 
+def store_answer(root: str | Path, url: str, res: Response) -> str:
+    """Save one answer in the replay layout (this year's bundle for its source) and answer the source's host. An earlier answer to the same
+    request is replaced, so a bundle holds one answer a request."""
+    host, name = _member(url)
+    bundle = Path(root) / host / f"{datetime.now(timezone.utc).year}.zip"
+    bundle.parent.mkdir(parents=True, exist_ok=True)
+    stale = []
+    if bundle.exists():
+        with zipfile.ZipFile(bundle) as z:
+            stale = [m for m in z.namelist() if m.rpartition(".")[0] == name]
+    if stale:  # rewrite the bundle without the old answer: a zip cannot drop a member in place
+        with zipfile.ZipFile(bundle) as z:
+            kept = [(m, z.read(m)) for m in z.namelist() if m not in stale]
+        with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
+            for m, body in kept:
+                z.writestr(m, body)
+    with zipfile.ZipFile(bundle, "a", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"{name}.{res.status}", res.body)
+    return host
+
+
 def record_into(root: str | Path, inner: Transport) -> Transport:
     """Wrap a transport so each answer is saved in the replay layout: appended to this year's bundle for its source."""
-    root = Path(root)
     lock = threading.Lock()
 
     def answer(req: Request) -> Response:
         res = inner(req)
-        host, name = _member(req.url)
-        bundle = root / host / f"{datetime.now(timezone.utc).year}.zip"
         with lock:
-            bundle.parent.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(bundle, "a", zipfile.ZIP_DEFLATED) as z:
-                z.writestr(f"{name}.{res.status}", res.body)
+            store_answer(root, req.url, res)
         return res
 
     return answer
@@ -248,8 +273,9 @@ class Client:
     stops the source. Thread-safe: the fan-out pool shares it."""
 
     def __init__(self, transport: Transport, policy: Policy, runner: str, sleep: Callable[[float], None] = time.sleep, signin=None,
-                 source: str = "", rng: Callable[[], float] = random.random):
+                 source: str = "", rng: Callable[[], float] = random.random, clock: Callable[[], float] | None = None):
         self.transport, self.policy, self.runner, self.sleep, self.signin = transport, policy, runner, sleep, signin
+        self.clock = clock or time.monotonic  # the pacing's own time: a test hands a fake one that `sleep` moves, so a run's paced time is counted, not waited for
         self.source, self.rng = source, rng
         self._lock = threading.Lock()
         self._session_lock = threading.Lock()
@@ -262,7 +288,7 @@ class Client:
         if self.policy.min_interval <= 0:
             return
         with self._lock:
-            now = time.monotonic()
+            now = self.clock()
             wait = max(0.0, self._next - now)
             self._next = max(now, self._next) + self.policy.min_interval
         if wait > 0:
@@ -289,16 +315,17 @@ class Client:
     def sweep(self, urls) -> Swept:
         """Ask for each address in turn. A file the source lacks is noted and passed; a refusal is skipped; a slow-down (or an open circuit)
         stops the sweep, and what arrived stays."""
-        arrived, missing = {}, []
+        arrived, missing, refused = {}, [], None
         for url in urls:
             try:
                 arrived[url] = self.get(url)
             except Missing:
                 missing.append(url)
             except Refused as e:
+                refused = str(e)
                 if self._failures >= self.policy.breaker:
-                    return Swept(arrived, missing, str(e))
-        return Swept(arrived, missing)
+                    return Swept(arrived, missing, str(e), refused)
+        return Swept(arrived, missing, None, refused)
 
     def get(self, url: str, validators: dict | None = None) -> Response:
         """The 200 or 304 answer. Raises Missing (404) or Refused; ReplayMiss passes straight through."""
@@ -311,7 +338,7 @@ class Client:
         return self.call(url, headers=headers)
 
     def call(self, url: str, method: str = "GET", body: bytes | None = None, headers: dict | None = None) -> Response:
-        """The 200 or 304 answer to any request. Raises Missing (404) or Refused; ReplayMiss passes straight through."""
+        """The 2xx or 304 answer to any request. Raises Missing (404) or Refused; ReplayMiss passes straight through."""
         headers = {**self.policy.headers, **(headers or {})}
         reason = self._last
         renewed = False
@@ -337,21 +364,23 @@ class Client:
                 reason = f"HTTP {res.status}: the source said slow down; stopped"
                 with self._lock:
                     self._failures, self._last = self.policy.breaker, reason
-                raise Refused(reason)
+                raise Refused(reason, res)
+            if res.status in self.policy.final:  # an answer, not a failure: asked once, and the breaker is left alone
+                raise Refused(f"HTTP {res.status}", res)
             if res.status == 401 and self.signin:
                 if renewed:
-                    raise Refused("HTTP 401 after signing in again")
+                    raise Refused("HTTP 401 after signing in again", res)
                 renewed = True
                 self._session = None  # the crumb went stale: sign in again, once, and go on at once
                 continue
             if res.status == 404:
-                raise Missing("404 no file")
+                raise Missing("404 no file", res)
             if res.status == 200 and self.policy.absent:
                 gone = self.policy.absent(res)
                 if gone:
                     raise Missing(gone)
             bad = None
-            if res.status in (200, 304):
+            if 200 <= res.status < 300 or res.status == 304:
                 bad = self.policy.reject(res) if (self.policy.reject and res.status == 200) else None
             else:
                 bad = f"HTTP {res.status}"
@@ -365,4 +394,4 @@ class Client:
                 self._last = reason
             if attempt + 1 < self.policy.retries:
                 self.sleep(self._backoff(attempt, res))
-        raise Refused(reason)
+        raise Refused(reason, res)

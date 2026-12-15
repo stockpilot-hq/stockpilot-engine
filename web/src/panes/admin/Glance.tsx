@@ -4,6 +4,7 @@ import { useT, v } from "../../words";
 import { Jobs } from "./Jobs";
 import { Limits } from "./Limits";
 import { Screens } from "./Screens";
+import { Sources } from "./Sources";
 
 function Needs({ d }: { d: AdminOverview }) {
   const t = useT();
@@ -112,6 +113,7 @@ export function Glance({
     <div className="ad-glance">
       <Needs d={d} />
       <Jobs jobs={d.jobs} again={again} />
+      <Sources sources={d.sources} />
       <Limits limits={limits} />
       <Keys d={d} />
       <MorningEmail />

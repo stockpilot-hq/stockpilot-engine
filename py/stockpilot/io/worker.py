@@ -1,16 +1,14 @@
-"""Signed calls to the Worker from a Job: its health report, the screen store and the model gate.
+"""Signed calls to the Worker from a Job (the only module besides `Door` that sends to it): its health report, the screen store and the model gate.
 
 `Door` (stockpilot.io) owns the key and the transport; this client reuses both, so tests talk to a fake
 Worker and never the network. Answers come back as (status, body): a 409 (duplicate) or a 429 (cap
 reached) is an answer a Job acts on, not an error.
 """
 import contextlib
-import hashlib
-import hmac
 import json
 from dataclasses import dataclass
 
-from stockpilot.io import Door
+from .door import Door
 
 DETAIL_MAX = 2000  # what the Worker accepts in a Job health detail (jobhealth.ts DETAIL_MAX): many misses are all named
 
@@ -21,8 +19,7 @@ class JobClient:
 
     def post(self, path: str, payload: dict | None = None, method: str = "POST") -> tuple[int, dict]:
         body = json.dumps(payload).encode() if payload is not None else None
-        sig = hmac.new(self.door.key.encode(), body or b"", hashlib.sha256).hexdigest()
-        headers = {"content-type": "application/json", "x-signature": sig}
+        headers = {"content-type": "application/json", "x-signature": self.door.sign(body)}
         status, data = self.door.transport(method, self.door.base_url + path, headers, body)
         return status, data if isinstance(data, dict) else {}
 
@@ -40,6 +37,12 @@ class JobClient:
             body["detail"] = detail[:DETAIL_MAX]
         with contextlib.suppress(Exception):
             self.post("/api/health/job", body)
+
+    def report_sources(self, rows: list[dict]) -> None:
+        """One call a run with every source's outcome counts (ADR 0030): the Worker stores one health row per source, in the database (no KV write).
+        Best effort, like `report`."""
+        with contextlib.suppress(Exception):
+            self.post("/api/health/sources", {"rows": rows})
 
     def put_screen(self, key: str, body: str) -> bool:
         """One write to the screen store (ADR 0020): a screen, an overlay or the run pointer (keys: contract/src/keys), whose body is JSON text.

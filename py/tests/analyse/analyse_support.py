@@ -1,12 +1,9 @@
 """Shared stand-ins for the Analyse tests and checks: made-up public inputs, a model answer, a Worker with the Analyse routes."""
 import json
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
-from fake_runtime_worker import KEY, FakeRuntimeWorker  # noqa: E402
+from fake_runtime_worker import KEY, FakeRuntimeWorker
 
-from stockpilot.io import Door  # noqa: E402
+from stockpilot.io import Door
 
 DAY = "2026-11-28"
 
@@ -51,6 +48,19 @@ class AnalyseWorker(FakeRuntimeWorker):
 
 def door(worker):
     return Door("https://x.invalid", KEY, worker.transport)
+
+
+def run_analyse(worker, subject="abc"):
+    """Run the Analyse Job on the platform runner against a fake Worker; returns its report."""
+    import tempfile
+
+    from stockpilot.jobs import analyse
+    from stockpilot.platform import Job, run
+    from stockpilot.platform.releases import DirReleases
+
+    with tempfile.TemporaryDirectory() as tmp:
+        [rep] = run([Job.from_module("analyse", analyse)], releases=DirReleases(tmp), env={}, door=door(worker), subject=subject, end=DAY)
+    return rep
 
 
 def answer_for(brief, call=None, **over):

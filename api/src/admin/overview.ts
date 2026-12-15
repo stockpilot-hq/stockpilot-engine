@@ -8,6 +8,7 @@ import { TICKET_REPO } from "../feedback/feedback";
 import { tracker } from "../secrets/routes";
 import { adminJobs, requestJob } from "./jobs";
 import { limitsReader } from "./limits";
+import { adminSources } from "./sourcehealth";
 
 type Row = Record<string, string | number | null>;
 const all = async (ctx: Ctx, sql: string, ...args: unknown[]): Promise<Row[]> =>
@@ -33,6 +34,7 @@ export function adminRoutes(
   app.get("/api/admin", ctx.guard.person, async (c) => {
     const now = ctx.now();
     const jobs = await adminJobs(ctx);
+    const sources = await adminSources(ctx);
     const problems = (
       await all(
         ctx,
@@ -79,6 +81,7 @@ export function adminRoutes(
       at: istText(now),
       needs_you: needs,
       jobs,
+      sources,
       problems,
       usage,
       keys,

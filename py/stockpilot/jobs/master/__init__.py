@@ -3,55 +3,39 @@ Each row has a `kind` (stock, etf, fund; `index` is in the vocabulary, the list 
 is a fund-issuer ISIN (INF...) the exchange prices as an ordinary series: it is on no list file, so `prices_raw` says it exists.
 
 Sources: N8 EQUITY_L and SME_EQUITY_L, N9 Nifty Total Market list (industry), B1 BSE bhavcopy (the union of the last 30 days),
-F1 AMFI NAVAll. It also reads `prices_raw` as Arrow columns (older symbols, last traded day) and its own earlier `master` (a stock that left
+F1 AMFI NAVAll (the AMFI adapter). It also reads `prices_raw` as Arrow columns (older symbols, last traded day) and its own earlier `master` (a stock that left
 the lists stays, marked delisted). Beside the table it writes `master_mismatches` (the cross-check report) and the
 `search` screen's rows the search box reads. Not built from the sources: F3 (scheme master) and N3 `mcap` (see the ticket's report)."""
-import csv
-import io
-import re
-from datetime import date, datetime, timedelta
+from datetime import date
 
-from stockpilot.platform.aliases import span
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from stockpilot.platform.job import Extra, Item, Output, Policy, Section, Source, Window
-from stockpilot.platform.price_reader import BSE_SME_GROUPS, SME_SERIES, STOCK_SERIES, quotes_of, series_rank
+from stockpilot.platform.aliases import span
+from stockpilot.platform.job import Extra, Output, Section, Source
+from stockpilot.platform.price_reader import (
+    BSE_SME_GROUPS,
+    SME_SERIES,
+    STOCK_SERIES,
+    quotes_of,
+    series_rank,
+)
+from stockpilot.sources import amfi, bse, nse_archives
+from stockpilot.sources.outcome import Absent, rows_or_fail
 
 AFTER = ("prices_nse",)
 READS = ("master",)
 ARROW_READS = {"prices_raw": ("isin", "symbol", "series", "date", "close", "exchange")}  # the long table, as Arrow columns: ~25M rows never become Python dicts
 
-NSE = "https://nsearchives.nseindia.com"
-BSE_URL = "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{day:%Y%m%d}_F_0000.CSV"
-AMFI_URL = "https://portal.amfiindia.com/spages/NAVAll.txt"
-BSE_DAYS = 30
 PRICE_TOLERANCE = 0.01
 MIN_KEPT = 0.9  # a list that comes back under 90% of the stocks already listed fails the Job instead of replacing a good master
 
-_HTML = lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None
-ARCHIVE = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=_HTML)
-OTHER = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=_HTML)
-
-
-def _one(url):
-    return lambda window: [Item(url, window.end)]
-
-
-def _bse_days(window: Window):
-    end = date.fromisoformat(window.end)
-    for back in range(BSE_DAYS):
-        d = end - timedelta(days=back)
-        if d.weekday() < 5:
-            yield Item(BSE_URL.format(day=d), d.isoformat())
-
-
 SOURCES = [
-    Source("n8", _one(f"{NSE}/content/equities/EQUITY_L.csv"), ARCHIVE),
-    Source("n8sme", _one(f"{NSE}/emerge/corporates/content/SME_EQUITY_L.csv"), ARCHIVE),
-    Source("n9", _one(f"{NSE}/content/indices/ind_niftytotalmarket_list.csv"), ARCHIVE),
-    Source("b1", _bse_days, OTHER),
-    Source("f1", _one(AMFI_URL), OTHER),
+    Source("n8", nse_archives.equity_list_items, nse_archives.POLICY),
+    Source("n8sme", nse_archives.sme_list_items, nse_archives.POLICY),
+    Source("n9", nse_archives.industry_list_items, nse_archives.POLICY),
+    Source("b1", bse.master_items, bse.POLICY),
+    Source("f1", amfi.nav_items, amfi.POLICY),
 ]
 
 COLUMNS = {"isin": "string", "kind": "string", "board": "string", "name": "string", "nse_symbol": "string", "bse_code": "string", "bse_symbol": "string",
@@ -68,64 +52,37 @@ OUTPUT = Output(table="master", key=("isin",), columns=COLUMNS, invariants=(_uni
 MISMATCHES = Output(table="master_mismatches", key=("kind", "isin", "symbol"), columns=MISMATCH_COLUMNS, cumulative=False)
 
 
-def _csv(raw):
-    reader = csv.reader(io.StringIO(raw.body.decode("utf-8-sig")))
-    header = [h.strip() for h in next(reader)]
-    return [{h: (v or "").strip() for h, v in zip(header, row)} for row in reader if row]
-
-
-def _day(text):
-    for fmt in ("%d-%b-%Y", "%d-%b-%y"):
-        try:
-            return datetime.strptime(text.title(), fmt).date()  # noqa: DTZ007
-        except ValueError:
-            continue
-    return None
-
-
 def _nse_lists(raw):
     out = {}
-    for src, name_col, isin_col, listed_col, board in (("n8", "NAME OF COMPANY", "ISIN NUMBER", "DATE OF LISTING", "main"), ("n8sme", "NAME_OF_COMPANY", "ISIN_NUMBER", "DATE_OF_LISTING", "sme")):
+    for src, parse in (("n8", nse_archives.equity_list_rows), ("n8sme", nse_archives.sme_list_rows)):
         for f in raw.get(src, []):
-            for r in _csv(f):
-                out[r["SYMBOL"]] = {"symbol": r["SYMBOL"], "name": r[name_col], "isin": r[isin_col], "series": r.get("SERIES", ""), "listed_on": _day(r[listed_col]), "board": board}
+            for r in rows_or_fail("NSE archives master list", parse(f.body)):
+                out[r["symbol"]] = r
     return out
 
 
 def _industry(raw):
-    return {r["ISIN Code"]: r["Industry"] for f in raw.get("n9", []) for r in _csv(f) if r.get("ISIN Code")}
+    out = {}
+    for f in raw.get("n9", []):
+        out.update(rows_or_fail("NSE archives industry list", nse_archives.industry_list_rows(f.body)))
+    return out
 
 
 def _bse(raw):
     """ISIN -> the BSE row of the latest day it traded in the 30 days (a stock that did not trade is missing from a day's file)."""
     out = {}
     for f in sorted(raw.get("b1", []), key=lambda f: f.day):
-        for r in _csv(f):
-            if r["FinInstrmTp"] == "STK" and r["ISIN"]:
-                out[r["ISIN"]] = {"code": r["FinInstrmId"], "symbol": r["TckrSymb"], "group": r["SctySrs"], "name": r["FinInstrmNm"], "close": float(r["ClsPric"]), "date": r["TradDt"]}
+        got = bse.master_rows(f.body, f.day)
+        if isinstance(got, Absent):  # a stub page the runner did not catch is a day with no file
+            continue
+        for r in rows_or_fail("BSE master file", got):
+            out[r["isin"]] = {k: v for k, v in r.items() if k != "isin"}
     return out
 
 
 def _funds(raw):
     """ISIN -> scheme, from NAVAll. A scheme has up to two ISINs (payout or growth, reinvestment); each is a row."""
-    out = {}
-    for f in raw.get("f1", []):
-        header = None
-        for line in f.body.decode("utf-8-sig").splitlines():
-            cells = [c.strip() for c in line.split(";")]
-            if cells[0].startswith("Scheme Code"):
-                header = cells
-            elif header and len(cells) >= 6 and cells[0].isdigit():
-                r = dict(zip(header, cells))
-                name = r["Scheme Name"]
-                for extra in (r.get("Plan"), r.get("Option")):
-                    if extra and extra.lower() not in name.lower():
-                        name += f" - {extra}"
-                for col in header[1:3]:
-                    isin = r[col]
-                    if re.fullmatch(r"INF[0-9A-Z]{9}", isin) and isin not in out:
-                        out[isin] = {"amfi_code": cells[0], "name": name}
-    return out
+    return {r["isin"]: {"amfi_code": r["amfi_code"], "name": r["name"]} for f in raw.get("f1", []) for r in rows_or_fail("AMFI NAV file", amfi.nav_rows(f.body))}
 
 
 def _iso(d):

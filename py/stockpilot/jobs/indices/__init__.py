@@ -1,53 +1,26 @@
 """indices: NSE index closes (source N4, `ind_close_all_{DDMMYYYY}.csv`, every index with P/E, P/B and dividend yield)
 -> model table `index_levels`, and the `indices` section of the `market` payload (the indices plus the day's breadth
 from `prices_raw`) and its `sector` section (sector mood from the sectoral indices' closes). A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT, AFTER and SECTIONS."""
-import csv
-import io
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pyarrow.compute as pc
 
-from stockpilot.platform.job import Item, Output, Policy, Section, Source, Window
-
-ARCHIVES = "https://nsearchives.nseindia.in"
-POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,
-                reject=lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None)
+from stockpilot.platform.job import Output, Section, Source
+from stockpilot.sources import nse_archives
+from stockpilot.sources.outcome import rows_or_fail
 AFTER = ("prices_nse",)  # breadth reads the day's prices
 RECENT_DAYS = 14  # a day with prices but no index close is named when it falls in this window
 
 
-def n4_urls(window: Window):
-    for day in window.days():
-        d = date.fromisoformat(day)
-        if d.weekday() < 5:
-            yield Item(f"{ARCHIVES}/content/indices/ind_close_all_{d:%d%m%Y}.csv", day)
-
-
 HISTORY_DAYS = 3 * 366 + 14  # the forecast needs the Nifty beside every stock-day of its training years: a store without this much is filled back from the raw bundles
-SOURCES = [Source("n4", n4_urls, POLICY, history_days=HISTORY_DAYS)]
+SOURCES = [Source("n4", nse_archives.indices_items, nse_archives.POLICY, history_days=HISTORY_DAYS)]
 
 COLUMNS = {"date": "date", "index": "string", "open": "float64", "high": "float64", "low": "float64", "close": "float64",
            "change_pct": "float64", "volume": "int64", "turnover": "float64", "pe": "float64", "pb": "float64", "div_yield": "float64"}
 
 
-def _num(text, cast=float):
-    text = (text or "").strip()
-    return None if text in ("", "-") else cast(text)
-
-
 def transform(raw):
-    rows = []
-    for f in raw.get("n4", []):
-        text = f.body.decode("utf-8-sig")
-        for r in csv.DictReader(io.StringIO(text)):
-            r = {k.strip(): v for k, v in r.items()}
-            day = datetime.strptime(r["Index Date"].strip(), "%d-%m-%Y").date().isoformat()  # noqa: DTZ007 - a calendar day
-            rows.append({"date": day, "index": r["Index Name"].strip(),
-                         "open": _num(r["Open Index Value"]), "high": _num(r["High Index Value"]), "low": _num(r["Low Index Value"]),
-                         "close": _num(r["Closing Index Value"]), "change_pct": _num(r["Change(%)"]),
-                         "volume": _num(r["Volume"], lambda t: int(float(t))), "turnover": _num(r["Turnover (Rs. Cr.)"]),
-                         "pe": _num(r["P/E"]), "pb": _num(r["P/B"]), "div_yield": _num(r["Div Yield"])})
-    return rows
+    return [r for f in raw.get("n4", []) for r in rows_or_fail("NSE archives indices", nse_archives.indices_rows(f.body, f.day))]
 
 
 def _ordered(rows, raw):

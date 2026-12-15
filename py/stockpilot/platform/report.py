@@ -6,9 +6,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from stockpilot.io import JobClient
 from stockpilot.io.clock import ist_text
-
-from stockpilot.runtime.client import JobClient
 
 
 @dataclass(frozen=True)
@@ -18,6 +17,19 @@ class Gap:
     source: str = ""
     day: str = ""  # the day the missing file belongs to
     refused: bool = False  # the source refused or failed (sign-in, HTTP status, an error page), as against a file that is simply not there
+
+
+@dataclass
+class SourceTally:
+    """What one outside source did for a run's asks: `answered` came back with a file, `absent` had nothing for the ask (normal), `refused` would not answer."""
+
+    asked: int = 0
+    answered: int = 0
+    absent: int = 0
+    refused: int = 0
+
+    def add(self, other: SourceTally) -> None:
+        self.asked, self.answered, self.absent, self.refused = self.asked + other.asked, self.answered + other.answered, self.absent + other.absent, self.refused + other.refused
 
 
 @dataclass
@@ -36,16 +48,51 @@ class JobReport:
     earliest: dict = field(default_factory=dict)  # source -> the earliest day a file was fetched for
     held: int = 0  # writes the Worker's write door held in this run's publish (ADR 0029): the Job reports amber with the count
     stale: list = field(default_factory=list)  # failed Jobs this one depends on: it ran on what they last published
+    sources: dict = field(default_factory=dict)  # outside system -> SourceTally: what each source did for this Job's asks (ADR 0030)
+    changed: dict = field(default_factory=dict)  # outside system -> what differs, when a source answered in a shape the adapter does not know
+    stock_share: float | None = None  # the share of the market's stocks the rows cover (prices, quotes): coverage never rises above it, whatever the asks say
+    threshold: float | None = None  # the registry's coverage threshold for this Job: below it the Job is partial (amber)
+
+    @property
+    def partial(self) -> bool:
+        return self.ok and bool(self.held or (self.threshold is not None and self.coverage < self.threshold))
+
+    @property
+    def status(self) -> str:
+        """`error` (the Job failed), `partial` (it ran but held writes or covered less than its threshold: amber), or `ok`."""
+        return "error" if not self.ok else "partial" if self.partial else "ok"
+
+    @property
+    def detail(self) -> str:
+        """Why a partial Job is partial, in plain words."""
+        why = []
+        if self.threshold is not None and self.coverage < self.threshold:
+            why.append(f"coverage {self.coverage:.0%} under the {self.threshold:.0%} it needs")
+        if self.held:
+            why.append(f"{self.held} writes held")
+        return ", ".join(why)
+
+    def tally(self, source: str, got: SourceTally) -> None:
+        self.sources.setdefault(source, SourceTally()).add(got)
+        asks = [t for name, t in self.sources.items() if name != "raw_store"]  # the raw store is not one of the Job's asks
+        asked = sum(t.asked for t in asks)
+        self.coverage = (asked - sum(t.refused for t in asks)) / asked if asked else 1.0  # Absent counts as answered
+        if self.stock_share is not None:
+            self.coverage = min(self.coverage, self.stock_share)
 
 
 def render(reports: list[JobReport]) -> str:
     lines = []
     for r in reports:
-        lines.append(f"{'ok  ' if r.ok else 'FAIL'} {r.name}: wrote {r.rows_written} rows, {r.sections_built} sections built, read {r.rows_read}, {r.seconds:.1f}s, coverage {r.coverage:.0%}, {len(r.gaps)} gaps")
+        lines.append(f"{ {'ok': 'ok  ', 'partial': 'PART', 'error': 'FAIL'}[r.status] } {r.name}: wrote {r.rows_written} rows, {r.sections_built} sections built, read {r.rows_read}, {r.seconds:.1f}s, coverage {r.coverage:.0%}, {len(r.gaps)} gaps")
         if r.error:
             lines.append(f"     error: {r.error}")
         if r.held:
             lines.append(f"     {r.held} writes held by the write door")
+        if r.threshold is not None and r.coverage < r.threshold:
+            lines.append(f"     PARTIAL: coverage {r.coverage:.0%} under the {r.threshold:.0%} this Job needs")
+        lines.extend(f"     source {name}: {t.asked} asked, {t.answered} answered, {t.absent} absent, {t.refused} refused" for name, t in r.sources.items())
+        lines.extend(f"     source {name} CHANGED: {what}" for name, what in r.changed.items())
         if r.stale:
             lines.append(f"     STALE: ran on the last published data of failed Job {', '.join(r.stale)}")
         lines.extend(f"     {k}: {v}" for k, v in r.notes.items())
@@ -108,13 +155,22 @@ def gap_lines(gaps: list[Gap]) -> list[str]:
 
 
 def post_summaries(door, reports: list[JobReport]) -> list[str]:
-    """One health report per Job through the signed door: it ran or it broke, and the rows it wrote. Counts only. Returns door
+    """One health report per Job (and one call for every source's outcomes) through the signed door: it ran or it broke, and the rows it wrote. Counts only. Returns door
     problems; never raises."""
     problems = []
+    try:
+        from .source_health import source_rows
+
+        if rows := source_rows(reports):
+            JobClient(door).report_sources(rows)  # one call a run: database rows on the Worker, no KV key
+    except Exception as e:  # noqa: BLE001 - best effort, like the Job summaries
+        problems.append(f"sources: {e}")
     for r in reports:
         try:
-            if r.ok and r.held:
+            if r.partial and r.held and not r.detail.startswith("coverage"):
                 JobClient(door).report(r.name, "refused", r.rows_written, f"{r.held} writes held")
+            elif r.partial:
+                JobClient(door).report(r.name, "partial", r.rows_written, r.detail)
             else:
                 JobClient(door).report(r.name, "ok" if r.ok else "error", r.rows_written, None if r.ok else r.error[:300])
         except Exception as e:  # noqa: BLE001 - health is best-effort; the run's result stands
