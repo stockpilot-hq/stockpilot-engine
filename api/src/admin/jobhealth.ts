@@ -4,8 +4,8 @@
 import type { JobHealth } from "@stockpilot/contract";
 import { z } from "zod";
 import type { GithubBot } from "../../../adapters/src/github";
-import { type Ctx, istText } from "../app";
 import registry from "../../../config/jobs.json";
+import { type Ctx, istText } from "../app";
 import { PRIVATE_REPO } from "../dispatch";
 import { pruneHealth, readHealth, writeHealth } from "./healthtable";
 
@@ -44,7 +44,8 @@ export async function recordJobResult(
     at: istText(c.now()),
     ...(o.detail ? { detail: o.detail } : {}),
   });
-  if (GROUPS[o.job]?.group === "morning") await pruneHealth(c, istText(c.now())).catch(() => undefined);
+  if (GROUPS[o.job]?.group === "morning")
+    await pruneHealth(c, istText(c.now())).catch(() => undefined);
   let issue: number | null = null;
   // One issue per episode: a red that follows a red stays quiet.
   if (status === "red" && before?.status !== "red" && github)

@@ -2,9 +2,8 @@
 // stocks live in. Made-up data only.
 import { RUN_POINTER_KEY, screenKey, stockScreenName } from "@stockpilot/contract";
 import { expect, it } from "vitest";
-import { memoryKv } from "./store";
 import { readStockEntries } from "./reader";
-import { kvScreenStore } from "./store";
+import { kvScreenStore, memoryKv } from "./store";
 
 const head = (symbol: string) => ({
   as_of: "2026-12-04",

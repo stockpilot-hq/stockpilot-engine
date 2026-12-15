@@ -6,11 +6,12 @@ it("a Job's health is one database row per run, and the newest reads back", asyn
   const { app, db } = await makeApp();
   await app.request("/api/ping");
   await writeHealth({ d1: db }, "news", { status: "ok", rows: 3, at: "2026-12-04T07:00:00+05:30" });
-  await writeHealth(
-    { d1: db },
-    "news",
-    { status: "skipped", rows: 0, at: "2026-12-05T07:00:00+05:30", detail: "budget" },
-  );
+  await writeHealth({ d1: db }, "news", {
+    status: "skipped",
+    rows: 0,
+    at: "2026-12-05T07:00:00+05:30",
+    detail: "budget",
+  });
   expect(await readHealth({ d1: db }, "news")).toEqual({
     status: "skipped",
     rows: 0,
@@ -25,7 +26,12 @@ it("a Job's health is one database row per run, and the newest reads back", asyn
 it("kinds are separate: a source row does not answer for a Job of the same name", async () => {
   const { app, db } = await makeApp();
   await app.request("/api/ping");
-  await writeHealth({ d1: db }, "bse", { status: "red", rows: 0, at: "2026-12-05T07:00:00+05:30" }, "source");
+  await writeHealth(
+    { d1: db },
+    "bse",
+    { status: "red", rows: 0, at: "2026-12-05T07:00:00+05:30" },
+    "source",
+  );
   expect(await readHealth({ d1: db }, "bse")).toBeNull();
   expect((await readHealth({ d1: db }, "bse", "source"))?.status).toBe("red");
 });

@@ -7,8 +7,8 @@ import { fakeGithub } from "../../../adapters/src/github";
 import registry from "../../../config/jobs.json";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp, type Env } from "../app";
-import { KEY, makeApp } from "../testkit";
 import { memoryKv } from "../screenstore/store";
+import { KEY, makeApp } from "../testkit";
 import { writeHealth } from "./healthtable";
 import { adminRoutes } from "./overview";
 

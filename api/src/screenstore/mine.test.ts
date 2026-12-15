@@ -9,9 +9,8 @@ import {
   listWrites,
 } from "../../testsupport/previewseed/lists";
 import { DEMO_RUN } from "../../testsupport/previewseed/shards";
-import { memoryKv } from "./store";
 import { makeApp } from "../testkit";
-import { kvScreenStore } from "./store";
+import { kvScreenStore, memoryKv } from "./store";
 
 const DAY = "2026-12-03";
 const LIMIT = 500_000;
