@@ -30,6 +30,13 @@
       "share_factor": 2.0
     }
   ],
+  "results_backfill": {
+    "_why": "#655: the integrated filing is asked a week at a time from the run's first day, so the quarters filed before the recent set (TCS's March 2025 one, filed in April) come from a second results run that starts earlier, for the five stocks whose older filings are recorded, as the tests' results backfill does",
+    "jobs": ["results"],
+    "symbols": ["HDFCBANK", "INFY", "ITC", "RELIANCE", "TCS"],
+    "from": "2024-12-03",
+    "to": "2026-12-03"
+  },
   "from": "2025-05-02",
   "to": "2026-12-03",
   "jobs": ["morning", "results"],

@@ -9,7 +9,6 @@ import { OutsideIndiaLoad, OutsideIndiaLoadResponse } from "../lots/lots";
 import { IngestRequest, IngestResponse } from "./door";
 import { FlagMap } from "./flags";
 import { HealthResponse } from "./health";
-import { Heartbeat, HeartbeatAck } from "./heartbeat";
 import { PingLatest, PingRow } from "./ping";
 import { WhatsNewList, WhatsNewPost, WhatsNewStored } from "./status";
 
@@ -47,13 +46,6 @@ export const routes = {
     auth: "ingest",
     request: IngestRequest,
     response: IngestResponse,
-  }),
-  heartbeat_write: route({
-    method: "POST",
-    path: "/api/heartbeat",
-    auth: "ingest",
-    request: Heartbeat,
-    response: HeartbeatAck,
   }),
   upload_chunk: route({
     method: "POST",

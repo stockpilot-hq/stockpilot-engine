@@ -1,13 +1,11 @@
 """prices_nse over twenty years (#388): the old bhavcopy before 2024-07-08, the UDiFF one from then on, delivery from the day the
 exchange first published it. Replayed from the real long-history recordings (five stocks); no network."""
 import io
-from datetime import date
 
 import pyarrow.parquet as pq
 from stockpilot.platform.publish import read_table
 
 from stockpilot.jobs import prices_nse
-from stockpilot.platform.job import Window
 from stockpilot.platform.report import render
 
 
@@ -49,13 +47,6 @@ def test_delivery_joins_from_the_first_day_the_exchange_published_it(long_run):
     assert hdfc["delivery_qty"] == 3284413
     assert sum(1 for r in rows if r["delivery_pct"] is not None and r["date"].isoformat() < "2019-08-23") <= 5  # the file of 23 Aug 2019 carries one older day
     assert not any(g.source == "n1" and g.day < "2019-08-23" for g in rep.gaps)  # earlier delivery files are never asked for
-
-
-def test_the_format_switch_is_keyed_by_date():
-    urls = {i.day: i.url for i in prices_nse.n2_urls(Window("2024-07-04", "2024-07-09"))}
-    assert urls["2024-07-05"].endswith("/content/historical/EQUITIES/2024/JUL/cm05JUL2024bhav.csv.zip")
-    assert urls["2024-07-08"].endswith("/content/cm/BhavCopy_NSE_CM_0_0_0_20240708_F_0000.csv.zip")
-    assert prices_nse.NEW_FORMAT_FROM == date(2024, 7, 8)
 
 
 def test_the_run_report_names_earliest_day_per_source_and_the_gaps_as_ranges(long_run):

@@ -11,9 +11,10 @@ import hashlib
 import io
 import json
 import threading
-import urllib.error
 import zipfile
 from datetime import datetime, timezone
+
+from .releases import GithubError
 
 BUNDLE = ".zip"
 INDEX = ".index.json"
@@ -50,11 +51,14 @@ class RawStore:
                 bundle = name.removesuffix(INDEX) + BUNDLE
                 if name.endswith(INDEX) and bundle in found:
                     try:
-                        index = json.loads(self.store.get(tag, name))
-                    except urllib.error.HTTPError as e:
+                        raw = self.store.get(tag, name)
+                    except GithubError as e:
                         if e.code != 404:
                             raise
+                        raw = None
+                    if raw is None:
                         continue  # an index that vanished: its bundle is not read
+                    index = json.loads(raw)
                     indexes.append((index.get("written", ""), bundle, index["members"]))
             for written, bundle, listed in sorted(indexes):  # a file kept twice (a day's file fetched again as it grew) is read from the newest bundle
                 for member in listed:  # indexes with no `written` (made before it) come first: the first of them keeps a member, as it always did
@@ -86,12 +90,15 @@ class RawStore:
                 return None
             if (tag, bundle) not in self._open:
                 try:
-                    self._open[(tag, bundle)] = zipfile.ZipFile(io.BytesIO(self.store.get(tag, bundle)))
-                except urllib.error.HTTPError as e:
+                    data = self.store.get(tag, bundle)
+                except GithubError as e:
                     if e.code != 404:
                         raise
+                    data = None
+                if data is None:
                     self._forget(tag, bundle)  # the raw layer is a cache: a bundle that vanished from its release is a file not kept, fetched again from the source
                     return None
+                self._open[(tag, bundle)] = zipfile.ZipFile(io.BytesIO(data))
             return self._open[(tag, bundle)].read(name)
 
     def put(self, tag: str, name: str, body: bytes) -> None:

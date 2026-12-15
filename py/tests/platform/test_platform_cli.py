@@ -1,12 +1,9 @@
 """`python -m stockpilot.platform --jobs <names or groups>`: the one entry every workflow calls (ADR 0026 B2)."""
-import io
-import json
 import sys
 from datetime import datetime
 
 import pytest
-from fake_runtime_worker import KEY, FakeRuntimeWorker
-from stockpilot.io import Door
+
 from stockpilot.io.clock import IST
 from stockpilot.platform import __main__ as cli
 
@@ -27,37 +24,11 @@ def test_plan_names_the_environment_and_whether_anything_fetches(capsys):
     assert capsys.readouterr().out.split() == ["environment=none", "fetches=true"]
 
 
-def test_a_job_that_reads_nothing_through_the_platform_is_a_runtime_job():
-    assert cli.split(["feeds", "prices_nse", "documents", "documents"]) == (["prices_nse"], ["feeds", "documents", "documents"])
-
-
-def test_runtime_jobs_run_each_with_the_subject_and_one_failure_does_not_stop_the_rest(monkeypatch, capsys):
-    w = FakeRuntimeWorker()
-    reports = []
-
-    def transport(method, url, headers, body):
-        if url.endswith("/api/health/job"):
-            reports.append(json.loads(body))
-            return 200, {"status": "ok"}
-        return w.transport(method, url, headers, body)
-
-    door = Door("https://x.invalid", KEY, transport)
-    seen = []
-
-    def handler(kind):
-        def run(ctx):
-            seen.append((kind, ctx.subject))
-            if kind == "feeds":
-                raise RuntimeError("feed down")
-            return "ok"
-        return run
-
-    monkeypatch.setattr("stockpilot.runtime.entry.load_handler", handler)
-    monkeypatch.setattr(sys, "stdout", io.StringIO())
-    ok = cli.run_runtime(["feeds", "documents"], door, subject="ABC", day="2026-11-27", start=None, end=None)
-    assert ok is False
-    assert seen == [("feeds", "ABC"), ("documents", "ABC")]
-    assert [(r["job"], r["outcome"]) for r in reports] == [("feeds", "error"), ("documents", "ok")]
+def test_every_job_loads_the_same_way_whether_or_not_it_declares_sources():
+    """#661: the entry point does not guess a runner; on-demand Jobs are Jobs with an `act`, and nothing else differs."""
+    jobs = {j.name: j for j in cli.load(["feeds", "prices_nse", "documents"])}
+    assert [n for n, j in jobs.items() if j.act] == ["feeds", "documents"]
+    assert not hasattr(cli, "split") and not hasattr(cli, "run_runtime")
 
 
 def _py(code: str, timeout=30):

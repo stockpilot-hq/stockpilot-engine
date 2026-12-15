@@ -29,6 +29,7 @@ class Entry:
     group: str
     privacy: str  # "public" items: the log may name them; "private": counts only (#281)
     environment: str  # "models": needs the model token, the secret of the protected `models` environment (main only)
+    coverage: float | None = None  # the share of its asks a run must get answered to be ok (Absent counts as answered); below it the Job is partial (amber). None: no source to judge
     kind: str = "job"  # "derived": a view of the model tables, declared with only AFTER and SECTIONS (and OVERLAYS); "job": fetches, transforms and writes a table
 
 
@@ -54,6 +55,12 @@ def kind_of(name: str, registry: Mapping[str, Entry] | None = None) -> str:
     """"derived" for a view of the model tables, "job" for everything else (a name nobody registered is a Job)."""
     registry = entries() if registry is None else registry
     return registry[name].kind if name in registry else "job"
+
+
+def coverage_of(name: str, registry: Mapping[str, Entry] | None = None) -> float | None:
+    """The coverage threshold the registry declares for a Job (None for a Job with none, or nobody registered)."""
+    registry = entries() if registry is None else registry
+    return registry[name].coverage if name in registry else None
 
 
 def privacy(name: str, registry: Mapping[str, Entry] | None = None) -> str:
@@ -111,6 +118,8 @@ def problems(registry: Mapping[str, Entry], *, modules: set[str], after: Mapping
             out.append(f"{e.name}: privacy {e.privacy!r} is not one of {PRIVACY}")
         if e.environment not in ENVIRONMENTS:
             out.append(f"{e.name}: environment {e.environment!r} is not one of {ENVIRONMENTS}")
+        if e.coverage is not None and not 0 < e.coverage <= 1:
+            out.append(f"{e.name}: coverage {e.coverage!r} is not a share between 0 and 1")
         if e.kind not in KINDS:
             out.append(f"{e.name}: kind {e.kind!r} is not one of {KINDS}")
         elif e.kind == "derived" and (extra := sorted((declares or {}).get(e.name, ()))):

@@ -1,11 +1,21 @@
 {
   "feeds": { "group": "morning", "privacy": "public", "environment": "none" },
-  "prices_nse": { "group": "morning", "privacy": "public", "environment": "none" },
-  "master": { "group": "morning", "privacy": "public", "environment": "none" },
-  "indices": { "group": "morning", "privacy": "public", "environment": "none" },
-  "events": { "group": "morning", "privacy": "public", "environment": "none" },
-  "flows": { "group": "morning", "privacy": "public", "environment": "none" },
-  "surveillance": { "group": "morning", "privacy": "public", "environment": "none" },
+  "prices_nse": {
+    "group": "morning",
+    "privacy": "public",
+    "environment": "none",
+    "coverage": 0.95
+  },
+  "master": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 1.0 },
+  "indices": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 1.0 },
+  "events": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 0.8 },
+  "flows": { "group": "morning", "privacy": "public", "environment": "none", "coverage": 0.8 },
+  "surveillance": {
+    "group": "morning",
+    "privacy": "public",
+    "environment": "none",
+    "coverage": 0.8
+  },
   "movers": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
   "news_tag": { "group": "morning", "privacy": "public", "environment": "models" },
   "stock_chart": {
@@ -23,10 +33,20 @@
     "kind": "derived"
   },
   "live_scorer": { "group": "morning", "privacy": "public", "environment": "none" },
-  "corporate_actions": { "group": "weekly", "privacy": "public", "environment": "none" },
-  "shareholding": { "group": "weekly", "privacy": "public", "environment": "none" },
-  "results": { "group": "results", "privacy": "private", "environment": "none" },
+  "corporate_actions": {
+    "group": "weekly",
+    "privacy": "public",
+    "environment": "none",
+    "coverage": 0.8
+  },
+  "shareholding": {
+    "group": "weekly",
+    "privacy": "public",
+    "environment": "none",
+    "coverage": 0.8
+  },
+  "results": { "group": "results", "privacy": "private", "environment": "none", "coverage": 0.8 },
   "fundamentals": { "group": "results", "privacy": "public", "environment": "none" },
-  "quotes": { "group": "quotes", "privacy": "public", "environment": "none" },
+  "quotes": { "group": "quotes", "privacy": "public", "environment": "none", "coverage": 0.9 },
   "documents": { "group": "on_demand", "privacy": "private", "environment": "none" }
 }

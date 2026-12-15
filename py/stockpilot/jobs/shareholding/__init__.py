@@ -1,4 +1,4 @@
-"""shareholding: the exchange's quarterly shareholding filings (source X2, `/api/corporate-share-holdings-master`, whole market, no symbol) -> model
+"""shareholding: the exchange's quarterly shareholding filings (source X2, the whole market, no symbol, read through the NSE JSON API adapter) -> model
 table `shareholding`, one row per stock and quarter (promoter and promoter-group percent, public percent, the day filed), and the `promoters`
 section of every stock that has a filing: the last 8 quarters and the change since the one before (#456).
 
@@ -9,71 +9,26 @@ stock answers to is counted in the report's `unplaced`, never keyed by symbol. A
 is skipped. A run in which no row can be read fails: the feed is never empty, so an empty answer means the shape changed.
 Promoter pledge is left out: the exchange's pledge feed (X3) names a company by name only and keeps no history.
 A Job on the platform (ADR 0018), in the weekly group (filings arrive in the quarter-end rush; once a week is enough)."""
-import json
-from datetime import date, datetime, timedelta
+from datetime import date
 
-from stockpilot.sources.nse_policy import NSE_POLICY
 from stockpilot.platform.aliases import alias_table, with_isin
-from stockpilot.platform.job import Extra, Item, Output, Section, Source, Window
+from stockpilot.platform.job import Extra, Output, Section, Source
+from stockpilot.sources import nse_api
+from stockpilot.sources.outcome import rows_or_fail
 
-HOST = "https://www.nseindia.in/api/corporate-share-holdings-master"
-YEARS = 3  # windows of a year each; 8 quarters plus the lateness of filings and revisions
 KEEP = 8  # quarters in the section
 MAX_GAP_DAYS = 125  # between two quarter ends that follow each other
 READS = ("master",)
 AFTER: tuple[str, ...] = ()
 
-
-def _dmy(d: date) -> str:
-    return d.strftime("%d-%m-%Y")
-
-
-def urls(window: Window):
-    end = date.fromisoformat(window.end)
-    for k in range(YEARS, 0, -1):
-        to = end - timedelta(days=365 * (k - 1))
-        yield Item(f"{HOST}?index=equities&from_date={_dmy(to - timedelta(days=364))}&to_date={_dmy(to)}", window.end)
-
-
-SOURCES = [Source("x2", urls, NSE_POLICY, private=True)]
+SOURCES = [Source("x2", nse_api.holding_items, nse_api.POLICY, private=True)]
 COLUMNS = {"isin": "string", "symbol": "string", "period_end": "date", "promoter_pct": "float64", "public_pct": "float64", "filed_on": "date",
            "known_from": "date"}
 
 
-def _day(text) -> date | None:
-    for fmt in ("%d-%b-%Y %H:%M:%S", "%d-%b-%Y %H:%M", "%d-%b-%Y"):
-        try:
-            return datetime.strptime(str(text or "").strip().title(), fmt).date()
-        except ValueError:
-            continue
-    return None
-
-
-def _pct(text) -> float | None:
-    try:
-        v = float(str(text).strip())
-    except ValueError:
-        return None
-    return v if 0 <= v <= 100 else None
-
-
 def _filings(body: bytes, fetched_on: str) -> list[dict]:
-    try:
-        doc = json.loads(body)
-    except ValueError:
-        return []
-    items = doc.get("data") if isinstance(doc, dict) else doc
-    out = []
-    for r in items if isinstance(items, list) else ():
-        if not isinstance(r, dict) or not isinstance(r.get("symbol"), str):
-            continue
-        period, promoter = _day(r.get("date") or r.get("recordDate")), _pct(r.get("pr_and_prgrp"))
-        if period is None or promoter is None:
-            continue
-        public = _pct(r.get("public_val"))
-        out.append({"symbol": r["symbol"].strip().upper(), "date": period, "promoter_pct": promoter, "public_pct": public,
-                    "filed_on": _day(r.get("submissionDate") or r.get("broadcastDate")) or date.fromisoformat(fetched_on)})
-    return out
+    """The adapter's rows; a filing that names no day was filed on the day it was fetched."""
+    return [{**r, "filed_on": r["filed_on"] or date.fromisoformat(fetched_on)} for r in rows_or_fail("NSE shareholding", nse_api.holding_rows(body))]
 
 
 class Placed(list):

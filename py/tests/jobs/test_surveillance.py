@@ -12,6 +12,7 @@ from stockpilot.platform import Job, run
 from stockpilot.platform.client import Request, Response, record_into
 from stockpilot.platform.publish import publish_table
 from stockpilot.platform.releases import DirReleases
+from stockpilot.sources import nse_api
 
 DAY = "2026-12-04"
 ASM = {"longterm": {"data": [{"srNo": 1, "symbol": "AAA", "companyName": "Alpha Ltd", "asmSurvIndicator": "LT ASM Stage I"},
@@ -32,7 +33,7 @@ def stocked(tmp_path):
 
 
 def replay(tmp_path, asm=ASM, gsm=GSM):
-    answers = {surveillance.ASM_URL: json.dumps(asm).encode(), surveillance.GSM_URL: json.dumps(gsm).encode()}
+    answers = {nse_api.ASM_URL: json.dumps(asm).encode(), nse_api.GSM_URL: json.dumps(gsm).encode()}
     rec = record_into(tmp_path / "rec", lambda r: Response(200, answers[r.url]))
     for url in answers:
         rec(Request(url))
@@ -83,5 +84,5 @@ def test_the_job_reads_the_two_lists_and_the_master_and_waits_for_nothing():
 
 
 def test_the_stage_is_read_from_whichever_field_the_list_uses():
-    assert surveillance.stocks_on({"data": [{"symbol": "X", "gsmStage": "II"}]}) == [("X", "II")]
-    assert surveillance.stocks_on({"data": [{"symbol": "X"}]}) == [("X", "")]
+    assert nse_api.surveillance_rows(b'{"data": [{"symbol": "X", "gsmStage": "II"}]}') == [("X", "II")]
+    assert nse_api.surveillance_rows(b'{"data": [{"symbol": "X"}]}') == [("X", "")]

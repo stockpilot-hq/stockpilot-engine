@@ -91,7 +91,7 @@ The Job that, once a call's window ends (3 months, and 1 month), writes its scor
 _Avoid_: backtest, scoring run
 
 **Job**:
-One unit of work with a kind, payload, who asked, status (queued, running, done, failed), progress lines and a result summary. Every button and scheduled task is a Job; the page shows its progress. Replaces the v1 Request queue.
+One unit of work with a kind, a subject when it has one, and a result summary, run by the one platform runner whether it fetches sources (a table Job), builds screens (a derived view) or acts on demand (Analyse, Documents, Feeds). Every button and scheduled task is a Job; its health report tells Admin how it ended. A Job stopped by its time box is reported failed and can then write nothing: no watermark, no table, no screen. Replaces the v1 Request queue.
 _Avoid_: task, request, ticket
 
 **Job registry**:
@@ -147,7 +147,7 @@ One execution of a scheduled job, archived with its brief, calls and dashboard.
 
 **Job start**:
 A button press (Refresh) or an Admin Try again makes the Worker dispatch the `run.yml` workflow with the Job's name and subject (`api/src/dispatch.ts`). There is no run queue, key or lock in the database (gone, v4.1 #451): a second press starts a second run, and the workflow's own concurrency group runs them one at a time. How a run ended reaches Admin through the Job's health report.
-_Avoid_: queue, run key, job_runs, Job runtime
+_Avoid_: queue, run key, job_runs, Job runtime, runtime Job
 
 **Door**:
 A signed endpoint on the Worker that something outside it talks to, with no sign-in: the Job health door (a Job's report of how it ended), the model gate, the screen-store door, the ingest door (kept records: the owner's trades) and the bench door. A request carries a signature made with a shared key.
@@ -184,7 +184,7 @@ What a run asks of the files it is about to publish, before any KV write (`platf
 _Avoid_: validation, smoke test (the live-site check is a separate "site is up" request)
 
 **Dry run**:
-A run (`run.yml` with `dry=true`, or `--dry`) on a local copy of the real store that runs the Jobs and the Content check but publishes nothing: no release, no KV, no D1 write, no runtime Job. Its summary says what a real run would have written (`KV writes N`), so a pull request that touches a morning Job is proven without spending quota.
+A run (`run.yml` with `dry=true`, or `--dry`) on a local copy of the real store that runs the Jobs and the Content check but publishes nothing: no release, no KV, no D1 write, no on-demand Job. Its summary says what a real run would have written (`KV writes N`), so a pull request that touches a morning Job is proven without spending quota.
 _Avoid_: test run, preview run
 
 **Write door**:
@@ -202,12 +202,26 @@ Stored with the date each fact became knowable, so any past day can be rebuilt a
 _Avoid_: as-of data, snapshot
 
 **Source port**:
-`Source` and `Policy` in `platform/job.py`: what a Job reads from outside and how politely. A source may need a `Session` (a cookie and a crumb: it signs in once and again after a 401) and a Policy may name a status that means "slow down" (`halt`, a 429): the first one stops the sweep and keeps what arrived. Adapters: the live transport and recorded fixtures (the test adapter).
+`Source` and `Policy` in `platform/job.py`: what a Job reads from outside and how politely. A Job names its sources through a port and sees only what a **Source adapter** gives it: it names no host, address or cutover date. A source may need a `Session` (a cookie and a crumb: it signs in once and again after a 401) and a Policy may name a status that means "slow down" (`halt`, a 429): the first one stops the sweep and keeps what arrived. Adapters: the source adapters over the live transport, and the recorded fixtures (the test adapter).
 _Avoid_: connector, scraper
 
 **Outbound call**:
 `Client` in `platform/client.py`: the one way an outside request leaves the program. A request (method, address, headers, body, source name) in; an answer or a typed failure (`Missing`, `Refused`) out. It owns per-source pacing, jittered backoff, Retry-After and rate-limit reset headers, the breaker, retries of 5xx, resets and cut-off bodies, one re-sign-in after a 401, a sweep that a slow-down status stops while keeping what arrived, and the one browser identity (`BROWSER_AGENT`). Transports (plain, browser TLS, replay, record, fake) plug in underneath.
 _Avoid_: HTTP helper, fetcher
+
+**Source adapter**:
+One per outside source, in `py/stockpilot/sources/` (ADR 0030). It sits on the **Outbound call** and owns the source's addresses, cutovers, holiday, weekend and "not published yet" rules, the check that an HTML page is not a file, and the parsing of every field. A read answers typed rows or **Absent**, **Refused** or **Changed**; a Job never sees HTTP. The NSE archives adapter (`py/stockpilot/sources/nse_archives.py`) is the first: `NseArchives` reads through a `Client`, and its `*_items` and `*_rows` serve the Jobs on the platform runner.
+_Avoid_: connector, scraper, fetcher
+
+**Absent / Refused / Changed**:
+The three answers a **Source adapter** gives besides rows (`py/stockpilot/sources/outcome.py`). **Absent**: the source has nothing for the ask and that is normal (a holiday, a weekend, a day before the file existed, today before the evening). **Refused(reason)**: it would not answer after every retry (an HTTP error, an HTML page where a file belongs, a slow-down); another run may get it. **Changed(what)**: it answered in a shape the adapter does not know (a column renamed, a file no longer a zip); `what` names the difference, and the Job's run fails.
+_Avoid_: missing, failed, error
+
+**Source health**:
+One row per outside source per run (`py/stockpilot/platform/source_health.py`), kept in the health table with kind `source` (ADR 0030) and sent once a run with the Job summaries: no KV write. A row counts the run's asks as answered, **Absent**, **Refused** and **Changed** (with what changed), and carries the open issue number when there is one. Admin reads the last days of rows (`adminSources`): last good answer, today's coverage, refusals by day over 7 days, the last **Changed**. Red: **Changed** in the latest run, or no good answer for twice the source's interval (a trading day; 15 minutes in market hours for quotes and news; a run for the raw store). Amber: a Job that reads it ran below its **coverage threshold**, or refusals fell on 2 of the last 7 days.
+
+**Coverage threshold**:
+Declared per Job in the registry (`coverage` in `config/jobs.json`): the share of its asks a run must get answered, **Absent** counting as answered. A Job below it is partial (amber), never ok. Prices and quotes are also judged on the share of the market's stocks they cover (`STOCK_COVERAGE`). The content check separately fails a run whose screens say "No view yet" for every stock.
 
 **Fundamentals**:
 A stock's market value, earnings per share, price-to-earnings, price-to-book, margins, debt, 52-week range, trailing dividend, promoter share and sector, worked out from the filings, prices, corporate actions and shareholding the engine already holds, one row per stock and figure with its source and the day it stands for (the `fundamentals` table, results group). Derived data, rebuilt whole each run: a figure that cannot be worked out is absent, never kept stale. An ETF has its 52-week range and a `kind` row only.

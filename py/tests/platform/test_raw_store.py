@@ -2,21 +2,22 @@
 run, and back-off on 403 and 429. Tested through the raw store port over both adapters: a local folder and a fake GitHub."""
 import io
 import json
-import urllib.error
+import time
 import zipfile
 
 import pytest
 from fake_github import FakeGithub
 
+from stockpilot.platform.client import Response
 from stockpilot.platform.raw_store import RawStore
-from stockpilot.platform.releases import DirReleases, GithubReleases
+from stockpilot.platform.releases import DirReleases, GithubError, GithubReleases
 
 NSE = [f"raw-n2-{y}" for y in range(1994, 2027)]
 BSE = [f"raw-n1-{y}" for y in range(2006, 2027)]
 
 
 def github(fake, sleeps=None):
-    return GithubReleases("o/r", "token", call=fake, sleep=(sleeps.append if sleeps is not None else (lambda s: None)), now=lambda: 1000.0)
+    return GithubReleases("o/r", "token", transport=fake, sleep=(sleeps.append if sleeps is not None else (lambda s: None)))
 
 
 def test_a_leg_uploads_one_bundle_and_its_index_per_release_however_many_files(tmp_path):
@@ -127,9 +128,9 @@ def test_back_off_waits_for_the_rate_limit_reset_when_none_remains():
     fake = FakeGithub()
     sleeps: list[float] = []
     store = github(fake, sleeps)
-    fake.refuse = [(403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1060"})]
+    fake.refuse = [(403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(time.time()) + 60)})]
     store.ensure("raw-n2-2020")
-    assert sleeps == [61]  # now is 1000; reset at 1060; one second of slack
+    assert len(sleeps) == 1 and 58 <= sleeps[0] <= 60  # the reset is a minute away
     assert "raw-n2-2020" in fake.releases
 
 
@@ -137,7 +138,7 @@ def test_a_call_refused_every_time_fails_after_the_retries():
     fake = FakeGithub()
     store = github(fake, [])
     fake.refuse = [(429, {})] * 50
-    with pytest.raises(urllib.error.HTTPError) as e:
+    with pytest.raises(GithubError) as e:
         store.ensure("raw-n2-2020")
     assert e.value.code == 429
     assert len(fake.calls) < 12
@@ -159,12 +160,12 @@ def test_a_bundle_that_has_vanished_from_the_release_is_a_file_not_kept_so_the_r
     writer.put("raw-n2-2020", "2020-01-01-a-f.csv", b"body")
     writer.flush()
 
-    def call(method, url, *a, **k):
-        if "/download/" in url and url.endswith(".zip"):
-            raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO(b""))
-        return fake(method, url, *a, **k)
+    def call(req):
+        if "/download/" in req.url and req.url.endswith(".zip"):
+            return Response(404, b"")
+        return fake(req)
 
-    reader = RawStore(GithubReleases("o/r", "token", call=call, sleep=lambda s: None))
+    reader = RawStore(GithubReleases("o/r", "token", transport=call, sleep=lambda s: None))
     assert reader.get("raw-n2-2020", "2020-01-01-a-f.csv") is None
     assert not reader.has("raw-n2-2020", "2020-01-01-a-f.csv")
 
@@ -192,3 +193,36 @@ def test_a_file_kept_again_is_read_from_the_newest_written_bundle_over_an_old_on
     _bundle_with(store, "raw-n2-2020", "a", b"mid", written="2026-12-07T01:00:00+00:00")
     _bundle_with(store, "raw-n2-2020", "b", b"new", written="2026-12-08T01:00:00+00:00")
     assert RawStore(store).get("raw-n2-2020", "f") == b"new"
+
+
+def test_a_release_read_whose_body_is_cut_off_midway_is_retried_through_the_raw_store():
+    """#645: the bundle's download answers 599 (the transport's word for a body cut off) once; the read waits, asks again and gets the file."""
+    fake = FakeGithub()
+    writer = RawStore(github(fake))
+    writer.put("raw-n2-2020", "a", b"alpha")
+    writer.flush()
+    cut = {"left": 1}
+
+    def transport(req):
+        if "/download/" in req.url and req.url.endswith(".zip") and cut["left"]:
+            cut["left"] -= 1
+            return Response(599, b"body cut off: 5 of 90 bytes")
+        return fake(req)
+
+    sleeps: list[float] = []
+    reader = RawStore(GithubReleases("o/r", "token", transport=transport, sleep=sleeps.append))
+    assert reader.get("raw-n2-2020", "a") == b"alpha"
+    assert cut["left"] == 0 and len(sleeps) == 1
+
+
+def test_an_index_that_cannot_be_read_after_every_retry_is_an_error_not_a_gap():
+    fake = FakeGithub()
+    writer = RawStore(github(fake))
+    writer.put("raw-n2-2020", "a", b"alpha")
+    writer.flush()
+
+    def transport(req):
+        return Response(599, b"cut") if "/download/" in req.url and req.url.endswith(".index.json") else fake(req)
+
+    with pytest.raises(GithubError):
+        RawStore(GithubReleases("o/r", "token", transport=transport, sleep=lambda s: None)).get("raw-n2-2020", "a")

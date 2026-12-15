@@ -64,7 +64,7 @@ def test_a_200_error_page_is_a_refusal_not_data(store):
 
 def test_a_missing_file_is_a_gap_with_a_reason(store):
     [rep] = go([feed_job()], store, FakeSource({"https://feed.test/a": [ok(b"x,1")]}))
-    assert rep.ok and rep.coverage == 0.5
+    assert rep.ok and rep.coverage == 1.0  # a 404 is Absent: nothing for that ask, which counts as answered
     assert [(g.what, "404" in g.reason) for g in rep.gaps] == [("https://feed.test/b", True)]
 
 
@@ -265,7 +265,7 @@ def test_each_job_tells_admin_how_it_ended_with_counts_only(store):
     by_job = {body["job"]: body for route, body in sent if route == "health/job"}
     assert by_job["good"] == {"job": "good", "outcome": "ok", "rows": 2}
     assert by_job["bad"]["outcome"] == "error" and by_job["bad"]["rows"] == 0 and by_job["bad"]["detail"]
-    assert len(sent) == 2
+    assert len(sent) == 3 and sum(1 for route, _ in sent if route == "health/sources") == 1  # one call a run for every source, beside one per Job
 
 
 def test_matrix_legs_fetch_their_share_then_merge_reroutes_what_was_refused(store):
@@ -464,3 +464,41 @@ def test_refusal_reasons_are_counted_apart_first_one_first_and_a_missing_file_is
             Gap("e", "refused on leg0: sign-in failed: no cookie", "z", refused=True)]
     assert refusal_text(gaps) == "3x sign-in failed: no cookie, 1x HTTP 429: the source said slow down; stopped"
     assert refusal_text(gaps[1:2]) == ""
+
+
+def test_a_job_stopped_by_its_time_box_advances_no_watermark_and_publishes_nothing(store):
+    """#661: the Job's thread is left behind when its time is up. It may finish later, but its watermark and its table never land."""
+    from stockpilot.platform.publish import MODEL_TAG
+    from stockpilot.platform.runner import STATE
+
+    [rep] = go([_stuck(feed_job("stuck"), 0.6)], store, FakeSource(GOOD), job_seconds=0.3)
+    assert not rep.ok and "timed out" in rep.error
+    time.sleep(0.8)  # the stuck transform has now returned
+    kept = store.get(MODEL_TAG, STATE)
+    assert not (json.loads(kept)["watermarks"] if kept else {})
+    assert "stuck_t.parquet" not in store.assets("model")
+
+
+def test_a_job_that_settles_then_stalls_is_failed_and_its_watermark_is_never_saved(store):
+    """The watermark moves only with the Job's report: a Job the time box failed after its table was written and its watermark settled leaves the state as it was."""
+    from stockpilot.platform.publish import MODEL_TAG
+    from stockpilot.platform.runner import STATE
+
+    def stalling_clock():  # the first look at the time once the table is written is right after the Job settles its watermark
+        if "stall_t.parquet" in store.assets("model"):
+            time.sleep(0.8)
+        return time.monotonic()
+
+    [rep] = go([feed_job("stall")], store, FakeSource(GOOD), job_seconds=0.3, clock=stalling_clock)
+    assert not rep.ok and "timed out" in rep.error
+    time.sleep(1.0)
+    kept = store.get(MODEL_TAG, STATE)
+    assert not (json.loads(kept)["watermarks"] if kept else {})
+
+
+def test_a_job_whose_thread_dies_is_reported_with_its_own_error_not_as_timed_out(store):
+    def broken_clock():
+        raise RuntimeError("clock broke")
+
+    [rep] = go([feed_job()], store, FakeSource(GOOD), job_seconds=5, clock=broken_clock)
+    assert not rep.ok and "clock broke" in rep.error and "timed out" not in rep.error

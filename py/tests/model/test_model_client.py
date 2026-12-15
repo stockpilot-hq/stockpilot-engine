@@ -3,13 +3,12 @@ import sys
 
 import pytest
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "runtime"))
 from fake_runtime_worker import KEY, FakeRuntimeWorker  # noqa: E402
 
 from stockpilot.io import Door  # noqa: E402
 from stockpilot.model import NoModelToken, ask, model_for  # noqa: E402
 from stockpilot.model.client import claude_command, run_claude  # noqa: E402
-from stockpilot.runtime import JobClient  # noqa: E402
+from stockpilot.io import JobClient  # noqa: E402
 
 
 def client(w):

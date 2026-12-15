@@ -66,17 +66,26 @@ def screen(store, key):
 
 X1_WINDOW = re.compile(r"corporates-financial-results\?index=equities&period=Quarterly&from_date=(\d\d-\d\d-\d{4})&to_date=(\d\d-\d\d-\d{4})$")
 X1_OF = "https://www.nseindia.in/api/corporates-financial-results?index=equities&symbol={symbol}&period=Quarterly"
+IF_WINDOW = re.compile(r"integrated-filing-results\?index=equities&from_date=(\d\d-\d\d-\d{4})&to_date=(\d\d-\d\d-\d{4})&period_ended=all(?:&page=(\d+))?$")
+IF_OF = "https://www.nseindia.in/api/integrated-filing-results?index=equities&symbol={symbol}&from_date=03-12-2024&to_date=03-12-2026&period_ended=all"  # how the recorder asked it: a stock at a time
+IF_PAGE = 20
 
 
 def real_transport():
-    """The real recordings as a transport, plus the whole-market date-range answers of the old results index (#536). The recorder asked that index one
-    stock at a time, so a range answer is made here from the recorded stocks' answers: every filing whose day (the broadcast day, else the quarter's
-    end) falls in the window. Everything else is replayed as recorded."""
+    """The real recordings as a transport, plus the whole-market answers (`with_market_answers`)."""
+    from stockpilot.platform.client import replay_transport
+
+    return with_market_answers(replay_transport(REAL))
+
+
+def with_market_answers(inner):
+    """`inner` (the recordings) plus the whole-market date-range answers of the old results index (#536) and the integrated filing (#655). The recorder
+    asked those one stock at a time, so a range answer is made here from the recorded stocks' answers: every filing whose day (the broadcast day, else
+    the quarter's end; the filing day for the integrated one) falls in the window. Everything else is replayed as recorded. The recorded e2e
+    (tools/e2e/replay_run.py) wraps its replay the same way."""
     from datetime import datetime
 
-    from stockpilot.platform.client import Request, Response, replay_transport
-
-    inner = replay_transport(REAL)
+    from stockpilot.platform.client import Request, Response
 
     def dmy(text):
         return datetime.strptime(text, "%d-%m-%Y").date()
@@ -87,7 +96,26 @@ def real_transport():
                 return datetime.strptime(row[key].strip().title(), fmt).date()
         return None
 
+    def filed(row):
+        try:
+            return datetime.strptime(row["creation_Date"].strip().title(), "%d-%b-%Y %H:%M:%S").date()
+        except (KeyError, AttributeError, ValueError):
+            return None
+
+    def integrated(m):
+        """The whole market's integrated filings filed in the window, 20 a page, made from the recorded stocks' answers (every page of each)."""
+        lo, hi = dmy(m.group(1)), dmy(m.group(2))
+        rows = []
+        for symbol in REAL_SYMBOLS:
+            first = inner(Request(IF_OF.format(symbol=symbol)))
+            for res in (first, inner(Request(IF_OF.format(symbol=symbol) + "&page=2"))) if json.loads(first.body).get("totalCount", 0) > IF_PAGE else (first,):
+                rows += [r for r in json.loads(res.body)["data"] if (d := filed(r)) and lo <= d <= hi]
+        page = int(m.group(3) or 1)
+        return Response(200, json.dumps({"data": rows[(page - 1) * IF_PAGE:page * IF_PAGE], "totalCount": len(rows)}).encode())
+
     def answer(req):
+        if m := IF_WINDOW.search(req.url):
+            return integrated(m)
         m = X1_WINDOW.search(req.url)
         if not m:
             return inner(req)

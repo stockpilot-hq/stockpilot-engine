@@ -71,7 +71,7 @@ def test_a_day_both_saved_and_live_is_one_row_per_category(tmp_path, replay):
 def test_days_never_saved_are_gaps_not_zero_rows(tmp_path, replay):
     store = DirReleases(tmp_path / "rel")
     [rep] = go(store, replay)
-    assert rep.coverage == pytest.approx(1 / 2)  # three weekdays asked for plus the live answer; the live one and one file answered
+    assert rep.coverage == 1.0 and len(rep.gaps) == 2  # three weekdays asked for plus the live answer: the days with no file are Absent, which counts as answered
     assert len(rep.gaps) == 2
     assert {r["date"].isoformat() for r in table(store)} == {SAVED_DAY}
 

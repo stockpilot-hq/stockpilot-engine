@@ -11,6 +11,7 @@ import pyarrow.parquet as pq
 from stockpilot.jobs import master, shareholding
 from stockpilot.platform import Job, run
 from stockpilot.platform.client import Request, Response
+from stockpilot.platform.job import Window
 from stockpilot.platform.publish import ModelReader, publish_table
 from stockpilot.platform.releases import DirReleases
 
@@ -94,7 +95,7 @@ def test_an_answer_with_no_shareholding_row_fails_so_a_changed_shape_is_loud(tmp
 
 def test_the_feed_is_asked_for_the_last_three_years_in_three_windows_and_not_kept_in_the_raw_layer():
     [src] = shareholding.SOURCES
-    items = src.items(shareholding.Window("2026-12-07", "2026-12-07"))
+    items = src.items(Window("2026-12-07", "2026-12-07"))
     assert [i.url.split("?")[1] for i in items] == [
         "index=equities&from_date=09-12-2023&to_date=07-12-2024", "index=equities&from_date=08-12-2024&to_date=07-12-2025",
         "index=equities&from_date=08-12-2025&to_date=07-12-2026"]

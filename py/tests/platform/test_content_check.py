@@ -333,11 +333,11 @@ def test_a_stock_list_row_with_no_call_counts_as_no_view_yet():
 
 def test_lists_with_real_verdicts_pass_and_a_small_list_is_not_judged():
     assert content_check.few_verdicts({**_shards(["Hold"] * 1000), **_lists(["Hold", "Weak"] * 500)}) == []
-    assert content_check.few_verdicts(_lists(["No view yet"] * 30)) == []
+    assert len(content_check.few_verdicts(_lists(["No view yet"] * 30))) == 1  # a small panel with no call at all is failed (#658); a few real ones are not judged
 
 
-def test_a_small_panel_such_as_the_recordings_is_not_judged():
-    assert content_check.few_verdicts(_shards(["No view yet"] * 30)) == []
+def test_a_small_panel_such_as_the_recordings_is_not_judged_by_share():
+    assert content_check.few_verdicts(_shards(["Buy"] + ["No view yet"] * 29)) == []
 
 
 def test_a_run_at_or_above_the_minimum_share_passes():

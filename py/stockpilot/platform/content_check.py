@@ -74,7 +74,7 @@ def _tally(verdicts) -> dict[str, int]:
 def verdict_counts(screens: dict) -> dict[str, int]:
     """The every-stock bundle's calls counted by verdict word (`Buy`, `Watch`, ..., `No view yet`)."""
     stocks = screens.get("bundle", {}).get("body", {}).get("stocks", {})
-    return _tally(row["verdict"] for row in stocks.values() if row["verdict"])
+    return _tally(row["verdict"] or NO_VIEW for row in stocks.values())  # a stock with no call counts as "No view yet", as the pane shows it
 
 
 def list_verdict_counts(screens: dict) -> dict[str, int]:
@@ -93,6 +93,8 @@ MIN_PANEL = 1000  # fewer stocks with a call than this and the share is not judg
 def _share(counts: dict[str, int], where: str) -> list[str]:
     total = sum(counts.values())
     real = total - counts.get(NO_VIEW, 0)
+    if total and not real and total < MIN_PANEL:  # every stock says "No view yet": the forecast made no call at all (7 Dec), in a panel too small for the share rule (a big one is failed by it)
+        return [f"Every one of {total} stocks says \"No view yet\"{where}: no call was made for any of them."]
     if total < MIN_PANEL or real / total >= MIN_VERDICT_SHARE:  # a recorded or young panel is too small for the share to mean anything
         return []
     kinds = ", ".join(f"{k} {n}" for k, n in sorted(counts.items()))

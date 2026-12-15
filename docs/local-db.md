@@ -93,4 +93,4 @@ at 1440 and 400 px with open times (`pnpm shots:local --five`, `SHOTS_URL` point
 - **Model Jobs** answer from fixed text (`STOCKPILOT_FAKE_MODEL`, `stockpilot/model/fake.py`) off `main`; the real model on a sample
   of about 10 stocks runs only on `main` (the `models` environment allows nothing else).
 - `mechanical` never rewrites the public releases here (`STOCKPILOT_NO_RELEASE_UPLOAD`); `bench` is not run.
-- Every Job's run ends with a `rows written: N` progress line; the summary reads it.
+- Every Job's report names the rows it wrote (`wrote N rows`); the summary prints it.
