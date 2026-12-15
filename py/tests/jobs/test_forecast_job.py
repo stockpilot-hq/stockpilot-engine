@@ -90,7 +90,7 @@ def test_momentum_figures_are_the_six_and_twelve_month_rise_skipping_the_last_mo
 def test_the_rank_is_the_forecasts_score_and_the_shadow_rank_the_vote_of_every_family(built):
     _, body, per_stock = built
     by_name = {f["name"]: f for f in body["families"]}
-    assert list(by_name) == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift", "earnings_surprise", "quality", "value"]
+    assert list(by_name) == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift", "earnings_surprise", "quality", "value", "promoter_holding_change", "delivery"]
     assert {n for n, f in by_name.items() if f["counted"]} == {"momentum", "low_volatility", "near_high"}  # the fit's: the Replay's decision, not the recordings'
     scores = [per_stock[t["symbol"]]["score"] for t in body["top"]]
     assert scores == sorted(scores, reverse=True) and all(0 <= x <= 1 for x in scores)

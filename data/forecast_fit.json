@@ -130,6 +130,26 @@
    "spread": 0.02486890227778504,
    "status": "failed",
    "t_stat": 1.7800963809797976
+  },
+  {
+   "grade": "",
+   "hit": 0.6206896551724138,
+   "ic": -0.0050786221584089835,
+   "months": 29,
+   "name": "promoter_holding_change",
+   "spread": -0.013421757959875477,
+   "status": "failed",
+   "t_stat": -0.19290858280709225
+  },
+  {
+   "grade": "",
+   "hit": 0.7654320987654321,
+   "ic": 0.06445377100700019,
+   "months": 81,
+   "name": "delivery",
+   "spread": 0.026767924782901194,
+   "status": "passed",
+   "t_stat": 4.0872135423175875
   }
  ],
  "reliability": [

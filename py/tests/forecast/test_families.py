@@ -60,10 +60,12 @@ def test_a_family_counts_alongside_another_only_while_that_one_counts():
     assert framework.standing(fams, ["momentum", "quality", "value"]) == ("momentum", "quality", "value")
 
 
-def test_every_family_is_graded_a_or_b_and_named_once():
+def test_every_family_is_graded_a_or_b_unless_shadow_only_and_named_once():
     names = [f.name for f in families.FAMILIES]
-    assert names == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift", "earnings_surprise", "quality", "value"]
-    assert len(set(names)) == len(names) and {f.grade for f in families.FAMILIES} <= {"A", "B"}
+    assert names == ["momentum", "low_volatility", "near_high", "sector_leader", "sector_tide", "market_mood", "earnings_drift", "earnings_surprise", "quality", "value",
+                     "promoter_holding_change", "delivery"]
+    assert len(set(names)) == len(names) and {f.grade for f in families.FAMILIES if not f.shadow_only} <= {"A", "B"}
+    assert {f.grade for f in families.FAMILIES if f.shadow_only} == {""}  # the pass rule never ran on them
 
 
 # -- the inputs
