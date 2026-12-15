@@ -25,7 +25,7 @@ from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, panel_of, stocks_by
 BINS = 10  # tenths of the score's percentile: the calibration's bins and the published reliability table's
 LOW, HIGH = 0.05, 0.95  # the chance a call may state (`calls.check`)
 MIN_PAIRS = 300  # out-of-sample (percentile, hit) pairs the calibration needs; fewer and it says nothing
-FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "drift", "surprise", "roe", "debt_to_equity", "eps_stability", "earnings_yield", "book_yield", "sales_yield", "dividend_yield", "liq")  # the numbers behind the families, kept on each row
+FACTS = ("mom12", "mom6", "near", "vol", "beta", "lead3", "tide6", "mood", "drift", "surprise", "roe", "debt_to_equity", "eps_stability", "earnings_yield", "book_yield", "sales_yield", "dividend_yield", "promoter_change", "delivery", "liq")  # the numbers behind the families, kept on each row
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ class Row:
 
 def counting_of(families: Sequence[Family] = FAMILIES) -> tuple[str, ...]:
     """The Factor families that count: those the Replay's pass rule kept (`Family.counts`), a family that counts only alongside another (`Family.alongside`)
-    only while that one does. The rest go to the shadow rank."""
+    only while that one does, and never a shadow-only one (`Family.shadow_only`). The rest go to the shadow rank."""
     return standing(families, [f.name for f in families if f.counts])
 
 
@@ -118,7 +118,7 @@ def rows_of(ids: list[tuple[str, str]], inputs: dict[str, np.ndarray] | None, sc
             calibration: Calibration | None) -> list[Row]:
     """One row per stock of `ids` ((isin, symbol) pairs): the score, the chance and verdict it gives, the families' contributions and the facts."""
     score = combine(scores, counting, len(ids))
-    speaking = [n for n in counting if np.isfinite(scores[n]).any()]
+    speaking = [n for n in standing(FAMILIES, counting) if np.isfinite(scores[n]).any()]
     chance = calibration.chance(rank_pct(score)) if calibration else np.full(len(ids), np.nan)
     liq = inputs["liq"] if inputs else np.full(len(ids), np.nan)
     num = lambda x: float(x) if np.isfinite(x) else None  # noqa: E731

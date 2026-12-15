@@ -18,6 +18,7 @@ class Panel:
     value: np.ndarray  # (T, N) traded value, NaN where not trading
     bench: np.ndarray  # (T,) the Nifty 50, filled forward, NaN before its first day
     raw: np.ndarray | None = None  # (T, N) the close as traded (no split or bonus adjustment), NaN where not trading; None: the family that prices a filing is silent
+    delivery: np.ndarray | None = None  # (T, N) the share of the day's volume taken for delivery in percent, NaN where the exchange's file gave none; None: not read
 
 
 def rank01(x: np.ndarray) -> np.ndarray:

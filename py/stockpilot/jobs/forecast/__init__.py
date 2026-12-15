@@ -19,7 +19,7 @@ import numpy as np
 from stockpilot.analysis import calls
 from stockpilot.forecast import Day, day_of
 from stockpilot.forecast import fit as fits
-from stockpilot.forecast.flags import cap_scores, flags_of, surveillance_now, thin_below, trading_figures
+from stockpilot.forecast.flags import cap_scores, flags_of, pledged_now, surveillance_now, thin_below, trading_figures
 from stockpilot.forecast.framework import ranks_of, vote
 from stockpilot.forecast.families import FAMILIES
 from stockpilot.platform.calls_history import MODEL_VERSION, place, row
@@ -113,9 +113,10 @@ def ranking_of(model) -> dict:
     symbols = day.ctx.panel.symbols
     score = np.array([r.score if r.score is not None else np.nan for r in day.rows])
     listed = surveillance_now(model.rows("surveillance", ["date", "isin"]), day.as_of)
+    pledged = pledged_now(model.rows("pledge", ["date", "isin", "pledged_pct"]), day.as_of)  # no Job fills it yet: the feed names a company, keeps no history
     passing_liq = np.where(day.inputs["liq"] >= LIQUIDITY_FLOOR, day.inputs["liq"], np.nan)
     thin = thin_below(passing_liq)
-    carried = [flags_of(liq=passing_liq[i], thin_below=thin, surveillance=heads[s]["isin"] in listed, **figures[s]) for i, s in enumerate(symbols)]
+    carried = [flags_of(liq=passing_liq[i], thin_below=thin, surveillance=heads[s]["isin"] in listed, pledged_pct=pledged.get(heads[s]["isin"]), **figures[s]) for i, s in enumerate(symbols)]
     ranks = ranks_of(cap_scores(score, np.array([bool(c) for c in carried])), symbols)  # a red flag caps the place; the shadow rank is the vote alone
     shadow = ranks_of(vote([day.scores[f.name] for f in FAMILIES]), symbols)
     inputs, out = day.inputs, []

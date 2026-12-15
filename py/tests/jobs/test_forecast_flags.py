@@ -136,3 +136,56 @@ def test_the_newest_list_wins_over_an_older_one(real_run, a_fit, monkeypatch):
     rows = listed([top["isin"]], day="2026-12-01") + listed(["INE000Z00000"], day=DAY)  # the stock left the list since
     got = forecast.ranking_of(WithSurveillance(store, rows))
     assert next(s for s in got["stocks"] if s["symbol"] == best)["rank"] == 1
+
+
+# -- promoter pledge: a rank cap, never a score
+
+def test_a_heavily_pledged_stock_is_flagged_and_a_lightly_pledged_or_unreported_one_is_not():
+    assert flags.flags_of(**{**CALM, "pledged_pct": flags.HEAVY_PLEDGE}) == ["pledge"]
+    assert flags.flags_of(**{**CALM, "pledged_pct": flags.HEAVY_PLEDGE - 0.1}) == []
+    assert flags.flags_of(**{**CALM, "pledged_pct": None}) == []  # the feed lists only companies with a pledge: no row, no flag
+
+
+def test_pledge_comes_after_surveillance_in_the_fixed_order():
+    assert flags.flags_of(liq=1.0, thin_below=2.0, volume_ratio=50.0, delivery_pct=99.0, surveillance=True, pledged_pct=60.0) == ["thin", "surveillance", "pledge", "volume", "delivery"]
+
+
+def test_the_newest_pledge_list_wins_and_a_stale_one_is_no_flag():
+    rows = [{"date": date(2026, 11, 1), "isin": "A", "pledged_pct": 5.0}, {"date": date(2026, 12, 1), "isin": "A", "pledged_pct": 40.0},
+            {"date": date(2026, 12, 1), "isin": "B", "pledged_pct": 10.0}]
+    assert flags.pledged_now(rows, "2026-12-03") == {"A": 40.0, "B": 10.0}
+    assert flags.pledged_now(rows, "2027-04-01") == {} and flags.pledged_now([], "2026-12-03") == {}
+
+
+class WithPledge(ModelReader):
+    """The recorded store plus a pledge table: the recordings hold none."""
+
+    def __init__(self, store, rows):
+        super().__init__(store)
+        self.pledged = rows
+
+    def rows(self, table, columns=None, since=None, as_of=None):
+        return self.pledged if table == "pledge" else super().rows(table, columns, since, as_of)
+
+
+def pledged(isin, pct, day=DAY):
+    return [{"date": date.fromisoformat(day), "isin": isin, "pledged_pct": pct}]
+
+
+def test_a_heavily_pledged_stock_never_enters_the_top_25_though_its_score_is_the_best(real_run, a_fit):
+    store, _ = real_run
+    base = forecast.ranking_of(ModelReader(store))
+    best = base["stocks"][0]
+    assert len(base["stocks"]) > 25
+    got = forecast.ranking_of(WithPledge(store, pledged(best["isin"], 60.0)))
+    mine = next(s for s in got["stocks"] if s["symbol"] == best["symbol"])
+    assert mine["rank"] > 25 and mine["flags"] == ["pledge"] and len(got["stocks"]) == len(base["stocks"])  # capped, not dropped
+    assert mine["shadow"] == best["shadow"]  # the shadow rank is the vote alone
+    assert best["symbol"] not in [s["symbol"] for s in forecast.tradeable(got["stocks"])[:25]]
+
+
+def test_a_lightly_pledged_stock_keeps_its_place(real_run, a_fit):
+    store, _ = real_run
+    best = forecast.ranking_of(ModelReader(store))["stocks"][0]
+    got = forecast.ranking_of(WithPledge(store, pledged(best["isin"], 3.0)))
+    assert next(s for s in got["stocks"] if s["symbol"] == best["symbol"])["rank"] == 1

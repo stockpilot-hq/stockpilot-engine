@@ -66,10 +66,11 @@ class Inputs:
 class Tape:
     """The stocks laid on one calendar: days x stocks."""
 
-    def __init__(self, dates, isins, sector, close, value, traded, locked, tr, tri, raw):
+    def __init__(self, dates, isins, sector, close, value, traded, locked, tr, tri, raw, delivery=None):
         self.dates, self.isins, self.sector = dates, isins, sector
         self.close = close  # split-adjusted close, NaN where not trading
         self.raw = raw  # the close as traded (no adjustment), NaN where not trading
+        self.delivery = delivery  # the share of the day's volume taken for delivery in percent, NaN where the file gave none; None: not read
         self.value = value  # traded value, NaN where not trading
         self.traded, self.locked = traded, locked
         self.tr = tr  # total-return close, filled forward: after a stock's last day it stays at its last price
@@ -79,7 +80,7 @@ class Tape:
     def build(cls, inputs: Inputs) -> "Tape":
         where = {d: i for i, d in enumerate(inputs.dates)}
         T = len(inputs.dates)
-        cols: list[tuple[str, str, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
+        cols: list[tuple[str, str, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
         for s in inputs.stocks:
             days = one_per_day([r for r in s.rows if r["series"] in STOCK_SERIES])
             if not days:
@@ -91,19 +92,21 @@ class Tape:
             raw = np.array([d["close"] for d in days])
             close[at] = raw * adj.factor
             unadjusted[at] = raw
+            delivery = np.full(T, np.nan)
+            delivery[at] = [d.get("delivery_pct") if d.get("delivery_pct") is not None else np.nan for d in days]
             value[at] = [d["turnover"] if d["turnover"] is not None else np.nan for d in days]
             tr[at] = raw * (adj.total or adj.factor)
             prev = np.array([d["prev_close"] or (days[i - 1]["close"] if i else d["close"]) for i, d in enumerate(days)])
             flat = np.array([d["high"] == d["low"] == d["close"] for d in days])
             locked[at] = flat & (np.abs(raw / prev - 1) >= LOCK_MOVE - 1e-9)
-            cols.append((s.isin, s.sector, close, value, locked, tr, ~np.isnan(close), unadjusted))
+            cols.append((s.isin, s.sector, close, value, locked, tr, ~np.isnan(close), unadjusted, delivery))
         cols.sort(key=lambda c: c[0])
         stack = lambda i, dtype=float: np.stack([c[i] for c in cols], axis=1).astype(dtype) if cols else np.zeros((T, 0), dtype)
         tr = stack(5)
         for j in range(tr.shape[1]):  # filled forward: a delisted stock is booked to its last price
             tr[:, j] = _ffill(tr[:, j])
         level = [inputs.tri.get(d, np.nan) for d in inputs.dates]
-        return cls(inputs.dates, [c[0] for c in cols], [c[1] for c in cols], stack(2), stack(3, np.float32), stack(6, bool), stack(4, bool), tr, _ffill(np.array(level, dtype=float)), stack(7, np.float32))
+        return cls(inputs.dates, [c[0] for c in cols], [c[1] for c in cols], stack(2), stack(3, np.float32), stack(6, bool), stack(4, bool), tr, _ffill(np.array(level, dtype=float)), stack(7, np.float32), stack(8, np.float32))
 
     def fill_day(self, cols: np.ndarray, t: int) -> np.ndarray:
         """The day each stock in `cols` fills after a signal on day `t`: the first of the next `FILL_WAIT` days it traded and was not locked; -1 when none."""

@@ -27,6 +27,7 @@ class Family:
     grade: str = "A"  # the evidence grade of ADR 0016 (docs/research/signals.md): "A" replicated, "B" published and plausible; "" none
     counts: bool = True  # the Replay's pass-rule decision (`pass_rule`): False sends the Family to the shadow rank, its scores kept
     alongside: str = ""  # the Family it counts only beside: while that one does not count, this one does not either (value beside quality)
+    shadow_only: bool = False  # scored and kept in the shadow rank but never counted, whatever a past-data test says: weak evidence, no pass rule to run (`standing` leaves it out)
 
 
 def rank_across(x: np.ndarray) -> np.ndarray:
@@ -53,9 +54,10 @@ def rank_in_sector(x: np.ndarray, sector: list[str], min_size: int = MIN_SECTOR)
 
 
 def standing(families: Sequence[Family], counting: Sequence[str]) -> tuple[str, ...]:
-    """`counting` less the Families that count only alongside one that is not in it."""
+    """`counting` less the shadow-only Families and the Families that count only alongside one that is not in it."""
     need = {f.name: f.alongside for f in families}
-    return tuple(n for n in counting if not need.get(n) or need[n] in counting)
+    never = {f.name for f in families if f.shadow_only}
+    return tuple(n for n in counting if n not in never and (not need.get(n) or need[n] in counting))
 
 
 def family_score(family: Family, inputs: dict[str, np.ndarray], sector: list[str], min_size: int = MIN_SECTOR) -> np.ndarray:

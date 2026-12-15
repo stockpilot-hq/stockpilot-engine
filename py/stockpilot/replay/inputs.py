@@ -13,11 +13,11 @@ from stockpilot.platform.publish import ModelReader, _files, is_in
 from stockpilot.platform.real_history import RealHistory
 from stockpilot.platform.stock_panel import actions_by_isin, actions_of
 
-from stockpilot.forecast.families import RESULT_COLUMNS
+from stockpilot.forecast.families import RESULT_COLUMNS, SHAREHOLDING_COLUMNS
 
 from . import Inputs, Stock
 
-PRICE_COLUMNS = ["isin", "date", "series", "open", "high", "low", "close", "prev_close", "volume", "turnover"]
+PRICE_COLUMNS = ["isin", "date", "series", "open", "high", "low", "close", "prev_close", "volume", "turnover", "delivery_pct"]
 
 
 def read_tri(path) -> dict[str, float]:
@@ -75,5 +75,6 @@ def load_inputs(history: RealHistory, since: str = "2008-01-01") -> Inputs:
 
     index = model.rows("index_levels", ["date", "index", "close", "div_yield"])
     results = results_filings(model.rows("results", RESULT_COLUMNS))
+    shareholdings = [{**r, "known_from": r["filed_on"]} for r in model.rows("shareholding", SHAREHOLDING_COLUMNS) if r["filed_on"]]
     dividends = [{**r, "known_from": r["ex_date"]} for r in model.rows("corporate_actions", ["isin", "ex_date", "kind", "amount"]) if r["kind"] == "dividend"]
-    return Inputs(dates, stocks(), extend_tri(read_tri(history.tri_csv), [r for r in index if r["index"] == "Nifty 50"]), {"results": results, "dividends": dividends})
+    return Inputs(dates, stocks(), extend_tri(read_tri(history.tri_csv), [r for r in index if r["index"] == "Nifty 50"]), {"results": results, "dividends": dividends, "shareholding": shareholdings})

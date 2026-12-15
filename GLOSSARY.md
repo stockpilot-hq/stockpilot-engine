@@ -311,7 +311,7 @@ The close divided by the last four quarters' earnings per share added up; it nee
 _Avoid_: P/E ratio, multiple, valuation
 
 **Promoter holding**:
-The percent of a company held by its promoters and promoter group at a quarter end, from the exchange's quarterly shareholding filing (the `shareholding` Job, one row per stock and quarter, a revised filing replacing the original). The stock pane shows the last 8 quarters and the change on the quarter before. Pledge is not held.
+The percent of a company held by its promoters and promoter group at a quarter end, from the exchange's quarterly shareholding filing (the `shareholding` Job, one row per stock and quarter, a revised filing replacing the original). The stock pane shows the last 8 quarters and the change on the quarter before. Pledge is not held (the `pledge` table the Forecast's red flag reads has no Job yet).
 _Avoid_: insider holding (that is Yahoo's `insiders_pct` in Facts), ownership
 
 **Corporate action**:
@@ -347,11 +347,11 @@ A group of related methods that turns stocks and a date into a score per stock, 
 _Avoid_: family, factor group, bucket
 
 **Shadow rank**:
-A rank from the **Factor families** that do not count: ones that failed the pass rule, or are shadow-only. Run and scored, their scores kept, never counted in the **Forecast** (ADR 0016); a family can be re-tested and move back.
+A rank from the **Factor families** that do not count: ones that failed the pass rule, or are shadow-only (`Family.shadow_only`: promoter holding change, `py/stockpilot/forecast/holdings.py`, and delivery %, the mean of the last 20 days' delivery share, `py/stockpilot/forecast/delivery.py`; never judged, never counted, even if flagged to). Run and scored, their scores kept, never counted in the **Forecast** (ADR 0016); a family can be re-tested and move back.
 _Avoid_: experimental rank
 
 **Red flag**:
-A rare, code-computed warning (at most 10% of the universe) that only caps a stock's rank (ADR 0016).
+A rare, code-computed warning (at most 10% of the universe) that only caps a stock's rank (ADR 0016). Five: thin, surveillance, pledge (a quarter or more of the promoters' holding pledged, read from the `pledge` table, which no Job fills yet: the exchange's pledge feed names a company only and keeps no history, so the cap has never fired on real data and its Replay effect is unmeasured), volume and delivery. A pledged stock holds place 100 or lower, so it never reaches Ideas.
 _Avoid_: alert, warning
 
 **Event**:

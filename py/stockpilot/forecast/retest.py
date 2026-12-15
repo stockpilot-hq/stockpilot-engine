@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
         candidate = next(f for f in FAMILIES if f.name == a.judge)
         verdicts = [judge(inputs, levels, candidate, judged_against(candidate, FAMILIES), a.first_year, a.last_year, tape=tape)]
     else:
-        candidates = [f for f in FAMILIES if not a.only or f.name in a.only]
+        candidates = [f for f in FAMILIES if not f.shadow_only and (not a.only or f.name in a.only)]
         verdicts = retest(inputs, levels, candidates, a.first_year, a.last_year, tape=tape)
     print(render(verdicts))
     print("\nTest years: " + ", ".join(str(y) for y in verdicts[0].years))

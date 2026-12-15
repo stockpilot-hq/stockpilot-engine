@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     tape = Tape.build(inputs)
     kw = dict(first_year=a.first_year, last_year=a.last_year, tape=tape)
     base = replay(inputs, todays_rank(levels), **kw)
-    wf = WalkForward(levels, results=inputs.filings["results"], dividends=inputs.filings["dividends"])
+    wf = WalkForward(levels, results=inputs.filings["results"], dividends=inputs.filings["dividends"], shareholdings=inputs.filings["shareholding"])
     forecast = replay(inputs, wf.config(), **kw)
     print(f"## Today's rank, read from {a.since}\n\n{render(base)}\n\n## Forecast\n\n{render(forecast)}\n\n## Families counted\n\n{render_counted(wf.counted())}")
     print(f"\n## Reliability of the chance, {a.first_year} on, told before each year\n\n{render_reliability(wf.reliability(a.first_year))}")
