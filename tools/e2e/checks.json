@@ -24,7 +24,7 @@
       "screen": "market",
       "section": "indices",
       "expect": ["Nifty 50", "25,648\\.50", "Sorted by: biggest move first"],
-      "expect_bn": ["Nifty 50", "25,648\\.50", "সাজানো"],
+      "expect_bn": ["Nifty 50", "২৫,৬৪৮\\.৫০", "সাজানো"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "_why": "#521: the market screen and the watchlist screen (the stock cards' price, move and call) are the two reads; the market alone opening once is checked in warmOpen",
@@ -50,7 +50,7 @@
         "\\+Rs 743",
         "Sorted by: larger net flow first"
       ],
-      "expect_bn": ["কারা কিনেছে", "12,452", "[−-]Rs 456|[−-]456", "সাজানো"],
+      "expect_bn": ["কারা কিনেছে", "১২,৪৫২", "−৪৫৬", "সাজানো"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "max_open_ms": 1000,
@@ -69,7 +69,7 @@
         "−2\\.07%",
         "Sorted by: biggest percent move first"
       ],
-      "expect_bn": ["সবচেয়ে বেশি ওঠা-নামা", "Apollo Hospitals Enterprise Limited", "\\+3\\.03%"],
+      "expect_bn": ["সবচেয়ে বেশি ওঠা-নামা", "Apollo Hospitals Enterprise Limited", "\\+৩\\.০৩%"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "max_open_ms": 1000,
@@ -88,7 +88,7 @@
         "[−-]1\\.76%",
         "Sorted by: best to worst move today"
       ],
-      "expect_bn": ["সেক্টর", "Nifty Pharma", "\\+0\\.94%", "সাজানো"],
+      "expect_bn": ["সেক্টর", "Nifty Pharma", "\\+০\\.৯৪%", "সাজানো"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "max_open_ms": 1000,
@@ -108,7 +108,7 @@
         "Sell about \\d+ shares",
         "Calls are from 3 Dec"
       ],
-      "expect_bn": ["LT", "আপনার মোট শেয়ারের \\d+%", "ফিরতে প্রায় \\d+টি শেয়ার বিক্রি করুন", "2 ডিসে"],
+      "expect_bn": ["LT", "আপনার মোট শেয়ারের \\d+%", "ফিরতে প্রায় \\d+টি শেয়ার বিক্রি করুন", "২ ডিসে"],
       "forbid": ["Later", "sample", "under maintenance", "Nothing to do today", "Sell LT"],
       "as_of": false,
       "requests": {
@@ -213,15 +213,16 @@
     {
       "screen": "watchlist",
       "section": "stock-head",
-      "_why": "#411: the stock pane opens from one stored screen (its shard), no per-section reads. #375: the top row is pre-selected and its header is the real last close and day move. #524: the list is A-Z, so the top row is Infosys The Watchlist list itself is the Worker's own narrowed read (/api/my/screen/), so the one stored screen is the stock's shard.",
+      "_why": "#411: the stock pane opens from one stored screen (its shard), no per-section reads. #375: the top row is pre-selected and its header is the real last close and day move. #524: the list is A-Z, so the top row is Infosys The Watchlist list itself is the Worker's own narrowed read (/api/my/screen/), so the one stored screen is the stock's shard. INFY is held, so the head's Shown call also reads Today's narrowed screen once (a portfolio rule can act on a stock with no view); each narrowed screen is read once.",
       "expect": ["Infosys Limited", "INFY · NSE", "₹1,152", "[−-]0\\.4%", "3 Dec"],
-      "expect_bn": ["Infosys Limited", "INFY · NSE", "₹1,152", "3 ডিসে"],
+      "expect_bn": ["Infosys Limited", "INFY · NSE", "₹১,১৫২", "৩ ডিসে"],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
       "requests": {
         "/api/owner-data": 1,
         "/api/screen/": 1,
-        "/api/my/screen/": 1
+        "/api/my/screen/watchlist": 1,
+        "/api/my/screen/today": 1
       },
       "max_open_ms": 1000,
       "widths": [1440]
@@ -232,7 +233,7 @@
       "_why": "#375: picking another row changes the docked pane (on a phone it opens full screen)",
       "pick": "TCS",
       "expect": ["Tata Consultancy Services Limited", "TCS · NSE", "₹2,500", "[−-]0\\.9%", "3 Dec"],
-      "expect_bn": ["Tata Consultancy Services Limited", "TCS · NSE", "₹2,500", "3 ডিসে"],
+      "expect_bn": ["Tata Consultancy Services Limited", "TCS · NSE", "₹২,৫০০", "৩ ডিসে"],
       "forbid": ["Later", "sample", "under maintenance", "Reliance"],
       "visible": {
         "400px": [".lp-back"]
@@ -250,11 +251,11 @@
       "hover": "[data-testid=chart]",
       "expect": [
         "1M",
-        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+"
+        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)?"
       ],
       "expect_bn": [
         "1M",
-        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+ · \\S+ ₹[\\d,]+\\.\\d+"
+        "2026-\\d\\d-\\d\\d\\s+\\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)? · \\S+ ₹[\\d,]+(?:\\.\\d+)?"
       ],
       "forbid": ["Later", "sample", "under maintenance"],
       "as_of": false,
@@ -529,12 +530,12 @@
       ],
       "expect_bn": [
         "Reliance Industries Limited",
-        "₹1,336",
-        "[−-]1\\.0%",
-        "ডেলিভারি 60\\.0%",
-        "ডেলিভারি 45\\.5%",
-        "3 ডিসে",
-        "র‍্যাঙ্ক 22"
+        "₹১,৩৩৬",
+        "[−-]১\\.০%",
+        "ডেলিভারি ৬০\\.০%",
+        "ডেলিভারি ৪৫\\.৫%",
+        "৩ ডিসে",
+        "র‍্যাঙ্ক ২২"
       ],
       "forbid": ["Later", "sample", "under maintenance", "no price yet", "close to a buy"],
       "as_of": false,
@@ -620,7 +621,7 @@
         "মুনাফা ₹13,934 কোটি টাকা",
         "₹142\\.64\\) 18 গুণ",
         "ত্রৈমাসিক শেষ",
-        "সর্বশেষ ত্রৈমাসিক শেষ 30 সেপ্টে 2026, জমা 8 অক্টো 2026"
+        "সর্বশেষ ত্রৈমাসিক শেষ ৩০ সেপ্টে ২০২৬, জমা ৮ অক্টো ২০২৬"
       ],
       "forbid": ["Later", "sample", "under maintenance", "Reliance", "Infosys"],
       "as_of": true,
@@ -645,7 +646,7 @@
         "সেপ্টেম্বর 2026 শেষের ত্রৈমাসিকে আয় ₹49,244 কোটি টাকা",
         "মুনাফা ₹7,838 কোটি টাকা",
         "₹75\\.69\\) 15 গুণ",
-        "সর্বশেষ ত্রৈমাসিক শেষ 30 সেপ্টে 2026, জমা 23 অক্টো 2026"
+        "সর্বশেষ ত্রৈমাসিক শেষ ৩০ সেপ্টে ২০২৬, জমা ২৩ অক্টো ২০২৬"
       ],
       "forbid": ["Later", "sample", "under maintenance", "Reliance", "Tata Consultancy"],
       "as_of": true,
@@ -703,11 +704,11 @@
       ],
       "expect_bn": [
         "যেসব শেয়ারের দাম সবচেয়ে জোরে বাড়ছে",
-        "30টির মধ্যে 30টি",
+        "৩০টির মধ্যে ৩০টি",
         "#1",
         "The Indian Hotels Company Limited",
         "এক মাস আগে পর্যন্ত এক বছরে 16%",
-        "দামের তারিখ 3 ডিসে 2026"
+        "দামের তারিখ ৩ ডিসে ২০২৬"
       ],
       "forbid": ["Later", "sample", "under maintenance", "Closest to a buy", "Worth following"],
       "as_of": true,

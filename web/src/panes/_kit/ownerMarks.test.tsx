@@ -138,15 +138,15 @@ it("star, snooze and Never show show at once, are sent with the ISIN, and the ow
 it("starring a fund sends the fund's id and no ISIN field", async () => {
   const { result } = mount(owner());
   act(() =>
-    result.current.toggleStar({ id: "INF000R00008", name: "Some Fund", kind: "fund" }, "on", "off"),
+    result.current.toggleStar({ id: "FUND-FAKE-1", name: "Some Fund", kind: "fund" }, "on", "off"),
   );
   await waitFor(() => expect(writes).toHaveLength(1));
   expect(writes[0]).toEqual([
     "POST",
     "/api/watchlist",
-    { id: "INF000R00008", kind: "fund", name: "Some Fund" },
+    { id: "FUND-FAKE-1", kind: "fund", name: "Some Fund" },
   ]);
-  expect(result.current.isStarred({ symbol: "INF000R00008", isin: null })).toBe(true);
+  expect(result.current.isStarred({ symbol: "FUND-FAKE-1", isin: null })).toBe(true);
 });
 
 it("taking a mark off sends the delete and Undo puts it back", async () => {
