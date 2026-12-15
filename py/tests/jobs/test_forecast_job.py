@@ -1,5 +1,6 @@
 """forecast: the Forecast published (ADR 0032). Seam: the Job through the platform's `run` on the real recordings (30 stocks, 394 trading days to
 3 Dec 2026) with a fit of the test's own (`conftest.write_fit`: the Replay's decision is not in the recordings). No network."""
+import datetime
 import json
 import re
 import shutil
@@ -120,7 +121,7 @@ def test_the_sector_strength_series_is_each_sector_index_over_the_nifty_a_point_
     assert known == sorted(known, reverse=True) and len(known) >= 8  # strongest first
 
 
-def test_the_ideas_screen_carries_the_top_forty_each_with_one_plain_sentence(built):
+def test_the_ideas_screen_carries_the_candidates_each_with_one_plain_sentence(built):
     _, body, _ = built
     top = body["top"]
     assert IDEAS_TOP == 60 and 20 <= len(top) <= IDEAS_TOP
@@ -128,6 +129,33 @@ def test_the_ideas_screen_carries_the_top_forty_each_with_one_plain_sentence(bui
         why = t["why"]
         assert re.search("[ঀ-৿]", why["bn"]) and why["en"].endswith(".") and why["en"].count(".") == 1
         assert set(re.findall(r"\d+(?:\.\d+)?", why["bn"])) <= set(re.findall(r"\d+(?:\.\d+)?", why["en"])), why
+
+
+class Edited(ModelReader):
+    """The recorded store with a surveillance list laid on it and some master rows moved to the SME board."""
+
+    def __init__(self, store, on_list=(), sme=()):
+        super().__init__(store)
+        self.on_list, self.sme = set(on_list), set(sme)
+
+    def rows(self, table, columns=None, since=None, as_of=None):
+        rows = super().rows(table, columns, since, as_of)
+        if table == "surveillance":
+            return [{"date": datetime.date.fromisoformat(DAY), "isin": i, "list": "asm", "stage": "LT ASM Stage I"} for i in self.on_list]
+        if table == "master":
+            return [{**r, "board": "sme"} if r["isin"] in self.sme else r for r in rows]
+        return rows
+
+
+def test_ideas_leave_out_sme_and_surveillance_stocks_but_still_rank_them(built):
+    store, body, per_stock = built
+    ranked = body["top"]
+    sme, listed = ranked[0], ranked[1]
+    got = forecast.SECTIONS[0].build([], Edited(store, on_list=[listed["isin"]], sme=[sme["isin"]]))
+    symbols = [t["symbol"] for t in got["top"]]
+    assert sme["symbol"] not in symbols and listed["symbol"] not in symbols
+    assert symbols == [t["symbol"] for t in ranked if t["symbol"] not in (sme["symbol"], listed["symbol"])]  # the rest keep their order
+    assert got["ranked"] == body["ranked"] and set(per_stock) >= {sme["symbol"], listed["symbol"]}  # still ranked, only not an Idea
 
 
 def test_the_ideas_screen_a_call_and_a_rank_for_every_ranked_stock_are_kept_for_the_screens(real_run, built):

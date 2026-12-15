@@ -8,8 +8,8 @@ Three sections:
   contributions, the facts behind them and the reasons stay in the stock shard. A stock under the liquidity floor says "Too thinly traded to
   forecast". Each stock's call is also appended to the calls history (ADR 0024), a record that is never wiped.
 - `stock.rank`: the stock's place by score among the stocks that have one (the Watchlist's order). Red flags (`flags`) cap a place, never zero it.
-- `ideas.ranking`: the top `IDEAS_TOP` of that order, with the families' past-data results and the sector strength series. The browser removes held
-  stocks and shows the first 30 that are left.
+- `ideas.ranking`: the top `IDEAS_TOP` of that order less SME-board and surveillance-listed stocks (`tradeable`), with the families' past-data results
+  and the sector strength series. The browser removes held stocks and shows the first 25 that are left (Ideas, GLOSSARY).
 
 The closes are the chart's split-adjusted ones, so a split the exchange's file leaves uncorrected is no crash."""
 import json
@@ -83,11 +83,14 @@ def _fit() -> fits.Fit | None:
 
 def forecast_day(model) -> tuple[Day, dict]:
     """The Forecast of the newest priced day and each stock's head and trading figures, read in the one pass over the prices."""
-    master = {r["isin"]: r["name"] for r in model.rows("master", ["isin", "name"])}
+    rows = model.rows("master", ["isin", "name", "board"])
+    master = {r["isin"]: r["name"] for r in rows}
+    boards = {r["isin"]: r["board"] for r in rows}
     heads, figures = {}, {}
 
     def seen(isin: str, symbol: str, rows: list[dict]) -> None:
         heads[symbol], figures[symbol] = head_of(rows, master, symbol), trading_figures(one_per_day(rows[-TAIL_ROWS:]))
+        heads[symbol]["board"] = boards.get(heads[symbol]["isin"])
 
     fit = _fit()
     day = day_of(model, fit.calibration if fit else None, fit.counting if fit else (), on_stock=seen)
@@ -119,16 +122,21 @@ def ranking_of(model) -> dict:
     for i in sorted(np.flatnonzero(ranks), key=lambda i: ranks[i]):
         symbol, head = symbols[i], heads[symbols[i]]
         out.append({"symbol": symbol, "isin": head["isin"], "name": head["name"], "sector": day.labels[i], "rank": int(ranks[i]), "score": float(score[i]),
-                    "flags": carried[i], "shadow": int(shadow[i]), "close": head["close"], "prev_close": head["prev_close"] or None,
+                    "flags": carried[i], "board": head["board"], "shadow": int(shadow[i]), "close": head["close"], "prev_close": head["prev_close"] or None,
                     "m6": inputs["mom6"][i] * 100, "m12": inputs["mom12"][i] * 100, "gap": (1 - inputs["near"][i]) * 100})
     return {**base, "families": families, "sector_strength": _sector_strength(day.ctx), "stocks": out}
+
+
+def tradeable(stocks: list[dict]) -> list[dict]:
+    """The ranked stocks an Idea may be, in their order: no SME-board stock and none on a surveillance list (the cap alone only pushes them down)."""
+    return [s for s in stocks if s["board"] != "sme" and "surveillance" not in s["flags"]]
 
 
 def _ideas(_rows, model) -> dict:
     r = ranking_of(model)
     top = [{"symbol": s["symbol"], "isin": s["isin"], "name": s["name"], "sector": s["sector"], "close": s["close"], "prev_close": s["prev_close"],
             "m6": _round(s["m6"], 1), "m12": _round(s["m12"], 1), "gap": _round(s["gap"], 1), "shadow": s["shadow"], "why": _why(s["m12"], s["gap"])}
-           for s in r["stocks"][:IDEAS_TOP]]
+           for s in tradeable(r["stocks"])[:IDEAS_TOP]]
     return {"as_of": r["as_of"], "universe": r["universe"], "ranked": len(r["stocks"]), "families": r["families"],
             "sector_strength": r["sector_strength"], "top": top}
 

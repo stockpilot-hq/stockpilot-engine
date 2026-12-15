@@ -276,17 +276,17 @@ def ideas_screen(n, as_of="2026-12-03"):
     return {"ideas": {"key": "ideas", "body": {"version": 1, "sections": {"ranking": {"as_of": as_of, "top": [{"symbol": f"S{i}"} for i in range(n)]}}}}}
 
 
-def test_the_real_run_has_twenty_ideas_candidates_or_more(real_run):
+def test_the_real_run_has_twenty_five_ideas_candidates_or_more(real_run):
     from stockpilot.platform.content_check import few_ideas
 
     assert few_ideas(current_screens(real_run[0])) == []
 
 
-def test_nineteen_ideas_candidates_fail_and_twenty_pass():
+def test_twenty_four_ideas_candidates_fail_and_twenty_five_pass():
     from stockpilot.platform.content_check import few_ideas
 
-    assert few_ideas(ideas_screen(19)) == ["The Ideas list has 19 candidates before the owner's held stocks come out, under the 20 it needs."]
-    assert few_ideas(ideas_screen(20)) == [] and few_ideas(ideas_screen(40)) == []
+    assert few_ideas(ideas_screen(24)) == ["The Ideas list has 24 candidates before the owner's held stocks come out, under the 25 it needs."]
+    assert few_ideas(ideas_screen(25)) == [] and few_ideas(ideas_screen(40)) == []
 
 
 def test_an_ideas_screen_with_no_day_is_the_empty_screen_check_s_to_report_not_this_one():

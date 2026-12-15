@@ -688,11 +688,11 @@
     {
       "screen": "ideas",
       "section": "ideas",
-      "_why": "#379: the momentum list on the 3 Dec close: all 30 recorded stocks are ranked (the 5:1 split the exchange left uncorrected is adjusted), best first, each with one plain sentence; the funnel line counts every ranked stock, the list is the candidates less the held ones",
+      "_why": "#379/#679: the Ideas list on the 3 Dec close: all 30 recorded stocks are ranked (the 5:1 split the exchange left uncorrected is adjusted), best first, each with one plain sentence; the funnel line counts every ranked stock, the list is the candidates less the held ones",
       "expect": [
-        "Stocks with the strongest momentum",
+        "Our best stocks you do not hold",
         "30 of 30 stocks ranked",
-        "Strongest momentum first",
+        "Best first",
         "#1",
         "The Indian Hotels Company Limited",
         "Up 16% in the year to a month ago, and 2% below its 1-year high\\.",
@@ -701,7 +701,7 @@
         "Prices as of 3 Dec 2026"
       ],
       "expect_bn": [
-        "যেসব শেয়ারের দাম সবচেয়ে জোরে বাড়ছে",
+        "যেসব শেয়ার আপনার নেই, তার মধ্যে আমাদের সেরা",
         "৩০টির মধ্যে ৩০টি",
         "#1",
         "The Indian Hotels Company Limited",
@@ -718,9 +718,9 @@
     {
       "screen": "ideas",
       "section": "ideas",
-      "_why": "#455: the screen ships the top 40 and the browser takes out what the owner holds (the run holds four of the recorded stocks, invented), so none of them is on the list; there is no table of every ranked stock",
-      "expect": ["Stocks with the strongest momentum", "The Indian Hotels Company Limited"],
-      "expect_bn": ["যেসব শেয়ারের দাম সবচেয়ে জোরে বাড়ছে", "The Indian Hotels Company Limited"],
+      "_why": "#455: the screen ships the top candidates and the browser takes out what the owner holds (the run holds four of the recorded stocks, invented), so none of them is on the list; there is no table of every ranked stock",
+      "expect": ["Our best stocks you do not hold", "The Indian Hotels Company Limited"],
+      "expect_bn": ["যেসব শেয়ার আপনার নেই, তার মধ্যে আমাদের সেরা", "The Indian Hotels Company Limited"],
       "forbid": [
         "Later",
         "sample",

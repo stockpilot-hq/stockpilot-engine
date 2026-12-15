@@ -19,7 +19,7 @@ from stockpilot.platform.publish import is_in
 
 from .adjust import adjust, adjustment  # noqa: F401 - adjust: the chart and content check read it here
 
-IDEAS_TOP = 60  # the candidates the Ideas screen ships, each with figures and one sentence; the browser removes held ones and shows the first 30 that are left
+IDEAS_TOP = 60  # the candidates the Ideas screen ships, each with figures and one sentence; the browser removes held ones and shows the first 25 that are left
 LIQUIDITY_FLOOR = 10_000_000.0  # rupees traded on the day: 1 crore; a stock under it is not listed among movers and not ranked
 BENCHMARK = "Nifty 50"
 STALE_DAYS = 30  # a stock with no price for this long before the newest day is no longer on the exchange: no payload

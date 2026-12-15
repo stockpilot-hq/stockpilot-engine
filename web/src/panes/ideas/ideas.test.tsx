@@ -1,5 +1,5 @@
-// Ideas: the momentum list (rank, one sentence, price and day move) of the candidates the screen ships, less the owner's held stocks (20 to 30
-// shown), and the banner when no ranking exists yet.
+// Ideas: the momentum list (rank, one sentence, price and day move) of the candidates the screen ships, less the owner's held stocks (the first 25
+// shown, a watchlist stock marked), and the banner when no ranking exists yet.
 import { type IdeasRanking, ideaCandidate, ideasScreen } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -66,8 +66,8 @@ const forty = {
   ranked: 400,
   top: Array.from({ length: 40 }, (_, i) => ideaCandidate(i + 1)),
 };
-const owner = (held: object[] = []) => ({
-  watch: [],
+const owner = (held: object[] = [], watch: object[] = []) => ({
+  watch,
   held,
   held_as_of: null,
   not_now: [],
@@ -132,7 +132,7 @@ it("lists the best stocks by rank with their sentence, the funnel line and the p
   mount(ideasScreen(ranking));
   expect(await screen.findByText(/3 of 30 stocks ranked; the rest trade too thinly/)).toBeTruthy();
   expect((await screen.findByTestId("ideas-asof")).textContent).toBe("Prices as of 3 Dec 2026");
-  expect(screen.getByText("Strongest momentum first")).toBeTruthy();
+  expect(screen.getByText("Best first")).toBeTruthy();
   expect(screen.getAllByTestId("rank-chip").map((c) => c.textContent)).toEqual(["#1", "#2"]);
   expect(
     screen.getByText("Up 16% in the year to a month ago, and at its 1-year high."),
@@ -148,7 +148,7 @@ it("has no table of every ranked stock: the screen ships only the candidates", a
   expect(screen.queryByRole("tab", { name: "Table" })).toBeNull();
 });
 
-it("shows 30 of the 40 candidates, none held, with the held ones taken out and the rest moved up", async () => {
+it("shows 25 of the 40 candidates, none held, with the held ones taken out and the rest moved up", async () => {
   const held = [3, 7, 12].map((n) => ({
     symbol: `S${n}`,
     isin: `INE${String(n).padStart(6, "0")}01`,
@@ -157,10 +157,29 @@ it("shows 30 of the 40 candidates, none held, with the held ones taken out and t
   mount(ideasScreen(forty), owner(held));
   await screen.findByText("Stock 1");
   const chips = screen.getAllByTestId("rank-chip");
-  expect(chips).toHaveLength(30);
+  expect(chips).toHaveLength(25);
   for (const n of [3, 7, 12]) expect(screen.queryByText(`Stock ${n}`)).toBeNull();
-  expect(screen.getByText("Stock 33")).toBeTruthy(); // 30 shown from 40 less 3 held: the candidates run to 33
-  expect(screen.queryByText("Stock 34")).toBeNull();
+  expect(screen.getByText("Stock 28")).toBeTruthy(); // 25 shown from 40 less 3 held: the candidates run to 28
+  expect(screen.queryByText("Stock 29")).toBeNull();
+});
+
+it("keeps a watchlist stock in the list and marks it", async () => {
+  const watch = [
+    {
+      kind: "stock",
+      id: "S2",
+      name: null,
+      isin: "INE00000201",
+      added_at: "2026-12-01T10:00:00+05:30",
+    },
+  ];
+  mount(ideasScreen(ranking), owner([], watch));
+  await screen.findByText("Alpha Ltd");
+  const rows = screen.getAllByTestId("stock-row");
+  expect(rows).toHaveLength(2);
+  expect(rows[0]?.textContent).not.toContain("On your watchlist");
+  expect(rows[1]?.textContent).toContain("On your watchlist");
+  expect(rows[1]?.textContent).toContain("Up 40% in the year");
 });
 
 it("says it is being built when no ranking exists yet", async () => {

@@ -36,7 +36,7 @@ _Avoid_: filter, scan
 
 **Candidate**:
 A stock the screen ranks high enough to go to judgement.
-_Avoid_: pick, idea
+_Avoid_: pick
 
 **Near miss**:
 A candidate that judgement did not turn into a call, shown with the reason and what would change it.
@@ -248,6 +248,10 @@ _Avoid_: price helper, quote service
 **Forecast**:
 The one code-driven score for every stock that clears the liquidity floor (`py/stockpilot/forecast/__init__.py`): the universe on a date and the model tables in (through the **Stock panel**), one row per stock out with its score, verdict, chance, each **Factor family**'s contribution and the facts behind them. Its chance is the score's percentile through a ten-bin calibration fitted only on out-of-sample predictions, and that reliability table is published; the verdict word keeps today's lines on the chance. A stock below the floor has no score, chance or view ("Too thinly traded to forecast"). It replaced the rank and `stock_call` when its **Replay** was not lower than the rank's on the main measure (ADR 0032); the `forecast` Job publishes it (`py/stockpilot/jobs/forecast/__init__.py`) from the families that count and the calibration in `data/forecast_fit.json`, which `python -m stockpilot.forecast --write-fit` writes from **Real local history**. Its verdict and chance go in the every-stock bundle, its score, contributions and facts in the stock shard.
 _Avoid_: prediction, model call
+
+**Ideas**:
+The **Forecast**'s top 25 stocks the owner does not hold, best first, each with one plain sentence. SME-board and surveillance-listed stocks are never Ideas; a watchlist stock may be, marked. The Forecast Job publishes the top candidates for everyone (`tradeable` in `py/stockpilot/jobs/forecast/__init__.py`), because public Jobs never see holdings; the browser takes the held ones out and shows the first 25 left (`ideasFor`).
+_Avoid_: picks, worth following
 
 **Replay**:
 The one past-data test (`py/stockpilot/replay/__init__.py`): a forecast configuration and a date range in, the measure out, over **Real local history**. Each day's universe is built from that day's prices, so a stock that later delists stays in it and is booked to its last price; returns are total return on both sides (dividends added back, the index side the Nifty 50 TRI); a stock locked at its circuit limit (high = low = close, a move of 1.9% or more) takes no fill that day; a read of a revisable table sees only what was filed by the day. Windows are expanding walk-forward by year with a 63-day purge and a 5-day embargo before each test year. The measure, by year: the top 25's mean excess return over the TRI at 63 trading days (main) and 21 (shown), hit share, rank IC, ten reliability bins, turnover, and the share of stocks with no known sector (Unclassified, taken against the whole market).
