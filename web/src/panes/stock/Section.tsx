@@ -2,7 +2,7 @@
 import { type StockEntry, type StockShardScreen, stockScreenName } from "@stockpilot/contract";
 import type { ReactNode } from "react";
 import { Pane, type PaneProps } from "../../panekit";
-import { useFreshCall, withFreshCall } from "./useStockEntry";
+import { emptyShard, useFreshCall, withFreshCall } from "./useStockEntry";
 
 /** The close of a trading day, the time a day's figures are as fresh as. */
 export const atClose = (day: string) => `${day}T15:30:00+05:30`;
@@ -21,6 +21,7 @@ export function Section({ symbol, children, updatedAt, isEmpty, ...rest }: Secti
     <Pane<StockShardScreen>
       {...(rest as Omit<PaneProps<StockShardScreen>, "children" | "updatedAt">)}
       screen={stockScreenName(symbol)}
+      fetcher={emptyShard}
       updatedAt={(d) => updatedAt(pick(d))}
       isEmpty={isEmpty && ((d) => isEmpty(pick(d)))}
     >

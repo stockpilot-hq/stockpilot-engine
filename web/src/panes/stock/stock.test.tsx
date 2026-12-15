@@ -441,10 +441,12 @@ describe("stock pane", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("a missing shard fails like any other screen", async () => {
+  it("a stock whose shard was never stored is unknown, not failed (no stock hashes into an empty shard, so none is stored)", async () => {
     serve({ "/api/pointer/run": { run: "r1" }, "/api/flags": { flags: OPEN } });
     show();
-    await screen.findByTestId("stock-head-failed");
+    await screen.findByTestId("stock-head-empty");
+    await screen.findByTestId("stock-noview");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("with no screen stored, a section says it failed instead of drawing nothing", async () => {

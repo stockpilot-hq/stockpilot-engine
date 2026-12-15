@@ -5,7 +5,20 @@ import {
   type StockEntry,
   stockScreenName,
 } from "@stockpilot/contract";
-import { useOverlay, useScreen } from "../../panekit";
+import { type PaneFetcher, useOverlay, useScreen } from "../../panekit";
+
+/** A shard no stock hashes into is never stored (its screen answers 404): it is an empty shard, so its stocks are unknown, not failed. */
+export const emptyShard: PaneFetcher = async (url, init) => {
+  const res = await fetch(url, init);
+  if (res.status !== 404 || !url.startsWith("/api/screen/")) return res;
+  const key = url.slice(url.lastIndexOf("/") + 1);
+  return Response.json({
+    key,
+    as_of: "1970-01-01",
+    hash: "0".repeat(8),
+    body: { version: 1, stocks: {} },
+  });
+};
 
 /** The call recomputed during the day, kept fresh; undefined until read, null when none is written. */
 export const useFreshCall = (symbol: string) => useOverlay(callOverlayName(symbol), CallOverlay);
@@ -21,6 +34,8 @@ export function withFreshCall(
 }
 
 export function useStockEntry(symbol: string): StockEntry | undefined {
-  const entry = useScreen(stockScreenName(symbol)).data?.body.stocks[symbol];
+  const entry = useScreen(stockScreenName(symbol), { fetcher: emptyShard }).data?.body.stocks[
+    symbol
+  ];
   return withFreshCall(entry, useFreshCall(symbol));
 }
