@@ -54,3 +54,22 @@ def test_a_module_that_opens_a_url_itself_fails(tmp_path):
 def test_urllib_parse_and_urllib_error_open_nothing(tmp_path):
     pkg = tree(tmp_path, {"sources/a.py": "import urllib.parse\nfrom urllib.parse import quote\nimport urllib.error\nfrom urllib import parse\n"})
     assert import_check.problems(pkg) == []
+
+
+def test_a_job_naming_an_outside_host_fails(tmp_path):
+    """#654: an address belongs to its source's adapter. A Job that spells a host out (a URL with one, any scheme `http` or `https`) fails; a bare scheme test does not."""
+    pkg = tree(tmp_path, {"jobs/a/__init__.py": 'URL = "https://www.example.test/api/x?y={y}"\n', "jobs/b/__init__.py": 'def f():\n    return "http://other.test"\n',
+                          "jobs/c/__init__.py": 'ok = u.startswith("https://") and "http://" not in u\n', "sources/d.py": 'HOST = "https://www.example.test"\n'})
+    found = import_check.problems(pkg)
+    assert len(found) == 2 and all("names a host" in p and "adapter" in p for p in found)
+    assert {p.split(":")[0] for p in found} == {"jobs/a/__init__.py", "jobs/b/__init__.py"}
+
+
+def test_a_host_in_a_docstring_or_comment_is_not_a_name(tmp_path):
+    pkg = tree(tmp_path, {"jobs/a/__init__.py": '"""Reads https://www.example.test/api."""\n# https://www.example.test\nX = 1\n'})
+    assert import_check.problems(pkg) == []
+
+
+def test_the_jobs_still_to_move_are_the_only_ones_naming_a_host():
+    """The ratchet: a Job leaves `import_check.HOSTS_TO_MOVE` when its adapter lands, and nothing joins it. The NSE JSON API Jobs are not on it."""
+    assert set(import_check.HOSTS_TO_MOVE) == {"jobs/master/__init__.py", "jobs/flows/__init__.py", "jobs/events/news.py"}

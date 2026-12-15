@@ -1,12 +1,12 @@
-"""The NSE JSON API adapter (ADR 0030): the website's `/api` answers the events, corporate-actions and feeds Jobs read (corporate announcements,
-corporate actions, the FII and DII flows). It owns the request policy every NSE JSON call shares (the headers a browser sends, one request every 1.1 s,
+"""The NSE JSON API adapter (ADR 0030): the website's `/api` answers the events, corporate-actions, feeds, results, shareholding and surveillance Jobs
+read (corporate announcements, corporate actions, the FII and DII flows, the two results indexes, shareholding filings, the ASM and GSM lists). It owns the request policy every NSE JSON call shares (the headers a browser sends, one request every 1.1 s,
 a cookie or error page refused), the addresses, the days an announcement file covers (today's is still filling), the field names of each answer and the
 free-text reading of an action's subject (misspelt dividend amounts, split and bonus wordings), and answers typed rows or `Absent`, `Refused(reason)`
 or `Changed(what)`.
 
-Two ways in, as for the other adapters: `NseApi` reads through the outbound call (a `Client`), and the module's `*_items`, `*_rows`, `POLICY` and
-`HALT_POLICY` serve a Job on the platform, whose runner fetches the files into the raw layer and parses what it kept. The results, shareholding and
-surveillance Jobs still ask their own addresses but take their policy from here."""
+Two ways in, as for the other adapters: `NseApi` reads through the outbound call (a `Client`), and the module's `*_items`, `*_rows`, `result_filings`,
+`POLICY`, `HALT_POLICY` and `FILE_POLICY` serve a Job on the platform, whose runner fetches the files into the raw layer and parses what it kept.
+No Job names a host, a cutover date, a field of an answer or a policy of its own."""
 from __future__ import annotations
 
 import json
@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import quote
 
 from stockpilot.platform.client import (
     BROWSER_AGENT,
@@ -25,6 +26,7 @@ from stockpilot.platform.client import (
 )
 from stockpilot.platform.client import Refused as RefusedCall
 from stockpilot.platform.job import Item, Policy, Window
+from stockpilot.sources.filing_pick import pick_xbrl
 from stockpilot.sources.outcome import Absent, Changed, Refused, guarded
 
 SOURCE = "nse_api"
@@ -49,6 +51,20 @@ FILLS_TODAY = True  # a day's announcements keep arriving all day: today's file 
 ACTIONS_FIRST_DAY = "1996-01-01"  # NSE's lists reach back to its first years
 LOOK_AHEAD_DAYS = 90  # a normal day's actions window reaches this far past its end, so an ex-date is known the day NSE lists it
 ANNOUNCED = "%d-%b-%Y %H:%M:%S"
+
+OLD_INDEX = HOST + "/api/corporates-financial-results?index=equities&period=Quarterly&from_date={start}&to_date={end}"  # the whole market, filed in the range
+INTEGRATED_INDEX = HOST + "/api/integrated-filing-results?index=equities&symbol={symbol}&from_date={start}&to_date={end}&period_ended=all"
+HOLDINGS = HOST + "/api/corporate-share-holdings-master?index=equities&from_date={start}&to_date={end}"
+ASM_URL = HOST + "/api/reportASM"
+GSM_URL = HOST + "/api/reportGSM"
+RESULTS_FIRST_DAY = "2012-01-01"  # XBRL results begin in 2012
+RESULTS_HISTORY_DAYS = 2250  # how far back from a run's end quarters are read: 20 quarter ends of valuation history, each over four quarters of EPS, and the year-ago quarter of the oldest
+OLD_INDEX_LAST_DAY = "2024-12-31"  # the old index stops at the December 2024 quarter; the integrated filing carries on from 2025
+INTEGRATED_LOOKBACK_DAYS = 730  # the integrated-filing index is asked for at least this far back from a run's end
+INTEGRATED_MAX_PAGES = 10
+HOLDING_YEARS = 3  # windows of a year each: 8 quarters plus the lateness of filings and revisions
+FILE_POLICY = Policy(min_interval=0.1, retries=3, backoff=2.0, breaker=5, headers=BROWSER,
+                     reject=lambda r: "not an XBRL file" if b"<" not in r.body[:200] else None)  # the filings' XBRL files: NSE allows about 10 requests a second per runner
 
 
 # addresses
@@ -193,6 +209,190 @@ def flow_rows(body: bytes) -> FlowRows | Absent | Changed:
     return out
 
 
+# the results indexes: the old one (until Dec 2024) and the integrated filing (from 2025)
+
+def result_items(window: Window):
+    """One call a month of the old index, from `RESULTS_HISTORY_DAYS` before the run's end to the day the index stops, whatever the window's start: the
+    index is final, so once the pass completes the watermark passes `OLD_INDEX_LAST_DAY` and no later run asks it again."""
+    end = date.fromisoformat(window.end)
+    last = min(end, date.fromisoformat(OLD_INDEX_LAST_DAY))
+    day = max(date.fromisoformat(RESULTS_FIRST_DAY), end - timedelta(days=RESULTS_HISTORY_DAYS))
+    while day <= last:
+        month_end = min(last, (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1))
+        yield Item(OLD_INDEX.format(start=_dmy(day), end=_dmy(month_end)), month_end.isoformat())
+        day = month_end + timedelta(days=1)
+
+
+def filing_items(symbol: str, window: Window):
+    """One integrated-filing call a stock, reaching at least `INTEGRATED_LOOKBACK_DAYS` back from the window's end."""
+    start = min(window.start, (date.fromisoformat(window.end) - timedelta(days=INTEGRATED_LOOKBACK_DAYS)).isoformat())
+    yield Item(INTEGRATED_INDEX.format(symbol=quote(symbol, safe=""), start=_dmy(date.fromisoformat(start)), end=_dmy(date.fromisoformat(window.end))), window.end)
+
+
+def _more_pages(url: str, body: bytes):
+    """The addresses of page 2 onward of an integrated-filing answer that says it holds more rows than the page shows."""
+    try:
+        doc = json.loads(body)
+    except ValueError:
+        return
+    if not isinstance(doc, dict) or not isinstance(doc.get("data"), list):
+        return
+    total, size = int(doc.get("totalCount") or 0), len(doc["data"])
+    page = 1
+    while size and total > page * size and page < INTEGRATED_MAX_PAGES:
+        page += 1
+        yield f"{url}&page={page}"
+
+
+def filing_page_items(fetched, window: Window, source: str = "if"):
+    """Page 2 onward of every integrated-filing answer the run fetched under `source`."""
+    for raw in fetched.get(source, []):
+        for url in _more_pages(raw.url, raw.body):
+            yield Item(url, window.end)
+
+
+def _answer_rows(what: str, body: bytes) -> list[dict] | Changed:
+    """The records of an index answer: a bare list (the old index) or `{"data": [...]}` (the integrated filing); null is none."""
+    try:
+        doc = json.loads(body)
+    except ValueError as e:
+        return Changed(f"{what}: not JSON ({e})")
+    rows = doc.get("data") if isinstance(doc, dict) else doc
+    rows = [] if rows is None and doc is None else rows
+    return rows if isinstance(rows, list) and all(isinstance(x, dict) for x in rows) else Changed(f"{what}: not a list of records")
+
+
+# per index: the field of a quarter's end, the field of the filing's time, the filing type that holds results
+RESULT_INDEXES = {"old": ("toDate", "broadCastDate", ""), "integrated": ("qe_Date", "creation_Date", "Financ")}
+
+
+def _period(text) -> str | None:
+    try:
+        return datetime.strptime(text.strip().title(), "%d-%b-%Y").date().isoformat()
+    except (ValueError, AttributeError):
+        return None
+
+
+def _filed(text) -> str | None:
+    for fmt in ("%d-%b-%Y %H:%M:%S", "%d-%b-%Y %H:%M", "%d-%b-%Y"):
+        try:
+            return datetime.strptime((text or "").strip().title(), fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def result_filings(index: str, bodies: list[bytes]) -> list[dict] | Changed:
+    """The one filing to read per stock and quarter from the answers of one index (`old` or `integrated`, every page and month together): the
+    consolidated one, else the newest. Each is `symbol`, `period_end`, `filed_on` (None when unread), `xbrl` (the file's address), `basis`
+    (consolidated or standalone), `version` and `audited`. A filing with no file or no readable quarter is left out."""
+    period, created, kind = RESULT_INDEXES[index]
+    by_symbol: dict[str, list[dict]] = {}
+    for body in bodies:
+        rows = _answer_rows(f"NSE {index} results index", body)
+        if isinstance(rows, Changed):
+            return rows
+        for r in rows:
+            if r.get("symbol"):
+                by_symbol.setdefault(r["symbol"], []).append(r)
+    out = []
+    for symbol in sorted(by_symbol):
+        for r in pick_xbrl(by_symbol[symbol], kind, None, period, created):
+            if end := _period(r[period]):
+                out.append({"symbol": symbol, "period_end": end, "filed_on": _filed(r.get(created)), "xbrl": r["xbrl"],
+                            "basis": "consolidated" if str(r.get("consolidated") or "").lower().startswith("consolidated") else "standalone",
+                            "version": r.get("type_Sub") or "", "audited": r.get("audited") or ""})
+    return out
+
+
+# shareholding
+
+def holding_items(window: Window):
+    """`HOLDING_YEARS` windows of a year ending on the run's day: the feed is asked by the day a filing was submitted."""
+    end = date.fromisoformat(window.end)
+    for k in range(HOLDING_YEARS, 0, -1):
+        to = end - timedelta(days=365 * (k - 1))
+        yield Item(holdings_url(to - timedelta(days=364), to), window.end)
+
+
+def holdings_url(start: date, end: date) -> str:
+    return HOLDINGS.format(start=_dmy(start), end=_dmy(end))
+
+
+def _pct(text) -> float | None:
+    try:
+        v = float(str(text).strip())
+    except ValueError:
+        return None
+    return v if 0 <= v <= 100 else None
+
+
+def _filing_day(text) -> date | None:
+    got = _filed(str(text or ""))
+    return date.fromisoformat(got) if got else None
+
+
+def holding_rows(body: bytes) -> list[dict] | Changed:
+    """The shareholding filings of an answer: `symbol` (upper case), `date` (the quarter's end), `promoter_pct`, `public_pct` (None when unread) and
+    `filed_on` (None when the filing names no day). A filing with no readable quarter or a promoter share outside 0 to 100 is left out."""
+    try:
+        doc = json.loads(body)
+    except ValueError as e:
+        return Changed(f"NSE shareholding: not JSON ({e})")
+    items = doc.get("data") if isinstance(doc, dict) else doc
+    if items is None and doc is None:
+        items = []
+    if not isinstance(items, list):
+        return Changed("NSE shareholding: not a list of filings")
+    out = []
+    for r in items:
+        if not isinstance(r, dict) or not isinstance(r.get("symbol"), str):
+            continue
+        period, promoter = _filing_day(r.get("date") or r.get("recordDate")), _pct(r.get("pr_and_prgrp"))
+        if period is None or promoter is None:
+            continue
+        out.append({"symbol": r["symbol"].strip().upper(), "date": period, "promoter_pct": promoter, "public_pct": _pct(r.get("public_val")),
+                    "filed_on": _filing_day(r.get("submissionDate") or r.get("broadcastDate"))})
+    return out
+
+
+# the surveillance lists
+
+STAGE_FIELDS = ("asmSurvIndicator", "gsmStage", "survIndicator", "stage")  # what the lists call the stage, ASM then GSM
+
+
+def asm_items(window: Window):
+    return [Item(ASM_URL, window.end)]
+
+
+def gsm_items(window: Window):
+    return [Item(GSM_URL, window.end)]
+
+
+def surveillance_rows(body: bytes) -> list[tuple[str, str]] | Changed:
+    """(symbol, stage) of every stock a list's answer names, in the order it names them; the stage is "" when the list gives none. Any object that
+    names a `symbol` is a stock, so ASM's long-term and short-term blocks and GSM's flat list read alike."""
+    try:
+        doc = json.loads(body)
+    except ValueError as e:
+        return Changed(f"NSE surveillance list: not JSON ({e})")
+    found: list[tuple[str, str]] = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            symbol = node.get("symbol")
+            if isinstance(symbol, str) and symbol.strip():
+                found.append((symbol.strip().upper(), next((str(node[f]).strip() for f in STAGE_FIELDS if node.get(f)), "")))
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    walk(doc)
+    return found
+
+
 # the adapter over the outbound call
 
 class NseApi:
@@ -228,3 +428,30 @@ class NseApi:
 
     def flows(self) -> FlowRows | Absent | Refused | Changed:
         return self._read(FLOWS_URL, flow_rows)
+
+    def quarterly_results(self, start: date, end: date) -> list[dict] | Absent | Refused | Changed:
+        """The old results index for the whole market, filed in the range (`result_filings` rows)."""
+        return self._read(OLD_INDEX.format(start=_dmy(start), end=_dmy(end)), lambda body: result_filings("old", [body]))
+
+    def integrated_filings(self, symbol: str, start: date, end: date) -> list[dict] | Absent | Refused | Changed:
+        """One stock's integrated-filing results, every page the index says it holds (`result_filings` rows)."""
+        url = INTEGRATED_INDEX.format(symbol=quote(symbol, safe=""), start=_dmy(start), end=_dmy(end))
+        try:
+            first = self.client.get(url)
+            bodies = [first.body]
+            for page in _more_pages(url, first.body):
+                bodies.append(self.client.get(page).body)
+        except Missing as e:
+            return Absent(str(e))
+        except RefusedCall as e:
+            return Refused(str(e))
+        return result_filings("integrated", bodies)
+
+    def holdings(self, start: date, end: date) -> list[dict] | Absent | Refused | Changed:
+        return self._read(holdings_url(start, end), holding_rows)
+
+    def asm(self) -> list[tuple[str, str]] | Absent | Refused | Changed:
+        return self._read(ASM_URL, surveillance_rows)
+
+    def gsm(self) -> list[tuple[str, str]] | Absent | Refused | Changed:
+        return self._read(GSM_URL, surveillance_rows)
