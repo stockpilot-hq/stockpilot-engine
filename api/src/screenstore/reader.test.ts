@@ -1,9 +1,8 @@
 // The Worker's typed read of one screen at the run the pointer lists for it (#502). Made-up data only.
 import { RUN_POINTER_KEY, screenKey } from "@stockpilot/contract";
 import { expect, it } from "vitest";
-import { memoryKv } from "../admin/controls";
 import { readScreen, readStoredScreen } from "./reader";
-import { kvScreenStore } from "./store";
+import { kvScreenStore, memoryKv } from "./store";
 
 it("reads Today from the run the pointer lists for it when the last publish did not rewrite it", async () => {
   const kv = memoryKv();

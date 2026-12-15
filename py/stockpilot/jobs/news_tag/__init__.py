@@ -24,7 +24,7 @@ from stockpilot.model.client import NoModelToken
 from stockpilot.modeljson import json_in
 from stockpilot.platform.job import Extra, Output, Section
 from stockpilot.platform.price_reader import PriceReader
-from stockpilot.platform.screens import NEWS_DAYS_OVERLAY, NEWS_LATEST_OVERLAY, news_day_overlay_name
+from stockpilot.platform.screens import NEWS_DAYS_OVERLAY, NEWS_LATEST_OVERLAY, news_month_overlay_name
 from stockpilot.prompts import load
 
 from . import rank
@@ -264,19 +264,20 @@ def _stock_news(model) -> dict[str, dict]:
 
 
 def archive_overlays(model) -> dict[str, dict]:
-    """The news archive (#458): `news.<day>` for each day that holds news (the market section's shape, every story of the day, faded as at the
-    day's end so a finished day's bundle never changes again) and `news-days`, the days newest first with their story counts. The index comes
-    first: when a run may write only so many, the newest days follow it. Ranking and closeness work as on Market (the browser adds closeness)."""
+    """The news archive (#458): `news.<month>` for each month that holds news (its days newest first, each the market section's shape with every
+    story of the day, faded as at the day's end so a finished month's bundle never changes again) and `news-days`, the days newest first with
+    their story counts. The index comes first: when a run may write only so many, the newest months follow it. Ranking and closeness work as on Market (the browser adds closeness)."""
     rows, tags, by_isin, sectors = _news(model.rows("events")), _tag_map(model), _by_isin(model), _sector_map(model)
     by_day: dict[str, list[dict]] = {}
     for r in rows:
         by_day.setdefault(r["published_at"][:10], []).append(r)
-    days, out = [], {}
+    days, months = [], {}
     for day in sorted(by_day, reverse=True):
         end = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(), tzinfo=IST)
         stories = [_story(r, tags.get(r["id"], []), by_isin, sectors.get(r["id"], ""), end) for r in _newest_first(by_day[day])[:DAY_STORIES]]
         days.append({"day": day, "count": len(stories)})
-        out[news_day_overlay_name(day)] = {"as_of": day, "ranked_at": ist_text(end), "stories": stories, "sectors": _sectors_named(stories, by_isin)}
+        months.setdefault(day[:7], []).append({"as_of": day, "ranked_at": ist_text(end), "stories": stories, "sectors": _sectors_named(stories, by_isin)})
+    out = {news_month_overlay_name(month): {"days": made} for month, made in months.items()}
     return {NEWS_DAYS_OVERLAY: {"days": days}, **out} if days else {}
 
 

@@ -28,15 +28,14 @@ const POINTER_KEYS = [pattern(KEY_FORMATS.runPointer), pattern(KEY_FORMATS.overl
 export const isScreenKey = (key: string) => SCREEN_KEY.test(key);
 export const isPointerKey = (key: string) => POINTER_KEYS.some((p) => p.test(key));
 
-/** The news archive (#458): one overlay holds one day's stories, `news.2026-12-06`, and one lists the days that have any, `news-days`. */
+/** The news archive (#458, by month since #650): one overlay holds one month's days of stories, `news.2026-12`, and one lists the days that have any, `news-days`. */
 export const NEWS_DAYS_OVERLAY = "news-days";
 /** The latest news, rewritten every 15 minutes in market hours (#446). */
 export const NEWS_LATEST_OVERLAY = "news-latest";
-export const newsDayOverlayName = (day: string) => `news.${day}`;
-
-/** The recomputed call of one stock (#527): `call.TCS`, the same spelling as the Analyse overlay's. */
-export const callOverlayName = (symbol: string) =>
-  `call.${symbol.toUpperCase().replace(/&/g, "-and-")}`;
+/** The calls recomputed in market hours: one overlay holds them all, keyed by stock symbol (one KV write a run). */
+export const CALLS_OVERLAY = "calls";
+/** The overlay of one month of the archive: `news.2026-12`. */
+export const newsMonthOverlayName = (month: string) => `news.${month}`;
 
 /** The Analyse overlay of one stock: `analyse.TCS`; a symbol's `&` is spelled `-and-` (a store token has no `&`). */
 export const analyseOverlayName = (symbol: string) =>

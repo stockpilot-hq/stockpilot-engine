@@ -143,6 +143,11 @@ it("the Limits card shows KV and D1 use, the time to reset and today's model cal
         available: true,
         kv_reads: meter(800, 100_000),
         kv_writes: meter(120, 1_000),
+        kv_writes_by_kind: [
+          { kind: "shard", used: 90 },
+          { kind: "calls", used: 25 },
+          { kind: "pointer", used: 5 },
+        ],
         d1_rows_read: meter(1_500, 5_000_000),
         d1_rows_written: meter(30, 100_000),
         resets_in_minutes: 135,
@@ -155,18 +160,22 @@ it("the Limits card shows KV and D1 use, the time to reset and today's model cal
   await waitFor(() => expect(card.textContent).toContain("120 of 1,000"));
   expect(card.textContent).toContain("KV reads800 of 1,00,000");
   expect(card.textContent).toContain("D1 rows read1,500 of 50,00,000");
+  const kinds = screen.getAllByTestId("admin-kv-kind").map((e) => e.textContent);
+  expect(kinds).toEqual(["Stock shards90 (9%)", "Recomputed calls25 (3%)", "Run pointer5 (1%)"]);
   expect(card.textContent).toContain("2 h 15 min");
   expect(card.textContent).toContain("Model calls today65");
 });
 
 it("the Limits card says so when analytics cannot be read", async () => {
+  const meter = (used: number, limit: number) => ({ used, limit });
   const fetchMock = vi.fn(async (url: string) => {
     if (url === "/api/admin") return Response.json(overview);
     if (url === "/api/admin/limits")
       return Response.json({
         available: false,
         kv_reads: null,
-        kv_writes: null,
+        kv_writes: meter(7, 1_000),
+        kv_writes_by_kind: [],
         d1_rows_read: null,
         d1_rows_written: null,
         resets_in_minutes: 30,

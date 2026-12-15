@@ -1,11 +1,12 @@
 import { AdminOverview } from "@stockpilot/contract";
 import { expect, it } from "vitest";
 import { makeApp } from "../testkit";
-import { writeHealth } from "./controls";
+import { writeHealth } from "./healthtable";
 
 it("admin overview parses, a red Job needs you, a click writes one count", async () => {
-  const { app, env } = await makeApp();
-  await writeHealth({ env }, "rank", {
+  const { app, db } = await makeApp();
+  await app.request("/api/ping");
+  await writeHealth({ d1: db }, "rank", {
     status: "red",
     rows: 0,
     at: "2026-11-28T09:01:00+05:30",

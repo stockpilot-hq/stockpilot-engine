@@ -1,6 +1,11 @@
 // The Watchlist picks the watched stocks out of the `watchlist` screen with the owner-data call, and writes stars and Hide through the
 // API; every state draws.
-import { type StockListRow, stockListRow, watchlistScreen } from "@stockpilot/contract";
+import {
+  type StockListRow,
+  stockListRow,
+  stockScreenName,
+  watchlistScreen,
+} from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -116,9 +121,14 @@ describe("rows", () => {
   });
 });
 
-function mount(stocks: StockListRow[], mine: unknown = owner(), flags: Over = {}) {
+function mount(
+  stocks: StockListRow[],
+  mine: unknown = owner(),
+  flags: Over = {},
+  more: Record<string, unknown> = {},
+) {
   const answer = screenAnswers(
-    { watchlist: watchlistScreen({ as_of: "2026-11-27", stocks }) },
+    { watchlist: watchlistScreen({ as_of: "2026-11-27", stocks }), ...more },
     mine,
   );
   const fetchMock = vi.fn(async (u: string, _i?: RequestInit) =>
@@ -178,6 +188,68 @@ describe("Watchlist pane", () => {
     expect(h1.closest(".ph")?.nextElementSibling).toBe(frame);
   });
 
+  it("shows the price, call and chance of the every-stock bundle on the row and on the pane beside it", async () => {
+    const day = "2026-11-27";
+    const shard = stockScreenName("AAA");
+    mount(
+      [stockListRow("AAA", { verdict: "Hold", chance: 0.4, price: 100, prev_close: 99 })],
+      owner({ watch: [star("AAA")] }),
+      {},
+      {
+        [shard]: {
+          key: shard,
+          as_of: day,
+          hash: "s".repeat(64),
+          body: {
+            version: 1,
+            stocks: {
+              AAA: {
+                head: {
+                  as_of: day,
+                  symbol: "AAA",
+                  name: "AAA Mills",
+                  isin: "INE000AAA000",
+                  exchange: "NSE",
+                  close: 105,
+                  prev_close: 100,
+                  delivery_pct: null,
+                },
+                call: {
+                  as_of: day,
+                  symbol: "AAA",
+                  verdict: "Buy",
+                  chance: 0.7,
+                  horizon_days: 63,
+                  months: 3,
+                  low: 90,
+                  likely: 105,
+                  high: 120,
+                  could_rise_to: 120,
+                  sell_at_once_at: 90,
+                  up_at: null,
+                  down_at: null,
+                  base_rate: 0.5,
+                  base_cases: 40,
+                  limited: false,
+                  sentences: [{ key: "k", en: "Steady.", bn: "স্থির।" }],
+                },
+              },
+            },
+          },
+        },
+      },
+    );
+    const row = await screen.findByTestId("stock-row");
+    await waitFor(() =>
+      expect(row.querySelector("[data-part=price]")?.textContent).toContain("105"),
+    );
+    expect(row.querySelector("[data-part=call]")?.textContent).toContain("Buy");
+    const pane = await screen.findByTestId("stock-head-verdict");
+    expect(pane.textContent).toBe(row.querySelector("[data-part=call]")?.textContent?.trim());
+    expect((await screen.findByTestId("stock-call")).textContent).toContain("70%");
+    expect(document.body.textContent).not.toContain("₹100");
+  });
+
   it("says so when nothing is watched", async () => {
     mount([stockListRow("AAA")]);
     expect(await screen.findByText(/Nothing on the watchlist yet/)).toBeTruthy();
@@ -216,7 +288,7 @@ describe("Watchlist pane", () => {
     const count = (prefix: string) => urls.filter((u) => u.startsWith(prefix)).length;
     // The stock pane beside the list reads its own shard; the tab itself reads its screen once, narrowed to the owner, with no pointer read.
     expect([count("/api/my/screen/watchlist"), count("/api/owner-data")]).toEqual([1, 1]);
-    expect(count("/api/screen/")).toBe(1); // the stock pane's shard only
+    expect(count("/api/screen/")).toBe(2); // the stock pane's shard, and the every-stock bundle it joins (one more request, cached for every pane)
     expect(urls.filter((u) => /^\/api\/(today|watchlist)/.test(u))).toEqual([]);
   });
 

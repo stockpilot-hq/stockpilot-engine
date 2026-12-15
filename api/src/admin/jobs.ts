@@ -1,4 +1,4 @@
-// Admin's Jobs: the registry's Jobs (config/jobs.json), each with the health summary it last posted (KV, no database row),
+// Admin's Jobs: the registry's Jobs (config/jobs.json), each with the health summary it last posted (database rows),
 // and Try again, which dispatches run.yml for one of them. A Job that is not in the registry is neither shown nor started.
 import type { AdminJob } from "@stockpilot/contract";
 import { istText } from "@stockpilot/contract";
@@ -6,9 +6,11 @@ import type { GithubBot } from "../../../adapters/src/github";
 import registry from "../../../config/jobs.json";
 import type { Ctx } from "../app";
 import { startRun } from "../dispatch";
-import { kvOf, readHealth } from "./controls";
+import { REQUEST_PREFIX, writeDoor } from "../screenstore/door";
+import { kvOf } from "./controls";
+import { readHealth } from "./healthtable";
 
-const REQUESTED = "requested:";
+const REQUESTED = REQUEST_PREFIX;
 /** A request outlives a day at most: a Job that never answers stops showing as requested. */
 const REQUESTED_TTL = 86_400;
 
@@ -48,6 +50,9 @@ export async function adminJobs(ctx: Ctx): Promise<AdminJob[]> {
 export async function requestJob(ctx: Ctx, bot: GithubBot, job: string): Promise<boolean> {
   if (!isRegistered(job)) return false;
   await startRun(bot, { jobs: job });
-  await kvOf(ctx)?.put(`${REQUESTED}${job}`, istText(ctx.now()), { expirationTtl: REQUESTED_TTL });
+  if (kvOf(ctx))
+    await writeDoor(ctx).put(`${REQUESTED}${job}`, istText(ctx.now()), {
+      expirationTtl: REQUESTED_TTL,
+    });
   return true;
 }

@@ -6,7 +6,6 @@ import {
   type HoldingCall,
   type HoldingQuote,
   type OverviewResponse,
-  pickCall,
   shownCall,
 } from "@stockpilot/contract";
 import type { Ctx } from "../app";
@@ -61,9 +60,9 @@ export async function readOverview(
   const calls: HoldingCall[] = [];
   let callsAsOf: string | null = null;
   for (const symbol of symbols) {
-    const c = pickCall(entries.get(symbol)?.calls ?? []);
+    const c = entries.get(symbol)?.call;
     if (!c) continue;
-    if (callsAsOf === null || c.made_on > callsAsOf) callsAsOf = c.made_on;
+    if (callsAsOf === null || c.as_of > callsAsOf) callsAsOf = c.as_of;
     const { chip } = shownCall({ verdict: c.verdict });
     if (chip) calls.push({ symbol, chip, chance: c.chance });
   }

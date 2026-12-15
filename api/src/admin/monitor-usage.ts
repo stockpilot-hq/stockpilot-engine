@@ -2,7 +2,7 @@
 // store as the health record `cloudflare`. A failed read is `skipped`, never red: usage is information, not a failure.
 import { istText } from "@stockpilot/contract";
 import type { Ctx } from "../app";
-import { readHealth, writeHealth } from "./controls";
+import { readHealth, writeHealth } from "./healthtable";
 
 export type Usage = {
   rowsRead: number;

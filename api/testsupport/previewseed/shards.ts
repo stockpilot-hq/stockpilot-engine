@@ -1,8 +1,11 @@
-// The invented stock shard screens (`stock-NN`) of one demo run: each stock's head and its latest calls, written to the
-// screen store the way the Jobs write them. Held stocks on Holdings, Today and the stock pane read these.
+// The invented stock shard screens (`stock-NN`) of one demo run (each stock's identity) and the every-stock bundle (its price and
+// latest call), written to the screen store the way the Jobs write them. Held stocks on Holdings, Today and the stock pane read these.
 import {
+  BUNDLE_SCREEN,
+  type BundleStock,
+  type EveryStockBundle,
   RUN_POINTER_KEY,
-  type StockEntry,
+  type StockShardEntry,
   type StockShardScreen,
   screenKey,
   stockScreenName,
@@ -17,31 +20,31 @@ export type ShardStock = {
   close: number;
   prev_close: number | null;
   /** The latest call, or null for a stock with no view. */
-  call: { verdict: string; chance: number; could_rise_to: number; sell_at_once_at: number } | null;
+  call: { verdict: string; chance: number } | null;
   /** The pane's other sections (chart, call, numbers, ...), for the seed's own companies; absent for the invented padding stocks. */
-  sections?: Omit<StockEntry, "head" | "calls">;
+  sections?: Omit<StockShardEntry, "head">;
 };
 
-/** The store writes of one run: every shard screen that holds a stock, then the run pointer. */
+/** The store writes of one run: every shard screen that holds a stock, the bundle, then the run pointer. */
 export function shardWrites(stocks: ShardStock[], day: string): [key: string, body: string][] {
-  const shards = new Map<string, Record<string, StockEntry>>();
+  const shards = new Map<string, Record<string, StockShardEntry>>();
+  const lines: Record<string, BundleStock> = {};
   for (const s of stocks) {
     const name = stockScreenName(s.symbol);
-    const entry: StockEntry = {
+    const entry: StockShardEntry = {
       ...s.sections,
-      head: {
-        as_of: day,
-        symbol: s.symbol,
-        name: s.name,
-        isin: s.isin,
-        exchange: "NSE",
-        close: s.close,
-        prev_close: s.prev_close,
-        delivery_pct: null,
-      },
-      calls: s.call ? [{ made_on: day, exchange: "NSE", horizon_days: 63, ...s.call }] : [],
+      head: { symbol: s.symbol, name: s.name, isin: s.isin, exchange: "NSE" },
     };
     shards.set(name, { ...shards.get(name), [s.symbol]: entry });
+    lines[s.symbol] = {
+      close: s.close,
+      prev_close: s.prev_close,
+      delivery_pct: null,
+      price_on: day,
+      verdict: (s.call?.verdict as BundleStock["verdict"]) ?? null,
+      chance: s.call?.chance ?? null,
+      call_on: s.call ? day : null,
+    };
   }
   const writes: [string, string][] = [...shards].map(([name, entries]) => {
     const screen: StockShardScreen = {
@@ -52,5 +55,15 @@ export function shardWrites(stocks: ShardStock[], day: string): [key: string, bo
     };
     return [screenKey(DEMO_RUN, name), JSON.stringify(screen)];
   });
-  return [...writes, [RUN_POINTER_KEY, JSON.stringify({ run: DEMO_RUN })]];
+  const bundle: EveryStockBundle = {
+    key: BUNDLE_SCREEN,
+    as_of: day,
+    hash: "0".repeat(8),
+    body: { version: 1, stocks: lines },
+  };
+  return [
+    ...writes,
+    [screenKey(DEMO_RUN, BUNDLE_SCREEN), JSON.stringify(bundle)],
+    [RUN_POINTER_KEY, JSON.stringify({ run: DEMO_RUN })],
+  ];
 }

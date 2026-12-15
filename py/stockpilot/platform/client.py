@@ -5,6 +5,7 @@ import base64
 import hashlib
 import http.client
 import json
+import random
 import threading
 import time
 import urllib.error
@@ -13,10 +14,16 @@ import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from .job import Policy, Session
+
+
+BROWSER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"  # the one browser identity every source presents
+MAX_WAIT = 120.0  # the longest a server's Retry-After or rate-limit reset can make a call wait
+JITTER = 0.25  # backoff waits land within this fraction either side of the doubling schedule
 
 
 @dataclass(frozen=True)
@@ -24,6 +31,18 @@ class Request:
     url: str
     headers: dict = field(default_factory=dict)
     runner: str = "r0"  # which runner (matrix leg) asks
+    method: str = "GET"
+    body: bytes | None = None
+    source: str = ""  # the source's name, for the record
+
+
+@dataclass(frozen=True)
+class Swept:
+    """What a sweep over many addresses got: the answers that arrived, the files the source lacks, and why it stopped early (None: it did not)."""
+
+    arrived: dict = field(default_factory=dict)
+    missing: list = field(default_factory=list)
+    stopped: str | None = None
 
 
 @dataclass(frozen=True)
@@ -64,7 +83,8 @@ def _browser_transport(req: Request) -> Response:
     from curl_cffi import requests as browser
 
     try:
-        res = browser.get(req.url, headers=dict(req.headers), impersonate="chrome", timeout=60, allow_redirects=True)
+        send = browser.get(req.url, headers=dict(req.headers), impersonate="chrome", timeout=60, allow_redirects=True) if req.method == "GET" and req.body is None else None
+        res = send or browser.request(req.method, req.url, headers=dict(req.headers), data=req.body, impersonate="chrome", timeout=60, allow_redirects=True)
     except Exception as e:  # timeout, reset: treated as a refusal that retries
         return Response(599, str(e).encode())
     out = {k.lower(): v for k, v in res.headers.items()}
@@ -77,10 +97,14 @@ def urllib_transport(req: Request) -> Response:
     host = urlsplit(req.url).hostname or ""
     if any(host == h or host.endswith("." + h) for h in BROWSER_HOSTS):
         return _browser_transport(req)
-    r = urllib.request.Request(req.url, headers={"user-agent": "stockpilot-job", **req.headers})
+    r = urllib.request.Request(req.url, data=req.body, method=req.method, headers={"user-agent": "stockpilot-job", **req.headers})
     try:
         with urllib.request.urlopen(r, timeout=60) as res:
-            return Response(res.status, res.read(), _headers(res.headers))
+            body, headers = res.read(), _headers(res.headers)
+            declared = headers.get("content-length", "")
+            if declared.isdigit() and "content-encoding" not in headers and len(body) != int(declared):
+                return Response(599, f"body cut off: {len(body)} of {declared} bytes".encode())
+            return Response(res.status, body, headers)
     except urllib.error.HTTPError as e:
         return Response(e.code, e.read() or b"", _headers(e.headers))
     except (OSError, http.client.HTTPException) as e:  # timeout, reset, a body cut off midway: treated as a refusal that retries
@@ -201,11 +225,32 @@ def record_into(root: str | Path, inner: Transport) -> Transport:
     return answer
 
 
-class Client:
-    """One runner's view of one source. Thread-safe: the fan-out pool shares it."""
+def _wait_from(headers: dict, now: float) -> float | None:
+    """The wait a server asked for: Retry-After (seconds or a date), else a rate-limit reset (seconds from now, or an epoch second)."""
+    asked = headers.get("retry-after")
+    if asked:
+        if asked.strip().isdigit():
+            return min(float(asked), MAX_WAIT)
+        try:
+            return min(max(0.0, parsedate_to_datetime(asked).timestamp() - now), MAX_WAIT)
+        except (TypeError, ValueError):
+            pass
+    reset = headers.get("x-ratelimit-reset") or headers.get("ratelimit-reset")
+    if reset and reset.strip().isdigit():
+        value = float(reset)
+        return min(max(0.0, value - now) if value > 1e9 else value, MAX_WAIT)
+    return None
 
-    def __init__(self, transport: Transport, policy: Policy, runner: str, sleep: Callable[[float], None] = time.sleep, signin=None):
+
+class Client:
+    """One runner's view of one source, and the one way an outside request leaves the program: pacing, jittered backoff, Retry-After,
+    the breaker, retries of 5xx, resets and cut-off bodies, a sign-in session renewed once after a 401, and a slow-down status that
+    stops the source. Thread-safe: the fan-out pool shares it."""
+
+    def __init__(self, transport: Transport, policy: Policy, runner: str, sleep: Callable[[float], None] = time.sleep, signin=None,
+                 source: str = "", rng: Callable[[], float] = random.random):
         self.transport, self.policy, self.runner, self.sleep, self.signin = transport, policy, runner, sleep, signin
+        self.source, self.rng = source, rng
         self._lock = threading.Lock()
         self._session_lock = threading.Lock()
         self._session: Session | None = None
@@ -225,7 +270,7 @@ class Client:
 
     def _plain(self, url: str, headers: dict | None = None) -> Response:
         self._pace()
-        return self.transport(Request(url, {**self.policy.headers, **(headers or {})}, self.runner))
+        return self.transport(Request(url, {**self.policy.headers, **(headers or {})}, self.runner, source=self.source))
 
     def _signed_in(self) -> Session | None:
         if not self.signin:
@@ -235,15 +280,42 @@ class Client:
                 self._session = self.signin(self._plain)
             return self._session
 
+    def _backoff(self, attempt: int, res: Response | None) -> float:
+        asked = _wait_from(res.headers, time.time()) if res is not None else None
+        if asked is not None:
+            return asked
+        return self.policy.backoff * (2**attempt) * (1 + JITTER * (2 * self.rng() - 1))
+
+    def sweep(self, urls) -> Swept:
+        """Ask for each address in turn. A file the source lacks is noted and passed; a refusal is skipped; a slow-down (or an open circuit)
+        stops the sweep, and what arrived stays."""
+        arrived, missing = {}, []
+        for url in urls:
+            try:
+                arrived[url] = self.get(url)
+            except Missing:
+                missing.append(url)
+            except Refused as e:
+                if self._failures >= self.policy.breaker:
+                    return Swept(arrived, missing, str(e))
+        return Swept(arrived, missing)
+
     def get(self, url: str, validators: dict | None = None) -> Response:
         """The 200 or 304 answer. Raises Missing (404) or Refused; ReplayMiss passes straight through."""
-        headers = dict(self.policy.headers)
+        headers = {}
         if validators:
             if validators.get("etag"):
                 headers["If-None-Match"] = validators["etag"]
             if validators.get("last_modified"):
                 headers["If-Modified-Since"] = validators["last_modified"]
+        return self.call(url, headers=headers)
+
+    def call(self, url: str, method: str = "GET", body: bytes | None = None, headers: dict | None = None) -> Response:
+        """The 200 or 304 answer to any request. Raises Missing (404) or Refused; ReplayMiss passes straight through."""
+        headers = {**self.policy.headers, **(headers or {})}
         reason = self._last
+        renewed = False
+        res: Response | None = None
         for attempt in range(max(1, self.policy.retries)):
             if self._failures >= self.policy.breaker:
                 raise Refused(f"circuit open after {self._failures} failures ({reason})")
@@ -260,14 +332,18 @@ class Client:
                 asked = url + ("&" if "?" in url else "?") + urlencode(session.params) if session.params else url
                 sent = {**headers, **session.headers}
             self._pace()
-            res = self.transport(Request(asked, sent, self.runner))
+            res = self.transport(Request(asked, sent, self.runner, method, body, self.source))
             if res.status in self.policy.halt:
                 reason = f"HTTP {res.status}: the source said slow down; stopped"
                 with self._lock:
                     self._failures, self._last = self.policy.breaker, reason
                 raise Refused(reason)
             if res.status == 401 and self.signin:
-                self._session = None  # the crumb went stale: sign in again on the next try
+                if renewed:
+                    raise Refused("HTTP 401 after signing in again")
+                renewed = True
+                self._session = None  # the crumb went stale: sign in again, once, and go on at once
+                continue
             if res.status == 404:
                 raise Missing("404 no file")
             if res.status == 200 and self.policy.absent:
@@ -288,5 +364,5 @@ class Client:
                 self._failures += 1
                 self._last = reason
             if attempt + 1 < self.policy.retries:
-                self.sleep(self.policy.backoff * (2**attempt))
+                self.sleep(self._backoff(attempt, res))
         raise Refused(reason)

@@ -284,3 +284,20 @@
 .ad-limits .near dd {
   color: var(--loss);
 }
+.ad-kinds {
+  margin-top: var(--sp-4);
+}
+.ad-kinds ul {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--sp-2) var(--sp-4);
+}
+.ad-kinds li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--fs-cell);
+}

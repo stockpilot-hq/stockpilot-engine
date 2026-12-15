@@ -305,9 +305,8 @@ def test_the_ideas_check_runs_only_when_rank_ran(monkeypatch):
 
 
 def _shards(verdicts):
-    """Stock shards (two stocks' calls per shard) holding the given verdicts."""
-    calls = [{"call": {"verdict": v, "sentences": [{"key": "x"}]}} for v in verdicts]
-    return {f"stock-{i // 2}": {"body": {"stocks": {f"S{i + j}": c for j, c in enumerate(calls[i:i + 2])}}} for i in range(0, len(calls), 2)}
+    """The every-stock bundle holding the given verdicts."""
+    return {"bundle": {"body": {"stocks": {f"S{i}": {"verdict": v} for i, v in enumerate(verdicts)}}}}
 
 
 def test_a_run_below_the_minimum_share_of_real_verdicts_fails_and_says_the_counts():
@@ -354,3 +353,9 @@ def test_the_verdict_share_is_checked_only_when_stock_call_ran(monkeypatch, tmp_
     store = DirReleases(tmp_path)
     assert problems(store, "2026-12-03", {"rank"}) == []
     assert problems(store, "2026-12-03", {"stock_call"}) == ["Only 0 of 1000 stocks (0%) have a real verdict, under the 50% a run needs: No view yet 1000."]
+
+
+def test_a_bundle_that_names_no_stock_is_published_empty():
+    full = {"bundle": {"body": {"version": 1, "stocks": {"TCS": {"close": 1.0}}}}}
+    assert content_check.empty_screens(full) == []
+    assert content_check.empty_screens({"bundle": {"body": {"version": 1, "stocks": {}}}}) == ["The bundle screen was published empty."]

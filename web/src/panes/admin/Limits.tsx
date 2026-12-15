@@ -43,6 +43,22 @@ export function Limits({ limits }: { limits: AdminLimits | undefined }) {
             <dd className="num">{t("fig.count", { v: v.count(limits.model_calls) })}</dd>
           </div>
         </dl>
+        {limits.kv_writes_by_kind.length > 0 && (
+          <div className="ad-kinds">
+            <h3 className="k-note">{t("console.lim.kinds")}</h3>
+            <ul>
+              {limits.kv_writes_by_kind.map((k) => (
+                <li key={k.kind} data-testid="admin-kv-kind">
+                  <span>{t(`console.kind.${k.kind}`)}</span>
+                  <span className="num">
+                    {t("fig.count", { v: v.count(k.used) })} (
+                    {Math.round((100 * k.used) / limits.kv_writes.limit)}%)
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </section>
   );

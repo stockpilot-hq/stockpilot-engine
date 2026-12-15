@@ -54,6 +54,18 @@ export const AdminOverview = z.object({
 export type AdminOverview = z.infer<typeof AdminOverview>;
 
 /** One day's use of a free-tier quota. */
+export const KvKind = z.enum([
+  "pointer",
+  "today",
+  "bundle",
+  "flag",
+  "request",
+  "screen",
+  "shard",
+  "calls",
+  "archive",
+]);
+export type KvKind = z.infer<typeof KvKind>;
 export const LimitMeter = z.object({ used: z.number(), limit: z.number() });
 /**
  * Admin's Limits card: today's Cloudflare use against the free daily limits (they reset at 00:00 UTC) and the model
@@ -62,7 +74,10 @@ export const LimitMeter = z.object({ used: z.number(), limit: z.number() });
 export const AdminLimits = z.object({
   available: z.boolean(),
   kv_reads: LimitMeter.nullable(),
-  kv_writes: LimitMeter.nullable(),
+  /** The write door's count of today's KV writes: always known (a database read), unlike the analytics meters. */
+  kv_writes: LimitMeter,
+  /** The door's count by key kind, most used first. */
+  kv_writes_by_kind: z.array(z.object({ kind: KvKind, used: z.number().int().min(0) })),
   d1_rows_read: LimitMeter.nullable(),
   d1_rows_written: LimitMeter.nullable(),
   resets_in_minutes: z.number().int().min(0),

@@ -36,6 +36,15 @@ export const StockHead = z.object({
 });
 export type StockHead = z.infer<typeof StockHead>;
 
+/** The head as its shard keeps it: who the stock is. Its price, its two closes and the delivery share are fast content, in the every-stock bundle. */
+export const StockShardHead = StockHead.omit({
+  as_of: true,
+  close: true,
+  prev_close: true,
+  delivery_pct: true,
+});
+export type StockShardHead = z.infer<typeof StockShardHead>;
+
 /** `stock.chart`: the chart columns with the day they end on. */
 export const StockChart = ChartResponse.extend({ as_of: IsoDate });
 export type StockChart = z.infer<typeof StockChart>;
@@ -66,6 +75,11 @@ export const StockCall = z.object({
   ),
 });
 export type StockCall = z.infer<typeof StockCall>;
+
+/** The call as its shard keeps it: the range, the levels, the base rate and the reasons. The verdict, the chance and the day are fast content,
+ *  in the every-stock bundle. */
+export const StockShardCall = StockCall.omit({ as_of: true, verdict: true, chance: true });
+export type StockShardCall = z.infer<typeof StockShardCall>;
 
 /** The model's word on a stock, in the same three words Analyse uses: the mechanical verdicts read as one of them (ADR 0028). */
 const MODEL_CALLS = ["buy", "watch", "avoid"] as const;
