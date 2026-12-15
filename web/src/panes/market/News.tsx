@@ -323,7 +323,7 @@ function TodayGate({
   if (pending)
     return frame([line("loading", "yours", "", t("panes.loading"), undefined, "news-loading")]);
   return (
-    <OwnerGate list={rows}>
+    <OwnerGate>
       {(owner) => <TodayFrame news={news} owner={owner} rows={rows} order={order} frame={frame} />}
     </OwnerGate>
   );

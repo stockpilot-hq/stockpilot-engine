@@ -66,7 +66,7 @@ function Ideas() {
       }}
       windowHours={96}
     >
-      {(d) => <OwnerGate list={[]}>{(owner) => <Body d={d} owner={owner} />}</OwnerGate>}
+      {(d) => <OwnerGate>{(owner) => <Body d={d} owner={owner} />}</OwnerGate>}
     </Pane>
   );
 }

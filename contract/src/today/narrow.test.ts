@@ -46,6 +46,7 @@ const owner: OwnerData = {
       created_at: "2026-11-01T10:00:00+05:30",
     },
   ],
+  never_show: [],
   back_from_snooze: [],
   marks_seen: {},
   money_left: null,

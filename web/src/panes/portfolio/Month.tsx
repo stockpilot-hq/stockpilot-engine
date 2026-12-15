@@ -8,7 +8,7 @@ import { useState } from "react";
 import { money } from "../../format";
 import { useRefresh } from "../../panekit";
 import { useWords } from "../../words";
-import { watch } from "../_kit/watch";
+import { notice } from "../_kit/notice";
 import { SyncDot } from "../sync/SyncDot";
 import { shortTime, syncQuery } from "../sync/useSynced";
 
@@ -105,7 +105,7 @@ export function Month({
                 onClick={() => {
                   setEdit(false);
                   if (budgetOf && budget !== null) save.mutate(budget);
-                  watch.say(t("pf.budgetSet"));
+                  notice.say(t("pf.budgetSet"));
                 }}
               >
                 {t("pf.save")}

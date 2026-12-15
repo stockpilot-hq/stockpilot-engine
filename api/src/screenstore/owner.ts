@@ -1,4 +1,4 @@
-// The owner's small tables as the browser needs them (`OwnerData`): watchlist, holdings, hidden stocks, money left. One read for the
+// The owner's small tables as the browser needs them (`OwnerData`): watchlist, holdings, hidden stocks, never-shown stocks, money left. One read for the
 // owner-data call and for the morning email's Today build.
 import { type OwnerData, stockIndex } from "@stockpilot/contract";
 import { type Ctx, istDay, istText } from "../app";
@@ -11,7 +11,7 @@ type Rows<T> = Promise<{ results: T[] }>;
 export async function readOwner(ctx: Ctx, person = "owner"): Promise<OwnerData> {
   const now = istText(ctx.now());
   const month = istDay(ctx.now()).slice(0, 7);
-  const [watch, notNow, back, holdings, budget, spent, seen] = await Promise.all([
+  const [watch, notNow, never, back, holdings, budget, spent, seen] = await Promise.all([
     ctx.d1
       .prepare("select id, kind, name, isin, added_at from watchlist order by added_at desc")
       .all() as Rows<OwnerData["watch"][number]>,
@@ -19,6 +19,9 @@ export async function readOwner(ctx: Ctx, person = "owner"): Promise<OwnerData> 
       .prepare("select symbol, isin, until, created_at from not_now where until > ? order by until")
       .bind(now)
       .all() as Rows<OwnerData["not_now"][number]>,
+    ctx.d1
+      .prepare("select symbol, isin, created_at from never_show order by created_at")
+      .all() as Rows<OwnerData["never_show"][number]>,
     // A snooze that ended in the last week and was not set again: the row says "back from snooze".
     ctx.d1
       .prepare(
@@ -66,6 +69,7 @@ export async function readOwner(ctx: Ctx, person = "owner"): Promise<OwnerData> 
     held: heldRows,
     held_as_of: heldAsOf,
     not_now: notNow.results,
+    never_show: never.results,
     back_from_snooze: back.results.map((r) => r.symbol),
     marks_seen: Object.fromEntries(seen.results.map((r) => [r.row_key, r.run])),
     money_left: budget ? budget.amount_inr - (spent?.s ?? 0) : null,

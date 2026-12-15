@@ -4,6 +4,7 @@ import { z } from "zod";
 export const OWNER_TABLES = [
   "watchlist",
   "not_now",
+  "never_show",
   "mark_seen",
   "holdings",
   "trades",

@@ -100,7 +100,7 @@ export function stockCards(
   };
   for (const h of owner.held) add(h.symbol, h.isin, null, "hold");
   for (const w of owner.watch) if (w.kind === "stock") add(w.id, w.isin ?? null, w.name, "watch");
-  const hidden = new Set(owner.not_now.map((n) => n.isin ?? n.symbol));
+  const hidden = new Set([...owner.not_now, ...owner.never_show].map((n) => n.isin ?? n.symbol));
   for (const s of stories)
     for (const x of s.stocks) {
       const card =

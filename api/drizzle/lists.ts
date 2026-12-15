@@ -14,3 +14,9 @@ export const notNow = sqliteTable("not_now", {
   until: text("until").notNull(),
   createdAt: text("created_at").notNull(),
 });
+
+export const neverShow = sqliteTable("never_show", {
+  symbol: text("symbol").primaryKey(),
+  isin: text("isin"),
+  createdAt: text("created_at").notNull(),
+});

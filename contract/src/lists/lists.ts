@@ -88,6 +88,12 @@ export const NotNowRequest = z.object({
   isin: z.string().max(20).optional(),
   for: z.enum(["week", "month"]),
 });
+/** Never show: the stock stays off every list until the owner takes it back. */
+export const NeverShowRequest = z.object({
+  symbol: z.string().min(1),
+  /** The stock's ISIN as the screen carries it, so a symbol rename keeps the mark (ADR 0014). */
+  isin: z.string().max(20).optional(),
+});
 export const StarRequest = z.object({
   /** A stock's symbol or a fund's ISIN. */
   id: z.string().min(1).max(40),

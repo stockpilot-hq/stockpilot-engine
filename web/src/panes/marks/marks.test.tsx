@@ -20,6 +20,7 @@ const owner = (marks_seen: Record<string, string> = {}) => ({
   held: [{ symbol: "AAA", isin: "INE000AAA000", quantity: 10 }],
   held_as_of: null,
   not_now: [],
+  never_show: [],
   back_from_snooze: [],
   marks_seen,
   money_left: null,

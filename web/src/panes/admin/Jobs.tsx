@@ -4,7 +4,7 @@ import type { AdminJob } from "@stockpilot/contract";
 import { useMutation } from "@tanstack/react-query";
 import { stamp } from "../../format";
 import { useWords } from "../../words";
-import { watch } from "../_kit/watch";
+import { notice } from "../_kit/notice";
 import { call } from "./useAdmin";
 
 const stateOf = (j: AdminJob) =>
@@ -27,10 +27,10 @@ function JobCard({ j, i, again }: { j: AdminJob; i: number; again: () => void })
   const retry = useMutation({
     mutationFn: () => call(`/api/admin/jobs/${j.job}/retry`, "POST"),
     onSuccess: () => {
-      watch.say(t("console.did.retry"));
+      notice.say(t("console.did.retry"));
       again();
     },
-    onError: (e) => watch.say(String((e as Error).message)),
+    onError: (e) => notice.say(String((e as Error).message)),
   });
   const state = stateOf(j);
   const count = countText(j, t);

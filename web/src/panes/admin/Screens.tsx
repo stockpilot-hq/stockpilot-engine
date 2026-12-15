@@ -2,7 +2,7 @@
 import { bannerKey, isBannered, SCREEN_SECTIONS } from "@stockpilot/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useWords } from "../../words";
-import { watch } from "../_kit/watch";
+import { notice } from "../_kit/notice";
 
 const SCREENS = [
   "today",
@@ -37,7 +37,7 @@ export function Screens({
     onSuccess: () => {
       again();
     },
-    onError: (e) => watch.say(String((e as Error).message)),
+    onError: (e) => notice.say(String((e as Error).message)),
   });
   const toggle = (key: string, label: string, shown: boolean, off: boolean) => (
     <button

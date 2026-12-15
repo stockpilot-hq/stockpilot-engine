@@ -24,6 +24,7 @@ const owner = (held: OwnerData["held"]): OwnerData =>
     held,
     held_as_of: null,
     not_now: [],
+    never_show: [],
     back_from_snooze: [],
     money_left: null,
     marks_seen: {},

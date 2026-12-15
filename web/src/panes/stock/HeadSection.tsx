@@ -7,9 +7,9 @@ import { Bannered, crossing, priceNow, usePrices } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";
+import { useOwnerMarks } from "../_kit/ownerMarks";
 import { verdictKey, verdictOf } from "../_kit/stockbits";
 import { CrossingDot, CrossingNote } from "../_kit/ui";
-import { useStarsLoaded, useWatch, watch } from "../_kit/watch";
 import "../_kit/row.css"; // the role and call chips the list rows use
 import { callLine } from "./callLine";
 import { atClose, Section } from "./Section";
@@ -18,11 +18,11 @@ import { useShownCall } from "./useShownCall";
 /** The watch star and "Hide for 30 days": the same writes the lists make. */
 function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: string }) {
   const t = useWords();
-  useStarsLoaded();
-  const w = useWatch();
-  const on = w.star.has(symbol);
-  const hidden = w.snooze.has(symbol);
-  const never = w.never.has(symbol);
+  const marks = useOwnerMarks();
+  const ref = { symbol, isin };
+  const on = marks.isStarred(ref);
+  const hidden = marks.isSnoozed(ref);
+  const never = marks.isNever(ref);
   return (
     <div className="sk-acts">
       <button
@@ -31,7 +31,7 @@ function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: s
         aria-pressed={on}
         data-testid="stock-watch"
         onClick={() =>
-          watch.toggleStar({ id: symbol, name, isin }, t("_kit.added"), t("_kit.removed"))
+          marks.toggleStar({ id: symbol, name, isin }, t("_kit.added"), t("_kit.removed"))
         }
       >
         {on ? `★ ${t("stock.inWl")}` : `＋ ${t("stock.addWl")}`}
@@ -42,9 +42,7 @@ function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: s
         aria-pressed={hidden}
         data-testid="stock-hide"
         onClick={() =>
-          hidden
-            ? watch.set("snooze", symbol, false, undefined, isin)
-            : watch.set("snooze", symbol, true, t("stock.snoozed"), isin)
+          hidden ? marks.setSnoozed(ref, false) : marks.setSnoozed(ref, true, t("stock.snoozed"))
         }
       >
         {hidden ? t("_kit.backSnooze") : t("stock.snooze")}
@@ -55,9 +53,7 @@ function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: s
         aria-pressed={never}
         data-testid="stock-never"
         onClick={() =>
-          never
-            ? watch.set("never", symbol, false)
-            : watch.set("never", symbol, true, t("stock.dismissed"))
+          never ? marks.setNever(ref, false) : marks.setNever(ref, true, t("stock.dismissed"))
         }
       >
         {never ? t("_kit.backSnooze") : t("stock.dismiss")}

@@ -113,6 +113,10 @@ _Avoid_: login, refresh
 **Watchlist**:
 The stocks the owners want watched, edited on the dashboard. Always analysed, whatever the screen says.
 
+**Owner marks**:
+What the owner has marked on a stock: a star, a snooze ("Hide for 30 days"), a hold, or "Never show". They are fields of the owner data, kept in the database, and one web module reads and writes them; a write shows at once and is taken back with a notice if it fails.
+_Avoid_: flags, watch store
+
 **Budget**:
 The money the owners can invest in a calendar month. It resets monthly.
 _Avoid_: cash, balance, funds

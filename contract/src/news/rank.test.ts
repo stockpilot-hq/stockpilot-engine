@@ -13,6 +13,7 @@ const owner = (over: Partial<OwnerData> = {}): OwnerData => ({
   held: [],
   held_as_of: null,
   not_now: [],
+  never_show: [],
   back_from_snooze: [],
   marks_seen: {},
   money_left: null,

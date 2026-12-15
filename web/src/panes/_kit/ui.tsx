@@ -7,8 +7,8 @@ import { useWords } from "../../words";
 import { changeSeen } from "./changed";
 import { verdictKey } from "./stockbits";
 import "./row.css";
+import { useOwnerMarks } from "./ownerMarks";
 import type { StockView } from "./types";
-import { useWatch, watch } from "./watch";
 import "./kit.css";
 
 export function VChip({ v }: { v: string }) {
@@ -147,8 +147,8 @@ export type RowRole = "hold" | "watch" | "idea" | "other";
 /** The star of a stock: on and off the watchlist, the same on every screen. */
 function Star({ st }: { st: StockView }) {
   const t = useWords();
-  const w = useWatch();
-  const on = w.star.has(st.id);
+  const marks = useOwnerMarks();
+  const on = marks.isStarred({ symbol: st.id, isin: st.isin ?? null });
   return (
     <button
       type="button"
@@ -157,7 +157,7 @@ function Star({ st }: { st: StockView }) {
       aria-pressed={on}
       aria-label={t("_kit.watchStar")}
       onClick={() =>
-        watch.toggleStar(
+        marks.toggleStar(
           { id: st.id, name: st.name, isin: st.isin },
           t("_kit.added"),
           t("_kit.removed"),

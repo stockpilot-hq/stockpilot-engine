@@ -4,7 +4,6 @@
 // the list and pane: the market and the news are on Market and News, the filings in the stock pane.
 import {
   callWord,
-  type StockListRow,
   type TodayAction,
   type TodayCall,
   type TodayListed,
@@ -98,8 +97,6 @@ export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date
   );
 }
 
-const NO_STOCKS: StockListRow[] = [];
-
 function Body({ d }: { d: TodayResponse }) {
   const t = useWords();
   const lang = getLang() === "bn" ? "bn" : "en";
@@ -174,11 +171,7 @@ export function TodayScreen() {
         updatedAt={(d) => (d.as_of ? `${d.as_of}T15:30:00+05:30` : null)}
         windowHours={72}
       >
-        {(screen) => (
-          <OwnerGate list={screen.body.sections.stocks?.stocks ?? NO_STOCKS}>
-            {(owner) => <Body d={todayView(screen, owner)} />}
-          </OwnerGate>
-        )}
+        {(screen) => <OwnerGate>{(owner) => <Body d={todayView(screen, owner)} />}</OwnerGate>}
       </Pane>
     </section>
   );

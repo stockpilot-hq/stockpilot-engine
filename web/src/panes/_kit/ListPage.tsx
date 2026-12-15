@@ -13,12 +13,12 @@ import { StockDetail } from "../stock/StockDetail";
 import { changeLine, changeSeen, markChangeSeen } from "./changed";
 import { type Fold, useFold } from "./fold";
 import { useOwnerData } from "./ownerData";
+import { useOwnerMarks } from "./ownerMarks";
 import { priceNote, withPricesNow } from "./pricesnow";
 import { Toast } from "./Toast";
 import type { StockView } from "./types";
 import { type RowRole, Seg, StockRow, StockTable } from "./ui";
 import { isNarrow, useUrlStock } from "./urlstock";
-import { useStarsLoaded, useWatch, watch } from "./watch";
 
 export type Group = { id: string; label: string; sentence?: string; cls: string };
 /** A sort menu beside the chips: the page keeps the choice and orders the rows it passes in (with `keepOrder`). */
@@ -32,6 +32,8 @@ export type ChipDef = { id: string; label: string; test: (s: StockView) => boole
 
 /** The keys that step the selected row: arrows, and j / k as in a mail client. */
 const STEP: Record<string, 1 | -1 | undefined> = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 };
+
+const refOf = (s: StockView) => ({ symbol: s.symbol, isin: s.isin ?? null });
 
 export function ListPage({
   eyebrow,
@@ -84,8 +86,7 @@ export function ListPage({
   sort?: SortMenu;
 }) {
   const t = useWords();
-  useStarsLoaded();
-  const w = useWatch();
+  const marks = useOwnerMarks();
   const owner = useOwnerData().data;
   const prices = usePrices();
   const rows = useMemo(() => withPricesNow(screenRows, prices), [screenRows, prices]);
@@ -99,8 +100,8 @@ export function ListPage({
   const def = chips.find((c) => c.id === chip);
   const vis = rows.filter(
     (s) =>
-      !w.snooze.has(s.id) &&
-      !w.never.has(s.id) &&
+      !marks.isSnoozed(refOf(s)) &&
+      !marks.isNever(refOf(s)) &&
       (s.name + s.symbol).toLowerCase().includes(q.toLowerCase()) &&
       (!def || chip === "all" || def.test(s)),
   );
@@ -167,7 +168,6 @@ export function ListPage({
     const ch = rows.find((r) => r.id === id)?.change;
     if (ch) {
       markChangeSeen(id, ch);
-      watch.markSeen([id]);
     }
     setSel(id);
     setOutside("");
@@ -178,7 +178,7 @@ export function ListPage({
   const roleOf = (s: StockView): RowRole =>
     lens?.heldQuantity({ symbol: s.symbol, isin: s.isin ?? null }) != null
       ? "hold"
-      : w.star.has(s.id) || lens?.isWatched({ symbol: s.symbol, isin: s.isin ?? null })
+      : marks.isStarred(refOf(s))
         ? "watch"
         : "idea";
   const lineFor = (s: StockView): ReactNode => {
@@ -192,7 +192,7 @@ export function ListPage({
         </span>
       );
     if (unseen) return <span className="k-chg">{changeLine(unseen)}</span>;
-    if (w.back.has(s.id)) return <span data-testid="back-snooze">{t("marks.back")}</span>;
+    if (marks.isBack(s.id)) return <span data-testid="back-snooze">{t("marks.back")}</span>;
     return lineOf?.(s);
   };
   let last = "";
@@ -281,7 +281,7 @@ export function ListPage({
         <button
           type="button"
           className="k-link"
-          onClick={() => watch.toggleStar({ id: outside }, t("_kit.added"), t("_kit.removed"))}
+          onClick={() => marks.toggleStar({ id: outside }, t("_kit.added"), t("_kit.removed"))}
         >
           {t("stock.addWl")}
         </button>
@@ -356,7 +356,7 @@ export function ListPage({
                 )}
                 {open && (
                   <StockRow
-                    st={w.back.has(s.id) ? { ...s, back: true } : s}
+                    st={marks.isBack(s.id) ? { ...s, back: true } : s}
                     relation={roleOf(s)}
                     active={!outside && cur?.id === s.id}
                     onClick={() => pick(s.id)}
