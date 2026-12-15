@@ -3,12 +3,13 @@
 import type { AdminLimits } from "@stockpilot/contract";
 import registry from "../../../config/jobs.json";
 import { type Ctx, istDay } from "../app";
+import { writeDoor } from "../screenstore/door";
 import { readHealth } from "./healthtable";
 import { readCloudflareUsage, type Usage } from "./monitor-usage";
 
 export const LIMIT_CACHE_MS = 600_000;
-/** Cloudflare's free daily limits: KV reads and writes, D1 rows read and written. */
-const LIMITS = { kvReads: 100_000, kvWrites: 1_000, rowsRead: 5_000_000, rowsWritten: 100_000 };
+/** Cloudflare's free daily limits: KV reads, D1 rows read and written. */
+const LIMITS = { kvReads: 100_000, rowsRead: 5_000_000, rowsWritten: 100_000 };
 const DAY_MS = 86_400_000;
 
 export type UsageCache = { at: number; usage: Usage } | null;
@@ -48,10 +49,13 @@ export function limitsReader(f: typeof fetch = (...a) => fetch(...a)): LimitsRea
           cache = null;
         }
       }
+      const door = await writeDoor(ctx).usage();
       return {
         available: usage !== null,
         kv_reads: usage && meter(usage.kvReads, LIMITS.kvReads),
-        kv_writes: usage && meter(usage.kvWrites, LIMITS.kvWrites),
+        // KV writes are the write door's own count (a database read), so they show even when analytics cannot be read.
+        kv_writes: meter(door.used, door.limit),
+        kv_writes_by_kind: [...door.byKind].sort((a, b) => b.used - a.used),
         d1_rows_read: usage && meter(usage.rowsRead, LIMITS.rowsRead),
         d1_rows_written: usage && meter(usage.rowsWritten, LIMITS.rowsWritten),
         resets_in_minutes: resets,

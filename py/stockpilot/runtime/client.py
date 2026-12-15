@@ -41,7 +41,9 @@ class JobClient:
         with contextlib.suppress(Exception):
             self.post("/api/health/job", body)
 
-    def put_screen(self, key: str, body: str) -> None:
-        """One write to the screen store (ADR 0020): a screen, an overlay or the run pointer (keys: contract/src/keys), whose body is JSON text."""
-        self._ok("/api/screens/put", {"key": key, "body": body})
+    def put_screen(self, key: str, body: str) -> bool:
+        """One write to the screen store (ADR 0020): a screen, an overlay or the run pointer (keys: contract/src/keys), whose body is JSON text.
+        The write door may hold a low-priority key when the day's KV writes run high (ADR 0029): that is an answer, not an error, and
+        this returns False for it."""
+        return "refused" not in self._ok("/api/screens/put", {"key": key, "body": body})
 

@@ -15,6 +15,7 @@ import { type Ctx, rawBody } from "../app";
 import { personOf } from "../auth/lib";
 import { readOwner } from "./owner";
 import { readStoredScreen } from "./reader";
+import { writeDoor } from "./door";
 import { screenStoreOf } from "./store";
 
 // What a Job may write: a screen at its run address, the run pointer, an overlay pointer.
@@ -66,8 +67,7 @@ export function screenStoreApp(ctx: Ctx) {
     } catch {
       return c.json({ error: "body is not JSON" }, 400);
     }
-    await store().put(key, body);
-    return c.json({ written: key });
+    return c.json(await writeDoor(ctx).put(key, body));
   });
 
   app.get("/api/screen/:run/:name", ctx.guard.person, async (c) => {

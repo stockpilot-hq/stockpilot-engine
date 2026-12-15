@@ -437,6 +437,10 @@ def run(
             publish_overlays(releases, payload_sink, builders, quota)
         elif payload_sink is not None and any(j.screen_sections or j.stock_sections or j.overlays for j in jobs) and not blocked:
             publish_screens(releases, payload_sink, payload_sink.run_id, builders, quota)
+        held = getattr(payload_sink, "refused", 0)  # writes the Worker's write door held (ADR 0029): every Job that publishes reports amber with the count
+        for j in jobs:
+            if held and (j.screen_sections or j.stock_sections or j.overlays):
+                reports[j.name].held = held
     out = [reports[j.name] for j in jobs]
     if door is not None and not leg:
         post_summaries(door, out)

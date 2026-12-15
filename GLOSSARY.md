@@ -171,9 +171,13 @@ _Avoid_: validation, smoke test (the live-site check is a separate "site is up" 
 A run (`run.yml` with `dry=true`, or `--dry`) on a local copy of the real store that runs the Jobs and the Content check but publishes nothing: no release, no KV, no D1 write, no runtime Job. Its summary says what a real run would have written (`KV writes N`), so a pull request that touches a morning Job is proven without spending quota.
 _Avoid_: test run, preview run
 
+**Write door**:
+The Worker's screen-store put route, the only code that writes Workers KV (screens, pointers, overlays, flags, run requests). It counts the writes that land per quota day and key kind in D1 (`kv_writes`) and holds low-priority kinds as the day fills: news archive past 50%, recomputed calls past 70%, stock shards and other screens past 85%; the run pointer, Today, the every-stock bundle, flags and run requests are always written. A held put is an answer (`{"refused", "kind"}`), not an error: the Job counts it and reports amber with "N writes held" (ADR 0029).
+_Avoid_: quota guard, ledger, publish gate (the Content check is the other gate)
+
 **Limits**:
-The free-tier daily allowances the build stays inside: Workers KV 1,000 writes and 100,000 reads, D1 5,000,000 rows read and 100,000 rows written, all reset at 00:00 UTC. Admin's Limits card shows today's use. The **Quota guard** holds a publish that would take KV writes past 90% of its limit; it reads the usage from Cloudflare's analytics, directly with the analytics token or through the Worker's signed `/api/ingest/kv-usage` (ADR 0020).
-_Avoid_: quota (the guard's word for the hold), caps
+The free-tier daily allowances the build stays inside: Workers KV 1,000 writes and 100,000 reads, D1 5,000,000 rows read and 100,000 rows written, all reset at 00:00 UTC. Admin's Limits card shows today's use; its KV writes are the **Write door**'s own count, with the share by key kind, and the other meters come from Cloudflare's analytics.
+_Avoid_: quota, caps
 
 ## Data and ranking (v3.3)
 

@@ -3,6 +3,8 @@ status: accepted
 ---
 # A budget ledger, and a check for every decision
 
+_The ledger part is superseded by ADR 0029 (the write door counts KV writes); the per-ADR checks and the 50% target stand._
+
 **Context.** Two Cloudflare accounts ran out of their database budget. ADRs 0012 and 0014 were accepted while the code went the other way.
 
 **Decision.**

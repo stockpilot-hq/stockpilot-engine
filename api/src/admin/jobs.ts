@@ -5,10 +5,11 @@ import type { GithubBot } from "../../../adapters/src/github";
 import registry from "../../../config/jobs.json";
 import { type Ctx, istText } from "../app";
 import { startRun } from "../dispatch";
+import { REQUEST_PREFIX, writeDoor } from "../screenstore/door";
 import { kvOf } from "./controls";
 import { readHealth } from "./healthtable";
 
-const REQUESTED = "requested:";
+const REQUESTED = REQUEST_PREFIX;
 /** A request outlives a day at most: a Job that never answers stops showing as requested. */
 const REQUESTED_TTL = 86_400;
 
@@ -48,6 +49,9 @@ export async function adminJobs(ctx: Ctx): Promise<AdminJob[]> {
 export async function requestJob(ctx: Ctx, bot: GithubBot, job: string): Promise<boolean> {
   if (!isRegistered(job)) return false;
   await startRun(bot, { jobs: job });
-  await kvOf(ctx)?.put(`${REQUESTED}${job}`, istText(ctx.now()), { expirationTtl: REQUESTED_TTL });
+  if (kvOf(ctx))
+    await writeDoor(ctx).put(`${REQUESTED}${job}`, istText(ctx.now()), {
+      expirationTtl: REQUESTED_TTL,
+    });
   return true;
 }
