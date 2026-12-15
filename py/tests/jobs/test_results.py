@@ -200,7 +200,7 @@ def test_the_xbrl_files_land_in_one_release_a_year_as_bundles(run_results):
     store, _, _, _ = run_results
     tags = sorted(p.name for p in store.root.iterdir() if p.name.startswith("raw-xbrl-"))
     assert tags and all(len(t.split("-")) == 3 for t in tags)  # raw-xbrl-<year>
-    assert all(len(store.assets(t)) == 2 for t in tags)  # one bundle and its index
+    assert all(len(store.assets(t)) % 2 == 0 for t in tags)  # each run's files are one bundle and its index (the backfill reads quarters the recent run's window began after)
 
 
 def test_a_filing_with_no_quarter_context_is_skipped_not_a_failure():
@@ -217,10 +217,11 @@ def test_the_old_index_is_asked_by_date_range_for_the_whole_market_not_once_a_st
     assert results.SOURCES[0].held  # a batched run asks them once, not once a batch
 
 
-def test_the_integrated_filing_index_is_still_asked_a_stock_at_a_time():
-    [if1] = results.SOURCES[1].items(Window(START, END), ["TCS"])
-    assert if1.url == ("https://www.nseindia.in/api/integrated-filing-results?index=equities&symbol=TCS"
-                       "&from_date=03-12-2024&to_date=03-12-2026&period_ended=all")
+def test_the_integrated_filing_index_is_asked_for_the_whole_market_a_week_at_a_time_not_once_a_stock():
+    urls = [i.url for i in results.SOURCES[1].items(Window(START, END), ["TCS"])]
+    assert "from_date=01-01-2025&to_date=07-01-2025" in urls[0] and urls[-1].endswith("to_date=03-12-2026&period_ended=all")  # from the day the integrated filing begins
+    assert not any("symbol=" in u for u in urls) and len(urls) == 101
+    assert results.SOURCES[1].held and results.SOURCES[1].fills_today  # a batched run asks them once; today's filings keep arriving, so the next run asks the day again
 
 
 def test_a_run_asks_the_old_index_once_a_month_in_all_and_never_by_stock(real_run_asked):

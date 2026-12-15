@@ -192,13 +192,19 @@ def test_the_old_index_is_asked_for_the_whole_market_by_date_range():
     assert asked == ["https://www.nseindia.in/api/corporates-financial-results?index=equities&period=Quarterly&from_date=01-01-2025&to_date=31-01-2025"]
 
 
-def test_the_integrated_filing_gives_the_financial_results_only_and_follows_the_pages():
-    wire, asked = counting(replay_transport(REAL))
-    rows = adapter(wire).integrated_filings("TCS", date(2024, 12, 3), date(2026, 12, 3))
-    assert [u for u in asked if "page=" in u] == [asked[0] + "&page=2"]  # the recording says 22 filings and shows 20 a page
-    assert "&symbol=TCS&" in asked[0] and asked[0].endswith("period_ended=all")
-    assert "2026-09-30" in {r["period_end"] for r in rows}
-    assert all(r["symbol"] == "TCS" and r["xbrl"].startswith("https://") for r in rows) and len({r["period_end"] for r in rows}) == len(rows)
+def test_the_integrated_filing_is_asked_for_the_whole_market_and_follows_the_pages():
+    rows = [{"symbol": f"S{i}", "type": "Integrated Filing- Financial", "qe_Date": "30-SEP-2026", "creation_Date": "01-Nov-2026 10:00:00", "xbrl": f"https://x.test/{i}.xml",
+             "consolidated": "Consolidated", "type_Sub": "New"} for i in range(45)]
+
+    def wire(req):
+        page = int(req.url.rpartition("page=")[2]) if "page=" in req.url else 1
+        return Response(200, json.dumps({"data": rows[(page - 1) * 20:page * 20], "totalCount": 45}).encode())
+
+    wire, asked = counting(wire)
+    got = adapter(wire).integrated_filings(date(2026, 11, 1), date(2026, 11, 7))
+    assert {r["symbol"] for r in got} == {f"S{i}" for i in range(45)}
+    assert asked[0] == "https://www.nseindia.in/api/integrated-filing-results?index=equities&from_date=01-11-2026&to_date=07-11-2026&period_ended=all"
+    assert asked[1:] == [asked[0] + "&page=2", asked[0] + "&page=3"] and not any("symbol=" in u for u in asked)
 
 
 def test_a_filing_with_no_file_is_not_a_result():
@@ -233,12 +239,14 @@ def test_the_results_files_are_asked_with_the_browser_headers_and_a_pace_of_ten_
     assert nse_api.FILE_POLICY.reject(Response(200, b"<html>denied</html>")) is None and nse_api.FILE_POLICY.reject(Response(200, b"plain")) is not None
 
 
-def test_the_results_items_are_a_month_of_the_old_index_and_a_stock_of_the_integrated_one():
+def test_the_results_items_are_a_month_of_the_old_index_and_a_week_of_the_integrated_one():
     old = list(nse_api.result_items(Window("2024-12-03", "2026-12-03")))
     assert len(old) == 51 and old[0].url.endswith("from_date=05-10-2020&to_date=31-10-2020") and old[-1].url.endswith("from_date=01-12-2024&to_date=31-12-2024")
-    [one] = nse_api.filing_items("M&M", Window("2024-12-03", "2026-12-03"))
-    assert "&symbol=M%26M&" in one.url and one.day == "2026-12-03"
-    assert nse_api.RESULTS_FIRST_DAY == "2012-01-01" and nse_api.OLD_INDEX_LAST_DAY == "2024-12-31"
+    week = list(nse_api.filing_items(Window("2026-11-28", "2026-12-12")))
+    assert [(i.url.split("from_date=")[1].split("&period")[0], i.day) for i in week] == [("28-11-2026&to_date=04-12-2026", "2026-12-04"), ("05-12-2026&to_date=11-12-2026", "2026-12-11"), ("12-12-2026&to_date=12-12-2026", "2026-12-12")]
+    assert not any("symbol=" in i.url for i in week)
+    assert [i.day for i in nse_api.filing_items(Window("2012-01-01", "2025-01-03"))] == ["2025-01-03"]  # never before the integrated filing begins
+    assert nse_api.RESULTS_FIRST_DAY == "2012-01-01" and nse_api.OLD_INDEX_LAST_DAY == "2024-12-31" and nse_api.INTEGRATED_FIRST_DAY == "2025-01-01"
 
 
 def test_the_pages_after_the_first_are_asked_only_when_the_answer_says_it_holds_more():

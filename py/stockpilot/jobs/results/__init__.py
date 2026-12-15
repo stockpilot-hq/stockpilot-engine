@@ -4,21 +4,23 @@ figure. A stock with no filing gets no section.
 
 Two indexes name the filings, both read through the NSE JSON API adapter (`stockpilot.sources.nse_api`): the old results index (until Dec 2024) and
 the integrated filing (from 2025). The Job reaches back six years and a bit (the oldest quarter anything reads is the twenty-fourth, for the
-valuation's own history), not to 2012. The old index is asked by date range for the whole market, a month a call (51 calls, a minute
-or two), not once a stock (2,600 calls at 1.1 s is 48 minutes); the integrated filing is still asked a stock at a time. For each quarter the filing to read is the
+valuation's own history), not to 2012. Both indexes are asked by date range for the whole market, not once a stock (2,600 calls at 1.1 s is 48
+minutes, twice over with the second page): the old index a month a call (51 calls), the integrated filing a week a call with the pages each answer
+says follow. A steady-state day asks the integrated filing for the day or two since the last complete pass: a handful of calls. For each quarter the filing to read is the
 consolidated one, else the newest (the adapter's `result_filings`). The XBRL file of that filing (`xbrl`) gives
 revenue, profit after tax, profit before tax and basic EPS for the quarter; money is in crore (the files hold plain rupees).
 A quarter that both indexes name keeps the consolidated, then the newest, filing. A filing with no readable quarter is skipped, and a
 file that is gone is a gap in the report, never a made-up figure (a quarter is never filled from another basis).
 
-A Job on the platform (ADR 0018): `x1` and `if` ask once per stock (the run's own `symbols`, else the master list), `if_pages` asks
-for page 2 onward of an integrated-filing answer that holds more rows than one page, `xbrl` follows the links the three name.
+A Job on the platform (ADR 0018): `x1` and `if` ask the whole market by date range, `if_pages` asks for page 2 onward of an integrated-filing
+answer that holds more rows than one page, `xbrl` follows the links of the stocks asked for (the run's own `symbols`, else the master list). Today's
+integrated filings keep arriving all day, so the next run asks that day again (`fills_today`).
 The indexes are rolling answers read afresh each run, so they are `private` (not kept in the raw layer: thousands of answers a day
 would fill a release in a day). An XBRL file never changes once filed, so it is kept under the day its quarter ended and read from
 the raw layer on every later run. About 100,000 XBRL files for the whole market, split over releases by year and part (a release
 holds at most 900 files). `x1` ends at the quarter of December 2024, so a run that starts later never asks it.
 A run that cannot finish all stocks in its time box stops between batches of `SYMBOL_BATCH` stocks, keeps the raw files and rows of the batches done, and
-the next run continues after the last of them; the watermarks move only when the pass over every stock is complete.
+the next run continues after the last of them (asking the indexes again on its first batch: they are rolling answers, not kept); the watermarks move only when the pass over every stock is complete.
 Read for rules only: v2's valuation module (price over the sum of four quarters' EPS), never imported."""
 from stockpilot.platform.aliases import alias_table, isin_on
 from stockpilot.platform.job import Item, Output, Section, Source, Window
@@ -56,8 +58,8 @@ def xbrl_urls(fetched, window: Window, symbols):
 
 
 SOURCES = [Source("x1", urls=nse_api.result_items, policy=nse_api.POLICY, private=True, first_day=nse_api.RESULTS_FIRST_DAY, last_day=nse_api.OLD_INDEX_LAST_DAY, held=True),
-           Source("if", symbol_urls=nse_api.filing_items, policy=nse_api.POLICY, private=True, first_day=nse_api.RESULTS_FIRST_DAY),
-           Source("if_pages", follow=nse_api.filing_page_items, policy=nse_api.POLICY, private=True),
+           Source("if", urls=nse_api.filing_items, policy=nse_api.POLICY, private=True, first_day=nse_api.INTEGRATED_FIRST_DAY, fills_today=True, held=True),
+           Source("if_pages", follow=nse_api.filing_page_items, policy=nse_api.POLICY, private=True, held=True),
            Source("xbrl", follow=xbrl_urls, policy=nse_api.FILE_POLICY, scoped=True)]
 
 COLUMNS = {"isin": "string", "symbol": "string", "period_end": "date", "basis": "string", "filed_on": "date", "source": "string", "version": "string",

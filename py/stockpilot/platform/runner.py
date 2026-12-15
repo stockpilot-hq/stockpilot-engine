@@ -61,8 +61,8 @@ class _Outcome:
 class _Fetch:
     """One Job's fetching: the raw layer is the run cache; clients are made per (source, runner)."""
 
-    def __init__(self, job: Job, raw: RawStore, transport: Transport, http: HttpCache, sleep, refetch: bool, end: str):
-        self.job, self.raw, self.transport, self.http, self.sleep, self.refetch, self.end = job, raw, transport, http, sleep, refetch, end
+    def __init__(self, job: Job, raw: RawStore, transport: Transport, http: HttpCache, sleep, refetch: bool, end: str, clock: Callable[[], float] = time.monotonic):
+        self.job, self.raw, self.transport, self.http, self.sleep, self.refetch, self.end, self.clock = job, raw, transport, http, sleep, refetch, end, clock
         self._clients: dict[tuple[str, str], Client] = {}
         self._lock = threading.RLock()
 
@@ -70,7 +70,7 @@ class _Fetch:
         with self._lock:
             key = (source, runner)
             if key not in self._clients:
-                self._clients[key] = Client(self.transport, self.job.sources[source].policy, runner, self.sleep, self.job.sources[source].signin, source)
+                self._clients[key] = Client(self.transport, self.job.sources[source].policy, runner, self.sleep, self.job.sources[source].signin, source, clock=self.clock)
             return self._clients[key]
 
     def _stored(self, source: str, item: Item) -> Raw | None:
@@ -274,8 +274,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                 raise RuntimeError(f"blocked by failed Job {', '.join(never)}")  # no history to fall back on: the gap shows as a failed Job, not as a blank screen
             rep.stale = list(deps_failed)  # they read the table as the last good run left it, and the report says so
         end = _end(ctx["end"])
-        f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"], end)
-        symbols = _symbols(ctx["store"], ctx["symbols"]) if any(s.per_stock for s in job.sources.values()) else []
+        f = _Fetch(job, ctx["raw"], ctx["transport"], http, ctx["sleep"], ctx["refetch"], end, ctx["clock"])
+        symbols = _symbols(ctx["store"], ctx["symbols"]) if job.symbol_batch or any(s.per_stock for s in job.sources.values()) else []  # a Job in batches takes its stocks even when every source asks the whole market
         batches = _batches(symbols, job.symbol_batch, wm.cursor(job.name)) if job.symbol_batch and not ctx["leg"] else [symbols]
         planned = got = done = 0
         advance: dict[str, str] = {}

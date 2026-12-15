@@ -256,8 +256,9 @@ class Client:
     stops the source. Thread-safe: the fan-out pool shares it."""
 
     def __init__(self, transport: Transport, policy: Policy, runner: str, sleep: Callable[[float], None] = time.sleep, signin=None,
-                 source: str = "", rng: Callable[[], float] = random.random):
+                 source: str = "", rng: Callable[[], float] = random.random, clock: Callable[[], float] | None = None):
         self.transport, self.policy, self.runner, self.sleep, self.signin = transport, policy, runner, sleep, signin
+        self.clock = clock or time.monotonic  # the pacing's own time: a test hands a fake one that `sleep` moves, so a run's paced time is counted, not waited for
         self.source, self.rng = source, rng
         self._lock = threading.Lock()
         self._session_lock = threading.Lock()
@@ -270,7 +271,7 @@ class Client:
         if self.policy.min_interval <= 0:
             return
         with self._lock:
-            now = time.monotonic()
+            now = self.clock()
             wait = max(0.0, self._next - now)
             self._next = max(now, self._next) + self.policy.min_interval
         if wait > 0:

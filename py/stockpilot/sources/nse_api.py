@@ -53,15 +53,16 @@ LOOK_AHEAD_DAYS = 90  # a normal day's actions window reaches this far past its 
 ANNOUNCED = "%d-%b-%Y %H:%M:%S"
 
 OLD_INDEX = HOST + "/api/corporates-financial-results?index=equities&period=Quarterly&from_date={start}&to_date={end}"  # the whole market, filed in the range
-INTEGRATED_INDEX = HOST + "/api/integrated-filing-results?index=equities&symbol={symbol}&from_date={start}&to_date={end}&period_ended=all"
+INTEGRATED_INDEX = HOST + "/api/integrated-filing-results?index=equities&from_date={start}&to_date={end}&period_ended=all"  # the whole market, filed in the range, 20 rows a page
 HOLDINGS = HOST + "/api/corporate-share-holdings-master?index=equities&from_date={start}&to_date={end}"
 ASM_URL = HOST + "/api/reportASM"
 GSM_URL = HOST + "/api/reportGSM"
 RESULTS_FIRST_DAY = "2012-01-01"  # XBRL results begin in 2012
 RESULTS_HISTORY_DAYS = 2250  # how far back from a run's end quarters are read: 20 quarter ends of valuation history, each over four quarters of EPS, and the year-ago quarter of the oldest
 OLD_INDEX_LAST_DAY = "2024-12-31"  # the old index stops at the December 2024 quarter; the integrated filing carries on from 2025
-INTEGRATED_LOOKBACK_DAYS = 730  # the integrated-filing index is asked for at least this far back from a run's end
-INTEGRATED_MAX_PAGES = 10
+INTEGRATED_FIRST_DAY = "2025-01-01"  # the integrated filing carries on from the old index's end
+INTEGRATED_WINDOW_DAYS = 7  # one call (and its pages) a week of filings, so a run that stops between weeks keeps the weeks it read
+INTEGRATED_MAX_PAGES = 1000  # a sanity bound on a window's pages (20,000 rows), not a reach: a week of the whole market holds a few thousand rows
 HOLDING_YEARS = 3  # windows of a year each: 8 quarters plus the lateness of filings and revisions
 FILE_POLICY = Policy(min_interval=0.1, retries=3, backoff=2.0, breaker=5, headers=BROWSER,
                      reject=lambda r: "not an XBRL file" if b"<" not in r.body[:200] else None)  # the filings' XBRL files: NSE allows about 10 requests a second per runner
@@ -223,10 +224,15 @@ def result_items(window: Window):
         day = month_end + timedelta(days=1)
 
 
-def filing_items(symbol: str, window: Window):
-    """One integrated-filing call a stock, reaching at least `INTEGRATED_LOOKBACK_DAYS` back from the window's end."""
-    start = min(window.start, (date.fromisoformat(window.end) - timedelta(days=INTEGRATED_LOOKBACK_DAYS)).isoformat())
-    yield Item(INTEGRATED_INDEX.format(symbol=quote(symbol, safe=""), start=_dmy(date.fromisoformat(start)), end=_dmy(date.fromisoformat(window.end))), window.end)
+def filing_items(window: Window):
+    """One integrated-filing call a week of the whole market, from `INTEGRATED_FIRST_DAY` or the window's start to its end. A steady-state day's
+    window is the day or two since the last complete run: one call, plus the pages its answer says follow."""
+    day = max(date.fromisoformat(INTEGRATED_FIRST_DAY), date.fromisoformat(window.start))
+    end = date.fromisoformat(window.end)
+    while day <= end:
+        last = min(end, day + timedelta(days=INTEGRATED_WINDOW_DAYS - 1))
+        yield Item(INTEGRATED_INDEX.format(start=_dmy(day), end=_dmy(last)), last.isoformat())
+        day = last + timedelta(days=1)
 
 
 def _more_pages(url: str, body: bytes):
@@ -433,9 +439,9 @@ class NseApi:
         """The old results index for the whole market, filed in the range (`result_filings` rows)."""
         return self._read(OLD_INDEX.format(start=_dmy(start), end=_dmy(end)), lambda body: result_filings("old", [body]))
 
-    def integrated_filings(self, symbol: str, start: date, end: date) -> list[dict] | Absent | Refused | Changed:
-        """One stock's integrated-filing results, every page the index says it holds (`result_filings` rows)."""
-        url = INTEGRATED_INDEX.format(symbol=quote(symbol, safe=""), start=_dmy(start), end=_dmy(end))
+    def integrated_filings(self, start: date, end: date) -> list[dict] | Absent | Refused | Changed:
+        """The integrated-filing results of the whole market filed in the range, every page the index says it holds (`result_filings` rows)."""
+        url = INTEGRATED_INDEX.format(start=_dmy(start), end=_dmy(end))
         try:
             first = self.client.get(url)
             bodies = [first.body]
