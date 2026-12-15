@@ -6,11 +6,11 @@ import { makeApp } from "../testkit";
 import type { AuthEnv } from "./lib";
 
 export const OWNER = "owner@example.test";
-export const FATHER = "father@example.test";
+export const READER = "reader@example.test";
 export const PROD_KEY = "p".repeat(40);
 
 export const authEnv = (over: AuthEnv = {}): AuthEnv => ({
-  SP_PEOPLE: JSON.stringify({ owner: OWNER, father: FATHER }),
+  SP_PEOPLE: JSON.stringify({ owner: OWNER, father: READER }),
   SP_ENV: undefined,
   SP_COOKIE_KEY: PROD_KEY,
   GOOGLE_BRIDGE_URL: "https://bridge.example.test/exec",

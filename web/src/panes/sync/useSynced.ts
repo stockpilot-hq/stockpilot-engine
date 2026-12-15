@@ -1,9 +1,10 @@
 import type { SyncStatus } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
 import { stamp } from "../../format";
+import { syncKey } from "../../panekit";
 
 export const syncQuery = {
-  queryKey: ["sync"],
+  queryKey: syncKey,
   queryFn: async (): Promise<SyncStatus> => {
     const res = await fetch("/api/sync");
     if (!res.ok) throw new Error(`GET /api/sync failed: ${res.status}`);

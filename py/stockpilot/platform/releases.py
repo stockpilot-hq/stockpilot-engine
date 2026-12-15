@@ -9,6 +9,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,6 +50,7 @@ class DirReleases:
     def __init__(self, root: str | Path):
         self.root = Path(root)
         self.puts = 0
+        self.reads: Counter[tuple[str, str]] = Counter()  # downloads by (tag, name), of files that exist: the fake store counts them, so a test fails when reads grow
 
     def _dir(self, tag: str) -> Path:
         return self.root / tag
@@ -65,7 +67,10 @@ class DirReleases:
 
     def get(self, tag: str, name: str) -> bytes | None:
         p = self._dir(tag) / name
-        return p.read_bytes() if p.exists() else None
+        if not p.exists():
+            return None  # GithubReleases answers a file its listing lacks without a download, so a miss is no read
+        self.reads[(tag, name)] += 1
+        return p.read_bytes()
 
     def ensure(self, tag: str) -> None:
         self._dir(tag).mkdir(parents=True, exist_ok=True)

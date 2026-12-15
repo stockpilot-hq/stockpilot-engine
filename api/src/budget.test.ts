@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { coldRead, seeded } from "./db/coldread";
-import { FULL_STOCKS } from "./previewseed/full";
+import { coldRead, seeded } from "../testsupport/coldread";
+import { FULL_STOCKS } from "../testsupport/previewseed/full";
 
 type Budget = { routes: Record<string, { ceiling: number; probe: string[] }> };
 const budget = JSON.parse(

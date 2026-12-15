@@ -241,7 +241,7 @@ type Next = () => Promise<void>;
 export const personOf = (c: { get(key: "person"): string | undefined }): string =>
   c.get("person") ?? "owner";
 
-/** Owner-only writes (feedback review, money settings): the father gets 403, a stranger 401. */
+/** Owner-only writes (feedback review, money settings): the reader gets 403, a stranger 401. */
 export const ownerOnly =
   (ctx: Ctx) =>
   async (c: Context, next: Next): Promise<Response | undefined> => {

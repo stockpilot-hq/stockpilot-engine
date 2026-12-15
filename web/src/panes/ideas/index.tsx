@@ -4,8 +4,7 @@
 import type { IdeasPayload, OwnerData } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { shortDay } from "../../format";
-import { Banner, Pane } from "../../panekit";
-import { fill } from "../../panekit/freshness";
+import { Banner, fill, Pane } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { ListPage } from "../_kit/ListPage";

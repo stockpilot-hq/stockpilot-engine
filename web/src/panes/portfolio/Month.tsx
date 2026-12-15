@@ -3,9 +3,10 @@
 // figure: with no budget the card says so, and for anyone but the owners it says the budget is theirs alone.
 import type { OverviewResponse } from "@stockpilot/contract";
 import { screenRoutes } from "@stockpilot/contract";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { money } from "../../format";
+import { useRefresh } from "../../panekit";
 import { useWords } from "../../words";
 import { watch } from "../_kit/watch";
 import { SyncDot } from "../sync/SyncDot";
@@ -25,7 +26,7 @@ export function Month({
   total: number;
 }) {
   const t = useWords();
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   const sync = useQuery({ ...syncQuery, retry: false });
   const month = budgetOf?.month ?? "";
   const real = budgetOf?.budget ?? null;
@@ -46,7 +47,7 @@ export function Month({
       });
       if (!r.ok) throw new Error(String(r.status));
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["pane", screenRoutes.overview.path] }),
+    onSuccess: () => refresh({ route: screenRoutes.overview }),
   });
   const mix = [...sectors.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
   // A blank budget always says why: not the reader's to see, or not set yet.

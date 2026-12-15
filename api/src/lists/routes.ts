@@ -1,5 +1,5 @@
-// Lists: star and Not now, the owner's own rows. A star and a Not now are direct row writes here, with no Job row (checks/C-052-1);
-// Not now rows end after a week or a month and Undo removes them (checks/C-053-1). The screens read them back through
+// Lists: star and Not now, the owner's own rows. A star and a Not now are direct row writes here, with no Job row;
+// Not now rows end after a week or a month and Undo removes them. The screens read them back through
 // `GET /api/owner-data`; nothing here reads public data.
 import { NOT_NOW_FOR, NotNowRequest, StarRequest } from "@stockpilot/contract";
 import { Hono } from "hono";

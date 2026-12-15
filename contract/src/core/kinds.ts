@@ -7,7 +7,6 @@ export const OWNER_TABLES = [
   "mark_seen",
   "holdings",
   "trades",
-  "trade_tags",
   "kite_syncs",
   "document_trades",
   "corporate_actions",
@@ -28,13 +27,10 @@ export const RECORD_TABLES = [
   "analyse_calls",
   "fund_analyse_calls",
   "postmortems",
-  "nightly_notes",
   "news_impact",
   "news_judged",
   "bench_reports",
-  "archived_days",
   "long_term_marks",
-  "smallcase_orders",
   "fund_call_days",
 ] as const;
 

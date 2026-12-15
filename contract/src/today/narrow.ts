@@ -1,8 +1,9 @@
 // What the Worker sends one owner of a shared screen (ADR 0020): the screen a Job built holds every stock; a person tracks a small fraction.
 // `narrowScreen` keeps the stocks this owner holds, watches or hid (and the filings, stories and marks that touch them), and for Today drops
 // the fields its list never draws. The shape stays the screen's own, so the client checks it as before.
-import type { MarksScreen, StockListRow, TodayScreen, WatchlistScreen } from "../payload/payload";
+import type { MarksScreen, TodayScreen, WatchlistScreen } from "../screens/list-screens";
 import type { OwnerData } from "../screens/screens";
+import type { StockListRow } from "../screens/stock-list";
 import { ownerLens } from "./view";
 
 /** The screens a Worker narrows to the owner's stocks; every other screen is read as built. */

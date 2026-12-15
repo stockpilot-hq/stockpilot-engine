@@ -18,7 +18,7 @@ if (!existsSync(`${root}/web/dist/index.html`) || process.env.REBUILD) {
   sh("pnpm", ["gen"]);
   sh("pnpm", ["--filter", "@stockpilot/web", "build"]);
 }
-sh("pnpm", ["exec", "tsx", "api/src/previewseed/local.ts"], {
+sh("pnpm", ["exec", "tsx", "api/testsupport/previewseed/local.ts"], {
   ...process.env,
   SQLITE_PATH: process.env.SQLITE_PATH ?? `${root}/.local/stockpilot.db`,
   SEED: process.env.SEED ?? "large",

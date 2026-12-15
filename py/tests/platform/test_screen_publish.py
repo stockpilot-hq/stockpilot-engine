@@ -4,8 +4,10 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from fakes_platform import FakeSource, ok
 
-from stockpilot.platform.job import Job, Output, Section
+from stockpilot.platform import run
+from stockpilot.platform.job import Item, Job, Output, Policy, Section, Source
 from stockpilot.platform.releases import DirReleases
 from stockpilot.platform.screens import current_screens, publish, publish_run, publish_screens
 
@@ -301,3 +303,39 @@ def test_a_crash_before_the_pointer_leaves_the_changed_screen_to_be_written_next
         publish_screens(rel, Store(crash_on="pointer:run"), "r2")
     store = Store()
     assert publish_screens(rel, store, "r3") and store.keys() == ["screen:r3:events", "pointer:run"]
+
+
+def test_a_stale_dependents_screen_keeps_its_as_of_and_built_at_and_is_not_sent_again(tmp_path):
+    """The screen half of the stale-run claim: a dependent whose inputs did not change leaves its section file byte for byte as it was
+    (`as_of` is the price day in the body, `built_at` moves only when the body does) and `publish_screens` sends no new run."""
+    store = DirReleases(tmp_path)
+    pol = Policy(retries=1, backoff=0.0, breaker=50)
+    movers = {"as_of": "2026-11-19", "floor_cr": 5.0, "gainers": [], "losers": [], "unnamed": 0}
+
+    def prices(boom):
+        def transform(raw):
+            if boom:
+                raise ValueError("transform blew up")
+            return [{"date": "2026-11-19", "value": 1}]
+        return Job("prices", {"p": Source("p", lambda w: [Item("https://p.test/a", w.end)], pol)}, transform,
+                   Output(table="prices_t", key=("date",), columns={"date": "date", "value": "int64"}))
+
+    calls = Job("calls", {"c": Source("c", lambda w: [Item("https://c.test/a", w.end)], pol)}, lambda raw: [{"key": "k", "value": 1}],
+                Output(table="calls_t", key=("key",), columns={"key": "string", "value": "int64"}), ("prices",),
+                sections=(Section("market", "movers", lambda rows, model: movers),))
+    src = FakeSource({"https://p.test/a": [ok(b"x")], "https://c.test/a": [ok(b"y")]})
+
+    def go(jobs, day):
+        return run(jobs, releases=store, transport=src, env={}, sleep=lambda s: None, start=day, end=day)
+
+    go([prices(False), calls], "2026-11-19")
+    before = store.get("model", "payload_market.json")
+    first = Store()
+    assert publish_screens(store, first, "r1") is True
+    reports = {r.name: r for r in go([prices(True), calls], "2026-11-20")}  # prices' transform now raises: calls runs on its last data
+    assert not reports["prices"].ok and reports["calls"].ok and reports["calls"].stale == ["prices"]
+    assert store.get("model", "payload_market.json") == before  # same bytes: as_of, built_at and body
+    screen = current_screens(store)["market"]
+    assert screen["as_of"] == "2026-11-19" and screen["built_at"] == json.loads(before)["built_at"]
+    second = Store()
+    assert publish_screens(store, second, "r2") is False and second.puts == []

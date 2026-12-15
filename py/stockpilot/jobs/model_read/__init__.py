@@ -15,16 +15,17 @@ from datetime import date
 
 import pyarrow.compute as pc
 
-from stockpilot.jobs.analyse.brief import FACT_KEYS, build
-from stockpilot.jobs.news_tag import SEP
-from stockpilot.jobs.stock_chart import ACTION_COLUMNS, ActionIndex, COLUMNS as PRICE_COLUMNS, actions_of, adjustment, one_per_day
-from stockpilot.jobs.prices_nse import PRICED_SERIES
+from stockpilot.events.merge import SEP
+from stockpilot.model.brief import FACT_KEYS, build
+from stockpilot.model import two_views
+from stockpilot.platform.stock_panel import ACTION_COLUMNS, ActionIndex, COLUMNS as PRICE_COLUMNS, actions_of, adjustment
 from stockpilot.model import client as model_client
 from stockpilot.model.client import NoModelToken
 from stockpilot.platform.job import Extra, Output, Rows, Section
+from stockpilot.platform.price_reader import latest_in, one_per_day
 from stockpilot.platform.tracked import tracked
 
-from . import triggers, two_views, view
+from . import triggers, view
 
 AFTER = ("prices_nse", "master", "events", "news_tag", "stock_call", "rank")
 SOURCES: list = []
@@ -70,12 +71,9 @@ def _filings(tables) -> list[dict]:
 
 
 def _day_prices(prices, day: str) -> dict[str, tuple[float, float]]:
-    """isin -> (close, previous close) on `day`, from the main series where a stock has several."""
-    today = prices.filter(pc.equal(prices["date"], date.fromisoformat(day))).to_pylist()
-    out: dict[str, tuple[float, float]] = {}
-    for r in sorted((r for r in today if r["series"] in PRICED_SERIES and r["close"] and r["prev_close"]), key=lambda r: PRICED_SERIES.index(r["series"])):
-        out.setdefault(r["isin"], (r["close"], r["prev_close"]))
-    return out
+    """isin -> (close, previous close) on `day`, by the price reader's series and previous-close rules; a stock with no previous close at all is left out."""
+    quotes = latest_in(prices, as_of=day)
+    return {isin: (q["close"], q["prev_close"]) for isin, q in quotes.items() if str(q["date"]) == day and q["prev_close"]}
 
 
 def _brief(pick: triggers.Pick, day: str, forecast: dict, tables, stories: list[dict], actions: ActionIndex) -> dict:

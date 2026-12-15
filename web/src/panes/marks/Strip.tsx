@@ -1,7 +1,7 @@
 // The strip at the top of Today: how many stocks changed since the person last looked, and which. Nothing when nothing is unseen, or
 // when no marks have been published yet.
 import { useRouter } from "@tanstack/react-router";
-import { fill } from "../../panekit/freshness";
+import { fill } from "../../panekit";
 import { useWords } from "../../words";
 import "./marks.css";
 import { useUnseenMarks } from "./useMarks";

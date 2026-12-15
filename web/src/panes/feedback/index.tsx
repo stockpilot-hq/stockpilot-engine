@@ -4,6 +4,7 @@ import { type FeedbackAsk, FeedbackList } from "@stockpilot/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Pane } from "../../areas";
+import { feedbackKey } from "../../panekit";
 import { PageHead } from "../../shell/PageHead";
 import { useWords } from "../../words";
 import { meta } from "./meta";
@@ -98,7 +99,7 @@ export function FeedbackPane() {
   const [text, setText] = useState("");
   const [tab, setTab] = useState<"all" | "archived">("all");
   const list = useQuery({
-    queryKey: ["feedback"],
+    queryKey: feedbackKey,
     queryFn: async () => FeedbackList.parse(await send("/api/feedback", "GET")),
     refetchInterval: 30_000,
   });
@@ -106,13 +107,13 @@ export function FeedbackPane() {
     mutationFn: (value: string) => send("/api/feedback", "POST", { text: value }),
     onSuccess: () => {
       setText("");
-      return qc.invalidateQueries({ queryKey: ["feedback"] });
+      return qc.invalidateQueries({ queryKey: feedbackKey });
     },
   });
   const act = useMutation({
     mutationFn: ({ path, method }: { path: string; method: "POST" | "DELETE" }) =>
       send(path, method),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["feedback"] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: feedbackKey }),
   });
   const all = list.data?.asks ?? [];
   const asks = all.filter((a) => !a.archived);

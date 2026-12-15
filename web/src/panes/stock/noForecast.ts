@@ -1,7 +1,7 @@
 // Why a stock has no forecast, in one plain line: the one reason the data gives, shared by the line under the chart and the
 // "No view yet" box. Order: not a company share, too little price history, trades too thinly, else that no run has made one yet.
 import type { StockEntry } from "@stockpilot/contract";
-import { fill } from "../../panekit/freshness";
+import { fill } from "../../panekit";
 import { isCompanyShare } from "./company";
 
 /** A year of closes is what the forecast needs; a stock with fewer days says how many it has. */

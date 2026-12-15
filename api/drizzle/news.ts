@@ -1,6 +1,6 @@
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-/** Append-only: the Worker only inserts (checks/C-079-1 scans for any update or delete). */
+/** Append-only: the Worker only inserts. */
 export const newsImpact = sqliteTable(
   "news_impact",
   {

@@ -44,16 +44,3 @@ export function missed(call: "buy" | "avoid" | "watch", excessPct: number): bool
   if (call === "avoid") return excessPct > 0;
   return false;
 }
-
-/** The nightly portfolio note (the one private model exception). The Claude scheduled task writes it back through
- * the API with its own key; the engine stores the text and never sees what it was made from. */
-export const NightlyNote = z.object({
-  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  text_en: z.string().min(1).max(4000),
-  text_bn: z.string().min(1).max(8000),
-});
-export type NightlyNote = z.infer<typeof NightlyNote>;
-
-export function nightlyNoteCheck(n: NightlyNote): string | null {
-  return BENGALI.test(n.text_bn) ? null : "the note has no Bengali";
-}

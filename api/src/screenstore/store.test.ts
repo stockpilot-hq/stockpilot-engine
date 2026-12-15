@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { migrationFiles } from "../../migrate/discover";
 import { applyPending } from "../../migrate/run";
-import { memoryKv } from "../controls/controls";
+import { memoryKv } from "../admin/controls";
 import { d1ScreenStore, kvScreenStore, memoryScreenStore, type ScreenStore } from "./store";
 
 const adapters: Record<string, () => Promise<ScreenStore>> = {

@@ -1,7 +1,7 @@
 // The Worker's typed read of one screen at the run the pointer lists for it (#502). Made-up data only.
 import { RUN_POINTER_KEY, screenKey } from "@stockpilot/contract";
 import { expect, it } from "vitest";
-import { memoryKv } from "../controls/controls";
+import { memoryKv } from "../admin/controls";
 import { readScreen, readStoredScreen } from "./reader";
 import { kvScreenStore } from "./store";
 

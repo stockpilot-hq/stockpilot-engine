@@ -19,7 +19,7 @@ def test_both_bhavcopy_formats_parse_over_twenty_years_on_the_long_recordings(lo
     store, rep = long_run
     assert rep.ok, rep.error
     rows = prices(store)
-    days = sorted({r["date"].isoformat() for r in rows})
+    days = sorted({r["date"].isoformat() for r in rows if r["date"].isoformat() <= "2025-05-01"})  # the backfill's days; the recent window sits on top
     assert days[0] == "2006-01-02" and days[-1] == "2025-04-30"
     assert {r["symbol"] for r in rows} >= {"RELIANCE", "HDFCBANK", "TCS", "INFY", "ITC"}
     assert any(r["date"].isoformat() < "2024-07-08" for r in rows) and any(r["date"].isoformat() >= "2024-07-08" for r in rows)

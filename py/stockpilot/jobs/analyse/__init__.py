@@ -7,12 +7,11 @@ import re
 from types import SimpleNamespace
 
 from stockpilot.io.clock import ist_now, ist_text
+from stockpilot.model import answer as A
 from stockpilot.model import client as model_client
+from stockpilot.model.brief import build, render
 from stockpilot.prompts import load
 from stockpilot.runtime import JobContext
-
-from . import answer as A
-from .brief import build, render
 
 KIND = "analyse"
 SYMBOL = re.compile(r"^[A-Z0-9][A-Z0-9&-]{0,19}$")

@@ -1,11 +1,20 @@
 // Market & News as the owner approved it (#521, M-a and L1): a collapsible market card, then one card per stock we hold or watch with
 // its top stories, then India and World as ranked feeds, a Latest toggle and a dated Archive with search. Every list states its order;
 // an empty section shows one short line and stays. In English and Bengali.
+import {
+  marketNews,
+  marketScreen,
+  newsStory,
+  type StockListRow,
+  stockListRow,
+  storyStock,
+  watchlistScreen,
+} from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
-import { screenAnswers } from "../../panekit/screenstub";
+import { screenAnswers } from "../../panekit";
 import { WordsProvider } from "../../words";
 import pane from "./index";
 
@@ -15,51 +24,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const story = (id: string, over: Record<string, unknown> = {}) => ({
-  id,
-  title: `Story ${id}`,
-  link: `https://news.example/${id}`,
-  source: "Wire",
-  source_count: 1,
-  published_at: "2026-12-04T13:00:00+05:30",
-  thumbnail: "",
-  kind: "wire",
-  region: "india",
-  weight: 2,
-  fade: 0.5,
-  slow_fade: 0.9,
-  size: null,
-  sector: null,
-  stocks: [],
-  ...over,
-});
-const tag = (symbol: string, direction = "good") => ({
-  symbol,
-  isin: `INE000${symbol}000`,
-  name: `${symbol} Works Limited`,
-  sector: null,
-  direction,
-  size: "small",
-  why_en: "Orders rise.",
-  why_bn: "অর্ডার বাড়ছে।",
-});
-const row = (symbol: string, over: Record<string, unknown> = {}) => ({
-  symbol,
-  isin: `INE000${symbol}000`,
-  name: `${symbol} Works Limited`,
-  sector: null,
-  price: 110,
-  prev_close: 100,
-  price_on: "2026-12-04",
-  delivery_pct: null,
-  spark: [],
-  rank: null,
-  verdict: "Buy",
-  chance: 0.7,
-  stop_at: null,
-  call_on: "2026-12-04",
-  ...over,
-});
+const DAY = "2026-12-04";
+type MarketSections = Parameters<typeof marketScreen>[0];
 const owner = {
   watch: [
     {
@@ -134,38 +100,45 @@ const sections = {
     ],
   },
 };
-const market = (secs: Record<string, unknown>) => ({
-  key: "market",
-  as_of: "2026-12-04",
-  built_at: "2026-12-04T20:00:00+05:30",
-  hash: "d".repeat(64),
-  body: { version: 1, sections: secs },
-});
-const news = (stories: unknown[]) => ({
-  as_of: "2026-12-04",
-  ranked_at: "2026-12-04T22:00:00+05:30",
-  stories,
-  sectors: {},
-});
-const watchlist = (stocks: unknown[]) => ({
-  key: "watchlist",
-  as_of: "2026-12-04",
-  built_at: "2026-12-04T20:00:00+05:30",
-  hash: "e".repeat(64),
-  body: { version: 1, sections: { stocks: { as_of: "2026-12-04", stocks } } },
-});
-
 function show(
-  secs: Record<string, unknown>,
-  opts: { lang?: "en" | "bn"; overlays?: Record<string, unknown>; rows?: unknown[] } = {},
+  secs: MarketSections,
+  opts: { lang?: "en" | "bn"; overlays?: Record<string, unknown>; rows?: StockListRow[] } = {},
 ) {
   vi.stubGlobal(
     "fetch",
     vi.fn(
       screenAnswers(
         {
-          market: market(secs),
-          watchlist: watchlist(opts.rows ?? [row("AAA"), row("BBB"), row("CCC")]),
+          market: marketScreen(secs),
+          watchlist: watchlistScreen({
+            as_of: "2026-12-04",
+            stocks: opts.rows ?? [
+              stockListRow("AAA", {
+                price: 110,
+                prev_close: 100,
+                price_on: DAY,
+                verdict: "Buy",
+                chance: 0.7,
+                call_on: DAY,
+              }),
+              stockListRow("BBB", {
+                price: 110,
+                prev_close: 100,
+                price_on: DAY,
+                verdict: "Buy",
+                chance: 0.7,
+                call_on: DAY,
+              }),
+              stockListRow("CCC", {
+                price: 110,
+                prev_close: 100,
+                price_on: DAY,
+                verdict: "Buy",
+                chance: 0.7,
+                call_on: DAY,
+              }),
+            ],
+          }),
         },
         owner,
         opts.overlays ?? {},
@@ -198,7 +171,7 @@ const headlines = (el: HTMLElement) =>
 
 describe("market card", () => {
   it("closed: two lines with indices, VIX word, breadth, flows, best and worst sector", async () => {
-    show({ ...sections, news: news([]) });
+    show({ ...sections, news: marketNews([]) });
     const head = await screen.findByRole("button", { name: /Market today/ });
     expect(head.getAttribute("aria-expanded")).toBe("false");
     const l1 = screen.getByTestId("card-line1").textContent ?? "";
@@ -215,7 +188,7 @@ describe("market card", () => {
   });
 
   it("opens with the keyboard and states the order of each list", async () => {
-    show({ ...sections, news: news([]) });
+    show({ ...sections, news: marketNews([]) });
     const head = await screen.findByRole("button", { name: /Market today/ });
     fireEvent.keyDown(head, { key: "Enter" });
     const body = await screen.findByTestId("card-body");
@@ -235,7 +208,7 @@ describe("market card", () => {
   });
 
   it("shows one short line for every part with no data, and stays", async () => {
-    show({ news: news([]) });
+    show({ news: marketNews([]) });
     expect((await screen.findByTestId("card-line1")).textContent).toContain(
       "No market figures yet.",
     );
@@ -253,7 +226,7 @@ describe("market card", () => {
 
 describe("market card: trend lines and 52-week counts (RULES 7)", () => {
   it("draws a trend line for each of the four indices, green or red by how the month ended, and none for India VIX", async () => {
-    show({ ...sections, news: news([]) });
+    show({ ...sections, news: marketNews([]) });
     await screen.findByTestId("card-line1");
     const lines = screen.getAllByTestId("trend");
     expect(lines).toHaveLength(4);
@@ -271,19 +244,19 @@ describe("market card: trend lines and 52-week counts (RULES 7)", () => {
     show({
       ...sections,
       indices: { ...sections.indices, indices: [ix("NIFTY 50", 25000, 0.5, [])] },
-      news: news([]),
+      news: marketNews([]),
     });
     await screen.findByTestId("card-line1");
     expect(screen.queryByTestId("trend")).toBeNull();
   });
 
   it("line 2 gives the 52-week highs and lows, and leaves them out when we do not have them", async () => {
-    const view = show({ ...sections, news: news([]) });
+    const view = show({ ...sections, news: marketNews([]) });
     await screen.findByTestId("card-line2");
     expect(screen.getByTestId("card-line2").textContent).toContain("52-week");
     expect(screen.getByTestId("card-line2").textContent).toContain("12 highs / 3 lows");
     view.unmount();
-    show({ ...sections, indices: { ...sections.indices, week52: null }, news: news([]) });
+    show({ ...sections, indices: { ...sections.indices, week52: null }, news: marketNews([]) });
     await screen.findByTestId("card-line2");
     expect(screen.getByTestId("card-line2").textContent).not.toContain("52-week");
   });
@@ -298,31 +271,35 @@ const feedHeadlines = (region: "india" | "world") => feed(region).flatMap(headli
 
 describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
   const stories = [
-    story("a1", { weight: 3, stocks: [tag("AAA")] }),
-    story("a2", { weight: 2, stocks: [tag("AAA", "bad")] }),
-    story("a3", { weight: 1, stocks: [tag("AAA", "mixed")] }),
-    story("a4", { weight: 1, published_at: "2026-12-04T09:00:00+05:30", stocks: [tag("AAA")] }),
-    story("b1", {
+    newsStory("a1", { weight: 3, stocks: [storyStock("AAA")] }),
+    newsStory("a2", { weight: 2, stocks: [storyStock("AAA", { direction: "bad" })] }),
+    newsStory("a3", { weight: 1, stocks: [storyStock("AAA", { direction: "mixed" })] }),
+    newsStory("a4", {
+      weight: 1,
+      published_at: "2026-12-04T09:00:00+05:30",
+      stocks: [storyStock("AAA")],
+    }),
+    newsStory("b1", {
       weight: 1,
       published_at: "2026-12-04T15:00:00+05:30",
-      stocks: [tag("BBB")],
+      stocks: [storyStock("BBB")],
     }),
   ];
 
   it("puts the list and a pane side by side, and the first card is selected with its stock in the pane", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     expect(document.querySelector(".lp .lp-list")).toBeTruthy();
     expect(document.querySelector(".lp .lp-pane [data-testid=stock-detail]")).toBeTruthy();
-    expect(selectedName()).toBe("AAA Works Limited");
+    expect(selectedName()).toBe("AAA Mills");
     expect(document.querySelector(".lp")?.getAttribute("data-open")).toBe("list"); // a phone shows the list alone until a card is opened
   });
 
   it("one card per stock, strongest top story first, with price, role, verdict and day move", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     // a stock with no story gets no card, only the count line after the cards
-    expect(names()).toEqual(["AAA Works Limited", "BBB Works Limited"]);
+    expect(names()).toEqual(["AAA Mills", "BBB Mills"]);
     expect(screen.getByTestId("yours-quiet").textContent).toBe(
       "1 of your stocks have no news today.",
     );
@@ -334,7 +311,7 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
   });
 
   it("is the shared stock row: the same header parts as Today, Watchlist and Ideas, with its stories under it", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     for (const c of cards())
       expect(
@@ -343,7 +320,7 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
   });
 
   it("shows every story that names the stock, each with its source, time and good or bad for the stock (the approved card)", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     const a = cards()[0] as HTMLElement;
     expect(cardStories(a)).toEqual(["Story a1", "Story a2", "Story a3", "Story a4"]);
@@ -358,7 +335,11 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
   it("tags the first story of a card or feed 'Big story' only when it has the top weight", async () => {
     show({
       ...sections,
-      news: news([...stories, story("i1", { weight: 3 }), story("i2", { weight: 1 })]),
+      news: marketNews([
+        ...stories,
+        newsStory("i1", { weight: 3 }),
+        newsStory("i2", { weight: 1 }),
+      ]),
     });
     await screen.findAllByTestId("stock-row");
     expect(within(feed("india")[0] as HTMLElement).getAllByText("Big story")).toHaveLength(1);
@@ -368,37 +349,37 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
   });
 
   it("clicking a card header selects that card and puts its stock in the pane", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     fireEvent.click(headerOf(cards()[1] as HTMLElement));
-    expect(selectedName()).toBe("BBB Works Limited");
+    expect(selectedName()).toBe("BBB Mills");
     expect(document.querySelector(".lp")?.getAttribute("data-open")).toBe("pane");
     expect(document.querySelector(".lp-pane [data-testid=stock-detail]")).toBeTruthy();
   });
 
   it("clicking a headline inside a card keeps that card the selected one (RULES 30)", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     fireEvent.click(within(cards()[1] as HTMLElement).getByText("Story b1"));
-    expect(selectedName()).toBe("BBB Works Limited");
+    expect(selectedName()).toBe("BBB Mills");
   });
 
   it("arrow keys move down and up through the cards (RULES 31)", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     fireEvent.keyDown(window, { key: "ArrowDown" });
-    expect(selectedName()).toBe("BBB Works Limited");
+    expect(selectedName()).toBe("BBB Mills");
     fireEvent.keyDown(window, { key: "ArrowUp" });
-    expect(selectedName()).toBe("AAA Works Limited");
+    expect(selectedName()).toBe("AAA Mills");
   });
 
   it("Latest orders cards and stories by time", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     expect(screen.getAllByText("Sorted by: strongest story first.").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Latest" }));
     expect(screen.getAllByText("Sorted by: newest story first.").length).toBeGreaterThan(0);
-    expect(names()).toEqual(["BBB Works Limited", "AAA Works Limited"]);
+    expect(names()).toEqual(["BBB Mills", "AAA Mills"]);
     expect(cardStories(cards()[1] as Element)).toEqual([
       "Story a1",
       "Story a2",
@@ -408,14 +389,28 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
   });
 
   it("keeps a stock we hold when the watchlist screen has no row for it", async () => {
-    show({ ...sections, news: news(stories) }, { rows: [row("BBB")] });
+    show(
+      { ...sections, news: marketNews(stories) },
+      {
+        rows: [
+          stockListRow("BBB", {
+            price: 110,
+            prev_close: 100,
+            price_on: DAY,
+            verdict: "Buy",
+            chance: 0.7,
+            call_on: DAY,
+          }),
+        ],
+      },
+    );
     await screen.findAllByTestId("stock-row");
     const a = names();
     expect(a).toContain("AAA");
   });
 
   it("reads its stocks from the owner's narrowed list, never the full public watchlist screen (#544)", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     const asked = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) =>
       String(c[0]),
@@ -427,29 +422,33 @@ describe("the list and the stock pane (RULES 1-3, 10-11, 27)", () => {
 
 describe("India and World feeds", () => {
   const stories = [
-    story("i1", { weight: 3, stocks: [tag("AAA")], sector: "Banks" }),
-    story("i2", { weight: 1, published_at: "2026-12-04T16:00:00+05:30", stocks: [tag("ZZZ")] }),
-    story("w1", { region: "world", weight: 2 }),
+    newsStory("i1", { weight: 3, stocks: [storyStock("AAA")], sector: "Banks" }),
+    newsStory("i2", {
+      weight: 1,
+      published_at: "2026-12-04T16:00:00+05:30",
+      stocks: [storyStock("ZZZ")],
+    }),
+    newsStory("w1", { region: "world", weight: 2 }),
   ];
   it("lists each region ranked after the cards, with chips only for stocks of ours", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     expect(feedHeadlines("india")).toEqual(["Story i1", "Story i2"]);
     const chips = screen.getAllByTestId("story-chip");
-    expect(chips.map((c) => c.textContent)).toEqual(["AAA Works Limited"]);
+    expect(chips.map((c) => c.textContent)).toEqual(["AAA Mills"]);
     expect(feed("india")[0]?.textContent).toContain("India · Banks");
     expect(feedHeadlines("world")).toEqual(["Story w1"]);
   });
   it("Latest lists the feed newest first", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
     fireEvent.click(screen.getByRole("button", { name: "Latest" }));
     expect(feedHeadlines("india")).toEqual(["Story i2", "Story i1"]);
   });
   it("selecting a headline in a feed clears the card selection and shows the story in the pane (RULES 30)", async () => {
-    show({ ...sections, news: news(stories) });
+    show({ ...sections, news: marketNews(stories) });
     await screen.findAllByTestId("stock-row");
-    expect(selectedName()).toBe("AAA Works Limited");
+    expect(selectedName()).toBe("AAA Mills");
     fireEvent.click(within(feed("india")[1] as HTMLElement).getByText("Story i2"));
     expect(selectedName()).toBeNull();
     expect(selected()?.getAttribute("data-id")).toBe("story:i2");
@@ -463,7 +462,7 @@ describe("India and World feeds", () => {
     expect(pane.textContent).toContain("Orders rise."); // why it matters, for the stock it names
   });
   it("an empty section shows one short line and stays", async () => {
-    show({ ...sections, news: news([]) }, { rows: [] });
+    show({ ...sections, news: marketNews([]) }, { rows: [] });
     expect(await screen.findByText("No India stories today.")).toBeTruthy();
     expect(screen.getByText("No world stories today.")).toBeTruthy();
   });
@@ -474,12 +473,15 @@ describe("India and World feeds", () => {
 });
 
 describe("Archive", () => {
-  const old = story("old1", {
+  const old = newsStory("old1", {
     title: "Budget hopes lift banks",
     published_at: "2026-12-01T10:00:00+05:30",
-    stocks: [tag("AAA")],
+    stocks: [storyStock("AAA")],
   });
-  const older = story("old2", { title: "Oil slips", published_at: "2026-11-27T10:00:00+05:30" });
+  const older = newsStory("old2", {
+    title: "Oil slips",
+    published_at: "2026-11-27T10:00:00+05:30",
+  });
   const overlays = {
     "news-days": {
       days: [
@@ -488,19 +490,19 @@ describe("Archive", () => {
         { day: "2026-11-27", count: 1 },
       ],
     },
-    "news.2026-12-01": { ...news([old]), as_of: "2026-12-01" },
-    "news.2026-11-27": { ...news([older]), as_of: "2026-11-27" },
-    "news.2026-12-04": news([story("today")]),
+    "news.2026-12-01": { ...marketNews([old]), as_of: "2026-12-01" },
+    "news.2026-11-27": { ...marketNews([older]), as_of: "2026-11-27" },
+    "news.2026-12-04": marketNews([newsStory("today")]),
   };
 
   it("keeps a story older than 2 trading days out of Today", async () => {
-    show({ ...sections, news: news([story("fresh"), old]) }, { overlays });
+    show({ ...sections, news: marketNews([newsStory("fresh"), old]) }, { overlays });
     await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     expect(feedHeadlines("india")).toEqual(["Story fresh"]);
   });
 
   it("lists archived days newest first with their date, and searches them", async () => {
-    show({ ...sections, news: news([story("fresh")]) }, { overlays });
+    show({ ...sections, news: marketNews([newsStory("fresh")]) }, { overlays });
     await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(screen.getAllByTestId("story-title")).toHaveLength(2));
@@ -519,7 +521,7 @@ describe("Archive", () => {
   });
 
   it("opens an archived story in the pane", async () => {
-    show({ ...sections, news: news([story("fresh")]) }, { overlays });
+    show({ ...sections, news: marketNews([newsStory("fresh")]) }, { overlays });
     await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(screen.getAllByTestId("story-title")).toHaveLength(2));
@@ -528,7 +530,7 @@ describe("Archive", () => {
   });
 
   it("says so when the archive holds nothing", async () => {
-    show({ ...sections, news: news([story("fresh")]) });
+    show({ ...sections, news: marketNews([newsStory("fresh")]) });
     await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect((await screen.findByTestId("archive-empty")).textContent).toBe(
@@ -539,7 +541,10 @@ describe("Archive", () => {
 
 describe("Bengali", () => {
   it("speaks Bengali on the card, the toggle and the sections", async () => {
-    show({ ...sections, news: news([story("a1", { stocks: [tag("AAA")] })]) }, { lang: "bn" });
+    show(
+      { ...sections, news: marketNews([newsStory("a1", { stocks: [storyStock("AAA")] })]) },
+      { lang: "bn" },
+    );
     await screen.findByTestId("yours-quiet"); // the held stocks have no story of their own here
     expect(screen.getByRole("button", { name: "সর্বশেষ" })).toBeTruthy();
     expect(screen.getByTestId("card-line2").textContent).toContain("নিট");

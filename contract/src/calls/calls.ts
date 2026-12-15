@@ -89,7 +89,7 @@ export function callSentences(text: string): CallSentence[] {
   }
 }
 
-/** The first reason a call must be held back, or null (C-170-1). */
+/** The first reason a call must be held back, or null. */
 export function callRowCheck(r: Record<string, unknown>): string | null {
   if (r.verdict !== "No view yet") {
     const c = r.chance;

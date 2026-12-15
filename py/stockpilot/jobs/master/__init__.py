@@ -15,8 +15,8 @@ from stockpilot.platform.aliases import span
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from stockpilot.jobs.prices_nse import BSE_SME_GROUPS, PRICED_SERIES, SME_SERIES, STOCK_SERIES
 from stockpilot.platform.job import Extra, Item, Output, Policy, Section, Source, Window
+from stockpilot.platform.price_reader import BSE_SME_GROUPS, SME_SERIES, STOCK_SERIES, quotes_of, series_rank
 
 AFTER = ("prices_nse",)
 READS = ("master",)
@@ -145,8 +145,7 @@ def _history(prices):
         h = by.setdefault(r["isin"], {"last": "", "symbol": "", "series": "", "exchange": "NSE", "symbols": {}, "firsts": {}})
         h["symbols"][r["symbol"]] = _iso(r["date_max"])
         h["firsts"][r["symbol"]] = _iso(r["date_min"])
-    rank = {s: i for i, s in enumerate(PRICED_SERIES)}
-    for r in sorted(last_by, key=lambda r: (_iso(r["date_max"]), -rank.get(r["series"], len(rank)), r["symbol"])):  # the newest day wins; on a tie the better series
+    for r in sorted(last_by, key=lambda r: (_iso(r["date_max"]), -series_rank(r["series"]), r["symbol"])):  # the newest day wins; on a tie the better series
         h = by[r["isin"]]
         h["last"], h["symbol"], h["series"], h["exchange"] = _iso(r["date_max"]), r["symbol"], r["series"], r["exchange"] or "NSE"
     return by
@@ -222,9 +221,7 @@ def _mismatches(rows, raw, tables):
     close = {}
     if latest:
         day = prices.filter(pc.equal(prices["date"], pa.scalar(date.fromisoformat(latest)))).to_pylist()
-        for r in day:
-            if r.get("isin") and (r["series"] == "EQ" or r["isin"] not in close):
-                close[r["isin"]] = r["close"]
+        close = {isin: q["close"] for isin, q in quotes_of([r for r in day if r.get("isin")]).items()}
     for isin, n in close.items():
         b = bse.get(isin)
         if b and b["date"] == latest and n and abs(n - b["close"]) / n > PRICE_TOLERANCE:

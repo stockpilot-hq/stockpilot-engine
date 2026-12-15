@@ -6,6 +6,7 @@ import pytest
 
 from helpers import screen
 
+from stockpilot.platform import stock_panel
 from stockpilot.jobs import stock_chart
 from stockpilot.platform.screens import stock_screen_name
 
@@ -36,12 +37,12 @@ def test_a_long_history_stock_carries_its_whole_series_in_one_section_under_200_
 @pytest.mark.parametrize("symbol", LONG)
 def test_days_older_than_a_year_are_weekly_for_a_year_then_monthly_and_the_last_year_daily(full_run, symbol):
     d = chart_of(full_run[0], symbol)["d"]
-    older, recent = d[: -stock_chart.DAILY_DAYS], d[-stock_chart.DAILY_DAYS :]
+    older, recent = d[: -stock_panel.DAILY_DAYS], d[-stock_panel.DAILY_DAYS :]
     weekly = [x for x in older if x >= "2024-11-01"]
     monthly = older[: len(older) - len(weekly)]
     assert len(weekly) - len({stock_chart.iso_week(x) for x in weekly}) <= 1 and len(weekly) > 40  # one candle a week (the week the stretch starts in may be cut in two)
     assert len({x[:7] for x in monthly}) == len(monthly) > 150  # one candle a month
-    assert 250 <= stock_chart.DAILY_DAYS <= 270 and recent[0] > "2025-10-01"  # about one year of trading days
+    assert 250 <= stock_panel.DAILY_DAYS <= 270 and recent[0] > "2025-10-01"  # about one year of trading days
     assert len(d) > 300  # the whole life held, not one year
 
 

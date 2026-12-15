@@ -67,7 +67,7 @@ let server: ChildProcess | undefined;
 try {
   mkdirSync(out, { recursive: true });
   if (!process.env.SHOTS_URL)
-    server = spawn("pnpm", ["exec", "tsx", "api/src/previewseed/local.ts"], {
+    server = spawn("pnpm", ["exec", "tsx", "api/testsupport/previewseed/local.ts"], {
       cwd: root,
       env: {
         ...process.env,

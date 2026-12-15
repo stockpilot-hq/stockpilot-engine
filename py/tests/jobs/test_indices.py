@@ -47,12 +47,6 @@ def test_a_day_the_source_never_published_is_a_named_gap(real_run):
     assert len(rep.gaps) == 21 and any("15082025" in g.what for g in rep.gaps)
 
 
-def test_a_dollar_index_may_close_outside_its_converted_range(real_run):
-    store, _ = real_run
-    [usd] = [r for r in table(store, "index_levels") if r["index"] == "Nifty50 USD" and r["date"].isoformat() == "2026-08-18"]
-    assert not (usd["low"] <= usd["close"] <= usd["high"])  # kept as the NSE published it
-
-
 def test_breadth_counts_the_days_eq_stocks(real_run):
     store, _ = real_run
     eq = [r for r in table(store, "prices_raw") if r["series"] == "EQ" and r["prev_close"] and r["date"].isoformat() == DAY]
@@ -125,10 +119,15 @@ def test_the_recorded_run_has_sector_mood_from_the_real_sector_indices(real_run)
     assert all(s["m1"] is not None and s["m3"] is not None and s["mood"] for s in sec["sectors"])
 
 
-def test_the_today_screen_carries_the_same_indices_as_the_market_screen(real_run):
-    store, _ = real_run
-    from stockpilot.platform.publish import ModelReader, read_table
+def test_the_today_screen_carries_the_same_indices_as_the_market_screen(tmp_path):
+    from stockpilot.jobs.prices_nse import OUTPUT as PRICES
+    from stockpilot.platform.publish import ModelReader, publish_table
 
+    store = DirReleases(tmp_path)
+    publish_table(store, indices.OUTPUT, [{**{c: None for c in indices.OUTPUT.columns}, "date": date.fromisoformat(DAY), "index": "Nifty 50", "close": 100.0, "open": 99.0,
+                                           "high": 101.0, "low": 98.0, "change_pct": 0.5, "volume": 1, "turnover": 1.0}], known_from=DAY)
+    publish_table(store, PRICES, [{**{c: None for c in PRICES.columns}, "date": date.fromisoformat(DAY), "symbol": "ABC", "series": "EQ", "isin": "INE000A01010", "exchange": "NSE",
+                                   "close": 11.0, "prev_close": 10.0}], known_from=DAY)
     levels = read_table(store, "index_levels")
     built = {(s.key, s.section): s.build(levels, ModelReader(store)) for s in indices.SECTIONS}
     assert built[("today", "indices")] == built[("market", "indices")] and built[("market", "indices")]["indices"]

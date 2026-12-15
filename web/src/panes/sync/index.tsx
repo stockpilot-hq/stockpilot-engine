@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Pane } from "../../areas";
+import { syncKey } from "../../panekit";
 import { useWords } from "../../words";
 import { meta } from "./meta";
 import { SyncDot } from "./SyncDot";
@@ -14,7 +15,7 @@ export function SyncPane() {
       const res = await fetch("/api/refresh", { method: "POST" });
       if (!res.ok) throw new Error(String(res.status));
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sync"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: syncKey }),
   });
   const data = status.data;
   return (

@@ -30,10 +30,3 @@ export const heartbeats = sqliteTable("heartbeats", {
   nextExpectedBy: text("next_expected_by"),
   lastSuccess: text("last_success"),
 });
-
-export const checkResults = sqliteTable("check_results", {
-  checkId: text("check_id").primaryKey(),
-  ok: integer("ok", { mode: "boolean" }).notNull(),
-  at: text("at").notNull(),
-  detail: text("detail").notNull(),
-});

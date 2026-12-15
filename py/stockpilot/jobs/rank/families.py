@@ -15,9 +15,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from stockpilot.jobs.movers import LIQUIDITY_FLOOR
-from stockpilot.jobs.stock_call import method
-from stockpilot.jobs.stock_chart import SECTOR_INDEX
+from stockpilot.analysis import method
+from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR, SECTOR_INDEX
 from stockpilot.platform.publish import is_in
 
 from .framework import Family, Method, family_score, vote

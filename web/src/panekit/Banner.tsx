@@ -5,10 +5,11 @@ import { isBannered } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useWords } from "../words";
+import { flagsKey } from "./keys";
 
 export function useFlags(): Record<string, boolean> {
   const q = useQuery({
-    queryKey: ["flags"],
+    queryKey: flagsKey,
     queryFn: async () => {
       const r = await fetch("/api/flags");
       if (!r.ok) throw new Error(`flags ${r.status}`);

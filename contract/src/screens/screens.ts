@@ -3,14 +3,12 @@ import { AnalyseStored } from "../analyse/analyse";
 import { IsoDate, IstTime } from "../core/time";
 import type { StockScreenName } from "../keys/keys";
 import { MarksSeen } from "../marks/marks";
+import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
+import { PayloadEnvelope } from "./envelope";
+import { IdeasPayload } from "./ideas";
+import { MarksScreen, SearchScreen, TodayScreen, WatchlistScreen } from "./list-screens";
+import { MarketNews, MarketPayload, NewsStory } from "./market";
 import {
-  IdeasPayload,
-  MarketNews,
-  MarketPayload,
-  MarksScreen,
-  NewsStory,
-  PayloadEnvelope,
-  SearchScreen,
   StockCall,
   StockChart,
   StockFacts,
@@ -23,10 +21,7 @@ import {
   StockRank,
   StockResults,
   StockValuation,
-  TodayScreen,
-  WatchlistScreen,
-} from "../payload/payload";
-import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
+} from "./stock-sections";
 
 /** The one read each live screen's pane makes. `:name` in a path is filled by `routePath`. A pane reads
  * through `<Pane route=...>` (web/src/panekit), which checks the answer against `response`. */
@@ -35,7 +30,6 @@ export const screenRoutes = {
   overview: { path: "/api/portfolio/overview", response: OverviewResponse },
   stockTrades: { path: "/api/portfolio/trades", response: TradesResponse },
 } as const;
-export type ScreenRouteId = keyof typeof screenRoutes;
 export type ScreenRoute = { path: string; response: z.ZodType };
 
 export function routePath(route: Pick<ScreenRoute, "path">, params: Record<string, string> = {}) {

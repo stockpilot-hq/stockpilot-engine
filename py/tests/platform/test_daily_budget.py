@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import stockpilot.jobs as jobs_pkg
+from stockpilot.platform import registry
 
 ROOT = Path(__file__).resolve().parents[3]
 BUDGET = json.loads((ROOT / "config" / "daily-budget.json").read_text())
@@ -40,7 +41,7 @@ def test_300_opens_a_day_and_every_screen_names_known_routes():
 
 def test_every_d1_reading_person_route_is_in_the_file():
     listed = {p for r in BUDGET["routes"].values() for p in r["paths"]} | set(BUDGET["not_on_a_screen_open"]["paths"])
-    found = {m for f in sorted((ROOT / "api" / "src").glob("*/routes.ts")) for m in ROUTE.findall(f.read_text()) if m.startswith(("/api", "/kite"))}
+    found = {m for f in sorted([*(ROOT / "api" / "src").glob("*/routes.ts"), *(ROOT / "api" / "src" / "admin").glob("*.ts")]) if not f.name.endswith(".test.ts") and f.name != "overview.ts" for m in ROUTE.findall(f.read_text()) if m.startswith(("/api", "/kite"))}
     missing = sorted(found - listed)
     assert not missing, f"routes read D1 but have no line in config/daily-budget.json: {missing}"
     stale = sorted(listed - found)
@@ -52,7 +53,7 @@ def platform_jobs():
     for m in pkgutil.iter_modules(jobs_pkg.__path__):
         if m.ispkg:
             mod = importlib.import_module(f"stockpilot.jobs.{m.name}")
-            if hasattr(mod, "SOURCES") and hasattr(mod, "OUTPUT"):
+            if registry.kind_of(m.name) == "derived" or (hasattr(mod, "SOURCES") and hasattr(mod, "OUTPUT")):
                 names.append(m.name)
     return names
 

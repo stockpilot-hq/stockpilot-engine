@@ -1,4 +1,4 @@
-// C-099-1 (unit side): Admin sections render; Try again requeues a failed Job. C-106-2: Problems lists stored errors.
+// Admin sections render; Try again requeues a failed Job. Problems lists stored errors.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -78,8 +78,8 @@ it("links the morning email's owner and reader copies in both languages for prev
   expect(hrefs).toEqual([
     "/api/email/preview/owner?lang=en",
     "/api/email/preview/owner?lang=bn",
-    "/api/email/preview/father?lang=en",
-    "/api/email/preview/father?lang=bn",
+    "/api/email/preview/reader?lang=en",
+    "/api/email/preview/reader?lang=bn",
   ]);
 });
 

@@ -67,7 +67,7 @@ describe("analyse routes", () => {
     expect((await t.app.request("/api/analyse/ABC")).status).toBe(404);
   });
 
-  it("refuses a model call without Bengali (C-039-1 at the door)", async () => {
+  it("refuses a model call without Bengali", async () => {
     const t = await makeApp();
     const res = await t.signed("POST", "/api/analyse/call", call({ summary_bn: "Cheap." }));
     expect(res.status).toBe(422);

@@ -70,7 +70,7 @@ export const SCHEDULE: readonly Entry[] = [
     due: (at) => inResultsSeason(at) || isSaturday(at) || at.getTime() < RESULTS_BACKFILL_UNTIL,
   },
   // Market hours: 09:30 to 15:15 IST, every 15 minutes, weekdays. The Worker starts news and quotes (GitHub's own `schedule:` lines hardly fire, so
-  // news.yml and quotes.yml have none: a test and `tools/gates/workflow_triggers.py` keep it so), in market hours only.
+  // news.yml and quotes.yml have none: the Worker's cron is their only timer), in market hours only.
   {
     group: "news",
     workflow: "news.yml",

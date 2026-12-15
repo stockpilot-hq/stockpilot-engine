@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from stockpilot.jobs import rank
-from stockpilot.jobs.movers import LIQUIDITY_FLOOR
+from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR
 from stockpilot.jobs.rank import flags
 from stockpilot.jobs.rank.framework import ranks_of
 from stockpilot.platform.publish import ModelReader

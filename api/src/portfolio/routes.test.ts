@@ -1,6 +1,6 @@
 import type { OverviewResponse } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { shardWrites } from "../previewseed/shards";
+import { shardWrites } from "../../testsupport/previewseed/shards";
 import { d1ScreenStore } from "../screenstore/store";
 import { makeApp } from "../testkit";
 

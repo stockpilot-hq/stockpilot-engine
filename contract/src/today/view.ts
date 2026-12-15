@@ -3,14 +3,11 @@
 // the owner saved without an ISIN joins by symbol. Today's calls are made here from the screen's list and that data, with the same
 // rules (`money` holdcalls); the morning email reads the same screen through `todayView`.
 import { type HoldCall, todayCalls as holdCalls } from "../../../money/src/callline/holdcalls";
-import {
-  type EventRow,
-  listChange,
-  type ModelCall,
-  type StockListRow,
-  type TodayScreen,
-} from "../payload/payload";
+import type { EventRow } from "../screens/events";
+import type { TodayScreen } from "../screens/list-screens";
 import type { OwnerData } from "../screens/screens";
+import { listChange, type StockListRow } from "../screens/stock-list";
+import type { ModelCall } from "../screens/stock-sections";
 import { type StockRef, stockIndex } from "../stocks/stockref";
 import { marketLine } from "./marketline";
 import type { TodayCall, TodayListed, TodayResponse } from "./today";

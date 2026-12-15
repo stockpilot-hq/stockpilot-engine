@@ -1,6 +1,7 @@
 // Admin's data: one hook for every read and the one write helper the cards share.
 import { AdminLimits, type AdminOverview, type AdminState } from "@stockpilot/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { adminKey } from "../../panekit";
 
 export type Monitor = Record<string, number | string>;
 
@@ -20,28 +21,28 @@ export async function call<T>(path: string, method = "GET", body?: unknown): Pro
 export function useAdmin() {
   const qc = useQueryClient();
   const again = () => {
-    qc.invalidateQueries({ queryKey: ["admin"] });
-    qc.invalidateQueries({ queryKey: ["admin-state"] });
+    qc.invalidateQueries({ queryKey: adminKey("overview") });
+    qc.invalidateQueries({ queryKey: adminKey("state") });
   };
   return {
     overview: useQuery({
-      queryKey: ["admin"],
+      queryKey: adminKey("overview"),
       queryFn: () => call<AdminOverview>("/api/admin"),
       refetchInterval: 15_000,
     }),
     state: useQuery({
-      queryKey: ["admin-state"],
+      queryKey: adminKey("state"),
       queryFn: () => call<AdminState>("/api/admin/state"),
       retry: false,
     }),
     // The Worker caches the analytics read for 10 minutes; opening Admin asks once and the card does not poll.
     limits: useQuery({
-      queryKey: ["admin-limits"],
+      queryKey: adminKey("limits"),
       queryFn: async () => AdminLimits.parse(await call("/api/admin/limits")),
       retry: false,
     }),
     monitor: useQuery({
-      queryKey: ["monitor"],
+      queryKey: adminKey("monitor"),
       queryFn: () => call<Monitor>("/api/monitor"),
       retry: false,
     }),

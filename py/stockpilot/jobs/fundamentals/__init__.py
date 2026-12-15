@@ -10,7 +10,8 @@ has the figures its prices give (the 52-week range) and no more. The run summary
 from collections import defaultdict
 from datetime import date
 
-from stockpilot.jobs.stock_chart import actions_by_isin, actions_of, adjustment, one_per_day, stocks_by_isin
+from stockpilot.platform.stock_panel import actions_by_isin, actions_of, adjustment, stocks_by_isin
+from stockpilot.platform.price_reader import one_per_day
 from stockpilot.platform.job import Extra, Output, Section
 
 from . import figures, valuation

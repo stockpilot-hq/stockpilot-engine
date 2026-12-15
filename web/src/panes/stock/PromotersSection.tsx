@@ -2,8 +2,7 @@
 // eight quarters and one plain sentence. Absent, title and all, while the exchange has no filing for the stock.
 import type { StockPromoters } from "@stockpilot/contract";
 import { shortDay } from "../../format";
-import { Bannered } from "../../panekit";
-import { fill } from "../../panekit/freshness";
+import { Bannered, fill } from "../../panekit";
 import { useWords } from "../../words";
 import { isCompany } from "./company";
 import { atClose, Section, Titled } from "./Section";

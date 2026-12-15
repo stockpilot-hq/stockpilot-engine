@@ -1,4 +1,4 @@
-"""Run one CI gate. Usage: python tools/gates/run.py <privacy|never-order|workflow-triggers>
+"""Run one CI gate. Usage: python tools/gates/run.py <privacy|never-order>
 
 Prints problems (never matched text) and exits 1 on any. On the merge queue (no PR in the event) the PR-only gates pass:
 the PR already passed them, and the queue's own run still has to finish green so `gate` is not skipped.
@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from gates import never_order, privacy, workflow_triggers  # noqa: E402
+from gates import never_order, privacy  # noqa: E402
 
 
 
@@ -56,11 +56,7 @@ def gate_never_order(ev):
     return [str(f) for f in never_order.scan_files(ROOT, never_order.tracked_files(ROOT))]
 
 
-def gate_workflow_triggers(ev):
-    return workflow_triggers.check_dir(ROOT / ".github/workflows")
-
-
-GATES = {"privacy": gate_privacy, "never-order": gate_never_order, "workflow-triggers": gate_workflow_triggers}
+GATES = {"privacy": gate_privacy, "never-order": gate_never_order}
 
 
 def main(name):

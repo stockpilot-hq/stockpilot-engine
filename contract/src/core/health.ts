@@ -2,7 +2,7 @@ import { z } from "zod";
 import { IstTime } from "./time";
 
 /** Every part that must beat. A part that is missing from this list is not watched. */
-export const PARTS = ["worker", "job.ping", "check_runner"] as const;
+export const PARTS = ["worker", "job.ping"] as const;
 export type Part = (typeof PARTS)[number];
 
 export const Colour = z.enum(["green", "amber", "red"]);
@@ -20,20 +20,11 @@ export const HealthPart = z.object({
 });
 export type HealthPart = z.infer<typeof HealthPart>;
 
-export const CheckResult = z.object({
-  id: z.string().regex(/^C-\d{3}-\d+$/),
-  ok: z.boolean(),
-  at: IstTime,
-  detail: z.string(),
-});
-export type CheckResult = z.infer<typeof CheckResult>;
-
-/** Behind the health secret header: every part's colour, the running version, stored check results. */
+/** Behind the health secret header: every part's colour and the running version. */
 export const HealthResponse = z.object({
   at: IstTime,
   version: z.string(),
   overall: Colour,
   parts: z.array(HealthPart),
-  checks: z.array(CheckResult),
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;

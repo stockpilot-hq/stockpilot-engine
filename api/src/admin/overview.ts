@@ -3,9 +3,9 @@ import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { type Ctx, istText } from "../app";
 import { TICKET_REPO } from "../feedback/feedback";
-import { limitsReader } from "../monitor/limits";
 import { tracker } from "../secrets/routes";
 import { adminJobs, requestJob } from "./jobs";
+import { limitsReader } from "./limits";
 
 type Row = Record<string, string | number | null>;
 const all = async (ctx: Ctx, sql: string, ...args: unknown[]): Promise<Row[]> =>
@@ -25,7 +25,7 @@ export function adminRoutes(
   const app = new Hono();
   const limits = limitsReader(analytics);
 
-  // The Limits card: read when Admin opens, held 10 minutes in memory (api/src/monitor/limits.ts).
+  // The Limits card: read when Admin opens, held 10 minutes in memory (api/src/admin/limits.ts).
   app.get("/api/admin/limits", ctx.guard.person, async (c) => c.json(await limits.read(ctx)));
 
   app.get("/api/admin", ctx.guard.person, async (c) => {

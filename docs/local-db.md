@@ -3,7 +3,7 @@
 Build and screenshot every screen with no Cloudflare, no network and no production reads. The App runs on Node over a
 SQLite file, seeded with generated data: about 200 stocks with a year of daily prices, a portfolio (about 75 held), a
 watchlist (about 40), calls, news with impact, facts, a market day and 30 funds with two years of weekly NAVs.
-All of it is invented and the same every run (`api/src/previewseed/`). Nothing real is in it.
+All of it is invented and the same every run (`api/testsupport/previewseed/`). Nothing real is in it.
 
 ## Start it
 
@@ -19,7 +19,7 @@ Change the web code, then `REBUILD=1 pnpm dev:local`.
 ## Sign in as the bot
 
 The local app runs with `SP_ENV=dev`, so every route already answers as the owner. To use the same sign-in as
-production, post the local key (a made-up constant, `LOCAL_BOT_KEY` in `api/src/previewseed/local.ts`; the real
+production, post the local key (a made-up constant, `LOCAL_BOT_KEY` in `api/testsupport/previewseed/local.ts`; the real
 `SP_BOT_KEY` is never read):
 
 ```
@@ -41,7 +41,7 @@ through `ctx.request`, then `page.goto`.
 
 ## Keeping the seed in step
 
-`api/src/previewseed/local.test.ts` applies every migration and then the seed, and checks sizes, fund rows against the
+`api/testsupport/previewseed/local.test.ts` applies every migration and then the seed, and checks sizes, fund rows against the
 contract, and that two runs give identical rows. A migration that changes a seeded column fails that test: fix the
 seed in `screens.ts` / `funds.ts` in the same change. The seed covers only made-up tables; never point it at a
 production database (the app reads `SQLITE_PATH`, not Cloudflare).
@@ -49,7 +49,7 @@ production database (the app reads `SQLITE_PATH`, not Cloudflare).
 ## Full size: about 8,000 stocks
 
 `SEED=full pnpm dev:local` seeds the same invented data, then grows the stock shard screens to about 8,000 stocks
-(`api/src/previewseed/full.ts`, names like `ZZAAB`), the size production has. The `today` and `watchlist` screens grow to about
+(`api/testsupport/previewseed/full.ts`, names like `ZZAAB`), the size production has. The `today` and `watchlist` screens grow to about
 5,900 stocks (3 MB each, as on production) and the Ideas screen is seeded, so Today, Watchlist and Ideas draw as they do on a real day;
 the owner's lists are read narrowed (`/api/my/screen/:name`, under 500 KB). Use it to see what a screen costs at real
 scale. CI does the same in `api/src/budget.test.ts`.
@@ -66,7 +66,7 @@ whether it is running.
 
 ## Controls (KV)
 
-The flags and each Job's health live in the `CONTROLS` KV namespace (`api/src/controls/`):
+The flags and each Job's health live in the `CONTROLS` KV namespace (`api/src/admin/controls.ts`):
 `getFlags`, `setFlag`, `writeHealth`, `readHealth`. Every flag write also goes to the
 D1 `flags` table, a copy kept for one release; a read falls back to it when KV holds nothing or fails. The local app and the
 tests run with no KV bound, so the copy answers there. `wrangler*.toml` bind `CONTROLS` without an id: wrangler creates the

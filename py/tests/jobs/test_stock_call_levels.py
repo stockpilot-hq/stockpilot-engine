@@ -5,8 +5,8 @@ of the real shape: years of daily closes for a few dozen stocks, a market factor
 import numpy as np
 import pytest
 
-from stockpilot.jobs import stock_call
-from stockpilot.jobs.stock_call import calls, forecast_rows, method
+from stockpilot.analysis import calls, method, stock_calls
+from stockpilot.analysis.stock_calls import forecast_rows
 from stockpilot.platform.calls_history import CALLS
 
 DAY = "2026-12-03"
@@ -57,7 +57,7 @@ def test_a_call_body_publishes_both_levels_and_a_no_view_publishes_none():
 
 def test_the_calls_table_has_columns_for_the_levels_and_a_forecast_row_fills_them(monkeypatch):
     assert {"up_at", "down_at"} <= set(CALLS.columns)
-    monkeypatch.setattr(stock_call, "identity_by_symbol", lambda model: {"TCS": ("INE000A01010", "NSE")})
+    monkeypatch.setattr(stock_calls, "identity_by_symbol", lambda model: {"TCS": ("INE000A01010", "NSE")})
     body = calls.call_body("TCS", DAY, 0.46, (90.0, 100.0, 120.0), 800, 0.5, levels=(123.0, 88.0))
     (r,) = forecast_rows({"TCS": body}, None)
     assert (r["up_at"], r["down_at"]) == (123.0, 88.0)

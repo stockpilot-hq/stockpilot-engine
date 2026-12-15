@@ -13,8 +13,9 @@ import pyarrow.parquet as pq
 import pytest
 
 from stockpilot.jobs import rank
+from stockpilot.platform.stock_panel import IDEAS_TOP
 from stockpilot.jobs.rank import framework
-from stockpilot.jobs.stock_call import method
+from stockpilot.analysis import method
 from stockpilot.platform import Job
 from stockpilot.platform.publish import ModelReader, is_in, read_table
 from stockpilot.platform.releases import DirReleases
@@ -186,7 +187,7 @@ def test_the_sector_strength_series_is_each_sector_index_over_the_nifty_a_point_
 def test_the_ideas_screen_carries_the_top_forty_each_with_one_plain_sentence(built):
     _, body, _ = built
     top = body["top"]
-    assert rank.TOP == 60 and 20 <= len(top) <= rank.TOP
+    assert IDEAS_TOP == 60 and 20 <= len(top) <= IDEAS_TOP
     for t in top:
         why = t["why"]
         assert re.search("[ঀ-৿]", why["bn"]) and why["en"].endswith(".") and why["en"].count(".") == 1
@@ -206,11 +207,11 @@ def test_the_ideas_screen_and_a_rank_for_every_ranked_stock_are_kept_for_the_scr
 def test_a_full_market_still_fits_one_screen_under_200_kb(built):
     _, body, _ = built
     dump = lambda x: len(json.dumps(x, ensure_ascii=False, separators=(",", ":")))  # noqa: E731
-    assert dump(body["top"]) / len(body["top"]) * rank.TOP + dump(body["families"]) + dump(body["sector_strength"]) < 200_000  # the screen is the top 60, not every ranked stock
+    assert dump(body["top"]) / len(body["top"]) * IDEAS_TOP + dump(body["families"]) + dump(body["sector_strength"]) < 200_000  # the screen is the top 60, not every ranked stock
 
 
 def test_the_job_names_what_it_reads_and_runs_after_it(real_run):
-    assert rank.AFTER == ("prices_nse", "master", "indices", "flows") and rank.SOURCES == []
+    assert rank.AFTER == ("prices_nse", "master", "indices", "flows")
     assert [s.key for s in rank.SECTIONS] == ["ideas", "stock"] and [s.section for s in rank.SECTIONS] == ["ranking", "rank"]
     assert method.rank01(np.array([3.0, 1.0, 2.0])).tolist() == [1.0, 0.0, 0.5]  # the percentile the framework builds on
 

@@ -28,7 +28,7 @@ The app has no users until the owner says it's live, so production holds nothing
 
 - **Outside services sit behind ports.** Each port has at least two adapters, and the local or in-memory adapter is the test fixture. Examples: the screen store (ADR 0020) and the raw store (ADR 0022).
 - **Jobs build screens; the Worker serves them.** The Worker filters a built screen by owner data and never composes public data per request.
-- **Agent-facing text states only what the code and git can't tell you, and what will still be true next week.** Dated plans, handoffs and retros go in their issue or PR, not in docs. CI checks that every backticked path in an agent doc exists, and that every glossary term is used in the code.
+- **Agent-facing text states only what the code and git can't tell you, and what will still be true next week.** Dated plans, handoffs and retros go in their issue or PR, not in docs. CI checks that every backticked path in an agent doc exists.
 
 ## How work flows
 
@@ -54,4 +54,4 @@ The app has no users until the owner says it's live, so production holds nothing
 - **Privacy check:** the deny list is a CI secret, so push and read CI. Keep names, amounts, ISINs, PANs and held symbols out of every file, commit message and PR body.
 - **GitHub writes:** `gh api` REST calls work even when `gh auth status` fails. Give every call a `--jq`.
 - **Waiting on CI:** `ci` takes about 3 minutes and `deploy` up to 5. Watch the checks under a timeout; never guess with a sleep.
-- **Recorded fixtures:** `py/tests/fixtures/real/` is hidden from `rg` and `fd` by `.ignore`. Search it only deliberately: `rg --no-ignore <pattern> py/tests/fixtures/real/<subdir>`.
+- **Recorded fixtures:** `py/tests/fixtures/real/` holds one zip bundle per source per year (`<host>/<year>.zip`, a member per request named `<request hash>.<HTTP status>`), hidden from `rg` and `fd` by `.ignore`. Read them through `replay_transport`, or `unzip -p` a bundle.

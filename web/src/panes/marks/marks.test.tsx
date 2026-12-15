@@ -1,10 +1,11 @@
 // What changed: marks from the published screen, unseen ones first, each a plain sentence in English and Bengali; opening a stock or
 // pressing "mark all seen" records it, and Today shows a strip of what is unseen.
+import { type MarkChange, markChange, marksScreen } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
-import { screenAnswers } from "../../panekit/screenstub";
+import { screenAnswers } from "../../panekit";
 import { WordsProvider } from "../../words";
 import { MarksPane } from "./index";
 import { ChangedStrip } from "./Strip";
@@ -14,23 +15,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const mark = (isin: string, kind: string, run: string, over: Record<string, unknown> = {}) => ({
-  isin,
-  symbol: isin.slice(6, 9),
-  name: `${isin.slice(6, 9)} Mills`,
-  kind,
-  from: null,
-  to: null,
-  run,
-  ...over,
-});
-const marksScreen = (items: unknown[]) => ({
-  key: "marks",
-  as_of: "2026-12-05",
-  built_at: "2026-12-05T20:00:00+05:30",
-  hash: "m".repeat(64),
-  body: { version: 1, sections: { changes: { as_of: "2026-12-05", items } } },
-});
 const owner = (marks_seen: Record<string, string> = {}) => ({
   watch: [],
   held: [{ symbol: "AAA", isin: "INE000AAA000", quantity: 10 }],
@@ -42,17 +26,17 @@ const owner = (marks_seen: Record<string, string> = {}) => ({
 });
 
 const ITEMS = [
-  mark("INE000AAA000", "verdict", "r2", { from: "Hold", to: "Buy" }),
-  mark("INE000AAA000", "chance", "r2", { from: "50", to: "62" }),
-  mark("INE000BBB000", "result", "r2", { to: "Q2 results" }),
-  mark("INE000CCC000", "news", "r1", { to: "Big order" }),
+  markChange("INE000AAA000", "verdict", "r2", { from: "Hold", to: "Buy" }),
+  markChange("INE000AAA000", "chance", "r2", { from: "50", to: "62" }),
+  markChange("INE000BBB000", "result", "r2", { to: "Q2 results" }),
+  markChange("INE000CCC000", "news", "r1", { to: "Big order" }),
 ];
 
 function open(
   lang: "en" | "bn",
   Component: React.ComponentType,
   seen: Record<string, string> = {},
-  items: unknown[] = ITEMS,
+  items: MarkChange[] = ITEMS,
 ) {
   const posts: unknown[] = [];
   const answer = screenAnswers({ marks: marksScreen(items) }, owner(seen));

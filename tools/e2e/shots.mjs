@@ -1,5 +1,5 @@
 // Screenshots of the five screens (Today, Watchlist, Stock, Portfolio = Holdings, News) at 1440 px dark and
-// light and 400 px light, on the real-size invented seed (about 75 held, 40 watched; api/src/previewseed, SEED=large).
+// light and 400 px light, on the real-size invented seed (about 75 held, 40 watched; api/testsupport/previewseed, SEED=large).
 //   pnpm --filter @stockpilot/web build && NODE_PATH=$(npm root -g) node tools/e2e/shots.mjs <folder>
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -10,7 +10,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const out = process.argv[2] ?? "shots";
 const port = 8799;
-const child = spawn("npx", ["tsx", "api/src/previewseed/local.ts"], {
+const child = spawn("npx", ["tsx", "api/testsupport/previewseed/local.ts"], {
   cwd: root,
   env: { ...process.env, PORT: String(port), SEED: "large" },
   stdio: "ignore",

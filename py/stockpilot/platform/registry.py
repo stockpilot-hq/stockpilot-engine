@@ -7,14 +7,16 @@ from __future__ import annotations
 
 import importlib
 import json
-import pkgutil
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+JOBS_DIR = Path(__file__).resolve().parents[1] / "jobs"
 REGISTRY_FILE = Path(__file__).resolve().parents[3] / "config" / "jobs.json"
 PRIVACY = ("public", "private")
 ENVIRONMENTS = ("none", "models")
+KINDS = ("job", "derived")  # a derived view has no source and no table of its own: it builds its sections from the model tables other Jobs wrote
+NOT_DERIVED = ("SOURCES", "transform", "OUTPUT")  # what a derived view's module does not declare
 
 
 class Unregistered(ValueError):
@@ -27,6 +29,7 @@ class Entry:
     group: str
     privacy: str  # "public" items: the log may name them; "private": counts only (#281)
     environment: str  # "models": needs the model token, the secret of the protected `models` environment (main only)
+    kind: str = "job"  # "derived": a view of the model tables, declared with only AFTER and SECTIONS (and OVERLAYS); "job": fetches, transforms and writes a table
 
 
 def entries(path: Path = REGISTRY_FILE) -> dict[str, Entry]:
@@ -47,6 +50,12 @@ def expand(names: list[str], registry: Mapping[str, Entry] | None = None) -> lis
     return [n for n in registry if n in chosen]
 
 
+def kind_of(name: str, registry: Mapping[str, Entry] | None = None) -> str:
+    """"derived" for a view of the model tables, "job" for everything else (a name nobody registered is a Job)."""
+    registry = entries() if registry is None else registry
+    return registry[name].kind if name in registry else "job"
+
+
 def privacy(name: str, registry: Mapping[str, Entry] | None = None) -> str:
     """What a Job's log may say. A Job nobody registered is treated as private, so it stays quiet."""
     registry = entries() if registry is None else registry
@@ -60,10 +69,12 @@ def environment_for(names: list[str], registry: Mapping[str, Entry] | None = Non
 
 
 def modules() -> set[str]:
-    """Every Job module: a package under `stockpilot.jobs`."""
-    import stockpilot.jobs as pkg
+    """Every Job module: a package under `stockpilot.jobs`. Found on disk, so the platform never imports a Job to list them."""
+    return {p.parent.name for p in JOBS_DIR.glob("*/__init__.py")}
 
-    return {m.name for m in pkgutil.iter_modules(pkg.__path__) if m.ispkg}
+
+def declares(names) -> dict[str, frozenset[str]]:
+    return {n: frozenset(k for k in NOT_DERIVED if hasattr(importlib.import_module(f"stockpilot.jobs.{n}"), k)) for n in names}
 
 
 def after_of(names) -> dict[str, tuple[str, ...]]:
@@ -91,7 +102,8 @@ def _cycle(after: Mapping[str, tuple[str, ...]]) -> list[str] | None:
     return next((c for n in after if (c := visit(n))), None)
 
 
-def problems(registry: Mapping[str, Entry], *, modules: set[str], after: Mapping[str, tuple[str, ...]]) -> list[str]:
+def problems(registry: Mapping[str, Entry], *, modules: set[str], after: Mapping[str, tuple[str, ...]],
+             declares: Mapping[str, frozenset[str]] | None = None) -> list[str]:
     out = [f"{n}: a Job module with no registry entry; add a line to config/jobs.json" for n in sorted(modules - set(registry))]
     out += [f"{n}: a registry entry with no module under py/stockpilot/jobs" for n in sorted(set(registry) - modules)]
     for e in registry.values():
@@ -99,6 +111,10 @@ def problems(registry: Mapping[str, Entry], *, modules: set[str], after: Mapping
             out.append(f"{e.name}: privacy {e.privacy!r} is not one of {PRIVACY}")
         if e.environment not in ENVIRONMENTS:
             out.append(f"{e.name}: environment {e.environment!r} is not one of {ENVIRONMENTS}")
+        if e.kind not in KINDS:
+            out.append(f"{e.name}: kind {e.kind!r} is not one of {KINDS}")
+        elif e.kind == "derived" and (extra := sorted((declares or {}).get(e.name, ()))):
+            out.append(f"{e.name}: a derived view declares no {', '.join(extra)}; make it a Job, or drop them")
     order = list(registry)
     for n, follows in after.items():
         for m in follows:
@@ -113,4 +129,4 @@ def problems(registry: Mapping[str, Entry], *, modules: set[str], after: Mapping
 
 def check() -> list[str]:
     on_disk = modules()
-    return problems(entries(), modules=on_disk, after=after_of(on_disk))
+    return problems(entries(), modules=on_disk, after=after_of(on_disk), declares=declares(on_disk))

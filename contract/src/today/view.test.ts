@@ -2,8 +2,10 @@
 // and what Today says about the stocks that are held or watched. Pure: no screen, no fetch.
 
 import { describe, expect, it } from "vitest";
-import { type EventRow, listChange, type StockListRow, type TodayScreen } from "../payload/payload";
+import type { EventRow } from "../screens/events";
+import type { TodayScreen } from "../screens/list-screens";
 import type { OwnerData } from "../screens/screens";
+import { listChange, type StockListRow } from "../screens/stock-list";
 import { callWord, ourEvents, ownerLens, shownCall, todayCalls, todayView } from "./view";
 
 const stock = (symbol: string, isin: string, over: Partial<StockListRow> = {}): StockListRow => ({

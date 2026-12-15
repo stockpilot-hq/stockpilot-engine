@@ -141,18 +141,9 @@ def test_tags_of_a_story_that_left_the_feed_are_dropped():
 
 @pytest.fixture(scope="module")
 def ran(real_run, tmp_path_factory):
-    src, _ = real_run
-    dst = tmp_path_factory.mktemp("news_tag_run")
-    shutil.copytree(src.root, dst, dirs_exist_ok=True)
-    store = DirReleases(dst)
-    mp = pytest.MonkeyPatch()
-    mp.setattr(news_tag, "asker", lambda: fake.answer)
-    jobs = [Job.from_module("news_tag", news_tag)]  # `events` already ran in the recorded run
-    try:
-        reports = run(jobs, releases=store, env=REAL_ENV, start=REAL_START, end=DAY)
-    finally:
-        mp.undo()
-    return store, reports
+    """A copy of the store the recorded run left, with the news_tag Job's table (tagged by the fake model): (store, reports). A copy, since tests publish from it."""
+    shutil.copytree(real_run[0].root, root := tmp_path_factory.mktemp("news_tag_run"), dirs_exist_ok=True)
+    return DirReleases(root), [real_run[1]["news_tag"]]
 
 
 def test_the_job_runs_and_keeps_one_row_per_tagged_story(ran):
@@ -213,17 +204,19 @@ def test_the_market_section_keeps_every_story_that_names_a_stock_even_when_newer
     assert len(ids) == 101
 
 
-def test_the_quote_of_a_named_stock_is_its_newest_close_with_the_exchanges_previous_close():
-    from datetime import date
+def test_the_quote_of_a_named_stock_is_its_newest_close_with_the_exchanges_previous_close(tmp_path, monkeypatch):
+    from datetime import date, datetime
 
-    class Prices:
-        def rows(self, table, columns=None, since=None, as_of=None):
-            assert table == "prices_raw" and since
-            day = lambda d: date(2026, 12, d)  # noqa: E731
-            return [{"date": day(9), "symbol": "ALFA", "series": "EQ", "close": 10.0, "prev_close": 9.0},
-                    {"date": day(10), "symbol": "ALFA", "series": "EQ", "close": 11.0, "prev_close": 10.0},
-                    {"date": day(10), "symbol": "BETA", "series": "EQ", "close": 5.0, "prev_close": None},
-                    {"date": day(10), "symbol": "OTHER", "series": "EQ", "close": 1.0, "prev_close": 1.0}]
+    from stockpilot.jobs.prices_nse import OUTPUT
+    from stockpilot.platform.publish import ModelReader, publish_table
+    from stockpilot.platform.releases import DirReleases
 
-    got = news_tag._quotes(Prices(), {"ALFA", "BETA", "GONE"})
+    def row(day, symbol, close, prev):
+        return {"isin": f"INE{symbol}", "symbol": symbol, "series": "EQ", "date": date(2026, 12, day), "open": close, "high": close, "low": close, "close": close,
+                "prev_close": prev, "volume": 1, "turnover": 1.0, "trades": 1, "delivery_qty": None, "delivery_pct": None, "exchange": "NSE"}
+
+    store = DirReleases(tmp_path)
+    publish_table(store, OUTPUT, [row(9, "ALFA", 10.0, 9.0), row(10, "ALFA", 11.0, 10.0), row(10, "BETA", 5.0, None), row(10, "OTHER", 1.0, 1.0)])
+    monkeypatch.setattr(news_tag, "ist_now", lambda: datetime(2026, 12, 11, 9, 0))
+    got = news_tag._quotes(ModelReader(store), {"ALFA", "BETA", "GONE"})
     assert got == {"ALFA": {"close": 11.0, "prev_close": 10.0, "as_of": "2026-12-10"}, "BETA": {"close": 5.0, "prev_close": None, "as_of": "2026-12-10"}}

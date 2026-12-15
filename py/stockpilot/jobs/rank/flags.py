@@ -6,7 +6,7 @@ from datetime import date
 
 import numpy as np
 
-from stockpilot.jobs.movers import LIQUIDITY_FLOOR
+from stockpilot.platform.stock_panel import LIQUIDITY_FLOOR
 
 CAP = 100  # the best place a flagged stock can hold: it can never reach Ideas (the top 40)
 THIN_SHARE = 0.05  # the thinnest twentieth of the stocks that pass the liquidity floor is flagged `thin` (a red flag is rare: GLOSSARY, at most 10% of the universe)...

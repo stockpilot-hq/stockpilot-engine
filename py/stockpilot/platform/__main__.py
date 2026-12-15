@@ -14,6 +14,7 @@ from stockpilot.model import client as model_client
 from . import Job, content_check, registry, run
 from .fanout import parse_leg
 from .model_store import DryStore, SharedFolder
+from .publish import write_manifests
 from .quota import CloudflareKvUsage, DoorKvUsage, QuotaGuard
 from .releases import DirReleases, GithubReleases
 from .report import render, timing_line, usage_line
@@ -28,7 +29,7 @@ def load(names: list[str]) -> list[Job]:
 def split(names: list[str]) -> tuple[list[str], list[str]]:
     """(platform Jobs, runtime Jobs): a module that declares SOURCES runs on the platform; one that exports `run(ctx)` runs
     as a runtime Job (a Job with a subject, such as Analyse, or one that only calls out)."""
-    platform = [n for n in names if hasattr(importlib.import_module(f"stockpilot.jobs.{n}"), "SOURCES")]
+    platform = [n for n in names if registry.kind_of(n) == "derived" or hasattr(importlib.import_module(f"stockpilot.jobs.{n}"), "SOURCES")]
     return platform, [n for n in names if n not in platform]
 
 
@@ -89,6 +90,7 @@ def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None
     ap.add_argument("--merge", action="store_true", help="the run after the legs: fetch what is missing, transform, publish")
     ap.add_argument("--symbols", default="", help="comma list of NSE symbols for per-stock sources (default: every listed stock on the master list)")
     ap.add_argument("--ensure-releases", action="store_true", help="create every raw release the run writes, then stop (the plan job, before the legs)")
+    ap.add_argument("--write-manifests", action="store_true", help="the backfill step: write the manifest of every model table already published, then stop")
     ap.add_argument("--scheduled", default="", help="the time the run was due (ISO, from the Worker's cron); the summary prints it beside the start time")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--job-minutes", type=float, default=0, help="a platform Job still running after this long is failed as timed out and the rest go on (0: no limit, for backfills)")
@@ -116,6 +118,9 @@ def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None
         real = remote or GithubReleases(os.environ["GITHUB_REPOSITORY"])
         store = DryStore(real, folder) if a.dry else SharedFolder(real, folder)
     symbols = [s for s in a.symbols.split(",") if s]
+    if a.write_manifests:
+        print(f"manifests written for {len(write_manifests(store))} tables")
+        return 0
     quota = quota or _env_quota()
     if a.ensure_releases:
         tags = plan_tags(load(on_platform), store, a.start or None, a.end or None, symbols)

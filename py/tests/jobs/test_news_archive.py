@@ -18,7 +18,7 @@ class Model:
     def rows(self, table, columns=None, since=None, as_of=None):
         return self.tables.get(table, [])
 
-    def table(self, name, columns):
+    def table(self, name, columns, since=None, as_of=None):
         """A table as Arrow: these stories come with no prices, so `prices_raw` is empty."""
         import pyarrow as pa
 

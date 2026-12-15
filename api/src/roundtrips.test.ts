@@ -3,7 +3,7 @@
 // routes side by side, so the sequential count of a screen is the longest chain over its routes (trips a route starts
 // together, with Promise.all or one batch, share a depth: see MeasuredD1.trips). At most 3, uncached, on the full-size seed.
 import { describe, expect, it } from "vitest";
-import { coldRead, SCREENS } from "./db/coldread";
+import { coldRead, SCREENS } from "../testsupport/coldread";
 
 export const MAX_SEQUENTIAL_TRIPS = 3;
 

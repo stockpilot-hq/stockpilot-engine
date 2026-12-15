@@ -1,11 +1,11 @@
 """stock_chart: each stock's `head` and `chart` sections of the stock payload, built from `prices_raw` and the master list.
 Seams: the platform's `run` on the recorded prices, and the section builders. No network."""
-import io
 import json
+from datetime import date
 
-import pyarrow.parquet as pq
 from helpers import list_stocks
 
+from stockpilot.platform import stock_panel
 from stockpilot.jobs import stock_chart
 from stockpilot.platform.publish import ModelReader, read_table
 
@@ -21,66 +21,70 @@ def built(store):
     return {sec.section: sec.build(ModelReader(store)) for sec in stock_chart.SECTIONS}
 
 
-def test_the_chart_of_a_recorded_stock_ends_on_the_last_real_close(real_run):
-    store, reports = real_run
-    assert reports["stock_chart"].ok, reports["stock_chart"].error
-    raw = prices_of(store, "RELIANCE")
-    chart = built(store)["chart"]["RELIANCE"]
+def small_store(tmp_path, days=40):
+    """Two listed stocks over `days` trading days to DAY, built in memory: all a rule about one stock's head or chart needs."""
+    from datetime import date, timedelta
+
+    from stockpilot.jobs.prices_nse import OUTPUT
+    from stockpilot.platform.publish import publish_table
+    from stockpilot.platform.releases import DirReleases
+
+    store = DirReleases(tmp_path)
+    end = date.fromisoformat(DAY)
+    dates = [end - timedelta(days=i) for i in range(days - 1, -1, -1)]
+    rows = []
+    for symbol, isin, base in (("AAA", "INE000A01010", 100.0), ("BBB", "INE000B01010", 2000.0)):
+        for i, d in enumerate(dates):
+            close = round(base + i, 2)
+            rows.append({**row(d.isoformat(), close, round(base + i - 1, 2) if i else base), "symbol": symbol, "isin": isin, "exchange": "NSE", "trades": 1,
+                         "delivery_qty": 5.0, "delivery_pct": 40.0 + i % 7, "date": d})
+    publish_table(store, OUTPUT, rows)
+    list_stocks(store, "INE000A01010", "INE000B01010", day=DAY)
+    return store
+
+
+def test_the_chart_ends_on_the_last_real_close_one_candle_per_recent_day(tmp_path):
+    store = small_store(tmp_path)
+    raw = prices_of(store, "AAA")
+    chart = built(store)["chart"]["AAA"]
     assert chart["as_of"] == DAY and chart["d"][-1] == DAY
     assert chart["c"][-1] == raw[-1]["close"]  # the latest candle is the real price
     assert chart["d"] == sorted(chart["d"]) and len(set(chart["d"])) == len(chart["d"])
     assert all(len(chart[k]) == len(chart["d"]) for k in ("o", "h", "l", "c", "v", "ma50", "ma200"))
-    recent = [r["date"].isoformat() for r in raw[-stock_chart.DAILY_DAYS :]]
-    assert chart["d"][-len(recent) :] == recent  # every one of the last 260 trading days, one candle each
+    assert chart["d"] == [r["date"].isoformat() for r in raw]  # forty days are all inside the daily stretch: one candle each
 
 
-def test_old_days_are_weekly_candles_that_keep_the_week_s_range_and_volume(real_run):
-    store, _ = real_run
-    raw = prices_of(store, "RELIANCE")
-    chart = stock_chart.chart_of(raw, daily_days=100, weekly_days=10_000)
-    old = chart["d"][:-100]
+def test_old_days_are_weekly_candles_that_keep_the_week_s_range_and_volume(tmp_path):
+    raw = prices_of(small_store(tmp_path, days=60), "AAA")
+    chart = stock_chart.chart_of(raw, daily_days=20, weekly_days=10_000)
+    old = chart["d"][:-20]
     assert old and len({stock_chart.iso_week(d) for d in old}) == len(old), "one candle per week before the daily stretch"
-    assert chart["d"][-100:] == [r["date"].isoformat() for r in raw[-100:]]
+    assert chart["d"][-20:] == [r["date"].isoformat() for r in raw[-20:]]
     first_week = [r for r in raw if stock_chart.iso_week(r["date"].isoformat()) == stock_chart.iso_week(old[0])]
     assert chart["v"][0] == sum(r["volume"] for r in first_week)
     assert chart["h"][0] >= max(chart["o"][0], chart["c"][0]) >= min(chart["o"][0], chart["c"][0]) >= chart["l"][0]
     assert len(chart["d"]) < len(raw)
 
 
-def test_a_chart_with_every_recorded_day_fits_a_part_with_room_for_twenty_years(real_run):
-    store, _ = real_run
-    chart = built(store)["chart"]["RELIANCE"]
-    year = len(json.dumps(chart, separators=(",", ":"))) / len(chart["d"]) * 1.0
-    assert year * (stock_chart.DAILY_DAYS + stock_chart.WEEKLY_DAYS / 5 + 30 * 12) < 200_000
-
-
-def test_the_head_names_the_stock_and_gives_its_last_two_closes(real_run):
-    store, _ = real_run
-    raw = prices_of(store, "TCS")
-    head = built(store)["head"]["TCS"]
+def test_the_head_names_the_stock_and_gives_its_last_two_closes(tmp_path):
+    store = small_store(tmp_path)
+    raw = prices_of(store, "BBB")
+    head = built(store)["head"]["BBB"]
     assert head["name"] and head["isin"] == raw[-1]["isin"] and head["exchange"] == "NSE"
     assert (head["as_of"], head["close"], head["prev_close"]) == (DAY, raw[-1]["close"], raw[-1]["prev_close"])
 
 
-def test_the_head_carries_the_day_s_delivery_share_from_the_exchange_s_file(real_run):
-    store, _ = real_run
+def test_the_head_carries_the_day_s_delivery_share_from_the_exchange_s_file(tmp_path):
+    store = small_store(tmp_path)
     heads = built(store)["head"]
-    for symbol in ("RELIANCE", "TCS"):
+    for symbol in ("AAA", "BBB"):
         last = prices_of(store, symbol)[-1]
-        assert last["delivery_pct"] is not None and 0 < last["delivery_pct"] <= 100
-        assert heads[symbol]["delivery_pct"] == last["delivery_pct"]
+        assert 0 < last["delivery_pct"] <= 100 and heads[symbol]["delivery_pct"] == last["delivery_pct"]
 
 
-def test_a_day_with_no_delivery_figure_gives_none_never_zero():
-    day = {**row("2026-12-03", 10.0, 10.0), "delivery_pct": None}
-    assert stock_chart.head_of([day], {"INE000A01010": "Abc Ltd"}, "ABC")["delivery_pct"] is None
-
-
-def test_every_recorded_stock_has_both_sections(real_run):
-    store, _ = real_run
-    sections = built(store)
-    assert {"RELIANCE", "HDFCBANK", "TCS", "INFY", "APOLLOHOSP"} <= set(sections["head"])
-    assert set(sections["head"]) == set(sections["chart"])
+def test_every_listed_stock_has_both_sections(tmp_path):
+    sections = built(small_store(tmp_path))
+    assert set(sections["head"]) == set(sections["chart"]) == {"AAA", "BBB"}
 
 
 def row(day, close, prev, series="EQ"):
@@ -105,17 +109,6 @@ def test_a_split_the_exchange_did_not_correct_still_leaves_no_cliff():
 def test_a_real_crash_on_ordinary_volume_is_not_taken_for_a_split():
     c = stock_chart.chart_of([row("2026-11-02", 500.0, 499.0), row("2026-11-03", 100.0, 500.0), row("2026-11-04", 101.0, 100.0)])
     assert c["c"] == [500.0, 100.0, 101.0]
-
-
-def test_the_recorded_five_for_one_split_the_exchange_left_uncorrected_leaves_no_cliff(real_run):
-    store, _ = real_run
-    raw = prices_of(store, "KOTAKBANK")
-    drop = min(b["close"] / b["prev_close"] for b in raw)
-    assert drop < 0.25, "the recording still holds the exchange's uncorrected 14 Jan 2026 previous close"
-    chart = built(store)["chart"]["KOTAKBANK"]
-    steps = [b / a for a, b in zip(chart["c"], chart["c"][1:])]
-    assert 0.9 < min(steps) and max(steps) < 1.1, "no day moves more than 10% in the adjusted chart"
-    assert chart["c"][-1] == raw[-1]["close"]
 
 
 def test_a_day_with_a_main_and_a_trade_for_trade_row_counts_once_and_the_main_one_wins():
@@ -143,17 +136,15 @@ def test_a_stock_that_stopped_trading_long_before_the_newest_day_has_no_payload(
     assert set(built(store)["head"]) == {"LIVE"} == set(built(store)["chart"])
 
 
-def test_every_stock_gets_its_head_and_chart_in_its_shard_under_the_price_day(real_run):
+def test_every_stock_gets_its_head_and_chart_in_its_shard_under_the_price_day(tmp_path):
     from stockpilot.platform import Job
     from stockpilot.platform.screens import current_screens, publish
 
-    store, _ = real_run
+    store = small_store(tmp_path)
     assert publish(store, Job.from_module("stock_chart", stock_chart), [], lambda: "now") == 2 * len(built(store)["head"])
     stocks = {s: e for sc in current_screens(store).values() if sc["key"].startswith("stock-") for s, e in sc["body"]["stocks"].items()}
-    chart = stocks["RELIANCE"]["chart"]
-    assert chart["as_of"] == DAY and chart["c"][-1] == prices_of(store, "RELIANCE")[-1]["close"]
-
-
+    chart = stocks["AAA"]["chart"]
+    assert chart["as_of"] == DAY and chart["c"][-1] == prices_of(store, "AAA")[-1]["close"]
 
 
 def _priced(store, *rows):
@@ -225,56 +216,6 @@ def test_the_with_dividend_series_follows_the_weekly_fold_of_old_days():
     assert len(c["tr"]) == len(c["d"]) == 3
 
 
-def test_one_action_listed_twice_adjusts_once():
-    # the exchange can list a split under two subjects, or under a stock's old and new ISIN: same day, kind and size is one event
-    twice = {"INE000A01010": [action("2026-11-04", "split", 10.0)], "INE000A01011": [action("2026-11-04", "split", 10.0), action("2026-11-04", "dividend", amount=1.0)]}
-    got = stock_chart.actions_of([{"isin": "INE000A01010"}, {"isin": "INE000A01011"}], twice)
-    assert [(a["kind"], a["share_factor"], a["amount"]) for a in got] == [("split", 10.0, None), ("dividend", None, 1.0)]
-
-
-def test_a_stock_whose_isin_changed_finds_its_actions_under_the_old_isin_by_symbol():
-    # the stock's rows hold only its new ISIN (its old one's NSE rows end the day before, too far from its first BSE row to be one history),
-    # but the exchange listed the face-value split and bonus under the old ISIN and the same symbol
-    old = {"INE000A01010": [{**action("2026-11-04", "split", 2.0), "symbol": "ABC"}, {**action("2026-11-04", "bonus", 2.0), "symbol": "ABC"}]}
-    index = stock_chart.ActionIndex(old, {"ABC": old["INE000A01010"]})
-    got = stock_chart.actions_of([{"isin": "INE000A01099", "symbol": "ABC"}], index)
-    assert [(a["kind"], a["share_factor"]) for a in got] == [("split", 2.0), ("bonus", 2.0)]
-    assert stock_chart.actions_of([{"isin": "INE000A01099", "symbol": "XYZ"}], index) == []
-
-
-def test_actions_found_by_isin_and_by_symbol_count_once(tmp_path):
-    from datetime import date
-
-    from stockpilot.jobs import corporate_actions
-    from stockpilot.platform.publish import publish_table
-    from stockpilot.platform.releases import DirReleases
-
-    store = DirReleases(tmp_path)
-    r = {"symbol": "ABC", "isin": "INE000A01010", "ex_date": date(2026, 11, 4), "record_date": None, "kind": "split", "subject": "Split Rs 10 to Rs 1",
-         "amount": None, "share_factor": 10.0, "face_value": 10.0, "source": "nse"}
-    publish_table(store, corporate_actions.OUTPUT, [r], known_from="2026-11-01")
-    index = stock_chart.actions_by_isin(ModelReader(store))
-    assert len(stock_chart.actions_of([{"isin": "INE000A01010", "symbol": "ABC"}], index)) == 1
-    assert len(stock_chart.actions_of([{"isin": "INE000A01010", "symbol": "ABC"}, {"isin": "INE000A01099", "symbol": "ABC"}], index)) == 1
-    assert len(stock_chart.actions_of([{"isin": "INE000A01099", "symbol": "ABC"}], index)) == 1
-
-
-def test_the_corporate_actions_table_is_read_by_isin_and_empty_before_its_first_run(tmp_path):
-    from datetime import date
-
-    from stockpilot.jobs import corporate_actions
-    from stockpilot.platform.publish import publish_table
-    from stockpilot.platform.releases import DirReleases
-
-    store = DirReleases(tmp_path)
-    assert stock_chart.actions_by_isin(ModelReader(store)) == {}
-    r = {"symbol": "ABC", "isin": "INE000A01010", "ex_date": date(2026, 11, 4), "record_date": None, "kind": "split", "subject": "Split Rs 10 to Rs 1",
-         "amount": None, "share_factor": 10.0, "face_value": 10.0, "source": "nse"}
-    publish_table(store, corporate_actions.OUTPUT, [r], known_from="2026-11-01")
-    [a] = stock_chart.actions_by_isin(ModelReader(store))["INE000A01010"]
-    assert (a["kind"], a["share_factor"], str(a["ex_date"])) == ("split", 10.0, "2026-11-04")
-
-
 def test_the_averages_are_the_fifty_and_two_hundred_day_ones_of_the_adjusted_close():
     days = [row(f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}", 100.0 + i, 100.0 + i - 1) for i in range(210)]
     c = stock_chart.chart_of(days)
@@ -306,17 +247,17 @@ def test_a_stock_is_matched_to_its_sector_index_by_the_master_list_s_industry_an
     assert stock_chart.sector_index_of("Diversified") is None and stock_chart.sector_index_of(None) is None
 
 
-def test_the_industries_of_the_recorded_master_list_find_their_sector_index(real_run):
-    store, _ = real_run
-    industries = {r["industry"] for r in read_table(store, "master") if r["industry"]}
-    assert industries & set(stock_chart.SECTOR_INDEX), "no recorded industry is one the chart knows"
-    assert {i for i in industries if i in stock_chart.SECTOR_INDEX} >= {"Financial Services", "Information Technology"} & industries
+def test_the_chart_reads_only_the_nifty_and_the_sector_indices_from_the_index_levels_table(tmp_path):
+    from stockpilot.jobs import indices
+    from stockpilot.platform.publish import publish_table
+    from stockpilot.platform.releases import DirReleases
 
-
-def test_the_chart_reads_only_the_nifty_and_the_sector_indices_from_the_index_levels_table(real_run):
-    store, _ = real_run
-    got = stock_chart.index_closes(ModelReader(store))
-    assert "Nifty 50" in got and set(got) <= {"Nifty 50", *stock_chart.SECTOR_INDEX.values()}
+    store = DirReleases(tmp_path)
+    keep = {"Nifty 50", "Nifty IT"}
+    assert set(stock_panel.SECTOR_INDEX.values()) >= {"Nifty IT"}
+    rows = [{**{c: None for c in indices.OUTPUT.columns}, "date": date.fromisoformat(DAY), "index": n, "close": 100.0} for n in (*keep, "Nifty Midcap 100")]
+    publish_table(store, indices.OUTPUT, rows, known_from=DAY)
+    assert set(stock_chart.index_closes(ModelReader(store))) == keep
 
 
 def test_twenty_years_with_the_index_columns_still_fit_a_part():

@@ -1,17 +1,13 @@
 // readScreen(name, run?): the one typed read of a stored screen (ADR 0020). It names the run through the pointer unless the
 // caller already has it, then reads the screen at the run's address and checks it against the contract.
+
+import { marketScreen } from "@stockpilot/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { PaneHttpError } from "./fetchPane";
 import { readScreen, readScreenFor, readScreenKept } from "./readScreen";
 
-const market = {
-  key: "market",
-  as_of: "2026-12-04",
-  built_at: "2026-12-04T20:00:00+05:30",
-  hash: "d".repeat(64),
-  body: { version: 1, sections: {} },
-};
+const market = marketScreen({});
 
 function fakeStore(answers: Record<string, unknown>) {
   const asked: string[] = [];

@@ -5,10 +5,7 @@ import {
   type StockEntry,
   stockScreenName,
 } from "@stockpilot/contract";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PaneFetcher } from "../../panekit/fetchPane";
-import { useOverlay } from "../../panekit/overlay";
-import { readScreenKept } from "../../panekit/readScreen";
+import { type PaneFetcher, useOverlay, useScreen } from "../../panekit";
 
 /** A shard no stock hashes into is never stored (its screen answers 404): it is an empty shard, so its stocks are unknown, not failed. */
 export const emptyShard: PaneFetcher = async (url, init) => {
@@ -37,12 +34,8 @@ export function withFreshCall(
 }
 
 export function useStockEntry(symbol: string): StockEntry | undefined {
-  const name = stockScreenName(symbol);
-  const qc = useQueryClient();
-  const entry = useQuery({
-    queryKey: ["pane", "screen", name],
-    queryFn: async () => ({ etag: null, data: await readScreenKept(qc, name, emptyShard) }),
-    retry: false,
-  }).data?.data.body.stocks[symbol];
+  const entry = useScreen(stockScreenName(symbol), { fetcher: emptyShard }).data?.body.stocks[
+    symbol
+  ];
   return withFreshCall(entry, useFreshCall(symbol));
 }

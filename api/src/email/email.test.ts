@@ -1,11 +1,11 @@
-// The morning email page: GET /api/email/owner and /api/email/father (behind the Apps Script's shared secret) read the
+// The morning email page: GET /api/email/owner and /api/email/reader (behind the Apps Script's shared secret) read the
 // `today` screen in English and Bengali; the owner's copy names the Jobs that failed. Holdings and the published screen are invented.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { EventRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { writeHealth } from "../controls/controls";
+import { writeHealth } from "../admin/controls";
 import { MORNING_JOBS } from "./jobs";
 import { world } from "./world";
 
@@ -81,7 +81,7 @@ describe("the morning email", () => {
       at: "2026-12-04T07:45:00+05:30",
       detail: "boom",
     });
-    const html = await page("father");
+    const html = await page("reader");
     expect(html).toContain("Sell AAA. Trim BBB.");
     expect(html).toContain("AAA Limited wins a big order");
     expect(html).not.toContain("news_tag");
@@ -90,7 +90,7 @@ describe("the morning email", () => {
 
   it("the Bengali copies use the Bengali line, reasons and market sentence, not the English ones", async () => {
     const { page } = await morning();
-    for (const who of ["owner", "father"]) {
+    for (const who of ["owner", "reader"]) {
       const html = await page(who, "?lang=bn");
       expect(html).toContain('lang="bn"');
       expect(html).toContain("বন্ধ হয়েছে");
@@ -102,8 +102,8 @@ describe("the morning email", () => {
 
   it("says nothing to do today when there is nothing, in both languages", async () => {
     const w = await world({ stocks: [] });
-    const en = await (await w.t.withSecret("/api/email/father")).text();
-    const bn = await (await w.t.withSecret("/api/email/father?lang=bn")).text();
+    const en = await (await w.t.withSecret("/api/email/reader")).text();
+    const bn = await (await w.t.withSecret("/api/email/reader?lang=bn")).text();
     expect(en).toContain("Nothing to do today.");
     expect(bn).toContain("আজ কিছু করার নেই।");
   });
@@ -131,7 +131,7 @@ describe("the morning email", () => {
 
   it("says nothing to do before the first run is published, rather than failing", async () => {
     const w = await world({ stocks: [], unpublished: true });
-    const html = await (await w.t.withSecret("/api/email/father")).text();
+    const html = await (await w.t.withSecret("/api/email/reader")).text();
     expect(html).toContain("Nothing to do today.");
   });
 
@@ -142,7 +142,7 @@ describe("the morning email", () => {
 
   it("the owner can preview both copies in the app without the secret", async () => {
     const { t } = await morning();
-    const res = await t.app.request("/api/email/preview/father?lang=bn");
+    const res = await t.app.request("/api/email/preview/reader?lang=bn");
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("বন্ধ হয়েছে");
   });
@@ -159,5 +159,11 @@ describe("the morning run", () => {
       jobs: Record<string, unknown>;
     };
     for (const job of MORNING_JOBS) expect(budget.jobs, job).toHaveProperty(job);
+  });
+
+  it("answers only the two role paths: any other role is not found", async () => {
+    const { t } = await morning();
+    expect((await t.withSecret("/api/email/nobody")).status).toBe(404);
+    expect((await t.app.request("/api/email/preview/nobody")).status).toBe(404);
   });
 });

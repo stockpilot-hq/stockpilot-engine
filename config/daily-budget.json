@@ -43,7 +43,7 @@
       "probe": ["/api/feedback"]
     },
     "email": {
-      "_why": "#413: the morning email page reads the run pointer and the `today` screen from the screen store (2 KV reads, or 2 rows on the D1 fallback) and joins them to the owner's small tables (the same reads as owner_data: about 100 rows) and the morning Jobs' health lines; for the Apps Script at 08:45 (secret-guarded, /api/email/owner and /api/email/father: the same read, not probed twice) and for the owner's Admin preview; once a day by the sender plus a few previews. Nothing is composed from stock rows",
+      "_why": "#413: the morning email page reads the run pointer and the `today` screen from the screen store (2 KV reads, or 2 rows on the D1 fallback) and joins them to the owner's small tables (the same reads as owner_data: about 100 rows) and the morning Jobs' health lines; for the Apps Script at 08:45 (secret-guarded, /api/email/owner and /api/email/reader: the same read, not probed twice) and for the owner's Admin preview; once a day by the sender plus a few previews. Nothing is composed from stock rows",
       "ceiling": 200,
       "kv_reads": 2,
       "paths": ["/api/email/preview/:who"],

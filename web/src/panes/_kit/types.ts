@@ -1,7 +1,7 @@
 // The one row a list page draws: a stock with its call, price and day. Built from the API's answer by each screen
 // (watchlist/rows.ts). Nothing here is sample data.
 import type { CallChange, ListModelView } from "@stockpilot/contract";
-import type { Crossing, Levels } from "../../panekit/crossing";
+import type { Crossing, Levels } from "../../panekit";
 export type Verdict = "sell" | "trim" | "weak" | "buy" | "keep" | "watch";
 export type StockView = {
   id: string;

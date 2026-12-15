@@ -1,6 +1,6 @@
 # Forecast factors for Indian stocks: what to add to the price-only rank, and in what order
 
-Status: research note, 11 Dec 2026. Free sources only. No personal data. Builds on `docs/research/signals.md` (factor catalogue), `docs/research/algorithms.md` (methods, validation code) and `docs/research/llm-vs-quant.md` (rank vs ML vs LLM); it does not repeat them. Context: the rank in `py/stockpilot/jobs/rank/families.py` already scores six price-only Families (momentum, low_volatility, near_high, sector_leader, sector_tide, market_mood), and `jobs/stock_call/method.py` turns price inputs into a 3-month beat-the-Nifty chance.
+Status: research note, 11 Dec 2026. Free sources only. No personal data. Builds on `docs/research/signals.md` (factor catalogue), `docs/research/algorithms.md` (methods, validation code) and `docs/research/llm-vs-quant.md` (rank vs ML vs LLM); it does not repeat them. Context: the rank in `py/stockpilot/jobs/rank/families.py` already scores six price-only Families (momentum, low_volatility, near_high, sector_leader, sector_tide, market_mood), and `py/stockpilot/analysis/method.py` turns price inputs into a 3-month beat-the-Nifty chance.
 
 ## Evidence tags and an honest gap
 

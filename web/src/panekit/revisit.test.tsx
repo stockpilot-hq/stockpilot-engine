@@ -1,5 +1,6 @@
 // A stored screen never changes at its run address (ADR 0020), so a tab opened a second time asks only the run pointer
 // (a 304 when nothing is new) and never the screen again. Coming back to the window asks nothing at all.
+import { marketScreen } from "@stockpilot/contract";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
@@ -12,13 +13,7 @@ const words = discoverWords(
   { "./words/panes.en.json": { default: (await import("../words/panes.en.json")).default } },
   "en",
 );
-const market = (key: string) => ({
-  key: "market",
-  as_of: "2026-12-04",
-  built_at: "2026-12-04T20:00:00+05:30",
-  hash: key.repeat(64).slice(0, 64),
-  body: { version: 1, sections: {} },
-});
+const market = (key: string) => ({ ...marketScreen({}), hash: key.repeat(64).slice(0, 64) });
 
 function store(run: { current: string }) {
   const asked: string[] = [];

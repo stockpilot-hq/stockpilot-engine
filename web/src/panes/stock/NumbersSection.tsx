@@ -1,9 +1,7 @@
 // The key numbers (N2): a three-column grid of the rows that have data, each a label, a bar of the mark against its usual range and a
 // right-aligned value. What we do not have is one muted line per block, never a blank row. Hovering a row says what it means.
 import { useState } from "react";
-import { Bannered } from "../../panekit";
-import { fill } from "../../panekit/freshness";
-import { priceNow, usePrices } from "../../panekit/overlay";
+import { Bannered, fill, priceNow, usePrices } from "../../panekit";
 import { useWords } from "../../words";
 import { type Block, markAt, numberBlocks, type Row, zoneOf } from "./numbersgrid";
 import { atClose, Section, Titled } from "./Section";

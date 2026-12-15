@@ -1,5 +1,5 @@
 // The one Worker's app: shared types, the guards, and `createApp`. No area edits this file:
-// routes, schema files, migrations and production checks are found by folder (api/migrate/discover.ts).
+// routes, schema files, migrations are found by folder (api/migrate/discover.ts).
 
 import { CONTRACT_HEADER, CONTRACT_VERSION } from "@stockpilot/contract";
 import { drizzle } from "drizzle-orm/d1";
@@ -27,17 +27,9 @@ export type Env = {
 export type D1Like = any;
 export type Db = ReturnType<typeof drizzle<typeof core>>;
 
-export type CheckOutcome = { ok: boolean; detail: string };
-export type ProductionCheck = {
-  id: string;
-  /** Run after all the others (the check that audits the runner itself). */
-  last?: boolean;
-  run(ctx: Ctx, run: { startedAt: string }): Promise<CheckOutcome>;
-};
 export type AreaModule = {
   name: string;
   routes?: (ctx: Ctx) => Hono;
-  checks?: ProductionCheck[];
 };
 export type Registry = { areas: AreaModule[]; migrations: Migration[] };
 
@@ -48,8 +40,6 @@ export type Ctx = {
   version: string;
   registry: Registry;
   now: () => Date;
-  /** The app's own door, for checks that call routes as a client would. */
-  call: (path: string, init?: RequestInit) => Promise<Response>;
   guard: { ingest: MiddlewareHandler; secret: MiddlewareHandler; person: MiddlewareHandler };
   /** Sign-in installs the real person guard here. Guards already handed to areas pick it up at once. */
   setPersonGuard: (guard: MiddlewareHandler) => void;
@@ -141,7 +131,6 @@ export function createApp(deps: {
     version,
     registry: deps.registry,
     now,
-    call: async (path, init) => app.request(path, init),
     guard: { ingest, secret, person },
     setPersonGuard: (guard) => {
       personImpl = guard;

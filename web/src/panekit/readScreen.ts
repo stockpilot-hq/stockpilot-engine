@@ -15,6 +15,7 @@ import {
 } from "@stockpilot/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { fetchPane, type PaneFetcher } from "./fetchPane";
+import { runKey } from "./keys";
 
 const readPointer = async (fetcher?: PaneFetcher) =>
   RunPointer.parse((await fetchPane<unknown>(RUN_POINTER_PATH, undefined, fetcher)).data);
@@ -60,7 +61,7 @@ export async function readScreenKept<N extends AnyScreenName>(
 ): Promise<ScreenOf<N>> {
   const run = screenRun(await readPointer(fetcher), name);
   return client.fetchQuery({
-    queryKey: ["screen", name, run],
+    queryKey: runKey(name, run),
     queryFn: () => readScreen(name, run, fetcher),
     staleTime: Number.POSITIVE_INFINITY,
   });

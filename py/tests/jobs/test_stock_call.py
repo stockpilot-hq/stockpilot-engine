@@ -3,6 +3,7 @@ Seams: the verdict and text rules (a table of cases taken from v2's rules), the 
 through the platform's `run` on the recordings. No network."""
 import io
 import re
+import shutil
 import sys
 import tempfile
 
@@ -12,8 +13,9 @@ import pytest
 
 sys.path.insert(0, "py/tests")
 
+from stockpilot.platform import stock_panel
 from stockpilot.jobs import stock_call
-from stockpilot.jobs.stock_call import calls, method
+from stockpilot.analysis import calls, method, stock_calls
 from stockpilot.platform.publish import ModelReader, read_table
 
 DAY = "2026-12-03"
@@ -89,24 +91,18 @@ def test_no_chance_is_no_view_yet_with_one_plain_sentence_and_no_levels():
 # -- the method on the recorded prices (30 stocks, 394 trading days to 3 Dec 2026)
 
 @pytest.fixture(scope="module")
-def recorded():
-    """prices_raw, master and the index closes from the real recordings: (releases, the model reader)."""
-    from helpers import REAL_END, REAL_ENV, REAL_START
-
-    from stockpilot.jobs import indices, master, prices_nse
-    from stockpilot.platform import Job, run
+def recorded(real_run, tmp_path_factory):
+    """prices_raw, master and the index closes from the real recordings, on a copy of the shared recorded run: (releases, the model reader)."""
     from stockpilot.platform.releases import DirReleases
 
-    store = DirReleases(tempfile.mkdtemp())
-    mods = {"prices_nse": prices_nse, "master": master, "indices": indices}
-    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=REAL_END)
-    assert all(r.ok for r in reports), [r.error for r in reports]
+    shutil.copytree(real_run[0].root, root := tmp_path_factory.mktemp("recorded"), dirs_exist_ok=True)
+    store = DirReleases(root)
     return store, ModelReader(store)
 
 
 @pytest.fixture(scope="module")
 def panel(recorded):
-    return stock_call.panel_of(recorded[1])
+    return stock_panel.panel_of(recorded[1])
 
 
 def adjusted_closes(store, symbol):
@@ -190,18 +186,13 @@ def test_the_call_is_the_same_stocks_as_the_chart_and_every_stock_gets_its_call_
     assert set(stock_chart.SECTIONS[1].build(recorded[1])) == set(stock_call.SECTIONS[0].build(recorded[1]))
 
 
-def test_the_platform_runs_the_job_after_its_prices_and_indices(recorded):
-    from helpers import REAL_END, REAL_ENV, REAL_START, screen
+def test_the_platform_runs_the_job_after_its_prices_and_indices(real_run):
+    from helpers import screen
 
-    from stockpilot.jobs import indices, master, prices_nse
-    from stockpilot.platform import Job, run
-
-    mods = {"stock_call": stock_call, "indices": indices, "prices_nse": prices_nse, "master": master}  # out of order on purpose
-    reports = {r.name: r for r in run([Job.from_module(n, m) for n, m in mods.items()], releases=recorded[0], env=REAL_ENV,
-                                      start=REAL_START, end=REAL_END)}
+    store, reports = real_run  # the recorded run lists its Jobs out of order on purpose
     assert reports["stock_call"].ok, reports["stock_call"].error
     assert reports["stock_call"].sections_built == 30
-    assert screen(recorded[0], "stock-54")["body"]["stocks"]["TCS"]["call"]["symbol"] == "TCS"
+    assert screen(store, "stock-54")["body"]["stocks"]["TCS"]["call"]["symbol"] == "TCS"
 
 
 def _panel(stocks, days, bench):
@@ -215,13 +206,13 @@ def test_an_empty_index_fails_the_job_while_stocks_have_the_closes(monkeypatch, 
     """The 7 Dec defect: one day of index closes left every stock with no view and the run green."""
     bench = np.full(300, np.nan)
     bench[-1] = 25000.0
-    monkeypatch.setattr(stock_call, "panel_of", lambda model, stocks=None: _panel(1600, 300, bench))
+    monkeypatch.setattr(stock_calls, "panel_of", lambda model, stocks=None: _panel(1600, 300, bench))
     with pytest.raises(RuntimeError, match="1600 stocks have a year of closes but the forecast returned nothing.*1 of 300 days"):
         stock_call.SECTIONS[0].build(recorded[1])
 
 
 def test_a_young_universe_with_an_index_is_still_no_view_yet_for_every_stock(monkeypatch, recorded):
-    monkeypatch.setattr(stock_call, "panel_of", lambda model, stocks=None: _panel(1600, 200, np.linspace(20000, 25000, 200)))  # under a year of closes
+    monkeypatch.setattr(stock_calls, "panel_of", lambda model, stocks=None: _panel(1600, 200, np.linspace(20000, 25000, 200)))  # under a year of closes
     built = stock_call.SECTIONS[0].build(recorded[1])
     assert len(built) == 1600 and {b["verdict"] for b in built.values()} == {"No view yet"}
 
@@ -230,7 +221,7 @@ def test_a_young_universe_with_an_index_is_still_no_view_yet_for_every_stock(mon
 def thin(monkeypatch):
     """The method fitted on the recorded year (one month ahead, 20 stocks enough): the recordings hold 30 stocks, production 2,600."""
     settings = method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0))
-    monkeypatch.setattr(stock_call, "SETTINGS", settings)
+    monkeypatch.setattr(stock_calls, "SETTINGS", settings)
     return settings
 
 
@@ -280,17 +271,26 @@ def test_a_fitted_forecast_becomes_calls_with_a_band_and_the_walk_forward_cases(
 
 # -- the calls history: each run appends the day's calls (ADR 0024)
 
-def test_two_consecutive_runs_leave_two_dates_of_calls_from_stock_call_and_rank():
+def test_two_consecutive_runs_leave_two_dates_of_calls_from_stock_call_and_rank(real_run, tmp_path):
     """The Jobs run on the recorded prices to the day before the last, then to the last: the history holds both dates."""
     from helpers import REAL_END, REAL_ENV, REAL_START
 
-    from stockpilot.jobs import indices, master, prices_nse, rank
+    from stockpilot.jobs import indices, prices_nse, rank
     from stockpilot.platform import Job, calls_history, run
+    from stockpilot.platform.publish import MODEL_TAG, publish_table
     from stockpilot.platform.releases import DirReleases
 
-    store, before = DirReleases(tempfile.mkdtemp()), "2026-12-02"
-    mods = {"prices_nse": prices_nse, "master": master, "indices": indices, "stock_call": stock_call, "rank": rank}
+    store, before = DirReleases(tmp_path), "2026-12-02"
+    shutil.copytree(real_run[0].root, tmp_path, dirs_exist_ok=True)  # prices, master and indices are in the recorded run; the calls are made here
+    for name in [n for n in store.assets(MODEL_TAG) if n.startswith("calls.")]:
+        (tmp_path / MODEL_TAG / name).unlink()
+    mods = {"stock_call": stock_call, "rank": rank}
     for end in (before, REAL_END):
+        for out in (prices_nse.OUTPUT, indices.OUTPUT):  # the prices and index as they stood on `end`
+            rows = [r for r in read_table(real_run[0], out.table) if str(r["date"]) <= end]
+            for name in [n for n in store.assets(MODEL_TAG) if n.startswith(f"{out.table}.")]:
+                (tmp_path / MODEL_TAG / name).unlink()
+            publish_table(store, out, rows, known_from=end)
         reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env=REAL_ENV, start=REAL_START, end=end)
         assert all(r.ok for r in reports), [r.error for r in reports]
     kept = read_table(store, "calls")
@@ -308,7 +308,7 @@ def test_a_partial_call_gives_only_the_listed_stocks_the_same_method_at_the_live
     whole = stock_call.SECTIONS[0].build(recorded[1])
     scored = sorted(s for s, b in whole.items() if b["verdict"] != "No view yet")[:2]
     price = whole[scored[0]]["likely"]
-    part = stock_call.calls_for(recorded[1], scored, live={scored[0]: price * 0.9}, day="2026-12-04")
+    part = stock_calls.calls_for(recorded[1], scored, live={scored[0]: price * 0.9}, day="2026-12-04")
     assert set(part) == set(scored)
     assert part[scored[0]]["as_of"] == "2026-12-04" and part[scored[1]]["as_of"] == "2026-12-04"  # the live day is the call's day
     assert part[scored[0]]["low"] != whole[scored[0]]["low"]  # the range moved with the price
@@ -318,4 +318,4 @@ def test_a_partial_call_gives_only_the_listed_stocks_the_same_method_at_the_live
 def test_a_partial_call_with_no_live_price_is_the_morning_call(thin, recorded):
     whole = stock_call.SECTIONS[0].build(recorded[1])
     some = sorted(whole)[:3]
-    assert stock_call.calls_for(recorded[1], some) == {s: whole[s] for s in some}
+    assert stock_calls.calls_for(recorded[1], some) == {s: whole[s] for s in some}

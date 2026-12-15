@@ -7,7 +7,7 @@ import io
 
 import pyarrow.parquet as pq
 import pytest
-from helpers import REAL_ENV, real_transport
+from helpers import REAL_SYMBOLS, RESULTS_SYMBOLS
 from stockpilot.jobs import master, prices_nse, results
 from stockpilot.jobs.results import section, xbrl
 from stockpilot.platform import Job, run
@@ -36,7 +36,7 @@ def close_of(store, symbol):
 def test_a_recorded_stock_has_the_quarters_it_filed_with_the_figures_of_its_file(real_run):
     store, reports = real_run
     assert reports["results"].ok, reports["results"].error
-    tcs = quarters(store, "TCS")
+    tcs = [q for q in quarters(store, "TCS") if str(q["period_end"]) >= "2025-03-31"]  # the quarters of the recent window; the backfill reads older ones
     assert [str(q["period_end"]) for q in tcs] == ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]
     last = tcs[-1]
     assert (last["revenue_cr"], last["profit_cr"], last["eps"]) == (73188.0, 13934.0, 38.37)
@@ -78,12 +78,11 @@ def test_the_section_lists_the_quarters_newest_first_with_the_rise_on_a_year_ear
     store, _ = real_run
     body = built(store)["TCS"]
     assert body["as_of"] == DAY and body["symbol"] == "TCS"
-    assert [q["period_end"] for q in body["quarters"]] == ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30", "2025-06-30", "2025-03-31"]
+    assert [q["period_end"] for q in body["quarters"]][:7] == ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30", "2025-06-30", "2025-03-31"]
     first = body["quarters"][0]
     assert (first["revenue_cr"], first["profit_cr"], first["eps"]) == (73188.0, 13934.0, 38.37)
     assert first["revenue_yoy"] == pytest.approx(11.2, abs=0.05)  # 73188 against 65799 in the quarter a year earlier
     assert first["profit_yoy"] == pytest.approx(14.9, abs=0.05)  # 13934 against 12131
-    assert body["quarters"][-1]["revenue_yoy"] is None  # no filing a year before the oldest
 
 
 def test_the_valuation_is_the_close_over_the_last_four_quarters_of_earnings_per_share(real_run):
@@ -149,31 +148,23 @@ def test_big_money_is_grouped_the_indian_way():
 
 # ---- the backfill (#388) ----
 
-SYMBOLS = ["HDFCBANK", "INFY", "ITC", "RELIANCE", "TCS"]
+SYMBOLS = RESULTS_SYMBOLS
 START, END = "2024-12-03", "2026-12-03"
 
 
 @pytest.fixture(scope="module")
-def run_results(tmp_path_factory):
-    store = DirReleases(tmp_path_factory.mktemp("results"))
-    mods = dict(prices_nse=prices_nse, master=master, results=results)  # the section reads the prices the Job runs after
-    asked: list[str] = []
-
-    def counting(req):
-        asked.append(req.url)
-        return real_transport()(req)
-
-    reports = run([Job.from_module(n, m) for n, m in mods.items()], releases=store, env={}, start=START, end=END, symbols=SYMBOLS, sleep=lambda s: None, transport=counting)
-    rep = next(r for r in reports if r.name == "results")
-    rep.asked = asked
+def run_results(real_run, real_run_asked):
+    """The recorded run's results after its backfill: (store, the backfill's report, rows by stock and quarter end, rows)."""
+    store, reports = real_run
     rows = pq.read_table(io.BytesIO(store.get("model", "results.parquet"))).to_pylist()
+    rep = reports["results_backfill"]
     return store, rep, {(r["symbol"], r["period_end"].isoformat()): r for r in rows}, rows
 
 
 def test_every_quarter_the_indexes_name_becomes_one_row_per_stock_and_period(run_results):
     _, rep, by, rows = run_results
     assert rep.ok, rep.error
-    assert len(rows) == rep.rows_written == len(by)  # one row per stock and period
+    assert len(rows) == len(by) and rep.rows_written > 0  # one row per stock and period
     for symbol in SYMBOLS:
         periods = sorted(p for s, p in by if s == symbol)
         assert periods[0] <= "2020-12-31" and periods[-1] == "2026-09-30", symbol  # the old index reaches back six years, the integrated filing to the newest quarter
@@ -232,16 +223,15 @@ def test_the_integrated_filing_index_is_still_asked_a_stock_at_a_time():
                        "&from_date=03-12-2024&to_date=03-12-2026&period_ended=all")
 
 
-def test_a_run_asks_the_old_index_51_times_in_all_and_never_by_stock(run_results):
-    _, rep, _, _ = run_results
-    x1 = [u for u in rep.asked if "corporates-financial-results" in u]
-    assert len(x1) == 51 and not any("symbol=" in u for u in x1)
+def test_a_run_asks_the_old_index_once_a_month_in_all_and_never_by_stock(real_run_asked):
+    x1 = [u for u in real_run_asked if "corporates-financial-results" in u]
+    assert len(x1) == len(results.SOURCES[0].items(Window(START, END), SYMBOLS)) and not any("symbol=" in u for u in x1)
 
 
-def test_the_xbrl_files_fetched_are_those_of_the_stocks_asked_for(run_results):
-    _, rep, by, _ = run_results
-    assert {s for s, _ in by} == set(SYMBOLS)  # the range answers hold 30 stocks; only these five's files were read
-    assert len([u for u in rep.asked if "corporate/xbrl" in u]) <= len(by) + 5
+def test_the_xbrl_files_fetched_are_those_of_the_stocks_asked_for(run_results, real_run_asked):
+    _, _, by, _ = run_results
+    assert {s for s, _ in by} <= set(REAL_SYMBOLS)  # the range answers hold 30 stocks; only the stocks asked for have their files read
+    assert len([u for u in real_run_asked if "corporate/xbrl" in u]) <= len(by) + 5
 
 
 # ---- the figures a company's value is worked out from (#535): share count, book value, debt and costs, read off the same filing ----

@@ -1,16 +1,15 @@
 // The pane wrapper: its own query and boundary; loading, empty, stale and failed states; the
 // freshness chip; the calm updating state. A pane gives a route, a way to read the updated time
 // and its rows, and how to draw them.
-import { type AnyScreenName, routePath, type ScreenRoute } from "@stockpilot/contract";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AnyScreenName, ScreenRoute } from "@stockpilot/contract";
 import type { ReactNode } from "react";
 import { useWords } from "../words";
 import { AsOfContext } from "./asof";
 import { Boundary } from "./Boundary";
-import { fetchPane, type Held, type PaneFetcher, PaneUpdating } from "./fetchPane";
+import type { PaneFetcher } from "./fetchPane";
 import { asOfWhen, fill, isStale } from "./freshness";
 import { FreshnessChip } from "./parts";
-import { readScreenFor } from "./readScreen";
+import { type ReadTarget, useReading, useRefresh } from "./screenReading";
 
 export type PaneProps<T> = {
   id: string;
@@ -55,26 +54,19 @@ function Failed({ id, retry }: { id: string; retry: () => void }) {
 
 function Inner<T>(p: PaneProps<T>) {
   const t = useWords();
-  const qc = useQueryClient();
-  const path = p.path ?? (p.route ? routePath(p.route, p.params) : "");
-  const q = useQuery({
-    queryKey: p.screen ? ["pane", "screen", p.screen] : ["pane", path],
-    // The cache keeps the ETag next to the body, so a persisted answer can be revalidated too.
-    queryFn: async () => {
-      if (p.screen)
-        return { etag: null, data: (await readScreenFor(qc, p.screen, p.fetcher)) as T };
-      const got = await fetchPane<T>(path, qc.getQueryData<Held<T>>(["pane", path]), p.fetcher);
-      return p.route ? { ...got, data: p.route.response.parse(got.data) as T } : got;
-    },
-    retry: (n, err) => !(err instanceof PaneUpdating) && n < 1,
-    retryDelay: 300,
-    refetchInterval: p.refetchMs,
+  const target: ReadTarget = p.screen
+    ? { screen: p.screen }
+    : { route: p.route ?? p.path ?? "", params: p.params };
+  const { data: held, state } = useReading<T>(target, {
+    fetcher: p.fetcher,
+    refetchMs: p.refetchMs,
   });
+  const refresh = useRefresh();
   // "titled" (a whole screen): loading, updating and failed states keep the title, so a screen that fails says which one.
   const title = p.bare === true ? null : <h2>{p.title}</h2>;
   const Wrap = p.bare ? "div" : "section";
   const cls = p.bare ? "pane-bare" : "pane";
-  if (q.error instanceof PaneUpdating)
+  if (state === "updating")
     return (
       <Wrap className={cls} data-pane={p.id}>
         {title}
@@ -83,12 +75,12 @@ function Inner<T>(p: PaneProps<T>) {
         </p>
       </Wrap>
     );
-  if (!q.data) {
-    if (q.isError)
+  if (held === undefined) {
+    if (state === "failed")
       return (
         <Wrap className={cls} data-pane={p.id}>
           {title}
-          <Failed id={p.id} retry={() => void q.refetch()} />
+          <Failed id={p.id} retry={() => void refresh(target)} />
         </Wrap>
       );
     return (
@@ -100,7 +92,7 @@ function Inner<T>(p: PaneProps<T>) {
       </Wrap>
     );
   }
-  const data = q.data.data;
+  const data = held;
   if (p.hideWhenEmpty && p.isEmpty?.(data)) return null;
   const when = p.asOf ? asOfWhen(p.updatedAt(data)) : undefined;
   const asOfText = p.asOf && when ? fill(t(p.asOf), { when }) : null;
@@ -117,7 +109,7 @@ function Inner<T>(p: PaneProps<T>) {
             <FreshnessChip updatedAt={p.updatedAt(data)} windowHours={p.windowHours} />
           </header>
         )}
-        {q.isError ? (
+        {state === "stale" ? (
           <output className="pane-state stale" data-testid={`${p.id}-stale`}>
             {t("panes.stale")}
           </output>

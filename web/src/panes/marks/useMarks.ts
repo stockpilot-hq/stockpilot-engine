@@ -1,9 +1,9 @@
 // What changed: the `marks` screen (the publish stage's diff of the last runs) joined to what this person has already opened
 // (`marks_seen` in the owner-data call). Opening a stock, or "mark all seen", records the newest run seen and refreshes the owner data.
 import { type MarkChange, type MarksSeen, newestRun, unseenMarks } from "@stockpilot/contract";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { readScreenFor } from "../../panekit/readScreen";
-import { OWNER_KEY, useOwnerData } from "../_kit/ownerData";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ownerDataKey, useScreen } from "../../panekit";
+import { useOwnerData } from "../_kit/ownerData";
 
 export type MarkStock = { isin: string; symbol: string; name: string; marks: MarkChange[] };
 
@@ -28,13 +28,8 @@ export const useSeen = (): MarksSeen | null => useOwnerData().data?.marks_seen ?
 
 /** The unseen marks, for a strip on another screen: null while loading or when no marks screen is published (a strip shows nothing then). */
 export function useUnseenMarks(): MarkChange[] | null {
-  const qc = useQueryClient();
   const seen = useSeen();
-  const screen = useQuery({
-    queryKey: ["marks-changes"],
-    queryFn: async () => (await readScreenFor(qc, "marks")).body.sections.changes.items,
-    retry: false,
-  });
+  const screen = useScreen("marks", { select: (s) => s.body.sections.changes.items });
   return seen && screen.data ? unseenMarks(screen.data, seen) : null;
 }
 
@@ -50,7 +45,7 @@ export function useMarkSeen() {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: OWNER_KEY }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ownerDataKey }),
   });
   return {
     stock: (isin: string, items: readonly MarkChange[]) => {

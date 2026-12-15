@@ -138,7 +138,7 @@ What a person entered or the owner's documents gave: watchlist, not-now list, ma
 _Avoid_: per-person data, user data
 
 **Record**:
-What was said on a day: calls and call scores (kept in the model store's history, one file per date, ADR 0024), fund calls of each night, model analyses, postmortems, nightly notes, news judgements, archived days, long-term marks, past orders. Kept like owner data; never rebuilt (ADR 0011).
+What was said on a day: calls and call scores (kept in the model store's history, one file per date, ADR 0024), fund calls of each night, model analyses, postmortems, news judgements, long-term marks. Kept like owner data; never rebuilt (ADR 0011).
 _Avoid_: history (price history is a different kind)
 
 **Published data**:
@@ -208,6 +208,18 @@ _Avoid_: silver, feature store
 **Screen payload**:
 What a screen reads: one envelope per key (`market`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; served by `GET /api/payload/:key` with an ETag (ADR 0013, ADR 0019).
 _Avoid_: gold, view
+
+**Screen reading**:
+The web kit's one way to read a Screen payload or a route: a hook by screen name, a hook by route and one to refresh either, each giving the data with its state (loading, updating, stale or failed). It owns every cache key, so readers of one screen share one request and one refresh updates them all; a failed refresh keeps the last answer and shows stale.
+_Avoid_: pane query, fetch hook
+
+**Price reader**:
+The one in-process module (`py/stockpilot/platform/price_reader.py`) that works out a stock's price on a day from the `prices_raw` **Model table**, with two answers: daily bars over a window, and the latest close with the previous close. Its rules: the best series wins, one row per stock per day; an empty exchange previous close is the previous trading day's close; it sizes its own read window. SME and BSE-only stocks are priced like any other.
+_Avoid_: price helper, quote service
+
+**Stock panel**:
+The one in-process module (`py/stockpilot/platform/stock_panel/__init__.py`) over the **Model tables** that every Job and the content check ask about stocks, built on the **Price reader**. It owns split and bonus adjustment from the corporate actions table (ADR 0024), one row per stock per day, the liquidity floor, the stock lookups by ISIN and by symbol, and every stock's adjusted close as one days-by-stocks matrix beside the Nifty 50. Matching a **Stock ref** stays with `StockIndex`. No Job imports another Job for any of these, so a rule such as the rank runs on a small panel built in memory.
+_Avoid_: stock library, price helper
 
 **Stock shard**:
 The screen `stock-NN` (`stock-NNN` from shard 100) that holds every section of the stocks whose symbol hashes to that number (crc32 modulo 192), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).

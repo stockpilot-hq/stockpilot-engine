@@ -47,15 +47,27 @@ def test_a_dry_run_writes_nothing_to_releases_or_the_door_and_prints_its_usage(r
     assert code == 0
     assert remote.puts == before
     assert "dry run: nothing was published" in out
-    assert "KV writes 78 (a real run would write this many)" in out  # counted at the fake screen store, never sent
+    from stockpilot.platform.screens import publish_screens
+
+    class Puts:
+        def __init__(self):
+            self.n = 0
+
+        def put(self, key, body):
+            self.n += 1
+
+    shutil.copytree(remote.root, tmp_path / "sent")
+    sink = Puts()
+    publish_screens(DirReleases(tmp_path / "sent"), sink, "run-1")  # the same store published for real: the writes the dry run counts
+    expected = sink.n
+    assert f"KV writes {expected} (a real run would write this many)" in out  # counted at the fake screen store, never sent
     assert "model calls 0" in out and "minutes " in out
 
 
 def test_the_run_summary_counts_the_verdicts_by_kind(remote, tmp_path, monkeypatch, capsys):
-    from stockpilot.jobs import stock_call
-    from stockpilot.jobs.stock_call import method
+    from stockpilot.analysis import method, stock_calls
 
-    monkeypatch.setattr(stock_call, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
+    monkeypatch.setattr(stock_calls, "SETTINGS", method.Settings(horizon=21, min_fit_rows=30, min_cal_rows=30, min_stocks=20, coverage=(0.0, 1.0)))
     dry(remote, tmp_path, monkeypatch, jobs="stock_chart,stock_call")
     [line] = [x for x in capsys.readouterr().out.splitlines() if x.startswith("verdicts: ")]
     counts = dict(part.rsplit(" ", 1) for part in line.removeprefix("verdicts: ").split(", "))

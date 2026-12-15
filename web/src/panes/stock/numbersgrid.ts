@@ -3,7 +3,7 @@
 // a figure is a row when its source gave it for this stock, else its label joins the block's line, so a row is never drawn blank.
 import type { StockEntry } from "@stockpilot/contract";
 import { money, shortDay } from "../../format";
-import { fill } from "../../panekit/freshness";
+import { fill } from "../../panekit";
 import { isCompany } from "./company";
 import { rangePosition } from "./figures";
 

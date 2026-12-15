@@ -11,8 +11,8 @@ import json
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from stockpilot.jobs import stock_call
-from stockpilot.jobs.events import merge
+from stockpilot.analysis import stock_calls
+from stockpilot.events import merge
 from stockpilot.platform.job import Extra, Output, Rows
 from stockpilot.platform.screens import call_overlay_name
 from stockpilot.platform.tracked import tracked
@@ -89,7 +89,7 @@ def transform(raw, tables):
     picks = triggers.select(snap) if snap else []
     if not picks:
         return Rows(info=Done(known=known))
-    bodies = stock_call.calls_for(tables.model, [p.symbol for p in picks], live={p.symbol: p.price for p in picks}, day=snap.day)
+    bodies = stock_calls.calls_for(tables.model, [p.symbol for p in picks], live={p.symbol: p.price for p in picks}, day=snap.day)
     rows = []
     for p in picks:
         body = bodies.get(p.symbol)

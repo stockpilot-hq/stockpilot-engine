@@ -12,9 +12,11 @@ The Job reads the events it already has back (READS) but merges only those withi
 import re
 from datetime import date, datetime, timedelta
 
+from stockpilot.events import merge
+from stockpilot.events.rows import for_haiku, with_kinds
 from stockpilot.platform.job import Extra, Output, Section
 
-from . import exchange, merge, news
+from . import exchange, news
 
 AFTER = ("master",)  # the name hints and the BSE scrip code -> ISIN map come from the master list
 READS = ("master", "events")
@@ -43,17 +45,6 @@ def transform(raw, tables):
     since = min(datetime.fromisoformat(r["published_at"]) for r in fresh) - timedelta(hours=merge.SAME_EVENT_HOURS)
     known = [with_kinds(r) for r in tables.get("events", []) if datetime.fromisoformat(r["published_at"]) >= since]
     return merge.merge(known, fresh)
-
-
-def with_kinds(row: dict) -> dict:
-    """A row written before the table had `source_kind` and `region` was a filing or an Indian wire story: it takes those."""
-    return {**row, "source_kind": row.get("source_kind") or ("filing" if row["filing_kind"] else "wire"), "region": row.get("region") or "india"}
-
-
-def for_haiku(row: dict) -> bool:
-    """Code decides what Haiku reads: a news story from India, or a world story that names a listed stock. A world story that names none
-    stays in the World section untagged. A filing is not a story. Rows from before `region` existed are Indian."""
-    return not row["filing_kind"] and (row.get("region") != "world" or bool(row["isins"]))
 
 
 def also(rows, raw, tables):

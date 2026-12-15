@@ -13,7 +13,7 @@ from urllib.parse import quote
 from stockpilot.platform.job import Policy, Source
 
 from . import tags
-from .merge import SEP, key_of
+from stockpilot.events.merge import SEP, key_of
 from .rss import is_quote_page, parse
 
 GOOGLE = "https://news.google.com/rss/search?q={q}+when:1d&hl={hl}&gl={gl}&ceid={gl}:en"

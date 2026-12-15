@@ -4,7 +4,7 @@ adds closeness (holding 4, watchlist 3, sector 2) and multiplies (`contract/src/
 
 Most news halves in 12 hours (`fade`). A large story that touches a holding or a watched stock fades in a straight line over seven days
 (`slow_fade`); the browser picks that one when it knows the story is close to us."""
-from stockpilot.jobs.events.merge import KIND_WEIGHT
+from stockpilot.events.merge import KIND_WEIGHT
 
 HALF_LIFE_HOURS = 12
 SLOW_FADE_HOURS = 7 * 24

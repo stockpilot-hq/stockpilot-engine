@@ -1,6 +1,6 @@
 // The stock pane as the owner approved it (#526, N2): chart first, a three-column numbers grid of only the rows with data, then
 // Our view, Results, News, Promoters and Filings, each with a short line when it has no data. Seam: the pane over a stored shard.
-import { stockScreenName } from "@stockpilot/contract";
+import { newsStory, stockScreenName, storyStock } from "@stockpilot/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -142,38 +142,16 @@ const FILINGS = {
     },
   ],
 };
-const story = (id: string, n: number) => ({
-  id,
-  title: `Story ${id}`,
-  link: `https://news.example/${id}`,
-  source: "Wire",
-  source_count: 1,
-  published_at: `2026-12-03T${String(10 + n).padStart(2, "0")}:00:00+05:30`,
-  thumbnail: "",
-  kind: "wire",
-  region: "india",
-  weight: 2,
-  fade: 0.5,
-  slow_fade: 0.9,
-  size: "small",
-  sector: null,
-  stocks: [
-    {
-      symbol: "DEMO",
-      isin: ISIN_CO,
-      name: "Demo Ltd",
-      sector: "Autos",
-      size: "small",
-      direction: "good",
-      why_en: "Orders rise.",
-      why_bn: "অর্ডার বাড়ছে।",
-    },
-  ],
-});
 const NEWS = (n: number) => ({
   as_of: "2026-12-03",
   symbol: "DEMO",
-  stories: Array.from({ length: n }, (_, i) => story(`n${i}`, i)),
+  stories: Array.from({ length: n }, (_, i) =>
+    newsStory(`n${i}`, {
+      published_at: `2026-12-03T${String(10 + i).padStart(2, "0")}:00:00+05:30`,
+      size: "small",
+      stocks: [storyStock("DEMO", { isin: ISIN_CO, name: "Demo Ltd", sector: "Autos" })],
+    }),
+  ),
 });
 
 function show(

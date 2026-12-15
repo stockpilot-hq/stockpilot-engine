@@ -34,7 +34,7 @@ def seeded(tmp_path):
 
 def test_each_year_is_its_own_file(tmp_path):
     s = seeded(tmp_path)
-    assert sorted(s.assets(MODEL_TAG)) == ["px.2023.parquet", "px.2024.parquet", "px.2025.parquet"]
+    assert sorted(n for n in s.assets(MODEL_TAG) if n.endswith(".parquet")) == ["px.2023.parquet", "px.2024.parquet", "px.2025.parquet"]
 
 
 def test_a_run_that_adds_one_day_rewrites_only_the_current_year(tmp_path):
@@ -42,7 +42,7 @@ def test_a_run_that_adds_one_day_rewrites_only_the_current_year(tmp_path):
     before = s.puts
     s.got.clear()
     pub = publish_table(s, OUT, [row("2025-01-03")])
-    assert pub.written and s.puts - before == 1
+    assert pub.written and s.puts - before == 2  # the year's file and the manifest
     assert "px.2023.parquet" not in s.got and "px.2024.parquet" not in s.got  # earlier years are not even read
     assert [r["date"].isoformat() for r in read_table(s, "px")] == ["2023-12-29", "2024-12-31", "2025-01-02", "2025-01-03"]
 

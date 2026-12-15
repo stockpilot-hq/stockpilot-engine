@@ -1,6 +1,7 @@
 """Two views (#459, ADR 0028): the model's latest read of a stock beside the mechanical call, dated, with a mark when they disagree. Seam:
 `two_views.current` on a store holding `model_views` and the calls history (the shapes the Jobs write). No model, no network."""
-from stockpilot.jobs.model_read import COLUMNS, OUTPUT, two_views
+from stockpilot.jobs.model_read import COLUMNS, OUTPUT
+from stockpilot.model import two_views
 from stockpilot.platform import calls_history
 from stockpilot.platform.publish import ModelReader, publish_table
 from stockpilot.platform.releases import DirReleases

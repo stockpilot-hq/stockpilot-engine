@@ -1,8 +1,9 @@
 // What the Worker sends one owner of a shared screen: only the stocks this owner holds, watches or hid, and for Today only the fields its list
 // draws. Pure: a screen and the owner data in, a smaller screen of the same shape out.
 import { describe, expect, it } from "vitest";
-import type { MarksScreen, StockListRow, TodayScreen, WatchlistScreen } from "../payload/payload";
+import type { MarksScreen, TodayScreen, WatchlistScreen } from "../screens/list-screens";
 import type { OwnerData } from "../screens/screens";
+import type { StockListRow } from "../screens/stock-list";
 import { narrowScreen, OWNER_SCREENS } from "./narrow";
 
 const row = (symbol: string, isin: string): StockListRow => ({

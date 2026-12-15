@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { IstTime } from "./time";
 
-export const ChecksRunResponse = z.object({
-  results: z.array(z.object({ id: z.string(), ok: z.boolean(), detail: z.string() })),
-});
-
 /** One promoted UI PR's note, English and Bengali, shown once to the readers. */
 export const WhatsNewLine = z.object({
   pr: z.number().int(),

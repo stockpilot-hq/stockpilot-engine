@@ -7,10 +7,9 @@ more triggers first, then by symbol. The tracked ISINs come in from the Worker's
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from stockpilot.jobs.rank import TOP
 from stockpilot.platform.calls_history import NO_VIEW
+from stockpilot.platform.stock_panel import IDEAS_TOP
 
-IDEAS_TOP = TOP  # the Ideas list holds the top candidates of the rank
 IDEAS_MARGIN = 10  # "about to enter": this many places below the list
 NEWS_DAYS = 2  # a story, filing or result is new for this many days, the day itself included
 READ_TOP = 20  # the first this many Ideas are read every morning, whatever happened to them

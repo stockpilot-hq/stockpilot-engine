@@ -22,7 +22,7 @@ const CHIP: Record<string, HoldingCall["chip"]> = {
   Buy: "buy",
 };
 
-/** The owner's own tables, read only for the owner (the budget and the target mix are theirs alone, C-057-1). */
+/** The owner's own tables, read only for the owner (the budget and the target mix are theirs alone). */
 async function ownerTables(ctx: Ctx, month: string) {
   const [budget, spent, mix, fx] = await Promise.all([
     budgetRows(ctx),

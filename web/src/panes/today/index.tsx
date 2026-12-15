@@ -14,8 +14,7 @@ import {
 } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
 import { shortDay } from "../../format";
-import { Bannered, Pane } from "../../panekit";
-import { fill } from "../../panekit/freshness";
+import { Bannered, fill, Pane } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { todayLine } from "../_kit/hooks";

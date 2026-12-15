@@ -6,9 +6,12 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { discoverWords } from "../areas";
 import { CACHE_KEY, makeClient, persistClient } from "../cache/persist";
 import { WordsProvider } from "../words";
+import { AsOfLine } from "./asof";
 import { fetchPane, PaneUpdating } from "./fetchPane";
 import { freshness } from "./freshness";
-import { AsOfLine, NumberSlot, Pane, reportError, resetReports } from "./index";
+import { Pane } from "./Pane";
+import { NumberSlot } from "./parts";
+import { reportError, resetReports } from "./report";
 
 const words = discoverWords(
   {
@@ -90,7 +93,7 @@ describe("Pane states", () => {
     mount(demo("a", async () => json({ as_of: null, rows: [] })));
     await screen.findByTestId("a-empty");
   });
-  it("C-019: a failed route shows its failed state and the other pane renders", async () => {
+  it("a failed route shows its failed state and the other pane renders", async () => {
     mount(
       <>
         {demo("bad", async () => new Response("no", { status: 500 }))}
@@ -127,7 +130,7 @@ describe("Pane states", () => {
     spy.mockRestore();
     vi.unstubAllGlobals();
   });
-  it("C-022: a mismatched contract version shows the updating state", async () => {
+  it("a mismatched contract version shows the updating state", async () => {
     mount(demo("a", async () => json({ as_of: null, rows: ["x"] }, { [CONTRACT_HEADER]: "0.1" })));
     await screen.findByTestId("updating");
   });
@@ -185,7 +188,7 @@ describe("data-as-of line", () => {
   });
 });
 
-describe("C-018: a second visit draws before the network answers", () => {
+describe("a second visit draws before the network answers", () => {
   it("restores the saved answer into a fresh client", async () => {
     vi.useRealTimers(); // drop the pinned-day clock for a full fake one
     vi.useFakeTimers();
@@ -221,7 +224,7 @@ describe("C-018: a second visit draws before the network answers", () => {
   });
 });
 
-describe("C-172: number slot", () => {
+describe("number slot", () => {
   it("shows the value, its sentence, and opens how we worked it out", async () => {
     mount(
       <NumberSlot

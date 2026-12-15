@@ -5,8 +5,8 @@ import { expect, it } from "vitest";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp, type Env } from "../app";
-import { type KvLike, memoryKv, writeHealth } from "../controls/controls";
 import { KEY } from "../testkit";
+import { type KvLike, memoryKv, writeHealth } from "./controls";
 import { adminRoutes } from "./overview";
 
 async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
@@ -49,7 +49,7 @@ async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
   } as unknown as Env;
   const reg = await loadRegistry();
   reg.areas = reg.areas.map((a) =>
-    a.name === "usage"
+    a.name === "admin"
       ? {
           ...a,
           routes: (ctx) =>
