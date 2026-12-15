@@ -334,6 +334,7 @@ class DoorSink:
 
     def __init__(self, client, run_id: str):
         self.client, self.run_id, self.writes, self.refused = client, run_id, 0, 0  # writes that landed, writes the door held (ADR 0029)
+        self.held: list[str] = []  # the keys the door held: the run blames each on the Job that feeds it
 
     def put(self, key: str, body: str) -> bool:
         landed = self.client.put_screen(key, body) is not False
@@ -341,4 +342,5 @@ class DoorSink:
             self.writes += 1
         else:
             self.refused += 1
+            self.held.append(key)
         return landed

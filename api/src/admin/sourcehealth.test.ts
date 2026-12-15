@@ -47,6 +47,26 @@ const TABLE: [string, Parameters<typeof sourceColour>[0], Date, string, string][
     "green",
   ],
   [
+    "Changed stays red through a later run that proved nothing (every ask Absent)",
+    [
+      run("2026-12-16T09:00:00+05:30", { answered: 0, absent: 10 }),
+      run("2026-12-12T09:00:00+05:30", { changed: "x", asked: 1, answered: 1 }),
+    ],
+    WED_11,
+    "amfi",
+    "red",
+  ],
+  [
+    "Changed stays red through a later run that was refused",
+    [
+      run("2026-12-16T09:00:00+05:30", { answered: 0, refused: 10 }),
+      run("2026-12-12T09:00:00+05:30", { changed: "x", asked: 1, answered: 1 }),
+    ],
+    WED_11,
+    "amfi",
+    "red",
+  ],
+  [
     "a daily source quiet for 2 trading days is still green (Mon 14 Dec 09:00 to Wed 11:00 is 50 hours, but the window is 48 weekday hours)",
     [run("2026-12-14T11:30:00+05:30")],
     WED_11,
@@ -230,6 +250,25 @@ it("a Changed source keeps its issue number across runs, and a good run clears i
     colour: "green",
     issue: null,
   });
+});
+
+it("a Changed source stays red with its issue link through a later run that proved nothing", async () => {
+  let t = new Date("2026-12-12T04:00:00Z");
+  const { app, signed } = await makeApp({ now: () => t });
+  await signed("POST", "/api/health/sources", {
+    rows: [row({ asked: 1, answered: 1, absent: 0, changed: "x", issue: 42 })],
+  });
+  t = new Date("2026-12-14T04:00:00Z");
+  await signed("POST", "/api/health/sources", { rows: [row({ answered: 0, absent: 4 })] });
+  t = new Date("2026-12-14T05:00:00Z");
+  const o = AdminOverview.parse(await (await app.request("/api/admin")).json());
+  expect(o.sources.find((s: AdminSource) => s.source === "bse")).toMatchObject({
+    colour: "red",
+    issue: 42,
+  });
+  await signed("POST", "/api/health/sources", { rows: [row({ answered: 0, absent: 4 })] });
+  const o2 = AdminOverview.parse(await (await app.request("/api/admin")).json());
+  expect(o2.sources.find((s: AdminSource) => s.source === "bse")?.issue).toBe(42);
 });
 
 it("refusals are counted by day over the last 7 days", async () => {

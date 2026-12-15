@@ -94,3 +94,14 @@ def test_held_writes_do_not_hide_a_failure():
     worker = FakeWorker()
     post_summaries(worker.door(), [replace(JobReport("j"), ok=False, error="boom", held=2)])
     assert [h["outcome"] for h in worker.health] == ["error"]
+
+
+def test_a_held_write_is_blamed_on_the_job_that_feeds_that_screen_only(tmp_path):
+    other = Job.from_module("k", SimpleNamespace(SOURCES=(), transform=lambda raw: [], OUTPUT=Output("t2", ("k",), {"k": "string"}),
+                                                 SECTIONS=(Section("market", "movers", lambda rows, model: MOVERS),)))
+    worker = FakeWorker(hold={"screen:platform-1:market"})
+    sink = DoorSink(JobClient(worker.door()), "platform-1")
+    movers = replace(movers_job(), sections=(Section("search", "rows", lambda rows, model: {"as_of": "2026-12-03", "rows": []}),))
+    reports = {r.name: r for r in run([movers, other], releases=DirReleases(tmp_path), env={}, payload_sink=sink, door=worker.door())}
+    assert reports["k"].held == 1 and reports["j"].held == 0
+    assert [h["outcome"] for h in worker.health if h["job"] == "j"] == ["ok"]

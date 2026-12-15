@@ -50,6 +50,7 @@ class JobReport:
     stale: list = field(default_factory=list)  # failed Jobs this one depends on: it ran on what they last published
     sources: dict = field(default_factory=dict)  # outside system -> SourceTally: what each source did for this Job's asks (ADR 0030)
     changed: dict = field(default_factory=dict)  # outside system -> what differs, when a source answered in a shape the adapter does not know
+    stock_share: float | None = None  # the share of the market's stocks the rows cover (prices, quotes): coverage never rises above it, whatever the asks say
     threshold: float | None = None  # the registry's coverage threshold for this Job: below it the Job is partial (amber)
 
     @property
@@ -76,6 +77,8 @@ class JobReport:
         asks = [t for name, t in self.sources.items() if name != "raw_store"]  # the raw store is not one of the Job's asks
         asked = sum(t.asked for t in asks)
         self.coverage = (asked - sum(t.refused for t in asks)) / asked if asked else 1.0  # Absent counts as answered
+        if self.stock_share is not None:
+            self.coverage = min(self.coverage, self.stock_share)
 
 
 def render(reports: list[JobReport]) -> str:

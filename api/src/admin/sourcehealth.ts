@@ -58,6 +58,18 @@ const day = (at: string) => istDay(new Date(at));
 /** Some answer came back (a file, or nothing there, which is normal) and it was in a shape the adapter knows. */
 export const isGood = (r: SourceRun) => r.changed === null && r.asked > 0 && r.refused < r.asked;
 
+/** A run that read the source properly: files came back and none was in a shape the adapter does not know. A run of only Absent or Refused answers proves nothing. */
+const reads = (r: SourceRun) => isGood(r) && r.answered > 0;
+
+/** The Changed row still in force (newest first): the newest Changed row with no later run that read the source properly. */
+export function changedInForce(runs: SourceRun[]): SourceRun | null {
+  for (const r of runs) {
+    if (r.changed !== null) return r;
+    if (reads(r)) return null;
+  }
+  return null;
+}
+
 /** Milliseconds from `from` to `to` that fall on a market day (IST), in 5-minute steps: a weekend does not count against a daily source. */
 function weekdayMs(from: Date, to: Date): number {
   const STEP = 5 * MINUTE;
@@ -87,7 +99,7 @@ function overdue(source: SourceName, runs: SourceRun[], now: Date): boolean {
     : marketMinutes(from, now) > 2 * iv.minutes;
 }
 
-/** The colour of a source from its runs of the last days, newest first. Red: Changed in the latest run, or no good answer for twice
+/** The colour of a source from its runs of the last days, newest first. Red: Changed and not read properly since, or no good answer for twice
  *  its interval. Amber: the latest run was under a Job's coverage threshold, or refusals fell on 2 of the last 7 days. */
 export function sourceColour(
   runs: SourceRun[],
@@ -96,8 +108,9 @@ export function sourceColour(
 ): { colour: AdminSource["colour"]; text: string } {
   const latest = runs[0];
   if (!latest) return { colour: "unknown", text: "No run has used this source yet." };
-  if (latest.changed !== null)
-    return { colour: "red", text: `The source changed its format: ${latest.changed}.` };
+  const changed = changedInForce(runs);
+  if (changed)
+    return { colour: "red", text: `The source changed its format: ${changed.changed}.` };
   if (overdue(source, runs, now))
     return { colour: "red", text: "It has given no good answer for too long." };
   if (latest.short)
@@ -116,21 +129,25 @@ export function sourceColour(
 
 type Stored = Pick<SourceRun, "asked" | "answered" | "absent" | "refused" | "changed" | "issue">;
 
-/** The newest row of each source in the last 30 days, for the issue carried forward. */
+/** The issue number of the Changed row still in force for a source (no row since it read the source properly), carried forward. */
 async function latestIssue(c: Where, source: string): Promise<number | null> {
-  const row = (await c.d1
+  const { results } = (await c.d1
     .prepare(
-      "select detail from run_health where kind = 'source' and name = ? order by run desc limit 1",
+      "select detail from run_health where kind = 'source' and name = ? order by run desc limit 30",
     )
     .bind(source)
-    .first()) as { detail: string | null } | null;
-  if (!row?.detail) return null;
-  try {
-    const d = JSON.parse(row.detail) as Stored;
-    return d.changed !== null && typeof d.issue === "number" ? d.issue : null;
-  } catch {
-    return null;
+    .all()) as { results: { detail: string | null }[] };
+  for (const row of results) {
+    if (!row.detail) continue;
+    try {
+      const d = JSON.parse(row.detail) as Stored;
+      if (d.changed !== null) return typeof d.issue === "number" ? d.issue : null;
+      if (d.answered > 0 && d.refused < d.asked) return null;
+    } catch {
+      // a row nobody can read is skipped
+    }
   }
+  return null;
 }
 
 /** Record one run's rows: one health row per source (kind `source`), the database only. A Changed row keeps the open issue number of the one before. */
@@ -199,7 +216,7 @@ export async function adminSources(c: Where): Promise<AdminSource[]> {
     const mine = runs.filter((r) => day(r.at) === today);
     const asked = mine.reduce((n, r) => n + r.asked, 0);
     const answered = mine.reduce((n, r) => n + r.answered + r.absent, 0);
-    const changed = runs.find((r) => r.changed !== null);
+    const changed = changedInForce(runs);
     return {
       source,
       label: LABELS[source],
@@ -212,8 +229,8 @@ export async function adminSources(c: Where): Promise<AdminSource[]> {
         refused: runs.filter((r) => day(r.at) === d).reduce((n, r) => n + r.refused, 0),
       })),
       changed:
-        changed && changed.changed !== null ? { at: changed.at, what: changed.changed } : null,
-      issue: colour === "red" && runs[0]?.changed !== null ? (runs[0]?.issue ?? null) : null,
+        changed?.changed != null ? { at: changed.at, what: changed.changed } : null,
+      issue: changed?.issue ?? null,
     };
   });
 }

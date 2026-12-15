@@ -477,3 +477,28 @@ def test_a_job_stopped_by_its_time_box_advances_no_watermark_and_publishes_nothi
     kept = store.get(MODEL_TAG, STATE)
     assert not (json.loads(kept)["watermarks"] if kept else {})
     assert "stuck_t.parquet" not in store.assets("model")
+
+
+def test_a_job_that_settles_then_stalls_is_failed_and_its_watermark_is_never_saved(store):
+    """The watermark moves only with the Job's report: a Job the time box failed after its table was written and its watermark settled leaves the state as it was."""
+    from stockpilot.platform.publish import MODEL_TAG
+    from stockpilot.platform.runner import STATE
+
+    def stalling_clock():  # the first look at the time once the table is written is right after the Job settles its watermark
+        if "stall_t.parquet" in store.assets("model"):
+            time.sleep(0.8)
+        return time.monotonic()
+
+    [rep] = go([feed_job("stall")], store, FakeSource(GOOD), job_seconds=0.3, clock=stalling_clock)
+    assert not rep.ok and "timed out" in rep.error
+    time.sleep(1.0)
+    kept = store.get(MODEL_TAG, STATE)
+    assert not (json.loads(kept)["watermarks"] if kept else {})
+
+
+def test_a_job_whose_thread_dies_is_reported_with_its_own_error_not_as_timed_out(store):
+    def broken_clock():
+        raise RuntimeError("clock broke")
+
+    [rep] = go([feed_job()], store, FakeSource(GOOD), job_seconds=5, clock=broken_clock)
+    assert not rep.ok and "clock broke" in rep.error and "timed out" not in rep.error

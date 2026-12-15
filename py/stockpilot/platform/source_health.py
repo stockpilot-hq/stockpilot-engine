@@ -13,6 +13,20 @@ def system_of(label: str) -> str:
     return next((system for prefix, system in _LABELS if label.startswith(prefix)), label)
 
 
+def _under(t: SourceTally, threshold: float) -> bool:
+    """Whether this source's own answered share (Absent counts as answered) is below `threshold`."""
+    return bool(t.asked) and (t.asked - t.refused) / t.asked < threshold
+
+
+def _short_sources(r: JobReport) -> set[str]:
+    """The sources a Job below its coverage threshold is short on: those whose own share is below it. When none is (the Job's rows covered too few
+    stocks though every ask was answered) its outside sources share the blame; the raw store is no ask of the Job, so it is never short."""
+    if r.threshold is None or r.coverage >= r.threshold:
+        return set()
+    own = {n for n, t in r.sources.items() if n != "raw_store" and _under(t, r.threshold)}
+    return own or {n for n in r.sources if n != "raw_store"}
+
+
 def source_rows(reports: list[JobReport]) -> list[dict]:
     """One row per source over every Job of the run: its outcome counts, what Changed (if it did), and whether a Job that reads it ran below its
     coverage threshold (`short`). Counts and the adapter's own words only: no item names."""
@@ -20,10 +34,9 @@ def source_rows(reports: list[JobReport]) -> list[dict]:
     changed: dict[str, str] = {}
     short: set[str] = set()
     for r in reports:
+        short |= _short_sources(r)
         for name, t in r.sources.items():
             total.setdefault(name, SourceTally()).add(t)
-            if r.threshold is not None and r.coverage < r.threshold:
-                short.add(name)
         changed.update(r.changed)
     return [{"source": n, "asked": t.asked, "answered": t.answered, "absent": t.absent, "refused": t.refused, "changed": changed.get(n), "short": n in short}
             for n, t in sorted(total.items())] + [{"source": n, "asked": 0, "answered": 0, "absent": 0, "refused": 0, "changed": w, "short": False}

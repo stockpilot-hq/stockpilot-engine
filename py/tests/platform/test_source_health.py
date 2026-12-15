@@ -75,6 +75,24 @@ def test_a_source_used_by_a_job_below_its_threshold_is_short():
     assert [r["short"] for r in source_rows([a])] == [True]
 
 
+def test_a_stock_share_under_the_threshold_keeps_the_job_amber_though_every_ask_was_answered(tmp_path):
+    job = replace(feed_job(), threshold=0.95, stock_coverage=lambda rows, tables: 0.5)
+    [rep] = go([job], tmp_path, FakeSource({"https://feed.test/a": [ok(b"x,1")], "https://feed.test/b": [ok(b"y,2")]}))
+    assert rep.ok and rep.sources["feed"].refused == 0 and rep.coverage == 0.5 and rep.status == "partial"
+    assert "coverage 50% under the 95% it needs" in rep.detail
+
+
+def test_only_the_sources_under_the_threshold_are_short():
+    job = JobReport("a", coverage=0.5, threshold=0.9, sources={"yahoo": SourceTally(asked=10, answered=5, refused=5), "bse": SourceTally(asked=4, answered=4),
+                                                               "raw_store": SourceTally(asked=1, answered=1)})
+    assert {r["source"]: r["short"] for r in source_rows([job])} == {"yahoo": True, "bse": False, "raw_store": False}
+
+
+def test_with_every_source_answering_a_short_job_blames_its_outside_sources_not_the_raw_store():
+    job = JobReport("a", coverage=0.5, threshold=0.9, sources={"yahoo": SourceTally(asked=10, answered=10), "raw_store": SourceTally(asked=1, answered=1)})
+    assert {r["source"]: r["short"] for r in source_rows([job])} == {"yahoo": True, "raw_store": False}
+
+
 def test_a_changed_answer_fails_the_job_and_marks_its_source_changed(tmp_path):
     def transform(raw):
         rows_or_fail("NSE archives bhavcopy", Changed("bhavcopy: no column 'CLOSE'"))
