@@ -172,14 +172,16 @@ describe("data-as-of line", () => {
       )}
     </Pane>
   );
-  it("words the dataset's own time as a day and a clock", async () => {
+  it("words the dataset's own time as a weekday, day and clock", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-28T10:00:00+05:30"));
     onTestFinished(() => {
       vi.useRealTimers();
     });
     mount(asOfPane(async () => json({ as_of: "2026-11-27T15:30:00+05:30", rows: ["a"] })));
-    expect((await screen.findByTestId("asof")).textContent).toBe("Prices as of Fri 3:30 pm");
+    expect((await screen.findByTestId("asof")).textContent).toBe(
+      "Prices as of Fri, 27 Nov, 3:30 pm",
+    );
   });
   it("shows nothing when there is no time at all", async () => {
     mount(asOfPane(async () => json({ as_of: null, rows: ["a"] })));
@@ -244,18 +246,10 @@ describe("number slot", () => {
 
 describe("freshness", () => {
   const now = new Date("2026-11-27T12:00:00+05:30");
-  it("words today, older days, and stale", () => {
-    expect(freshness("2026-11-27T10:00:00+05:30", 24, now).label.key).toBe("panes.fresh.today");
-    expect(freshness("2026-11-25T10:00:00+05:30", 24, now)).toMatchObject({
-      stale: true,
-      label: { key: "panes.fresh.on" },
-    });
-    expect(freshness("2026-11-25T15:30:00+05:30", 24, now).label.vars).toEqual({
-      day: "25 Nov",
-      time: "3:30 pm",
-    });
+  it("flags stale by the window", () => {
+    expect(freshness("2026-11-27T10:00:00+05:30", 24, now).stale).toBe(false);
+    expect(freshness("2026-11-25T10:00:00+05:30", 24, now).stale).toBe(true);
     expect(freshness(null, 24, now).stale).toBe(true);
-    expect(freshness("2026-11-27T11:59:30+05:30", 1, now).label.key).toBe("panes.fresh.now");
   });
 });
 

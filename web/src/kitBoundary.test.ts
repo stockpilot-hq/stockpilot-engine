@@ -16,7 +16,7 @@ const sources = () =>
 describe("the pane kit is reached through its index only", () => {
   it("refuses a deep import into the kit from outside it (fixture)", () => {
     const fixture = [
-      { path: "panes/x/deep.ts", text: `import { fill } from "../../panekit/freshness";\n` },
+      { path: "panes/x/deep.ts", text: `import { isStale } from "../../panekit/freshness";\n` },
       {
         path: "panes/x/deep2.ts",
         text: `import type { Crossing } from "../../panekit/crossing";\n`,
@@ -36,7 +36,7 @@ describe("the pane kit is reached through its index only", () => {
     const ok = [
       { path: "panes/x/ok.ts", text: `import { Pane } from "../../panekit";\n` },
       { path: "main.tsx", text: `import { Pane } from "./panekit/index";\n` },
-      { path: "panekit/Pane.tsx", text: `import { fill } from "./freshness";\n` },
+      { path: "panekit/Pane.tsx", text: `import { isStale } from "./freshness";\n` },
     ];
     expect(deepKitImports(ok)).toEqual([]);
   });

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverWords, type Pane } from "../areas";
 import { applyStored } from "../theme/theme";
 import { WordsProvider } from "../words";
+import figWords from "../words/fig.en.json";
 import enWords from "../words/shell.en.json";
 import { morePane, Shell } from "./index";
 import { ListAndPane } from "./ListAndPane";
@@ -35,7 +36,10 @@ const stub = (id: string): Pane => ({
 });
 const SCREENS = ["today", "watchlist", "market", "ideas", "portfolio", "admin"];
 const panes = [...SCREENS.map(stub), morePane];
-const words = discoverWords({ "./words/shell.en.json": { default: enWords } }, "en");
+const words = discoverWords(
+  { "./words/shell.en.json": { default: enWords }, "./words/fig.en.json": { default: figWords } },
+  "en",
+);
 
 async function open(path = "/today") {
   const root = createRootRoute({

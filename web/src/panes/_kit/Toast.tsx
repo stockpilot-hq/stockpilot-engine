@@ -1,9 +1,9 @@
-import { useWords } from "../../words";
+import { useT } from "../../words";
 import { notice, useNotice } from "./notice";
 
 /** The one place a notice shows: what a star, hide or never-show did (with Undo for eight seconds), or that a save failed. */
 export function Toast() {
-  const t = useWords();
+  const t = useT();
   const shown = useNotice();
   if (!shown) return null;
   const { undo } = shown;

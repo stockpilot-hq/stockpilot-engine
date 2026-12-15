@@ -163,7 +163,7 @@ function Table({ d }: { d: OverviewResponse }) {
                 <tr key={l.key}>
                   <td>
                     <span className="pf-hold">
-                      {l.call ? <VChip v={l.call.chip} /> : null}
+                      {l.call ? <VChip verdict={l.call.chip} /> : null}
                       {l.kind === "stock" ? (
                         <StockLink symbol={l.symbol}>
                           <b>{l.name ?? l.symbol}</b>

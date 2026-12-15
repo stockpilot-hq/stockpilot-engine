@@ -4,7 +4,7 @@ import { type MarkChange, type MarksScreen, ownerLens, unseenMarks } from "@stoc
 import type { Pane as PaneDef } from "../../areas";
 import { Pane } from "../../panekit";
 import { PageHead } from "../../shell/PageHead";
-import { useWords } from "../../words";
+import { useT } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";
 import { StockLink } from "../_kit/StockLink";
 import { MarkLine } from "./MarkLine";
@@ -13,7 +13,7 @@ import "./marks.css";
 import { meta } from "./meta";
 
 function Changes({ items }: { items: readonly MarkChange[] }) {
-  const t = useWords();
+  const t = useT();
   const seen = useSeen();
   const owner = useOwnerData().data;
   const lens = owner ? ownerLens(owner) : null;
@@ -75,7 +75,7 @@ function Changes({ items }: { items: readonly MarkChange[] }) {
 }
 
 export function MarksPane() {
-  const t = useWords();
+  const t = useT();
   return (
     <section className="mk-wrap">
       <PageHead

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { useWords } from "../words";
-import { fill, freshness } from "./freshness";
+import { useT, useWords } from "../words";
+import { freshness } from "./freshness";
 
 export function FreshnessChip({
   updatedAt,
@@ -11,11 +11,11 @@ export function FreshnessChip({
   windowHours: number;
   now?: Date;
 }) {
-  const t = useWords();
+  const t = useT();
   const f = freshness(updatedAt, windowHours, now);
   return (
     <span className={`chip fresh ${f.stale ? "stale" : "ok"}`} data-testid="freshness">
-      {fill(t(f.label.key), f.label.vars)}
+      {f.say(t)}
     </span>
   );
 }

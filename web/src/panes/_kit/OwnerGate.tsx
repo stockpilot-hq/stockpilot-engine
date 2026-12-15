@@ -2,11 +2,11 @@
 // answer: a loading line, or a failed one with Try again.
 import type { OwnerData } from "@stockpilot/contract";
 import type { ReactNode } from "react";
-import { useWords } from "../../words";
+import { useT } from "../../words";
 import { useOwnerData } from "./ownerData";
 
 export function OwnerGate({ children }: { children: (owner: OwnerData) => ReactNode }) {
-  const t = useWords();
+  const t = useT();
   const q = useOwnerData();
   if (q.data) return <>{children(q.data)}</>;
   if (q.isError)

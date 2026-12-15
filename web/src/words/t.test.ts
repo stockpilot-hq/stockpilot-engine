@@ -156,6 +156,12 @@ describe("dayTime", () => {
     ],
     ["night", v.dayTime("2026-11-27T21:00"), "At 27 Nov, 9:00 pm", "At ২৭ নভে, রাত ৯:০০"],
     ["a bare day has no clock", v.dayTime("2026-11-27"), "At 27 Nov", "At ২৭ নভে"],
+    [
+      "with its weekday",
+      v.dayTime("2026-11-27T15:30:00+05:30", { weekday: true }),
+      "At Fri, 27 Nov, 3:30 pm",
+      "At শুক্র, ২৭ নভে, দুপুর ৩:৩০",
+    ],
   ]);
 });
 

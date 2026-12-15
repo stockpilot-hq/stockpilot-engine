@@ -3,11 +3,11 @@
 
 import { CHIPS, ownerLens } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { clock, money, shortDay } from "../../format";
-import { AsOfLine, fill, usePrices } from "../../panekit";
+import type { WordKey } from "../../generated/words";
+import { AsOfLine, usePrices } from "../../panekit";
 import { ListFrame } from "../../shell/ListFrame";
 import { PageHead } from "../../shell/PageHead";
-import { useWords } from "../../words";
+import { keyOf, useT, v } from "../../words";
 import { Detail } from "../stock";
 import { StockDetail } from "../stock/StockDetail";
 import { changeLine, changeSeen, markChangeSeen } from "./changed";
@@ -85,7 +85,7 @@ export function ListPage({
   fold?: Fold;
   sort?: SortMenu;
 }) {
-  const t = useWords();
+  const t = useT();
   const marks = useOwnerMarks();
   const owner = useOwnerData().data;
   const prices = usePrices();
@@ -186,8 +186,8 @@ export function ListPage({
     if (s.crossing)
       return (
         <span className="k-chg" data-testid="crossing-note">
-          {fill(t(s.crossing.side === "up" ? "_kit.crossUp" : "_kit.crossDown"), {
-            level: money(s.crossing.level),
+          {t(s.crossing.side === "up" ? "_kit.crossUp" : "_kit.crossDown", {
+            level: v.money(s.crossing.level),
           })}
         </span>
       );
@@ -256,15 +256,14 @@ export function ListPage({
           {updated ? <p className="k-note">{updated}</p> : null}
           {note.liveAt ? (
             <p className="k-note" data-testid="prices-live">
-              {t("_kit.pricesLive").replace("{time}", clock(note.liveAt).replace(" ", "\u00a0"))}
+              {t("_kit.pricesLive", { time: v.time(note.liveAt) })}
             </p>
           ) : null}
           {note.closeOn ? (
             <p className="k-note" data-testid="prices-close">
-              {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose").replace(
-                "{day}",
-                shortDay(note.closeOn),
-              )}
+              {t(note.liveAt ? "_kit.pricesCloseSome" : "_kit.pricesClose", {
+                day: v.day(note.closeOn),
+              })}
             </p>
           ) : null}
         </>
@@ -376,13 +375,13 @@ export function ListPage({
 
 const SCREEN: Record<
   string,
-  { label: string; opts: { id: string; label: string; test: (s: StockView) => boolean }[] }
+  { label: WordKey; opts: { id: string; label: WordKey; test: (s: StockView) => boolean }[] }
 > = {
   verdict: {
     label: "v3.fVerdict",
     opts: CHIPS.map((v) => ({
       id: v,
-      label: `stock.verdict.${v}`,
+      label: keyOf(`stock.verdict.${v}`),
       test: (s: StockView) => s.verdict === v,
     })),
   },
@@ -411,7 +410,7 @@ function Screener({
   setSf: (v: Record<string, string>) => void;
   total: number;
 }) {
-  const t = useWords();
+  const t = useT();
   const any = Object.values(sf).some(Boolean);
   return (
     <div className="k-screen card">

@@ -8,11 +8,11 @@
   "how": "How we worked it out",
   "fresh.never": "No update yet",
   "fresh.now": "Updated just now",
-  "fresh.today": "Updated {time} today",
-  "fresh.on": "Updated {day}, {time}",
+  "fresh.today": "Updated {time:time} today",
+  "fresh.on": "Updated {day:day}, {time:time}",
   "banner.title": "This part is being fixed",
   "banner.body": "We have switched this off for now while it is made right. It will be back soon. Nothing is lost.",
-  "asof.prices": "Prices as of {when}",
-  "asof.calls": "Calls as of {when}",
-  "asof.list": "List as of {when}"
+  "asof.prices": "Prices as of {when:dayTime}",
+  "asof.calls": "Calls as of {when:dayTime}",
+  "asof.list": "List as of {when:dayTime}"
 }

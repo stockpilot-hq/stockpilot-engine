@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { WordsProvider } from "../../words";
+import { makeT } from "../../words/t";
 import pane from "./index";
 import { shortTime } from "./useSynced";
 
@@ -13,8 +14,9 @@ afterEach(() => {
 });
 
 it("shortTime words an IST time", () => {
-  expect(shortTime("2026-11-28T09:15:00+05:30")).toBe("28 Nov, 9:15 am");
-  expect(shortTime(null)).toBeUndefined();
+  const t = makeT({ "fig.dayTime": "{v:dayTime}" }, "en");
+  expect(shortTime(t, "2026-11-28T09:15:00+05:30")).toBe("28 Nov, 9:15 am");
+  expect(shortTime(t, null)).toBeUndefined();
 });
 
 it("the pane shows the synced time and the steps to done", async () => {
@@ -34,7 +36,10 @@ it("the pane shows the synced time and the steps to done", async () => {
     ),
   );
   const words = discoverWords(
-    { "./words/sync.en.json": (await import("../../words/sync.en.json")) as never },
+    {
+      "./words/sync.en.json": (await import("../../words/sync.en.json")) as never,
+      "./words/fig.en.json": (await import("../../words/fig.en.json")) as never,
+    },
     "en",
   );
   const Pane = pane.Component;

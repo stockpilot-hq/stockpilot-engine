@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
-import { RS } from "../../format";
 import { setLang } from "../../theme/theme";
 import { WordsProvider } from "../../words";
 import { SyncDot } from "../sync/SyncDot";
@@ -121,7 +120,7 @@ it("shows what is owned with price, gain, call and the as-of date, from the one 
   expect(screen.getByTestId("holdings-table").textContent).toContain("ALFA");
   expect(screen.getByText("Alfa Works").closest("a")?.getAttribute("href")).toBe("/stock?s=ALFA");
   // (120 - 100) * 10
-  expect(screen.getByTestId("holdings-table").textContent).toContain(`${RS}200`);
+  expect(screen.getByTestId("holdings-table").textContent).toContain("₹200");
   expect(screen.getByTestId("holdings-table").textContent).toContain("Sell");
   expect(screen.getByTestId("holdings-table").textContent).toContain("20%");
   // The heading is the worth of what has a price (120 x 10), with the gain on what was paid: 200 on 1,000 is +20.0%.
@@ -153,7 +152,7 @@ it("shows a holding outside India with its statement's day, value and gain", asy
   expect(table.textContent).toContain("TSTCO");
   expect(table.textContent).toContain("Outside India");
   expect(table.textContent).toContain("statement of 30 Jun");
-  expect(table.textContent).toContain(`${RS}20,000`); // 70,000 - 50,000
+  expect(table.textContent).toContain("₹20,000"); // 70,000 - 50,000
   expect(screen.getByTestId("pf-total").textContent).toContain("70,000");
 });
 

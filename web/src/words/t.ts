@@ -28,7 +28,7 @@ export type CountValue = { kind: "count"; n: number };
 export type DayValue = { kind: "day"; day: string; weekday: boolean; year: boolean };
 export type TimeValue = { kind: "time"; at: string };
 export type DaysValue = { kind: "days"; days: string[] };
-export type DayTimeValue = { kind: "dayTime"; at: string };
+export type DayTimeValue = { kind: "dayTime"; at: string; weekday: boolean };
 
 export const v = {
   /** Rupees; a lakh or more is written in lakh or crore. */
@@ -51,8 +51,12 @@ export const v = {
   time: (at: string): TimeValue => ({ kind: "time", at }),
   /** Several days, written one after another: `26 Nov, 27 Nov`. */
   days: (days: string[]): DaysValue => ({ kind: "days", days }),
-  /** An IST time (YYYY-MM-DDTHH:MM...) as day and clock; a bare day has no clock. */
-  dayTime: (at: string): DayTimeValue => ({ kind: "dayTime", at }),
+  /** An IST time (YYYY-MM-DDTHH:MM...) as day and clock; a bare day has no clock. `weekday` adds the day's name. */
+  dayTime: (at: string, opts: { weekday?: boolean } = {}): DayTimeValue => ({
+    kind: "dayTime",
+    at,
+    weekday: opts.weekday ?? false,
+  }),
 };
 
 type ValueOfKind = {
@@ -148,7 +152,7 @@ function render(value: ValueOfKind[ValueKind], lang: Lang): string {
     case "days":
       return value.days.map((d) => day(d, false, lang)).join(", ");
     case "dayTime": {
-      const d = day(value.at, false, lang);
+      const d = day(value.at, value.weekday, lang);
       const c = clock(value.at, lang);
       return c ? `${d}, ${c}` : d;
     }

@@ -11,7 +11,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ownerDataKey } from "../../panekit";
-import { useWords } from "../../words";
+import { useT } from "../../words";
 import { notice } from "./notice";
 import { useOwnerData } from "./ownerData";
 
@@ -43,7 +43,7 @@ export type StarTarget = { id: string; name?: string; kind?: "stock" | "fund"; i
 
 export function useOwnerMarks() {
   const qc = useQueryClient();
-  const t = useWords();
+  const t = useT();
   const owner = useOwnerData();
   const data = owner.data;
   const read = () => qc.getQueryData<OwnerData>(ownerDataKey);
