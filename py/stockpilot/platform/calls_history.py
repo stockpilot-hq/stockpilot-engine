@@ -2,8 +2,9 @@
 file per date (`calls.<date>.parquet`, `call_scores.<date>.parquet`). It replaces the D1 `calls` and `call_scores` tables.
 
 A call is a record (ADR 0011): a day's file only gains rows and a call already there is never replaced. A "No view yet" row is no call
-made, so a later real call for the same key replaces it. `scorecard` is the reader the
-scorecard uses: every past forecast, newest first, with its score once one exists. `import_d1` is the one-step copy of the old D1
+made, so a later real call for the same key replaces it. A score is a record too: the Live scorer writes one per call and window (`window_days`)
+into the file of the day the window ended, and never twice. `scorecard` is the reader the
+scorecard uses: every past forecast, newest first, with the scores it has so far. `import_d1` is the one-step copy of the old D1
 tables into the history (`python -m stockpilot.platform.calls_history import-d1 <d1 sqlite file> [--local DIR]`); run it before the
 migration that drops them."""
 from __future__ import annotations
@@ -36,10 +37,15 @@ CALLS = Output(
              "low": "float64", "likely": "float64", "high": "float64", "up_at": "float64", "down_at": "float64", "rank": "int64", "of": "int64",
              "score": "float64"})
 SCORES = Output(
-    table="call_scores", key=("call_id",), by_date=True,  # the file's date is the day the call was scored
-    columns={"date": "date", "call_id": "string", "isin": "string", "beat": "int64", "stock_ret": "float64", "nifty_ret": "float64",
-             "equal_ret": "float64"})
-SCORE_FIELDS = ("beat", "stock_ret", "nifty_ret", "equal_ret")
+    table="call_scores", key=("call_id", "window_days"), by_date=True,  # the file's date is the day the window ended
+    columns={"date": "date", "call_id": "string", "isin": "string", "window_days": "int64", "hit": "int64", "stock_ret": "float64",
+             "tri_ret": "float64", "excess": "float64", "chance": "float64", "base_rate": "float64", "brier": "float64", "base_brier": "float64"})
+SCORE_FIELDS = ("window_days", "hit", "stock_ret", "tri_ret", "excess", "chance", "base_rate", "brier", "base_brier")
+
+
+def brier_pair(chance: float | None, base_rate: float | None, hit: int) -> tuple[float | None, float | None]:
+    """The Brier score of the chance told and of the base rate alone, for one call that did (1) or did not (0) beat the index."""
+    return (None if chance is None else (chance - hit) ** 2, None if base_rate is None else (base_rate - hit) ** 2)
 
 
 def call_id(call: dict) -> str:
@@ -67,29 +73,33 @@ def model_call_id(symbol: str, day: str) -> str:
 
 
 def scorecard(store, since: str | None = None, view: str | None = None) -> list[dict]:
-    """Every call in the history (from the date `since`), newest first, each with `score`: its beat/stock/Nifty/equal returns and the day
-    it was scored, or None while it is unscored. `view` says whose call it is: "mechanical" (a forecast of `stock_call`) or "model" (a read
-    in `model_views`, ADR 0028); the two are scored apart, never mixed. `view` given keeps only that view's rows."""
-    scored = {r["call_id"]: {"scored_on": str(r["date"]), **{f: r[f] for f in SCORE_FIELDS}} for r in read_table(store, "call_scores")}
+    """Every call in the history (from the date `since`), newest first, each with `scores`: one per window that has ended (its hit, returns,
+    excess over the TRI and Brier terms, and `scored_on`, the day the window ended), oldest window first; empty while none has. `view` says whose
+    call it is: "mechanical" (a forecast of `stock_call`) or "model" (a read in `model_views`, ADR 0028); the two are kept apart, never mixed.
+    `view` given keeps only that view's rows."""
+    scored: dict[str, list[dict]] = {}
+    for r in read_table(store, "call_scores"):
+        scored.setdefault(r["call_id"], []).append({"scored_on": str(r["date"]), **{f: r[f] for f in SCORE_FIELDS}})
+    scored = {k: sorted(v, key=lambda s: s["window_days"]) for k, v in scored.items()}
     out = []
     if view in (None, "mechanical"):
         for r in read_table(store, "calls", since=since):
             if r["kind"] != "forecast":
                 continue
             call = {**r, "date": str(r["date"])}
-            out.append({**call, "view": "mechanical", "score": scored.get(call_id(call))})
+            out.append({**call, "view": "mechanical", "scores": scored.get(call_id(call), [])})
     if view in (None, "model"):
         out += _model_calls(store, since, scored)
     return _newest_first(out)
 
 
-def _model_calls(store, since: str | None, scored: dict[str, dict]) -> list[dict]:
+def _model_calls(store, since: str | None, scored: dict[str, list[dict]]) -> list[dict]:
     """The model's reads as scorecard rows: its word, its chance (0..1) and the horizon its brief states."""
     out = []
     for r in read_table(store, "model_views", since=since):
         day = str(r["date"])
         out.append({"date": day, "isin": r["isin"], "symbol": r["symbol"], "exchange": "NSE", "kind": "forecast", "view": "model", "call": r["call"],
-                    "chance": r["chance_pct"] / 100, "horizon_days": HORIZON_DAYS, "score": scored.get(model_call_id(r["symbol"], day))})
+                    "chance": r["chance_pct"] / 100, "horizon_days": HORIZON_DAYS, "scores": scored.get(model_call_id(r["symbol"], day), [])})
     return out
 
 
@@ -129,8 +139,14 @@ def import_d1(store, db: sqlite3.Connection, master: list[dict], prices: list[di
                                         "would_buy_at", "sell_at_once_at", "limited", "sentences_json", "similar_n", "similar_beat", "model_version")})
         isin_of[r["id"]] = isin
         calls.append(made)
-    scores = [{"date": r["scored_on"], "call_id": r["call_id"], "isin": isin_of.get(r["call_id"], ""), **{f: r[f] for f in SCORE_FIELDS}}
-              for r in _dicts(db, "select * from call_scores order by scored_on, call_id")]
+    told = {c["id"]: c for c in _dicts(db, "select id, chance, base_rate from calls")}
+    scores = []
+    for r in _dicts(db, "select * from call_scores order by scored_on, call_id"):  # D1 scored the call's own horizon, the last part of its id
+        c = told.get(r["call_id"], {})
+        brier, base = brier_pair(c.get("chance"), c.get("base_rate"), r["beat"])
+        scores.append({"date": r["scored_on"], "call_id": r["call_id"], "isin": isin_of.get(r["call_id"], ""), "window_days": int(r["call_id"].rsplit(":", 1)[1]),
+                       "hit": r["beat"], "stock_ret": r["stock_ret"], "tri_ret": r["nifty_ret"], "excess": r["stock_ret"] - r["nifty_ret"],
+                       "chance": c.get("chance"), "base_rate": c.get("base_rate"), "brier": brier, "base_brier": base})
     if calls:
         publish_table(store, CALLS, calls)
     if scores:

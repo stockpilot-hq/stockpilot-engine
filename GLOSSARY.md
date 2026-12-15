@@ -87,8 +87,12 @@ _Avoid_: disagreement flag, conflict
 The period a call is judged over; positional, one to six months.
 
 **Track record**:
-Every scored call and the system's hit rate and calibration. The owners see it; judgement never does.
+Every scored call with its hit share, its average excess over the Nifty 50 TRI and its reliability table (the chance told against how often it happened), shown on the record screen from the **Live scorer**'s real scores. A result is called "too early" under 30 scored calls and "a lean" under 100. The owners see it; judgement never does.
 _Avoid_: performance, history
+
+**Live scorer**:
+The Job that, once a call's window ends (3 months, and 1 month), writes its score once: hit (the stock's total return beat the Nifty 50 TRI's), excess return over the TRI, and Brier against the base rate for the window the chance was told for. Exactly one score per call and window, none twice on a rerun. Scores are records kept in the calls history (`call_scores`, ADR 0024), never wiped when derived data is rebuilt. The TRI is `data/nifty50_tri.csv`, carried past its last day from `index_levels`.
+_Avoid_: backtest, scoring run
 
 **Job**:
 One unit of work with a kind, payload, who asked, status (queued, running, done, failed), progress lines and a result summary. Every button and scheduled task is a Job; the page shows its progress. Replaces the v1 Request queue.
@@ -365,7 +369,7 @@ A stock linked to another by the same industry, by prices that move together, or
 _Avoid_: peer, comp
 
 **Scorecard**:
-The dated results of every call and prediction against what happened; the only basis for changing weights or letting the LLM move rank (ADR 0015, 0016).
+The reader of the calls history that gives every past call, newest first, with the scores the **Live scorer** has written for it (one per window that has ended). The dated results of every call and prediction against what happened; the only basis for changing weights or letting the LLM move rank (ADR 0015, 0016).
 _Avoid_: backtest, leaderboard
 
 ## Funds

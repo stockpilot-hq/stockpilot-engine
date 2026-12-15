@@ -13,6 +13,7 @@
   "rank": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
   "model_read": { "group": "morning", "privacy": "public", "environment": "models" },
   "stock_list": { "group": "morning", "privacy": "public", "environment": "none", "kind": "derived" },
+  "live_scorer": { "group": "morning", "privacy": "public", "environment": "none" },
   "corporate_actions": { "group": "weekly", "privacy": "public", "environment": "none" },
   "shareholding": { "group": "weekly", "privacy": "public", "environment": "none" },
   "results": { "group": "results", "privacy": "private", "environment": "none" },

@@ -9,6 +9,7 @@ import { PayloadEnvelope } from "./envelope";
 import { IdeasPayload } from "./ideas";
 import { MarksScreen, SearchScreen, TodayScreen, WatchlistScreen } from "./list-screens";
 import { MarketNews, MarketPayload, NewsStory } from "./market";
+import { RecordPayload } from "./record";
 import {
   StockCall,
   StockChart,
@@ -48,6 +49,7 @@ export const SCREENS = {
   market: MarketPayload,
   marks: MarksScreen,
   search: SearchScreen,
+  record: RecordPayload,
   [BUNDLE_SCREEN]: EveryStockBundle,
 } as const satisfies Record<string, z.ZodType>;
 export type ScreenName = keyof typeof SCREENS;

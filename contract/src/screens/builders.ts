@@ -5,6 +5,7 @@ import type { EventRow } from "./events";
 import type { IdeaCandidate, IdeasPayload, IdeasRanking } from "./ideas";
 import type { MarksScreen, TodayScreen, WatchlistScreen } from "./list-screens";
 import type { MarketNews, MarketPayload, NewsStory, StoryStock } from "./market";
+import type { RecordPayload, RecordScores } from "./record";
 import type { StockList, StockListRow } from "./stock-list";
 
 const isinOf = (symbol: string) => `INE000${symbol}000`;
@@ -139,3 +140,7 @@ export const marketScreen = (sections: MarketPayload["body"]["sections"]): Marke
 /** The Ideas screen; null is a run that built no ranking. */
 export const ideasScreen = (ranking: IdeasRanking | null): IdeasPayload =>
   envelope("ideas", ranking?.as_of ?? "2026-12-03", "i", ranking ? { ranking } : {});
+
+/** The record screen; null is a run with no scores section. */
+export const recordScreen = (scores: RecordScores | null): RecordPayload =>
+  envelope("record", scores?.as_of ?? "2026-12-03", "r", scores ? { scores } : {});

@@ -3,7 +3,15 @@ import { z } from "zod";
 import { IsoDate } from "../core/time";
 
 /** The payload keys. A later ticket adds its screen's key here and a section schema below. */
-export const PAYLOAD_KEYS = ["market", "events", "ideas", "today", "watchlist", "search"] as const;
+export const PAYLOAD_KEYS = [
+  "market",
+  "events",
+  "ideas",
+  "today",
+  "watchlist",
+  "search",
+  "record",
+] as const;
 const PayloadKey = z.enum(PAYLOAD_KEYS);
 
 export const PayloadEnvelope = z.object({

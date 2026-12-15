@@ -4,6 +4,7 @@ import { SearchRows } from "../search/search";
 import { EventsSection } from "./events";
 import { IdeasRanking } from "./ideas";
 import { MarketFlows, MarketIndices, MarketMovers, MarketNews, MarketSector } from "./market";
+import { RecordScores } from "./record";
 import { StockList } from "./stock-list";
 import {
   StockCall,
@@ -36,6 +37,7 @@ export const PAYLOAD_SECTIONS = {
   "today.news": MarketNews,
   "watchlist.stocks": StockList,
   "search.rows": SearchRows,
+  "record.scores": RecordScores,
   "stock.head": StockHead,
   "stock.chart": StockChart,
   "stock.call": StockCall,
