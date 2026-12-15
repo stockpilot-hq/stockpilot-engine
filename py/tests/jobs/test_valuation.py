@@ -157,7 +157,8 @@ def model():
         fund += [{"isin": f"I{i}", "symbol": sym, "field": "pe", "number": pe, "text": None, "as_of": date.fromisoformat(AS_OF), "stale": 0},
                  {"isin": f"I{i}", "symbol": sym, "field": "sector", "number": None, "text": sector, "as_of": date.fromisoformat(AS_OF), "stale": 0}]
     prices = [price("I0", "ALPHA", c[0], c[1]) for c in closes] + [price("I0", "ALPHA", last, 300.0)]
-    return Tables(fundamentals=fund, master=[{"isin": f"I{i}", "kind": "stock"} for i in range(7)], prices_raw=prices,
+    kept = [{"isin": "I0", "symbol": "ALPHA", "field": "eps", "number": 1.0, "text": None, "as_of": date.fromisoformat(AS_OF), "stale": 0, "known_from": date.fromisoformat(AS_OF)}]
+    return Tables(fundamentals=kept, price_figures=fund, master=[{"isin": f"I{i}", "kind": "stock"} for i in range(7)], prices_raw=prices,
                   results=[{"isin": "I0", "period_end": q["period_end"], "basis": q["basis"], "eps": q["eps"], "filed_on": q["period_end"] + timedelta(days=40)} for q in quarters],
                   corporate_actions=[{"isin": "I0", "symbol": "ALPHA", "ex_date": date(2001, 1, 1), "kind": "split", "amount": None, "share_factor": 2.0}])
 
