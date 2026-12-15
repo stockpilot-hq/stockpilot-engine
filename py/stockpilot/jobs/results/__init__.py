@@ -25,7 +25,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
-from stockpilot.sources.nse_policy import NSE_POLICY
+from stockpilot.sources import nse_api
 from stockpilot.platform.stock_panel import stocks_by_isin
 from stockpilot.platform.price_reader import one_per_day
 from stockpilot.platform.aliases import alias_table, isin_on
@@ -44,7 +44,7 @@ X1_LAST_DAY = "2024-12-31"  # the old index stops at the December 2024 quarter; 
 LOOKBACK_DAYS = 730  # the integrated-filing index is asked for at least this far back from the run's end
 MAX_PAGES = 10
 SYMBOL_BATCH = 50  # stocks per batch (platform `symbol_batch`): the first full run is hours of paced requests (two index calls a stock, about 100,000 XBRL files), so each batch is published and the next run continues from the cursor
-XBRL_POLICY = Policy(min_interval=0.1, retries=3, backoff=2.0, breaker=5, headers=NSE_POLICY.headers,
+XBRL_POLICY = Policy(min_interval=0.1, retries=3, backoff=2.0, breaker=5, headers=nse_api.POLICY.headers,
                      reject=lambda r: "not an XBRL file" if b"<" not in r.body[:200] else None)  # NSE: at most about 10 requests a second per runner
 
 
@@ -142,9 +142,9 @@ def xbrl_urls(fetched, window: Window, symbols):
             yield Item(f["xbrl"], f["period_end"])
 
 
-SOURCES = [Source("x1", urls=x1_urls, policy=NSE_POLICY, private=True, first_day=FIRST_DAY, last_day=X1_LAST_DAY, held=True),
-           Source("if", symbol_urls=if_urls, policy=NSE_POLICY, private=True, first_day=FIRST_DAY),
-           Source("if_pages", follow=if_page_urls, policy=NSE_POLICY, private=True),
+SOURCES = [Source("x1", urls=x1_urls, policy=nse_api.POLICY, private=True, first_day=FIRST_DAY, last_day=X1_LAST_DAY, held=True),
+           Source("if", symbol_urls=if_urls, policy=nse_api.POLICY, private=True, first_day=FIRST_DAY),
+           Source("if_pages", follow=if_page_urls, policy=nse_api.POLICY, private=True),
            Source("xbrl", follow=xbrl_urls, policy=XBRL_POLICY, scoped=True)]
 
 COLUMNS = {"isin": "string", "symbol": "string", "period_end": "date", "basis": "string", "filed_on": "date", "source": "string", "version": "string",

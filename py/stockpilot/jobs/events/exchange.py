@@ -4,20 +4,14 @@
 Every filing is kept raw; `ALLOWED_SUBJECTS` decides which become reports (results outcome, board meeting outcome, orders,
 management change, analyst meet, dividend, buy-back), and the subject's kind is the report's `filing_kind`. Credit ratings are not events (v3.4).
 A BSE row names its company by scrip code only; the master list maps it to the ISIN, and a scrip it does not know is counted, not guessed."""
-import json
 import re
-from datetime import date, datetime, timedelta, timezone
 from html import unescape
 
 from stockpilot.events.merge import key_of
-from stockpilot.platform.job import Item, Source, Window
-from stockpilot.sources import bse
-from stockpilot.sources.nse_policy import NSE_POLICY
+from stockpilot.platform.job import Source
+from stockpilot.sources import bse, nse_api
 from stockpilot.sources.outcome import Absent, rows_or_fail
 
-NSE_API = "https://www.nseindia.in/api/corporate-announcements?index=equities&from_date={d}&to_date={d}"
-IST = timezone(timedelta(hours=5, minutes=30))
-NSE_DAYS = 28
 SUMMARY_CHARS = 280
 # The subjects kept as events: the first pattern that matches a filing's subject (NSE `desc`, or the last part of a BSE title) names its kind.
 ALLOWED_SUBJECTS: tuple[tuple[str, re.Pattern], ...] = tuple((kind, re.compile(p, re.IGNORECASE)) for kind, p in (
@@ -35,14 +29,8 @@ def kind_of(subject: str) -> str | None:
     return next((k for k, p in ALLOWED_SUBJECTS if p.search(subject or "")), None)
 
 
-def nse_urls(window: Window):
-    """One file per day, paced at 1.1 s: only the window's last NSE_DAYS days, as the section shows 3 and an older filing is not worth the wait."""
-    for day in window.days()[-NSE_DAYS:]:
-        yield Item(NSE_API.format(d=date.fromisoformat(day).strftime("%d-%m-%Y")), day)
-
-
 # The BSE feed holds only recent days: one fetch a run, kept raw under the run's day.
-SOURCES = [Source("x9", nse_urls, NSE_POLICY, fills_today=True), Source("b2", bse.feed_items, bse.FEED_POLICY)]
+SOURCES = [Source("x9", nse_api.announcement_items, nse_api.POLICY, fills_today=nse_api.FILLS_TODAY), Source("b2", bse.feed_items, bse.FEED_POLICY)]
 
 def _text(s: str | None) -> str:
     s = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
@@ -57,13 +45,12 @@ def _report(source: str, key: str, isin: str, kind: str, headline: str, summary:
 def _nse(files):
     seen, out = 0, []
     for f in files:
-        for x in json.loads(f.body):
+        for x in rows_or_fail("NSE announcements", nse_api.announcement_rows(f.body)):
             seen += 1
-            kind = kind_of(x.get("desc"))
-            if not kind or not x.get("sm_isin"):
+            kind = kind_of(x["subject"])
+            if not kind or not x["isin"]:
                 continue
-            at = datetime.strptime(x["an_dt"], "%d-%b-%Y %H:%M:%S").replace(tzinfo=IST).isoformat()
-            out.append(_report("nse", str(x["seq_id"]), x["sm_isin"], kind, f"{x['sm_name'].strip()}: {x['desc'].strip()}", _text(x.get("attchmntText")), x.get("attchmntFile") or "", at))
+            out.append(_report("nse", x["seq_id"], x["isin"], kind, f"{x['name']}: {x['subject']}", _text(x["text"]), x["link"], x["at"].isoformat()))
     return out, seen
 
 

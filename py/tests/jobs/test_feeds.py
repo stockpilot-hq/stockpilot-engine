@@ -11,6 +11,7 @@ from fake_github import FakeGithub
 from stockpilot.jobs import feeds
 from stockpilot.platform.client import Request, Response
 from stockpilot.platform.releases import DirReleases, GithubReleases
+from stockpilot.sources.nse_api import NseApi
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures/feeds/fiidii.json"
 RECORDED = json.loads(FIXTURE.read_text())
@@ -18,12 +19,13 @@ ASSET = "flows-2026-11-27.json.zst"
 
 
 def answer(value):
-    def fetch_json(path):
-        assert path == "/api/fiidiiTradeReact"
-        if isinstance(value, Exception):
-            raise value
-        return value
-    return fetch_json
+    """The NSE adapter over a wire that answers `value` (an exception is a dead connection)."""
+    def wire(req: Request) -> Response:
+        assert req.url == "https://www.nseindia.in/api/fiidiiTradeReact"
+        if isinstance(value, Exception):  # the real transport answers a dead connection as a 599
+            return Response(599, str(value).encode())
+        return Response(200, json.dumps(value).encode())
+    return NseApi.over(wire, sleep=lambda s: None)
 
 
 def saved(store):
@@ -64,8 +66,8 @@ def test_an_error_or_empty_feed_is_reported_and_does_not_fail(tmp_path, reply):
 
 def test_a_feed_the_source_refuses_after_every_retry_is_reported_and_does_not_fail(tmp_path):
     store = DirReleases(tmp_path)
-    fetch = feeds.fetch_json_over(lambda req: Response(403, b"<html>denied</html>"), sleep=lambda s: None)
-    assert "no flows saved" in feeds.save(fetch, store)
+    api = NseApi.over(lambda req: Response(403, b"<html>denied</html>"), sleep=lambda s: None)
+    assert "no flows saved" in feeds.save(api, store)
     assert saved(store) == []
 
 
@@ -80,8 +82,8 @@ def test_the_feed_is_asked_through_the_outbound_call_with_the_browser_identity_a
         return replies.pop(0)
 
     store = DirReleases(tmp_path)
-    assert ASSET in feeds.save(feeds.fetch_json_over(wire, sleep=lambda s: None), store)
-    assert [r.url for r in seen] == [feeds.HOST + feeds.PATH] * 2 and seen[0].headers["User-Agent"] == BROWSER_AGENT
+    assert ASSET in feeds.save(NseApi.over(wire, sleep=lambda s: None), store)
+    assert [r.url for r in seen] == ["https://www.nseindia.in/api/fiidiiTradeReact"] * 2 and seen[0].headers["User-Agent"] == BROWSER_AGENT
 
 
 def test_a_replayed_run_reads_the_recorded_feed_and_reaches_no_network(monkeypatch):

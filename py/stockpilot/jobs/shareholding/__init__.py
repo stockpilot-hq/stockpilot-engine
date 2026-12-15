@@ -12,7 +12,7 @@ A Job on the platform (ADR 0018), in the weekly group (filings arrive in the qua
 import json
 from datetime import date, datetime, timedelta
 
-from stockpilot.sources.nse_policy import NSE_POLICY
+from stockpilot.sources import nse_api
 from stockpilot.platform.aliases import alias_table, with_isin
 from stockpilot.platform.job import Extra, Item, Output, Section, Source, Window
 
@@ -35,7 +35,7 @@ def urls(window: Window):
         yield Item(f"{HOST}?index=equities&from_date={_dmy(to - timedelta(days=364))}&to_date={_dmy(to)}", window.end)
 
 
-SOURCES = [Source("x2", urls, NSE_POLICY, private=True)]
+SOURCES = [Source("x2", urls, nse_api.POLICY, private=True)]
 COLUMNS = {"isin": "string", "symbol": "string", "period_end": "date", "promoter_pct": "float64", "public_pct": "float64", "filed_on": "date",
            "known_from": "date"}
 

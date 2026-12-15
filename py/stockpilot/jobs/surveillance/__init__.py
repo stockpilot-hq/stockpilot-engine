@@ -7,15 +7,14 @@ and GSM's flat list read alike; a stock on both ASM terms is one row (the later 
 names a stock fails: the lists are never empty, so an empty answer means the shape changed.
 A Job on the platform (ADR 0018): it declares SOURCES, transform, OUTPUT and READS."""
 import json
-from dataclasses import replace
 
-from stockpilot.sources.nse_policy import NSE_POLICY
 from stockpilot.platform.aliases import alias_table, with_isin
 from stockpilot.platform.job import Extra, Item, Output, Source
+from stockpilot.sources import nse_api
 
 ASM_URL = "https://www.nseindia.in/api/reportASM"
 GSM_URL = "https://www.nseindia.in/api/reportGSM"
-POLICY = replace(NSE_POLICY, halt=(429,))
+POLICY = nse_api.HALT_POLICY
 STAGE_FIELDS = ("asmSurvIndicator", "gsmStage", "survIndicator", "stage")  # what the lists call the stage, ASM then GSM
 AFTER: tuple[str, ...] = ()  # the rank reads whatever list is newest; a failed fetch here must not stop it (it leaves yesterday's list)
 READS = ("master",)
