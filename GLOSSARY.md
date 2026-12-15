@@ -237,6 +237,10 @@ _Avoid_: pane query, fetch hook
 The one in-process module (`py/stockpilot/platform/price_reader.py`) that works out a stock's price on a day from the `prices_raw` **Model table**, with two answers: daily bars over a window, and the latest close with the previous close. Its rules: the best series wins, one row per stock per day; an empty exchange previous close is the previous trading day's close; it sizes its own read window. SME and BSE-only stocks are priced like any other.
 _Avoid_: price helper, quote service
 
+**Real local history**:
+The `model` and `history-prices` releases copied into one folder outside git (`python -m stockpilot.platform.real_history`), read as a local release folder by the model store port. Prices before 2013 come from `history-prices` joined to ISINs and written beside `prices_raw`; with `data/nifty50_tri.csv` it is all the real data the Replay and the factor families read, through the stock panel and the **Price reader**. It reports what it holds and every gap (years, exchanges, the index span, dated master coverage) and never fills one; a missing folder stops past-data work. The made-up local database is never read by it.
+_Avoid_: local seed, history cache
+
 **Stock panel**:
 The one in-process module (`py/stockpilot/platform/stock_panel/__init__.py`) over the **Model tables** that every Job and the content check ask about stocks, built on the **Price reader**. It owns split and bonus adjustment from the corporate actions table (ADR 0024), one row per stock per day, the liquidity floor, the stock lookups by ISIN and by symbol, and every stock's adjusted close as one days-by-stocks matrix beside the Nifty 50. Matching a **Stock ref** stays with `StockIndex`. No Job imports another Job for any of these, so a rule such as the rank runs on a small panel built in memory.
 _Avoid_: stock library, price helper
