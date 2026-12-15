@@ -21,9 +21,8 @@ Done: #594 v4.2.1 Clean base (closed 15 Dec 2026, deploy check passed).
 
 ## Pending owner actions (from #594)
 
-- Point the Apps Script at `/api/email/reader` (#620).
-- Run `python -m stockpilot.platform --write-manifests` against production (#624).
-- Decisions listed in the #594 closure comment: archived days dropped, privacy gate blind to zip recordings.
+- Point the Apps Script at `/api/email/reader` (#620). Until then the reader's email fetch gets a 404.
+- Decision still open: archived days were dropped (nothing ever wrote the table; production was not checked).
 
 ## Notes
 
