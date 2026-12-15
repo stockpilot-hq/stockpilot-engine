@@ -39,8 +39,9 @@ export function narrowScreen<N extends OwnerScreenName>(
 ): Narrowed[N] {
   const lens = ownerLens(owner);
   const tracked = (s: { symbol: string; isin: string | null }) =>
-    lens.isWatched(s) || lens.heldQuantity(s) !== null;
-  const mine = (s: { symbol: string; isin: string | null }) => tracked(s) || lens.isHidden(s);
+    !lens.isNever(s) && (lens.isWatched(s) || lens.heldQuantity(s) !== null);
+  const mine = (s: { symbol: string; isin: string | null }) =>
+    tracked(s) || (!lens.isNever(s) && lens.isHidden(s));
   const sections: Record<string, unknown> = { ...screen.body.sections };
   if (name === "marks") {
     // What changed counts the stocks the owner tracks (held or watched); a hidden stock's marks are not theirs to be told.

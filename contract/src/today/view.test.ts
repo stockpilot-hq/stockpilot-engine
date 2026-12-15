@@ -169,6 +169,15 @@ describe("Today's calls from the screen and the owner's data", () => {
     ]);
   });
 
+  it("leaves out a stock the owner chose Never show for, even one watched or held", () => {
+    const never = [
+      { symbol: "AAA", isin: "INE000A00001", created_at: "2026-11-01T10:00:00+05:30" },
+    ];
+    const t = todayCalls(list, mine({ never_show: never }));
+    expect([...t.calls, ...t.keeps, ...t.closest].map((c) => c.symbol)).not.toContain("AAA");
+    expect(t.calls.map((c) => c.symbol)).toEqual(["BBB", "CCC"]);
+  });
+
   it("carries Keep and Closest to a buy beside the calls, with the stock's own price and name", () => {
     const l = [
       ...list,

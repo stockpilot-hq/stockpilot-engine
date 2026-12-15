@@ -48,18 +48,23 @@ export function ownerLens(owner: OwnerData) {
   );
   const held = stockIndex(owner.held);
   const hidden = stockIndex(owner.not_now);
+  const never = stockIndex(owner.never_show);
   return {
     isWatched: (s: StockRef) => watched.find(s) !== undefined,
     /** The shares held (summed over accounts), or null when none are held. */
     heldQuantity: (s: StockRef): number | null => held.find(s)?.quantity ?? null,
     isHidden: (s: StockRef) => hidden.find(s) !== undefined,
+    /** "Never show": the stock stays off every list and every call. */
+    isNever: (s: StockRef) => never.find(s) !== undefined,
   };
 }
 
 /** The stocks of the list the owner holds or watches. */
 export function picked(list: readonly StockListRow[], owner: OwnerData): StockListRow[] {
   const lens = ownerLens(owner);
-  return list.filter((s) => lens.isWatched(s) || lens.heldQuantity(s) !== null);
+  return list.filter(
+    (s) => !lens.isNever(s) && (lens.isWatched(s) || lens.heldQuantity(s) !== null),
+  );
 }
 
 /** Today's calls for the stocks the owner holds or watches: Sell and Trim for what is held, Buy for what has a Buy call and money left.

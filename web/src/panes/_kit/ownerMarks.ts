@@ -48,12 +48,11 @@ export function useOwnerMarks() {
   const view = useMemo(() => {
     if (!data) return null;
     const lens = ownerLens(data);
-    const never = stockIndex(data.never_show);
     const funds = new Set(data.watch.filter((w) => w.kind === "fund").map((w) => w.id));
     return {
       starred: (ref: StockRef) => lens.isWatched(ref) || funds.has(ref.symbol),
       snoozed: (ref: StockRef) => lens.isHidden(ref),
-      never: (ref: StockRef) => never.find(ref) !== undefined,
+      never: lens.isNever,
       back: new Set(data.back_from_snooze),
     };
   }, [data]);
