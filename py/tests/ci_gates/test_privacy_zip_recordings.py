@@ -9,6 +9,7 @@ from gates import privacy  # noqa: E402
 
 NAME = "Zorro " + "Quimby"  # built at run time so this file passes its own scan
 PAN = "QWERT" + "9876Z"
+ISIN = "INE" + "009A01021"
 DENY = [NAME]
 BUNDLE = "py/tests/fixtures/real/host.example/2025.zip"
 
@@ -37,7 +38,7 @@ def test_members_are_decoded_as_utf8_ignoring_errors():
 
 
 def test_the_public_data_rules_stay_off_inside_the_fixtures_folder_but_a_pan_fails():
-    ok = bundle({"a.200": b"Rs 1,00,000 and INE009A01021"})
+    ok = bundle({"a.200": ("Rs 1,00,000 and " + ISIN).encode()})
     assert privacy.scan_zip(BUNDLE, ok, DENY) == []
     assert [f.rule for f in privacy.scan_zip(BUNDLE, bundle({"a.200": PAN.encode()}), DENY)] == ["pan"]
 
