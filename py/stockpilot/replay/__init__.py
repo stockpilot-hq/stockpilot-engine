@@ -227,7 +227,7 @@ def _mean(v: list[float]) -> float | None:
     return float(np.mean(v)) if v else None
 
 
-def _excess(tape: Tape, cols: np.ndarray, fill: np.ndarray, horizon: int) -> np.ndarray:
+def excess_of(tape: Tape, cols: np.ndarray, fill: np.ndarray, horizon: int) -> np.ndarray:
     """Each stock's total return minus the TRI's over `horizon` days from its fill; NaN where it was not filled."""
     out = np.full(len(cols), np.nan)
     ok = fill >= 0
@@ -236,9 +236,10 @@ def _excess(tape: Tape, cols: np.ndarray, fill: np.ndarray, horizon: int) -> np.
     return out
 
 
-def replay(inputs: Inputs, config: Config, first_year: int = 2010, top: int = TOP, step: int = STEP, floor: float = LIQUIDITY_FLOOR, last_year: int | None = None) -> Measure:
-    """The measure of `config` over the test years from `first_year` (to `last_year`, else the newest with a complete window)."""
-    tape = Tape.build(inputs)
+def replay(inputs: Inputs, config: Config, first_year: int = 2010, top: int = TOP, step: int = STEP, floor: float = LIQUIDITY_FLOOR, last_year: int | None = None, tape: Tape | None = None) -> Measure:
+    """The measure of `config` over the test years from `first_year` (to `last_year`, else the newest with a complete window). `tape` is the inputs'
+    own, built once, when several configurations are measured over the same history."""
+    tape = tape or Tape.build(inputs)
     acc: dict[int, dict] = defaultdict(lambda: {"days": 0, "ex63": [], "ex21": [], "hit63": [], "hit21": [], "ic": [], "unc": [], "turn": [], "bins": [[] for _ in range(BINS)]})
     previous: set[int] | None = None
     for w in windows(tape.dates, first_year):
@@ -254,7 +255,7 @@ def replay(inputs: Inputs, config: Config, first_year: int = 2010, top: int = TO
             if len(universe) < top:
                 continue
             fill = tape.fill_day(universe, t)
-            ex = {h: _excess(tape, universe, fill, h) for h in (MAIN, SHOWN)}
+            ex = {h: excess_of(tape, universe, fill, h) for h in (MAIN, SHOWN)}
             order = np.lexsort((np.array(tape.isins, dtype=object)[universe], -score[universe]))  # best first, a tie to the earlier ISIN
             best = order[:top]
             a = acc[w.year]

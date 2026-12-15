@@ -245,6 +245,10 @@ _Avoid_: pane query, fetch hook
 The one in-process module (`py/stockpilot/platform/price_reader.py`) that works out a stock's price on a day from the `prices_raw` **Model table**, with two answers: daily bars over a window, and the latest close with the previous close. Its rules: the best series wins, one row per stock per day; an empty exchange previous close is the previous trading day's close; it sizes its own read window. SME and BSE-only stocks are priced like any other.
 _Avoid_: price helper, quote service
 
+**Forecast**:
+The one code-driven score for every stock that clears the liquidity floor (`py/stockpilot/forecast/__init__.py`): the universe on a date and the model tables in (through the **Stock panel**), one row per stock out with its score, verdict, chance, each **Factor family**'s contribution and the facts behind them. Its chance is the score's percentile through a ten-bin calibration fitted only on out-of-sample predictions, and that reliability table is published; the verdict word keeps today's lines on the chance. A stock below the floor has no score, chance or view ("Too thinly traded to forecast"). It runs in shadow beside the rank and `stock_call` until its **Replay** is at least as good as theirs on the main measure.
+_Avoid_: prediction, model call
+
 **Replay**:
 The one past-data test (`py/stockpilot/replay/__init__.py`): a forecast configuration and a date range in, the measure out, over **Real local history**. Each day's universe is built from that day's prices, so a stock that later delists stays in it and is booked to its last price; returns are total return on both sides (dividends added back, the index side the Nifty 50 TRI); a stock locked at its circuit limit (high = low = close, a move of 1.9% or more) takes no fill that day; a read of a revisable table sees only what was filed by the day. Windows are expanding walk-forward by year with a 63-day purge and a 5-day embargo before each test year. The measure, by year: the top 25's mean excess return over the TRI at 63 trading days (main) and 21 (shown), hit share, rank IC, ten reliability bins, turnover, and the share of stocks with no known sector (Unclassified, taken against the whole market).
 _Avoid_: backtest, simulation
@@ -324,9 +328,9 @@ _Avoid_: segment, platform, exchange (the exchange a price came from is its own 
 The merge rule of the prices Job (ADR 0024): NSE's row wins for a stock and day both exchanges priced, and BSE's row stays only when NSE has none for that day (the same ISIN, or the stock's NSE symbol, which survives a face-value split's new ISIN). Every price row carries its `exchange`. A BSE-only stock is priced from BSE alone.
 _Avoid_: fallback price, second source
 
-**Family**:
-One of nine groups of related methods (for example momentum or quality). Families vote equally in the rank (ADR 0016).
-_Avoid_: factor group, bucket
+**Factor family**:
+A group of related methods that turns stocks and a date into a score per stock, plus the facts behind it, reading only what was known on that date. Each score is a percentile inside the stock's own sector; the **Forecast** is their equal-weighted mean over the families that count. A family counts only after its past-data test passed (the **Replay**); an untested or failing one goes to the **Shadow rank** with its scores kept. Today's six (momentum, low volatility, near high, sector leader, sector tide, market mood) are in `py/stockpilot/jobs/rank/families.py`.
+_Avoid_: family, factor group, bucket
 
 **Shadow rank**:
 A rank from methods that lack evidence grade. Run and scored, never counted in the real rank (ADR 0016).

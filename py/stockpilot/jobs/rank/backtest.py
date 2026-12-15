@@ -38,7 +38,7 @@ def counted(r: Result) -> bool:
     return r.grade in ("A", "B") and r.status != "failed"
 
 
-def _fifths(score: np.ndarray, fwd: np.ndarray) -> float:
+def fifths(score: np.ndarray, fwd: np.ndarray) -> float:
     order = np.argsort(score, kind="stable")
     k = max(len(order) // 5, 1)
     return float(fwd[order[-k:]].mean() - fwd[order[:k]].mean())
@@ -61,11 +61,11 @@ def past_test(ctx: Context, families: Sequence[Family], sector: list[str] | None
             if ok.sum() < MIN_STOCKS or np.ptp(score[ok]) == 0:
                 continue
             ic[i].append(float(np.corrcoef(method.rank01(score[ok]), method.rank01(fwd[ok]))[0, 1]))
-            spread[i].append(_fifths(score[ok], fwd[ok]))
-    return [_result(f, ic[i], spread[i]) for i, f in enumerate(families)]
+            spread[i].append(fifths(score[ok], fwd[ok]))
+    return [result_of(f, ic[i], spread[i]) for i, f in enumerate(families)]
 
 
-def _result(f: Family, ic: list[float], spread: list[float]) -> Result:
+def result_of(f: Family, ic: list[float], spread: list[float]) -> Result:
     if len(ic) < MIN_MONTHS:
         return Result(f.name, f.grade, "untested", len(ic), None, None, None)
     mean, hit, wide = float(np.mean(ic)), float(np.mean(np.array(ic) > 0)), float(np.mean(spread))
