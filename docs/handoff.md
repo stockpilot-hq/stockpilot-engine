@@ -12,7 +12,8 @@ Done: #594 v4.2.1 Clean base. Superseded on 15 Dec: #613, #564, #566, #565 (thei
 
 1. Do the spec's **Before the first ticket** steps. Its 19 tickets (#643–#661) are cut, with native blocking edges.
 2. Run `/implement-spec #640`, one implementer subagent at a time; merge to `main` at each phase boundary the spec names.
-3. When the deploy check passes after the last merge, close the spec and overwrite this section.
+3. Source health (#658) is on the integration branch: Admin's Sources section (#659) reads `sources` in the `/api/admin` answer (`AdminSource` in `contract/src/admin/admin.ts`).
+4. When the deploy check passes after the last merge, close the spec and overwrite this section.
 
 ### #641 v4.4 Web and forecast (account 2)
 

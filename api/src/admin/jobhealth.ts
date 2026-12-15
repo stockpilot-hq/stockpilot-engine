@@ -18,17 +18,17 @@ export type Colour = "green" | "amber" | "red" | "unknown";
 /** The longest detail a Job may report: a private-list Job names every item it missed here (the Python client cuts to the same). */
 export const DETAIL_MAX = 2000;
 
-/** What a Job reports when it ends: it ran, a door refused it, or it broke. */
+/** What a Job reports when it ends: it ran, a door refused it (`refused`), it covered too little of its asks (`partial`), or it broke. Both of the middle two are amber. */
 export const JobOutcome = z.object({
   job: z.string().regex(/^[a-z0-9_.-]{1,40}$/),
-  outcome: z.enum(["ok", "refused", "error"]),
+  outcome: z.enum(["ok", "refused", "partial", "error"]),
   rows: z.number().int().min(0).default(0),
   detail: z.string().max(DETAIL_MAX).optional(),
 });
 export type JobOutcome = z.infer<typeof JobOutcome>;
 
 export const statusOf = (o: JobOutcome["outcome"]): JobHealth["status"] =>
-  o === "ok" ? "ok" : o === "refused" ? "skipped" : "red";
+  o === "ok" ? "ok" : o === "refused" || o === "partial" ? "skipped" : "red";
 export const colourOf = (h: JobHealth | null): Colour =>
   !h ? "unknown" : h.status === "ok" ? "green" : h.status === "skipped" ? "amber" : "red";
 

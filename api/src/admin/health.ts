@@ -1,9 +1,17 @@
-import { type Colour, type HealthPart, Heartbeat, istText, PARTS } from "@stockpilot/contract";
+import {
+  type Colour,
+  type HealthPart,
+  Heartbeat,
+  istText,
+  PARTS,
+  SourceRows,
+} from "@stockpilot/contract";
 import { Hono } from "hono";
 import { githubFromEnv } from "../../../adapters/src/github";
 import { heartbeats } from "../../drizzle/core";
 import { type Ctx, rawBody } from "../app";
 import { JobOutcome, recordJobResult } from "./jobhealth";
+import { recordSources } from "./sourcehealth";
 
 const RANK: Record<Colour, number> = { green: 0, amber: 1, red: 2 };
 
@@ -90,6 +98,20 @@ export function healthRoutes(ctx: Ctx) {
     const github = githubFromEnv(ctx.env as Record<string, string | undefined>);
     const r = await recordJobResult(ctx, req.data, github);
     return c.json(r);
+  });
+
+  // A run's outcomes by source (ADR 0030): one database row per source, sent once with the Job summaries. No KV write.
+  app.post("/api/health/sources", ctx.guard.ingest, async (c) => {
+    let json: unknown = null;
+    try {
+      json = JSON.parse(rawBody(c) || "null");
+    } catch {
+      // falls to the 400 below
+    }
+    const req = SourceRows.safeParse(json);
+    if (!req.success) return c.json({ error: "bad body" }, 400);
+    await recordSources(ctx, req.data.rows);
+    return c.json({ ok: true, sources: req.data.rows.length });
   });
 
   app.get("/api/health", ctx.guard.secret, async (c) => {

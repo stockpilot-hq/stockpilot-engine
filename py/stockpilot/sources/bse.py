@@ -46,7 +46,7 @@ def _stub(res) -> str | None:
     return "no BSE file that day (an HTML page)" if html_page(res) else None
 
 
-POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, absent=_stub)
+POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, absent=_stub, system="bse")
 FEED_POLICY = replace(POLICY, min_interval=1.0)
 
 

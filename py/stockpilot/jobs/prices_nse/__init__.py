@@ -115,3 +115,17 @@ OUTPUT = Output(table="prices_raw", key=("date", "isin", "series"), columns=COLU
 
 
 UNMAPPED = Output(table="prices_unmapped", key=("date", "isin", "symbol", "series"), columns=COLUMNS, by_year=True)  # the rows no ISIN could be found for (delisted names, kept); their isin is "" so the key stays by ISIN
+
+
+
+def stock_coverage(rows, tables) -> float | None:
+    """The share of the master list's listed NSE stocks with a price on the newest day of this run's rows (None when the run priced no day: a holiday or a weekend)."""
+    listed = {m["nse_symbol"] for m in tables["master"] if m["kind"] == "stock" and m["nse_symbol"] and m["delisted_on"] is None}
+    nse = [r for r in rows if r["exchange"] == "NSE"]
+    if not listed or not nse:
+        return None
+    day = max(r["date"] for r in nse)
+    return len(listed & {r["symbol"] for r in nse if r["date"] == day}) / len(listed)
+
+
+STOCK_COVERAGE = stock_coverage

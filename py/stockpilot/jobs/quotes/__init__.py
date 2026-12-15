@@ -54,6 +54,15 @@ def also(rows, raw, tables) -> Extra:
     return Extra(notes={"skipped": f"{len(listed) - len(rows)} of {len(listed)} quotes skipped" + (" (throttled)" if throttled else "")})
 
 
+def stock_coverage(rows, tables) -> float | None:
+    """The share of the listed stocks asked for that a quote came back for."""
+    listed = _listed(tables["master"])
+    return len(rows) / len(listed) if listed else None
+
+
+STOCK_COVERAGE = stock_coverage
+
+
 def overlays(model) -> dict[str, dict]:
     """The `prices` overlay: the newest day's quotes only, so a stock whose last trade is older keeps the screen's own close and its date.
     `at` is the time of the newest quote (Yahoo's quotes are already about 15 minutes behind it)."""

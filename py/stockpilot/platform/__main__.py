@@ -40,7 +40,7 @@ def finish(code: int) -> None:
 
 
 def _told(report) -> None:
-    print(f"{'ok  ' if report.ok else 'FAIL'} {report.name} in {report.seconds:.1f}s", file=sys.stderr, flush=True)
+    print(f"{ {'ok': 'ok  ', 'partial': 'PART', 'error': 'FAIL'}[report.status] } {report.name} in {report.seconds:.1f}s", file=sys.stderr, flush=True)
 
 
 def main(argv: list[str] | None = None, *, remote=None) -> int:

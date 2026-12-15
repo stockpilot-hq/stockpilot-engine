@@ -221,6 +221,12 @@ _Avoid_: connector, scraper, fetcher
 The three answers a **Source adapter** gives besides rows (`py/stockpilot/sources/outcome.py`). **Absent**: the source has nothing for the ask and that is normal (a holiday, a weekend, a day before the file existed, today before the evening). **Refused(reason)**: it would not answer after every retry (an HTTP error, an HTML page where a file belongs, a slow-down); another run may get it. **Changed(what)**: it answered in a shape the adapter does not know (a column renamed, a file no longer a zip); `what` names the difference, and the Job's run fails.
 _Avoid_: missing, failed, error
 
+**Source health**:
+One row per outside source per run (`py/stockpilot/platform/source_health.py`), kept in the health table with kind `source` (ADR 0030) and sent once a run with the Job summaries: no KV write. A row counts the run's asks as answered, **Absent**, **Refused** and **Changed** (with what changed), and carries the open issue number when there is one. Admin reads the last days of rows (`adminSources`): last good answer, today's coverage, refusals by day over 7 days, the last **Changed**. Red: **Changed** in the latest run, or no good answer for twice the source's interval (a trading day; 15 minutes in market hours for quotes and news; a run for the raw store). Amber: a Job that reads it ran below its **coverage threshold**, or refusals fell on 2 of the last 7 days.
+
+**Coverage threshold**:
+Declared per Job in the registry (`coverage` in `config/jobs.json`): the share of its asks a run must get answered, **Absent** counting as answered. A Job below it is partial (amber), never ok. Prices and quotes are also judged on the share of the market's stocks they cover (`STOCK_COVERAGE`). The content check separately fails a run whose screens say "No view yet" for every stock.
+
 **Fundamentals**:
 A stock's market value, earnings per share, price-to-earnings, price-to-book, margins, debt, 52-week range, trailing dividend, promoter share and sector, worked out from the filings, prices, corporate actions and shareholding the engine already holds, one row per stock and figure with its source and the day it stands for (the `fundamentals` table, results group). Derived data, rebuilt whole each run: a figure that cannot be worked out is absent, never kept stale. An ETF has its 52-week range and a `kind` row only.
 _Avoid_: financials, key stats

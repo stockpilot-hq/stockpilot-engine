@@ -64,7 +64,7 @@ def test_a_200_error_page_is_a_refusal_not_data(store):
 
 def test_a_missing_file_is_a_gap_with_a_reason(store):
     [rep] = go([feed_job()], store, FakeSource({"https://feed.test/a": [ok(b"x,1")]}))
-    assert rep.ok and rep.coverage == 0.5
+    assert rep.ok and rep.coverage == 1.0  # a 404 is Absent: nothing for that ask, which counts as answered
     assert [(g.what, "404" in g.reason) for g in rep.gaps] == [("https://feed.test/b", True)]
 
 
@@ -265,7 +265,7 @@ def test_each_job_tells_admin_how_it_ended_with_counts_only(store):
     by_job = {body["job"]: body for route, body in sent if route == "health/job"}
     assert by_job["good"] == {"job": "good", "outcome": "ok", "rows": 2}
     assert by_job["bad"]["outcome"] == "error" and by_job["bad"]["rows"] == 0 and by_job["bad"]["detail"]
-    assert len(sent) == 2
+    assert len(sent) == 3 and sum(1 for route, _ in sent if route == "health/sources") == 1  # one call a run for every source, beside one per Job
 
 
 def test_matrix_legs_fetch_their_share_then_merge_reroutes_what_was_refused(store):

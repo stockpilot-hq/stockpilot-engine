@@ -14,7 +14,7 @@ from stockpilot.sources.outcome import Absent, Changed, Refused, guarded, html_p
 
 SOURCE = "amfi"
 NAV_URL = "https://portal.amfiindia.com/spages/NAVAll.txt"
-POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=html_page)
+POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=html_page, system="amfi")
 FUND_ISIN = re.compile(r"INF[0-9A-Z]{9}")
 
 

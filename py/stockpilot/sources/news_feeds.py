@@ -54,7 +54,7 @@ def _not_a_feed(res) -> str | None:
 
 
 # One Source per feed in a Job: the raw layer keeps one file a day per source and year, so a feed is a source (365 files a year each).
-POLICY = Policy(min_interval=0.5, retries=2, backoff=2.0, breaker=5, headers={"User-Agent": BROWSER_AGENT}, reject=_not_a_feed)
+POLICY = Policy(min_interval=0.5, retries=2, backoff=2.0, breaker=5, headers={"User-Agent": BROWSER_AGENT}, reject=_not_a_feed, system="news_feeds")
 
 
 def _slug(prefix: str, topic: str) -> str:

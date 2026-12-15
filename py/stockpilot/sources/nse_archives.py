@@ -35,7 +35,7 @@ PUBLISHED_AFTER = time(19, 0)  # NSE puts a day's files out in the evening, IST:
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 
-POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=html_page)
+POLICY = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5, reject=html_page, system="nse_archives")
 
 
 # addresses

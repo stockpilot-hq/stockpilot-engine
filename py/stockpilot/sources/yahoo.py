@@ -29,7 +29,7 @@ CRUMB = "https://query1.finance.yahoo.com/v1/test/getcrumb"
 BROWSER = {"user-agent": BROWSER_AGENT}
 
 POLICY = Policy(min_interval=1.0, retries=3, backoff=5.0, breaker=5, halt=(429,), headers=BROWSER,
-                reject=lambda r: "HTML page instead of an answer" if r.body[:5].lower() in (b"<!doc", b"<html") else None)
+                reject=lambda r: "HTML page instead of an answer" if r.body[:5].lower() in (b"<!doc", b"<html") else None, system="yahoo")
 
 
 def signin(get) -> Session:

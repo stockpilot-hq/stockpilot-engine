@@ -40,7 +40,7 @@ def not_json(res) -> str | None:
     return "not JSON (a cookie or error page)" if res.body[:1] not in (b"[", b"{") else None
 
 
-POLICY = Policy(min_interval=1.1, retries=3, backoff=2.0, breaker=5, headers=BROWSER, reject=not_json)
+POLICY = Policy(min_interval=1.1, retries=3, backoff=2.0, breaker=5, headers=BROWSER, reject=not_json, system="nse_api")
 HALT_POLICY = replace(POLICY, halt=(429,))  # a sweep that gets a 429 stops and keeps what arrived
 
 ANNOUNCEMENTS = HOST + "/api/corporate-announcements?index=equities&from_date={d}&to_date={d}"
@@ -65,7 +65,7 @@ INTEGRATED_WINDOW_DAYS = 7  # one call (and its pages) a week of filings, so a r
 INTEGRATED_MAX_PAGES = 1000  # a sanity bound on a window's pages (20,000 rows), not a reach: a week of the whole market holds a few thousand rows
 HOLDING_YEARS = 3  # windows of a year each: 8 quarters plus the lateness of filings and revisions
 FILE_POLICY = Policy(min_interval=0.1, retries=3, backoff=2.0, breaker=5, headers=BROWSER,
-                     reject=lambda r: "not an XBRL file" if b"<" not in r.body[:200] else None)  # the filings' XBRL files: NSE allows about 10 requests a second per runner
+                     reject=lambda r: "not an XBRL file" if b"<" not in r.body[:200] else None, system="nse_api")  # the filings' XBRL files: NSE allows about 10 requests a second per runner
 
 
 # addresses

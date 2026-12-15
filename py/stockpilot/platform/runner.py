@@ -38,7 +38,9 @@ from .publish import (
 )
 from .raw_store import RawStore
 from .releases import raw_name, raw_tag
-from .report import Gap, JobReport, post_summaries, refusal_text
+from .report import Gap, JobReport, SourceTally, post_summaries, refusal_text
+from .source_health import system_of
+from stockpilot.sources.outcome import SourceFailed
 from .screens import publish, publish_overlays, publish_screens
 from .watermark import Watermarks
 
@@ -190,6 +192,13 @@ def _note_earliest(rep: JobReport, source: str, outcomes: list[_Outcome]) -> Non
         rep.earliest[source] = min(days)
 
 
+def _tally(rep: JobReport, job: Job, name: str, asked: int, outcomes: list[_Outcome]) -> None:
+    """What the source did for this pass: files that came, asks with nothing there (Absent) and asks it would not answer (Refused)."""
+    refused = sum(1 for o in outcomes if o.gap and o.refused)
+    got = sum(1 for o in outcomes if o.raw)
+    rep.tally(job.sources[name].policy.system or name, SourceTally(asked=asked, answered=got, absent=len(outcomes) - got - refused, refused=refused))
+
+
 RECENT_DAYS = 5  # a file missing this close to the run's end may simply not be out yet (NSE publishes a day's file in the evening)
 
 
@@ -242,6 +251,7 @@ def _fetch(job: Job, ctx, f: _Fetch, rep: JobReport, symbols: list[str], end: st
             rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day, o.refused) for o in mine if o.gap]
             planned += len(mine)
             got += sum(1 for o in mine if o.raw)
+            _tally(rep, job, name, len(mine), mine)
             _note_earliest(rep, name, mine)
             continue
         for leg in range(legs):
@@ -255,6 +265,7 @@ def _fetch(job: Job, ctx, f: _Fetch, rep: JobReport, symbols: list[str], end: st
         planned += len(items)
         kept = [o.raw for o in outcomes if o.raw]
         got += len(kept)
+        _tally(rep, job, name, len(items), outcomes)
         _note_earliest(rep, name, outcomes)
         rep.gaps += [Gap(o.item.url, o.gap, name, o.item.day, o.refused) for o in outcomes if o.gap]
         raw[name] = sorted(kept, key=lambda r: (r.day, r.url))
@@ -306,7 +317,7 @@ def _act(job: Job, ctx, rep: JobReport) -> JobReport:
 
 
 def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) -> JobReport:
-    rep = JobReport(job.name)
+    rep = JobReport(job.name, threshold=job.threshold)
     t0 = ctx["clock"]()
     gate = ctx["gate"]
     try:
@@ -351,7 +362,6 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                     advance[name] = min(day, advance.get(name, day))
             ctx["raw"].flush()  # the raw files are in the store before the watermark says they were fetched
             last = number == len(batches) - 1
-            rep.coverage = got / planned if planned else 1.0
             if ctx["leg"]:
                 return _finish(rep, t0)
             tables = Tables({t: read_table(ctx["store"], t) for t in job.reads}, ModelReader(ctx["store"]))
@@ -359,6 +369,8 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
             rows = job.transform(raw, tables) if (job.reads or job.arrow_reads) else job.transform(raw)
             rep.rows_read += len(rows)
             rep.info = getattr(rows, "info", None)
+            if job.stock_coverage and (share := job.stock_coverage(rows, tables)) is not None:
+                rep.coverage = min(rep.coverage, share)  # the stocks the rows cover, beside the asks answered
             check_rows(rows, job.output, raw)
             extra = job.also(rows, raw, tables) if job.also else None
             with gate.commit():
@@ -390,14 +402,19 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
         rep.ok, rep.error = False, f"no recording: {e}"
     except Exception as e:
         rep.ok, rep.error = False, f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)
+        if isinstance(e, SourceFailed) and e.changed:
+            rep.changed[system_of(e.label)] = e.changed
         if job.act and registry.privacy(job.name) == "private":  # #281: a private-list Job's log carries no item name
             rep.error = type(e).__name__
         if why := refusal_text(rep.gaps):  # a Job that got nothing says why: the first refusals, counted
             rep.error += f"; the source refused: {why}"
     try:
         ctx["raw"].flush()  # a Job that failed midway still keeps the files it fetched
+        if job.sources and not ctx["leg"]:
+            rep.tally("raw_store", SourceTally(asked=1, answered=1))
     except Exception as e:
         rep.ok, rep.error = False, rep.error or f"raw store: {type(e).__name__}: {e}"
+        rep.tally("raw_store", SourceTally(asked=1, refused=1))
     return _finish(rep, t0)
 
 

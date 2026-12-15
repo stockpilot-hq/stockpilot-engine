@@ -29,16 +29,21 @@ class Changed:
 
 
 class SourceFailed(Exception):
-    """A Job's read met `Refused` or `Changed`: the run fails and names the source's own words."""
+    """A Job's read met `Refused` or `Changed`: the run fails and names the source's own words. `label` is the Job's name for the read
+    (`NSE archives bhavcopy`); `changed` is what differs when the source answered in a shape the adapter does not know, else None."""
+
+    def __init__(self, message: str, label: str = "", changed: str | None = None):
+        super().__init__(message)
+        self.label, self.changed = label, changed
 
 
 def rows_or_fail(source: str, got):
     """The rows of an adapter's answer; `Refused` and `Changed` fail the run, naming the source, and `Absent` fails it too (a caller that
     treats a gap as normal checks for `Absent` first)."""
     if isinstance(got, Changed):
-        raise SourceFailed(f"{source} changed: {got.what}")
+        raise SourceFailed(f"{source} changed: {got.what}", source, got.what)
     if isinstance(got, (Refused, Absent)):
-        raise SourceFailed(f"{source}: {type(got).__name__.lower()}: {got.reason}")
+        raise SourceFailed(f"{source}: {type(got).__name__.lower()}: {got.reason}", source)
     return got
 
 

@@ -22,7 +22,7 @@ class FakeWorker:
     """The Worker's door as a Job sees it: it holds the keys named in `hold` (answering 200 with the refusal) and records the rest."""
 
     def __init__(self, hold: set[str] = frozenset()):
-        self.hold, self.landed, self.health = set(hold), [], []
+        self.hold, self.landed, self.health, self.sources = set(hold), [], [], []
 
     def transport(self, method, url, headers, body):
         payload = json.loads(body) if body else {}
@@ -33,6 +33,8 @@ class FakeWorker:
             return 200, {"written": payload["key"]}
         if url.endswith("/api/health/job"):
             self.health.append(payload)
+        if url.endswith("/api/health/sources"):
+            self.sources.append(payload)
         return 200, {}
 
     def door(self) -> Door:

@@ -9,7 +9,7 @@ from datetime import date
 
 from stockpilot.io import JobClient
 from stockpilot.io.schemas import has_section_schema
-from stockpilot.platform.registry import kind_of
+from stockpilot.platform.registry import coverage_of, kind_of
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,7 @@ class Policy:
     absent: Callable[[object], str | None] | None = None  # a Response -> reason, for a 200 that means "no file for this day" (BSE's stub on a holiday): a gap, not a refusal
     final: tuple[int, ...] = ()  # statuses that are the source's answer, not a failure (GitHub's 422 for a duplicate): asked once, never retried, never counted by the breaker
     halt: tuple[int, ...] = ()  # statuses that mean "slow down" (a 429): the first one opens the circuit at once, so a sweep stops and keeps what arrived
+    system: str = ""  # the outside source this policy calls (`nse_archives`, `yahoo`): its health row; empty: the Job's own name for the source
 
 
 @dataclass(frozen=True)
@@ -191,6 +192,8 @@ class Job:
     overlays: Callable[..., Mapping[str, dict]] | None = None  # (model) -> {overlay name: body}: bundles served beside the screens, each written only when it changed (ADR 0023)
     arrow_days: Mapping[str, int] = field(default_factory=dict)  # an `arrow_reads` table of only its last N days before the run's end (a per-date or per-year table has a `date` column)
     act: Callable[[JobContext], str | None] | None = None  # an on-demand Job (Analyse, Documents, Feeds): no sources, no table; `run(ctx)` does the work and returns its one-line result
+    threshold: float | None = None  # the share of its asks a run must get answered (Absent counts as answered) to be ok; below it the Job is partial (amber). From the registry (`coverage`)
+    stock_coverage: Callable[[list[dict], Mapping[str, list]], float | None] | None = None  # the share of the market's stocks the rows cover (prices, quotes), judged beside the requests answered; None: nothing to judge
     symbol_batch: int | None = None  # a Job too long for its time box takes this many stocks at a time: each batch is fetched, transformed and published before the next, a cursor in the run state names the last stock done, and a run out of time stops between batches and the next one continues
 
     @property
@@ -212,4 +215,4 @@ class Job:
             sources, transform, output = {}, _no_rows, Output(table=name, key=(), columns={"date": "date"})
         else:
             sources, transform, output = {s.name: s for s in module.SOURCES}, module.transform, module.OUTPUT
-        return cls(name, sources, transform, output, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None), dict(getattr(module, "ARROW_READS", {})), getattr(module, "OVERLAYS", None), dict(getattr(module, "ARROW_DAYS", {})), symbol_batch=getattr(module, "SYMBOL_BATCH", None))
+        return cls(name, sources, transform, output, tuple(getattr(module, "AFTER", ())), tuple(getattr(module, "SECTIONS", ())), tuple(getattr(module, "READS", ())), getattr(module, "also", None), dict(getattr(module, "ARROW_READS", {})), getattr(module, "OVERLAYS", None), dict(getattr(module, "ARROW_DAYS", {})), threshold=coverage_of(name), stock_coverage=getattr(module, "STOCK_COVERAGE", None), symbol_batch=getattr(module, "SYMBOL_BATCH", None))

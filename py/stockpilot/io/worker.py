@@ -38,6 +38,12 @@ class JobClient:
         with contextlib.suppress(Exception):
             self.post("/api/health/job", body)
 
+    def report_sources(self, rows: list[dict]) -> None:
+        """One call a run with every source's outcome counts (ADR 0030): the Worker stores one health row per source, in the database (no KV write).
+        Best effort, like `report`."""
+        with contextlib.suppress(Exception):
+            self.post("/api/health/sources", {"rows": rows})
+
     def put_screen(self, key: str, body: str) -> bool:
         """One write to the screen store (ADR 0020): a screen, an overlay or the run pointer (keys: contract/src/keys), whose body is JSON text.
         The write door may hold a low-priority key when the day's KV writes run high (ADR 0029): that is an answer, not an error, and
