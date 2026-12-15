@@ -13,4 +13,4 @@ status: accepted
 
 **Consequences.** Adding a method needs an evidence grade; promotion from shadow to counted is a recorded decision. A flag that fires on more than 10% of the universe is a bug in the flag.
 
-**Amendment (ADR 0033).** A Factor family counts only after it passed the Replay's past-data test on the days before the year it scores; an untested family does not count (the rank counted untested ones). Failed and untested families keep their scores in the shadow rank. Where no family has passed, there is no score and no view for that day.
+**Amendment (ADR 0032).** A Factor family counts only after it passed the Replay's past-data test on the days before the year it scores; an untested family does not count (the rank counted untested ones). Failed and untested families keep their scores in the shadow rank. Where no family has passed, there is no score and no view for that day.
