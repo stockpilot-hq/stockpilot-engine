@@ -1,12 +1,12 @@
 // The Archive's data: stories older than 2 trading days before the newest day, by dated day (newest first), narrowed by the search. The day
-// list and each day's stories are overlays (a finished day never changes, so each is read once and kept). A day with no match for the
+// list and each month's days are overlays (a finished month never changes, so each is read once and kept). A day with no match for the
 // search is left out; the list draws them as groups of the list-and-pane frame.
 import {
   NEWS_DAYS_OVERLAY,
-  NewsDay,
   NewsDays,
+  NewsMonth,
   type NewsStory,
-  newsDayOverlayName,
+  newsMonthOverlayName,
 } from "@stockpilot/contract";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { overlayKey, readOverlay } from "../../panekit";
@@ -33,10 +33,11 @@ export function useArchive(
   const days = (daysQ.data?.days ?? [])
     .filter((d) => cutoff === null || d.day < cutoff)
     .slice(0, MAX_DAYS);
+  const months = [...new Set(days.map((d) => d.day.slice(0, 7)))];
   const reads = useQueries({
-    queries: days.map((d) => ({
-      queryKey: overlayKey(newsDayOverlayName(d.day)),
-      queryFn: () => readOverlay(newsDayOverlayName(d.day), NewsDay),
+    queries: months.map((m) => ({
+      queryKey: overlayKey(newsMonthOverlayName(m)),
+      queryFn: () => readOverlay(newsMonthOverlayName(m), NewsMonth),
       staleTime: KEEP_MS,
       retry: false,
     })),
@@ -45,11 +46,13 @@ export function useArchive(
   return {
     pending: false,
     days: days
-      .map((d, i) => ({
+      .map((d) => ({
         day: d.day,
-        stories: searchStories(reads[i]?.data?.stories ?? [], query).sort(
-          (a, b) => b.weight - a.weight || b.published_at.localeCompare(a.published_at),
-        ),
+        stories: searchStories(
+          reads[months.indexOf(d.day.slice(0, 7))]?.data?.days.find((x) => x.as_of === d.day)
+            ?.stories ?? [],
+          query,
+        ).sort((a, b) => b.weight - a.weight || b.published_at.localeCompare(a.published_at)),
       }))
       .filter((d) => d.stories.length > 0),
   };

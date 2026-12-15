@@ -16,7 +16,7 @@
 | Record | calls, call scores, model analyses, postmortems | D1 small rows, indexed | plain one-step migration; never wiped |
 | Price history | `stock_history` | D1 | left as it is; its Job refills it gradually if its shape ever changes |
 | Published data | stock list, facts, history, lists, news | D1 Parts keyed `(dataset, run, part)`, each under 200 KB | rerunning the Job; a migration that drops its old table just drops it |
-| Controls | flags, Job health | KV | by key |
+| Controls | flags | KV | by key |
 
 News is published data: it keeps 90 days inside its Part. `record_runs` (one summary row per nightly scoring run) is published data too; the scores themselves are the record, now in the model store's `call_scores` files (ADR 0024).
 

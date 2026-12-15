@@ -1,10 +1,10 @@
 // One list page shape for Today, Watchlist and Ideas: the PageHead (title, as-of lines, banners, Print) above the shared ListFrame, whose list
 // column holds the chips, sort and List / Table, then the rows (the one StockRow); the stock pane stands beside it.
 
-import { ownerLens } from "@stockpilot/contract";
+import { BUNDLE_SCREEN, ownerLens } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { clock, money, shortDay } from "../../format";
-import { AsOfLine, fill, usePrices } from "../../panekit";
+import { AsOfLine, fill, usePrices, useScreen } from "../../panekit";
 import { ListFrame } from "../../shell/ListFrame";
 import { PageHead } from "../../shell/PageHead";
 import { useWords } from "../../words";
@@ -13,7 +13,7 @@ import { StockDetail } from "../stock/StockDetail";
 import { changeLine, changeSeen, markChangeSeen } from "./changed";
 import { type Fold, useFold } from "./fold";
 import { useOwnerData } from "./ownerData";
-import { priceNote, withPricesNow } from "./pricesnow";
+import { priceNote, withBundle, withPricesNow } from "./pricesnow";
 import { Toast } from "./Toast";
 import type { StockView } from "./types";
 import { type RowRole, Seg, StockRow, StockTable } from "./ui";
@@ -88,7 +88,11 @@ export function ListPage({
   const w = useWatch();
   const owner = useOwnerData().data;
   const prices = usePrices();
-  const rows = useMemo(() => withPricesNow(screenRows, prices), [screenRows, prices]);
+  const lines = useScreen(BUNDLE_SCREEN, { select: (b) => b.body.stocks }).data;
+  const rows = useMemo(
+    () => withPricesNow(withBundle(screenRows, lines), prices),
+    [screenRows, lines, prices],
+  );
   const note = priceNote(rows);
   const [chip, setChip] = useState("all");
   const [q, _setQ] = useState("");

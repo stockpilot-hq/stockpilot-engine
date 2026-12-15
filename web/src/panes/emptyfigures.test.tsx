@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../areas";
+import { stored } from "../panekit";
 import { WordsProvider } from "../words";
 import type { StockView } from "./_kit/types";
 import { StockTable } from "./_kit/ui";
@@ -37,7 +38,7 @@ const serve = (routes: Record<string, unknown>) =>
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      const hit = Object.entries(routes).find(([p]) => String(url).includes(p));
+      const hit = Object.entries(stored(routes)).find(([p]) => String(url).includes(p));
       return hit ? Response.json(hit[1]) : Response.json({ error: "none" }, { status: 404 });
     }),
   );

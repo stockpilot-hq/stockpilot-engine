@@ -5,8 +5,9 @@ import { expect, it } from "vitest";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp, type Env } from "../app";
+import { type KvNamespace, memoryKv } from "../screenstore/store";
 import { KEY } from "../testkit";
-import { type KvLike, memoryKv, writeHealth } from "./controls";
+import { writeHealth } from "./healthtable";
 import { adminRoutes } from "./overview";
 
 async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
@@ -33,7 +34,7 @@ async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
   };
   const inner = memoryKv();
   const kvWrites = { n: 0 };
-  const kv: KvLike = {
+  const kv: KvNamespace = {
     get: (k) => inner.get(k),
     put: (k, v, o) => {
       kvWrites.n++;
@@ -63,21 +64,29 @@ async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
   const d1 = new SqliteD1();
   const app = createApp({ d1, env, registry: reg, version: "v1", now: () => clock.at });
   const open = async () => AdminLimits.parse(await (await app.request("/api/admin/limits")).json());
-  return { app, env, clock, reads, kvWrites, open };
+  return { app, env, d1, clock, reads, kvWrites, open };
 }
 
 it("shows KV and D1 use, the time to the daily reset and today's model calls", async () => {
-  const { env, open } = await setup();
+  const { d1, app, open } = await setup();
+  await app.request("/api/ping");
+  await d1.exec(
+    "insert into kv_writes (day, kind, n) values ('2026-12-07', 'shard', 90), ('2026-12-07', 'pointer', 3), ('2026-12-06', 'shard', 700)",
+  );
   const today = "2026-12-07T08:10:00+05:30";
-  await writeHealth({ env }, "model_read", { status: "ok", rows: 40, at: today });
-  await writeHealth({ env }, "news_tag", { status: "ok", rows: 25, at: today });
-  await writeHealth({ env }, "analyse", { status: "ok", rows: 9, at: "2026-12-06T08:10:00+05:30" });
-  await writeHealth({ env }, "rank", { status: "ok", rows: 700, at: today });
+  await writeHealth({ d1 }, "model_read", { status: "ok", rows: 40, at: today });
+  await writeHealth({ d1 }, "news_tag", { status: "ok", rows: 25, at: today });
+  await writeHealth({ d1 }, "analyse", { status: "ok", rows: 9, at: "2026-12-06T08:10:00+05:30" });
+  await writeHealth({ d1 }, "rank", { status: "ok", rows: 700, at: today });
   const l = await open();
   expect(l).toMatchObject({
     available: true,
     kv_reads: { used: 800, limit: 100_000 },
-    kv_writes: { used: 120, limit: 1_000 },
+    kv_writes: { used: 93, limit: 1_000 },
+    kv_writes_by_kind: [
+      { kind: "shard", used: 90 },
+      { kind: "pointer", used: 3 },
+    ],
     d1_rows_read: { used: 1500, limit: 5_000_000 },
     d1_rows_written: { used: 30, limit: 100_000 },
     resets_in_minutes: 810,
@@ -98,9 +107,11 @@ it("opening Admin twice within 10 minutes makes one analytics read and writes no
   expect(reads.n).toBe(2);
 });
 
-it("says unavailable, and asks again next time, when analytics cannot be read", async () => {
+it("says unavailable, and asks again next time, when analytics cannot be read; the door's count still shows", async () => {
   const { reads, open } = await setup({ failing: true });
-  expect((await open()).available).toBe(false);
+  const l = await open();
+  expect(l.available).toBe(false);
+  expect(l.kv_writes).toEqual({ used: 0, limit: 1_000 });
   await open();
   expect(reads.n).toBe(2);
   const none = await setup({ token: false });

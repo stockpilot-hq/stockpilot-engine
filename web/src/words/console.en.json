@@ -66,5 +66,15 @@
   "starts.weekly": "Starts by itself on Saturday at 06:00.",
   "starts.results": "Starts by itself every day at 17:00 in a results season, and on Saturday otherwise.",
   "starts.quotes": "Starts by itself every 15 minutes on weekdays from 09:35 to 15:20.",
-  "starts.on_demand": "Starts when someone presses its button."
+  "starts.on_demand": "Starts when someone presses its button.",
+  "lim.kinds": "KV writes today by kind (share of the limit)",
+  "kind.pointer": "Run pointer",
+  "kind.today": "Today screen",
+  "kind.bundle": "Every-stock bundle",
+  "kind.flag": "Flags",
+  "kind.request": "Run requests",
+  "kind.screen": "Other screens and overlays",
+  "kind.shard": "Stock shards",
+  "kind.calls": "Recomputed calls",
+  "kind.archive": "News archive"
 }

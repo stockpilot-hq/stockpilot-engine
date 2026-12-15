@@ -338,6 +338,7 @@ async function openSection(browser, base, c, [size, width, height], lang) {
       `${tag}: ${a.selector} ${a.name}="${got}" matches /${a.expect}/`,
     );
   }
+  if (c.requests) await page.waitForLoadState("networkidle");
   for (const [part, n] of Object.entries(c.requests ?? {})) {
     const got = asked.filter((u) => u.includes(part)).length;
     check(got === n, `${tag}: ${got} request(s) to ${part} (want ${n})`);

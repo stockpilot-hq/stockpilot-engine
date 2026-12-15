@@ -490,9 +490,13 @@ describe("Archive", () => {
         { day: "2026-11-27", count: 1 },
       ],
     },
-    "news.2026-12-01": { ...marketNews([old]), as_of: "2026-12-01" },
-    "news.2026-11-27": { ...marketNews([older]), as_of: "2026-11-27" },
-    "news.2026-12-04": marketNews([newsStory("today")]),
+    "news.2026-12": {
+      days: [
+        { ...marketNews([newsStory("today")]), as_of: "2026-12-04" },
+        { ...marketNews([old]), as_of: "2026-12-01" },
+      ],
+    },
+    "news.2026-11": { days: [{ ...marketNews([older]), as_of: "2026-11-27" }] },
   };
 
   it("keeps a story older than 2 trading days out of Today", async () => {

@@ -7,26 +7,28 @@ import { fakeGithub } from "../../../adapters/src/github";
 import registry from "../../../config/jobs.json";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp, type Env } from "../app";
+import { memoryKv } from "../screenstore/store";
 import { KEY, makeApp } from "../testkit";
-import { memoryKv, writeHealth } from "./controls";
+import { writeHealth } from "./healthtable";
 import { adminRoutes } from "./overview";
 
 const NAMES = Object.keys(registry);
 
 it("lists exactly the registry's Jobs, with the health each one posted", async () => {
-  const { app, env } = await makeApp();
-  await writeHealth({ env }, "prices_nse", {
+  const { app, db } = await makeApp();
+  await app.request("/api/ping");
+  await writeHealth({ d1: db }, "prices_nse", {
     status: "ok",
     rows: 12,
     at: "2026-12-05T08:10:00+05:30",
   });
-  await writeHealth({ env }, "rank", {
+  await writeHealth({ d1: db }, "rank", {
     status: "red",
     rows: 0,
     at: "2026-12-05T08:20:00+05:30",
     detail: "no prices",
   });
-  await writeHealth({ env }, "retired_job", {
+  await writeHealth({ d1: db }, "retired_job", {
     status: "ok",
     rows: 1,
     at: "2026-12-05T08:00:00+05:30",

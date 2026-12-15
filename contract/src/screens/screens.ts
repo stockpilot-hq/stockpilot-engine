@@ -4,6 +4,7 @@ import { IsoDate, IstTime } from "../core/time";
 import type { StockScreenName } from "../keys/keys";
 import { MarksSeen } from "../marks/marks";
 import { HoldingsResponse, OverviewResponse, TradesResponse } from "../portfolio/portfolio";
+import { BUNDLE_SCREEN, EveryStockBundle } from "./bundle";
 import { PayloadEnvelope } from "./envelope";
 import { IdeasPayload } from "./ideas";
 import { MarksScreen, SearchScreen, TodayScreen, WatchlistScreen } from "./list-screens";
@@ -20,6 +21,8 @@ import {
   StockPromoters,
   StockRank,
   StockResults,
+  StockShardCall,
+  StockShardHead,
   StockValuation,
 } from "./stock-sections";
 
@@ -45,6 +48,7 @@ export const SCREENS = {
   market: MarketPayload,
   marks: MarksScreen,
   search: SearchScreen,
+  [BUNDLE_SCREEN]: EveryStockBundle,
 } as const satisfies Record<string, z.ZodType>;
 export type ScreenName = keyof typeof SCREENS;
 /** Every screen a client can read: the named ones and the stock shards. */
@@ -56,35 +60,8 @@ export type ScreenOf<N extends AnyScreenName> = N extends ScreenName
 export const screenShape = (name: AnyScreenName): z.ZodType =>
   name.startsWith("stock-") ? StockShardScreen : SCREENS[name as ScreenName];
 
-/** One call as the stock pane reads it from the history: the newest days' calls of the stock, NSE first, every horizon. */
-export const CallLine = z.object({
-  made_on: IsoDate,
-  exchange: z.string().min(1),
-  horizon_days: z.number().int().min(0),
-  verdict: z.string(),
-  chance: z.number().nullable(),
-  could_rise_to: z.number().nullable(),
-  sell_at_once_at: z.number().nullable(),
-});
-export type CallLine = z.infer<typeof CallLine>;
-
-/** The call to show for a stock: the newest day's, NSE before BSE, then the shortest horizon. null when there is none. The one
- * rule every screen uses (one stock, one verdict). */
-export function pickCall<T extends CallLine>(calls: T[]): T | null {
-  const day = calls.reduce((m, c) => (c.made_on > m ? c.made_on : m), "");
-  return (
-    calls
-      .filter((c) => c.made_on === day)
-      .sort(
-        (a, b) =>
-          (a.exchange === "NSE" ? 0 : 1) - (b.exchange === "NSE" ? 0 : 1) ||
-          a.horizon_days - b.horizon_days,
-      )[0] ?? null
-  );
-}
-
-/** Everything the stock pane shows of one stock, from one shard: each section as its Job built it (absent while the stock has
- *  none) and the recent calls. Owner data (holding) never enters it. */
+/** Everything the stock pane shows of one stock: each section as its Job built it (absent while the stock has none), the head and the call
+ *  joined from the every-stock bundle (`joinStock`). Owner data (holding) never enters it. */
 export const StockEntry = z.object({
   head: StockHead.optional(),
   chart: StockChart.optional(),
@@ -98,9 +75,15 @@ export const StockEntry = z.object({
   promoters: StockPromoters.optional(),
   valuation: StockValuation.optional(),
   view: StockModelView.optional(),
-  calls: z.array(CallLine),
 });
 export type StockEntry = z.infer<typeof StockEntry>;
+
+/** A stock as its shard holds it: the slow content only (ADR 0029). */
+export const StockShardEntry = StockEntry.extend({
+  head: StockShardHead.optional(),
+  call: StockShardCall.optional(),
+});
+export type StockShardEntry = z.infer<typeof StockShardEntry>;
 
 /** The screen `stock-NN`: the envelope with the shard's stocks by symbol. */
 export const StockShardScreen = PayloadEnvelope.omit({
@@ -109,7 +92,7 @@ export const StockShardScreen = PayloadEnvelope.omit({
   body: true,
 }).extend({
   key: z.string().regex(/^stock-\d{2,3}$/),
-  body: z.object({ version: z.literal(1), stocks: z.record(z.string(), StockEntry) }),
+  body: z.object({ version: z.literal(1), stocks: z.record(z.string(), StockShardEntry) }),
 });
 export type StockShardScreen = z.infer<typeof StockShardScreen>;
 
@@ -133,10 +116,15 @@ export const NewsDays = z.object({
 });
 export type NewsDays = z.infer<typeof NewsDays>;
 
-/** One day of the archive (named by `newsDayOverlayName`): the market section's shape, every story of that day (a busy day holds
+/** One day of the archive (inside a `NewsMonth`): the market section's shape, every story of that day (a busy day holds
  *  more than the market's 100 tiles), faded as at the day's end so the bundle never changes once the day is over. */
 export const NewsDay = MarketNews.extend({ stories: z.array(NewsStory).max(500) });
 export type NewsDay = z.infer<typeof NewsDay>;
+
+/** One month of the archive (named by `newsMonthOverlayName`): its days that hold news, newest first. A finished month's key is written once, so a catch-up
+ *  over a long archive costs one write a month (ADR 0029). */
+export const NewsMonth = z.object({ days: z.array(NewsDay) });
+export type NewsMonth = z.infer<typeof NewsMonth>;
 
 /** The latest news (#446, named `NEWS_LATEST_OVERLAY`): the market section's shape, rewritten every 15 minutes in market hours when a story
  *  arrives. `ranked_at` is when the list was made: Market & News shows it as "updated hh:mm" and takes this bundle over the screen's
@@ -144,18 +132,23 @@ export type NewsDay = z.infer<typeof NewsDay>;
 export const NewsLatest = MarketNews;
 export type NewsLatest = z.infer<typeof NewsLatest>;
 
-/** A stock's call recomputed during market hours (#527, named by `callOverlayName`): the `stock.call` section's shape with `at`, the IST time of
- *  the quote it was made at. The stock pane lays it over the shard's call when its `as_of` is a later day than the shard's. */
+/** A stock's call recomputed during market hours (#527): the `stock.call` section's shape with `at`, the IST time of the quote it was made at. */
 export const CallOverlay = StockCall.extend({ at: IstTime });
 export type CallOverlay = z.infer<typeof CallOverlay>;
+
+/** Every call recomputed on the day, keyed by stock symbol, named `CALLS_OVERLAY`: one overlay, one KV write a run, whatever the number of stocks (ADR 0029). The stock
+ *  pane lays its stock's entry over the shard's call when its `as_of` is a later day than the shard's. */
+export const CallsOverlay = z.object({ calls: z.record(z.string(), CallOverlay) });
+export type CallsOverlay = z.infer<typeof CallsOverlay>;
 
 /** The shapes the Jobs' overlays are checked against in Python (`pnpm gen` writes each as `overlay.<name>.schema.json`). */
 export const OVERLAY_SHAPES = {
   prices: PricesOverlay,
   news_days: NewsDays,
   news_day: NewsDay,
+  news_month: NewsMonth,
   news_latest: NewsLatest,
-  call: CallOverlay,
+  calls: CallsOverlay,
 } as const satisfies Record<string, z.ZodType>;
 
 /** The Analyse overlay of one stock (named by `analyseOverlayName`): the answer the run stored. The stock pane reads it from here and nowhere else (#448). */

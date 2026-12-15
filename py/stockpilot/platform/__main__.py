@@ -15,7 +15,6 @@ from . import Job, content_check, registry, run
 from .fanout import parse_leg
 from .model_store import DryStore, SharedFolder
 from .publish import write_manifests
-from .quota import CloudflareKvUsage, DoorKvUsage, QuotaGuard
 from .releases import DirReleases, GithubReleases
 from .report import render, timing_line, usage_line
 from .runner import plan_tags
@@ -64,20 +63,8 @@ def _told(report) -> None:
     print(f"{'ok  ' if report.ok else 'FAIL'} {report.name} in {report.seconds:.1f}s", file=sys.stderr, flush=True)
 
 
-def _env_quota() -> QuotaGuard | None:
-    """The guard over Cloudflare's analytics: read directly when the read-only analytics token and account are in the environment, else through
-    the Worker's signed route when the door key is (what the workflows hold), else None (no check)."""
-    token, account = os.environ.get("CF_ANALYTICS_TOKEN"), os.environ.get("CF_ACCOUNT_ID")
-    if token and account:
-        return QuotaGuard(CloudflareKvUsage(token, account))
-    if os.environ.get("STOCKPILOT_API_URL") and os.environ.get("STOCKPILOT_INGEST_KEY"):
-        return QuotaGuard(DoorKvUsage(Door.from_env()))
-    return None
-
-
-def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None = None) -> int:
-    """`remote` is the real model store (default: the repo's GitHub releases); `quota` the KV quota guard (default: from CF_ANALYTICS_TOKEN and
-    CF_ACCOUNT_ID, none without them); tests pass fakes."""
+def main(argv: list[str] | None = None, *, remote=None) -> int:
+    """`remote` is the real model store (default: the repo's GitHub releases); tests pass fakes."""
     started, calls_before, started_at = time.monotonic(), model_client.calls_made(), ist_now()
     ap = argparse.ArgumentParser(prog="stockpilot.platform")
     ap.add_argument("--jobs", default="prices_nse", help="comma list of Jobs and groups in config/jobs.json (the morning run is `--jobs morning`)")
@@ -121,7 +108,6 @@ def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None
     if a.write_manifests:
         print(f"manifests written for {len(write_manifests(store))} tables")
         return 0
-    quota = quota or _env_quota()
     if a.ensure_releases:
         tags = plan_tags(load(on_platform), store, a.start or None, a.end or None, symbols)
         store.ensure_all(tags)
@@ -154,12 +140,10 @@ def main(argv: list[str] | None = None, *, remote=None, quota: QuotaGuard | None
     ran_ok = not on_runtime or bool(a.leg) or run_runtime(on_runtime, door or Door.from_env(), subject=a.subject, day=a.day or None, start=a.start or None, end=a.end or None)
     reports = run(load(on_platform), releases=store, start=a.start or None, end=a.end or None,
                   workers=a.workers, leg=parse_leg(a.leg) if a.leg else None, runner="merge" if a.merge else None, door=door, payload_sink=sink, symbols=symbols,
-                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh, quota=quota, gate=gate)
+                  job_seconds=a.job_minutes * 60 or None, progress=_told, refresh=a.refresh, gate=gate)
     if not a.leg:
         print(timing_line(a.scheduled, started_at))
     print(render(reports))
-    if quota and quota.summary():  # a held publish stays green; the summary says it and when the quota resets
-        print(quota.summary())
     if sink is not None and any(r.name == "stock_call" and r.ok for r in reports):  # the answer has content: the day's calls by verdict
         counts = content_check.verdict_counts(current_screens(store))
         print("verdicts: " + ", ".join(f"{k} {n}" for k, n in sorted(counts.items())))

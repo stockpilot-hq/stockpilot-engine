@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
+import { stored } from "../../panekit";
 import { WordsProvider } from "../../words";
 import { barsOfChart } from "./ChartSection";
 import { StockDetail } from "./StockDetail";
@@ -210,7 +211,7 @@ const OWNER = {
   money_left: null,
 };
 function serve(given: Record<string, unknown>) {
-  const routes = { "/api/owner-data": OWNER, ...given };
+  const routes = stored({ "/api/owner-data": OWNER, ...given });
   unanswered = [];
   vi.stubGlobal(
     "fetch",
@@ -338,9 +339,10 @@ describe("stock pane", () => {
     );
     expect(unanswered).toEqual([]);
     expect(screen.queryByRole("alert")).toBeNull();
-    // The stock's public data is one request: the shard, whatever the number of sections.
+    // The stock's public data is two requests whatever the number of sections: the shard, and the every-stock bundle (cached for every pane and row).
     const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
-    expect(asked.filter((u) => u.startsWith("/api/screen/"))).toEqual([
+    expect(asked.filter((u) => u.startsWith("/api/screen/")).sort()).toEqual([
+      "/api/screen/r1/bundle",
       `/api/screen/r1/${stockScreenName("DEMO")}`,
     ]);
     expect(asked.some((u) => u.includes("/api/payload/stock/"))).toBe(false);
@@ -442,7 +444,11 @@ describe("stock pane", () => {
   });
 
   it("a stock whose shard was never stored is unknown, not failed (no stock hashes into an empty shard, so none is stored)", async () => {
-    serve({ "/api/pointer/run": { run: "r1" }, "/api/flags": { flags: OPEN } });
+    serve({
+      "/api/pointer/run": { run: "r1" },
+      "/api/flags": { flags: OPEN },
+      "/api/portfolio/holdings": { holdings: [] },
+    });
     show();
     await screen.findByTestId("stock-head-empty");
     await screen.findByTestId("stock-noview");
@@ -692,7 +698,7 @@ describe("overlays", () => {
     expect((await screen.findByText("₹104.5")).textContent).toBeTruthy();
     expect((await screen.findByTestId("chart")).getAttribute("data-last")).toBe("2026-11-27 104.5");
     const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
-    expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(1);
+    expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(2); // the shard and the bundle
   });
 
   const live = (close: number) => ({
@@ -748,13 +754,17 @@ describe("overlays", () => {
   });
 
   const recomputed = (over: Record<string, unknown>) => ({
-    "/api/pointer/overlay/call.DEMO": {
-      ...callPart({}).body,
-      as_of: "2026-11-28",
-      at: "2026-11-28T11:45:00+05:30",
-      verdict: "Sell",
-      chance: 0.21,
-      ...over,
+    "/api/pointer/overlay/calls": {
+      calls: {
+        DEMO: {
+          ...callPart({}).body,
+          as_of: "2026-11-28",
+          at: "2026-11-28T11:45:00+05:30",
+          verdict: "Sell",
+          chance: 0.21,
+          ...over,
+        },
+      },
     },
   });
 
@@ -765,7 +775,7 @@ describe("overlays", () => {
     expect(screen.getByTestId("stock-call").textContent).toContain("Sell");
     expect(screen.getByTestId("stock-call").textContent).not.toContain("63%");
     const asked = vi.mocked(fetch).mock.calls.map(([u]) => String(u));
-    expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(1);
+    expect(asked.filter((u) => u.startsWith("/api/screen/")).length).toBe(2); // the shard and the bundle
   });
 
   it("a recomputed call of the shard's own day or older is ignored: the morning run is the later word", async () => {
@@ -774,7 +784,7 @@ describe("overlays", () => {
     await waitFor(() => expect(screen.getByTestId("stock-call").textContent).toContain("63%"));
     await waitFor(() =>
       expect(vi.mocked(fetch).mock.calls.map(([u]) => String(u))).toContain(
-        "/api/pointer/overlay/call.DEMO",
+        "/api/pointer/overlay/calls",
       ),
     );
     expect(screen.getByTestId("stock-call").textContent).not.toContain("21%");

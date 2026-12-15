@@ -1,14 +1,16 @@
-// A Job's own result, written into the controls store (KV) when it ends (spec 194 D16). A Job refused by the database or the
-// write door reports `skipped` (amber), never red; only a real failure is red, and only a red that was not red before
-// opens a GitHub issue. Held in KV, so a refusing database cannot hide it.
+// A Job's own result, written as one database row when it ends (spec #640; health table in healthtable.ts). A Job refused
+// by the database or the write door reports `skipped` (amber), never red; only a real failure is red, and only a red that
+// was not red before opens a GitHub issue. The morning group's reports also prune rows older than 30 days.
 import type { JobHealth } from "@stockpilot/contract";
 import { z } from "zod";
 import type { GithubBot } from "../../../adapters/src/github";
+import registry from "../../../config/jobs.json";
 import { type Ctx, istText } from "../app";
 import { PRIVATE_REPO } from "../dispatch";
-import { readHealth, writeHealth } from "./controls";
+import { pruneHealth, readHealth, writeHealth } from "./healthtable";
 
 type Where = Pick<Ctx, "d1" | "env" | "now">;
+const GROUPS = registry as Record<string, { group: string }>;
 
 export type Colour = "green" | "amber" | "red" | "unknown";
 
@@ -42,6 +44,8 @@ export async function recordJobResult(
     at: istText(c.now()),
     ...(o.detail ? { detail: o.detail } : {}),
   });
+  if (GROUPS[o.job]?.group === "morning")
+    await pruneHealth(c, istText(c.now())).catch(() => undefined);
   let issue: number | null = null;
   // One issue per episode: a red that follows a red stays quiet.
   if (status === "red" && before?.status !== "red" && github)

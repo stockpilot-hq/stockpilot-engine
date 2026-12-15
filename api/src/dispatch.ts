@@ -1,5 +1,5 @@
 // Starting a Job: the Worker dispatches a GitHub workflow when a person presses a button. There is no queue and no run record;
-// the workflow's own concurrency group runs one at a time, and the Job reports how it ended to Admin's health (KV).
+// the workflow's own concurrency group runs one at a time, and the Job reports how it ended to Admin's health (a database row).
 import type { GithubBot } from "../../adapters/src/github";
 
 export const ENGINE_REPO = "stockpilot-hq/stockpilot-engine";

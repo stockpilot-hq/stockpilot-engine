@@ -22,7 +22,7 @@ Change it with `update_environment` from a session running on it, never by a com
 
 - **Pull requests:** `gh pr create` is refused in cloud sessions. Open one with `gh api repos/stockpilot-hq/stockpilot-engine/pulls -f title=... -f head=... -f base=main -f body=...`.
 - **The privacy check scans PR titles and bodies, not just code.** Company names, tickers and rupee amounts in a PR body fail it. Describe changes by Job, screen and count, and never by stock.
-- **Usage limits:** never wait on a quota by hand. The publish step holds itself when KV writes would pass 90% of the day. A dry run (`run.yml` with `dry=true`) uses no Cloudflare quota.
+- **Usage limits:** never wait on a quota by hand. The Worker's write door refuses low-priority KV writes as the day fills (ADR 0029). A dry run (`run.yml` with `dry=true`) uses no Cloudflare quota.
 
 ## The model token (optional owner steps)
 

@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { EventRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { writeHealth } from "../admin/controls";
+import { writeHealth } from "../admin/healthtable";
 import { MORNING_JOBS } from "./jobs";
 import { world } from "./world";
 
@@ -75,7 +75,7 @@ describe("the morning email", () => {
 
   it("the reader's English copy is plain: no Job lines, no holdings date", async () => {
     const { page, t } = await morning();
-    await writeHealth({ env: t.env }, "news_tag", {
+    await writeHealth({ d1: t.db }, "news_tag", {
       status: "red",
       rows: 0,
       at: "2026-12-04T07:45:00+05:30",
@@ -110,7 +110,7 @@ describe("the morning email", () => {
 
   it("the owner's copy names a Job that failed and leaves out one that ran", async () => {
     const { page, t } = await morning();
-    const where = { env: t.env };
+    const where = { d1: t.db };
     await writeHealth(where, "news_tag", {
       status: "red",
       rows: 0,
@@ -149,16 +149,12 @@ describe("the morning email", () => {
 });
 
 describe("the morning run", () => {
-  it("runs the registry's morning group, which the email checks in order, and each Job has a line in the daily budget", () => {
+  it("runs the registry's morning group, which the email checks in order", () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
     const workflow = readFileSync(resolve(root, ".github/workflows/morning.yml"), "utf8");
     expect(workflow).toContain("JOBS: morning"); // the timer runs the whole group
     expect(workflow).toContain('--jobs "${JOBS}"');
     expect(MORNING_JOBS).toContain("rank");
-    const budget = JSON.parse(readFileSync(resolve(root, "config/daily-budget.json"), "utf8")) as {
-      jobs: Record<string, unknown>;
-    };
-    for (const job of MORNING_JOBS) expect(budget.jobs, job).toHaveProperty(job);
   });
 
   it("answers only the two role paths: any other role is not found", async () => {

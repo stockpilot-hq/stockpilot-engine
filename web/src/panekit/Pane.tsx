@@ -33,6 +33,8 @@ export type PaneProps<T> = {
   hideWhenEmpty?: boolean;
   /** Ask again this often (ms) while the page is open; the answer is revalidated by ETag, so a quiet feed costs one 304. */
   refetchMs?: number;
+  /** False draws the loading state though the pane's own answer is in: a part the pane joins to it is still on its way. */
+  ready?: boolean;
   children: (data: T) => ReactNode;
   fetcher?: PaneFetcher;
   /** Sits inside a screen that has its own heading and card (the Stock pane's header and chart): no title when it
@@ -75,8 +77,8 @@ function Inner<T>(p: PaneProps<T>) {
         </p>
       </Wrap>
     );
-  if (held === undefined) {
-    if (state === "failed")
+  if (held === undefined || p.ready === false) {
+    if (held === undefined && state === "failed")
       return (
         <Wrap className={cls} data-pane={p.id}>
           {title}
@@ -92,7 +94,7 @@ function Inner<T>(p: PaneProps<T>) {
       </Wrap>
     );
   }
-  const data = held;
+  const data = held as T;
   if (p.hideWhenEmpty && p.isEmpty?.(data)) return null;
   const when = p.asOf ? asOfWhen(p.updatedAt(data)) : undefined;
   const asOfText = p.asOf && when ? fill(t(p.asOf), { when }) : null;

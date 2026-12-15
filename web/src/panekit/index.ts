@@ -9,5 +9,5 @@ export { type Price, priceNow, readOverlay, useOverlay, usePrices } from "./over
 export { Pane, type PaneProps } from "./Pane";
 export { readScreenKept } from "./readScreen";
 export { installErrorReporting } from "./report";
-export { useRefresh, useRoute, useScreen } from "./screenReading";
-export { screenAnswers } from "./screenstub";
+export { type Reading, useRefresh, useRoute, useScreen } from "./screenReading";
+export { screenAnswers, stored } from "./screenstub";

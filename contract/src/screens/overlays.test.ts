@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { analyseOverlayName, NEWS_DAYS_OVERLAY, newsDayOverlayName } from "../keys/keys";
+import { analyseOverlayName, NEWS_DAYS_OVERLAY, newsMonthOverlayName } from "../keys/keys";
 import {
   AnalyseOverlay,
   NewsDay,
   NewsDays,
+  NewsMonth,
   overlayPath,
   PRICES_OVERLAY,
   PricesOverlay,
@@ -46,11 +47,9 @@ describe("overlays", () => {
     expect(AnalyseOverlay.parse(call).day).toBe("2026-12-04");
   });
 
-  it("reads the news archive at one overlay for the days and one for each day", () => {
+  it("reads the news archive at one overlay for the days and one for each month", () => {
     expect(overlayPath(NEWS_DAYS_OVERLAY)).toBe("/api/pointer/overlay/news-days");
-    expect(overlayPath(newsDayOverlayName("2026-12-06"))).toBe(
-      "/api/pointer/overlay/news.2026-12-06",
-    );
+    expect(overlayPath(newsMonthOverlayName("2026-12"))).toBe("/api/pointer/overlay/news.2026-12");
   });
 
   it("checks the news archive shapes: the days newest first, a day as many stories as the market section holds", () => {
@@ -89,5 +88,8 @@ describe("overlays", () => {
     expect(() =>
       NewsDay.parse({ ...many, stories: Array.from({ length: 501 }, () => story) }),
     ).toThrow();
+    const month = { days: [many, { ...many, as_of: "2026-12-05" }] };
+    expect(NewsMonth.parse(month).days).toHaveLength(2);
+    expect(() => NewsMonth.parse({ days: [{ ...many, as_of: "6 Dec" }] })).toThrow();
   });
 });

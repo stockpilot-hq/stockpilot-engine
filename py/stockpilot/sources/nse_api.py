@@ -7,9 +7,11 @@ import time
 import urllib.error
 import urllib.request
 
+from stockpilot.platform.client import BROWSER_AGENT
+
 HOST = "https://www.nseindia.in"
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    "User-Agent": BROWSER_AGENT,
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "en-US,en;q=0.9",
     "Referer": HOST + "/",

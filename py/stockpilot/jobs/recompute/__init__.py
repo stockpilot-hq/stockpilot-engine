@@ -1,8 +1,7 @@
 """recompute: the call of a tracked stock, made again during market hours when something moved (spec #510 phase C, #527). It rides on the quotes
 refresh (`quotes.yml`, after the `quotes` Job) and on the news refresh (`news.yml`, after `news_tag`): `triggers.select` turns the latest quotes into the tracked stocks
 to recompute (a price more than 2% from the stock's last forecast, a story or filing tagged to it since, its sector or the Nifty 2% / 1.5% further than at its last recompute), the partial `stock_call` (`calls_for`) runs on that list only at the live
-prices, and each result is written as its own `call.<SYMBOL>` overlay (one KV write each, through the platform's overlay publish and its quota
-guard). The stock pane lays a fresh overlay over the shard's call without a reload. A Job on the platform (ADR 0018).
+prices, and the day's results are written as the one `calls` overlay, keyed by stock (one KV write a run whatever the number of stocks, through the platform's overlay publish and the write door). The stock pane lays its stock's fresh call over the shard's call without a reload. A Job on the platform (ADR 0018).
 
 Tracked stocks (holdings and watched) come from the Worker's signed read, as `model_read` has them; a run without it (a dry run, a local run)
 recomputes nothing. The Job's log is a count only: which stocks are tracked is private, so the summary never names one. The table `recompute` keeps, for
@@ -14,7 +13,7 @@ from datetime import date, datetime
 from stockpilot.analysis import stock_calls
 from stockpilot.events import merge
 from stockpilot.platform.job import Extra, Output, Rows
-from stockpilot.platform.screens import call_overlay_name
+from stockpilot.platform.screens import CALLS_OVERLAY
 from stockpilot.platform.tracked import tracked
 
 from . import triggers
@@ -108,12 +107,13 @@ def also(rows, raw, tables) -> Extra:
 
 
 def overlays(model) -> dict[str, dict]:
-    """One `call.<SYMBOL>` overlay for each stock recomputed on the newest day: its call as the pane reads `stock.call`, with `at`, the time of the quote."""
+    """The one `calls` overlay: each stock recomputed on the newest day, its call as the pane reads `stock.call`, with `at`, the time of the quote."""
     rows = model.rows("recompute", ["symbol", "day", "at", "call_json"])
     if not rows:
         return {}
     day = max(r["day"] for r in rows)
-    return {call_overlay_name(r["symbol"]): {**json.loads(r["call_json"]), "at": r["at"]} for r in sorted(rows, key=lambda r: r["symbol"]) if r["day"] == day and r["call_json"]}
+    calls = {r["symbol"]: {**json.loads(r["call_json"]), "at": r["at"]} for r in sorted(rows, key=lambda r: r["symbol"]) if r["day"] == day and r["call_json"]}
+    return {CALLS_OVERLAY: {"calls": calls}} if calls else {}
 
 
 OVERLAYS = overlays

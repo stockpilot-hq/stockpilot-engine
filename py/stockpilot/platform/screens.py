@@ -6,7 +6,6 @@ import hashlib
 import json
 import zlib
 from collections.abc import Callable
-from datetime import date, timedelta
 from pathlib import Path
 
 from stockpilot import keys_generated as keys
@@ -14,7 +13,7 @@ from stockpilot.io.schemas import validate_section
 
 from .calls_history import CALLS
 from .marks import MARKS_STATE, marks_screen, next_state
-from .publish import MODEL_TAG, ModelReader, publish_table, read_table
+from .publish import MODEL_TAG, ModelReader, publish_table
 
 PAYLOAD_VERSION = 1
 SCREENS_SENT = "screens_sent.json"
@@ -22,7 +21,6 @@ OVERLAYS_SENT = "overlays_sent.json"  # overlay name -> hash of the body last wr
 MAX_OVERLAYS_PER_RUN = 300  # KV writes a run may spend on a Job's overlays; a first run over a long archive catches up over several runs
 RUN_POINTER = keys.RUN_POINTER   # the key formats are defined once, in contract/src/keys/keys.ts
 STOCK_SHARDS = json.loads((Path(__file__).resolve().parents[3] / "config" / "screens.json").read_text())["stock_shards"]  # the client reads the same file
-STOCK_CALL_DAYS = 30  # a stock's shard carries its calls of the last month
 
 
 def _canonical(body) -> bytes:
@@ -60,18 +58,14 @@ def analyse_overlay_name(symbol: str) -> str:
     return f"analyse.{symbol.upper().replace('&', '-and-')}"
 
 
-def call_overlay_name(symbol: str) -> str:
-    """The overlay of one stock's recomputed call (#527): `call.TCS`, spelled as the Analyse overlay is."""
-    return f"call.{symbol.upper().replace('&', '-and-')}"
-
-
+CALLS_OVERLAY = "calls"  # the overlay of the day's recomputed calls, keyed by stock; the client's `CALLS_OVERLAY` (contract/src/screens)
 NEWS_DAYS_OVERLAY = "news-days"  # the overlay listing the days that have news; the client's `NEWS_DAYS_OVERLAY` (contract/src/keys)
 NEWS_LATEST_OVERLAY = "news-latest"  # the overlay of the latest news, rewritten every 15 minutes in market hours (#446); the client's `NEWS_LATEST_OVERLAY`
 
 
-def news_day_overlay_name(day: str) -> str:
-    """The overlay of one day's news: `news.2026-12-06`, as the client's `newsDayOverlayName` makes it."""
-    return f"news.{day}"
+def news_month_overlay_name(month: str) -> str:
+    """The overlay of one month of the news archive: `news.2026-12`, as the client's `newsMonthOverlayName` makes it."""
+    return f"news.{month}"
 
 
 # ---- building: a Job's sections, kept in the model release ----
@@ -146,34 +140,48 @@ def publish(store, job, rows: list[dict], now: Callable[[], str]) -> int:
 
 # ---- serving: the current screens, sent to the screen store as a run ----
 
-def _recent_calls(store, newest: str) -> dict[str, list[dict]]:
-    """The forecasts of the last month by symbol, newest day first, NSE first within a day, the shortest horizon first."""
-    since = (date.fromisoformat(newest) - timedelta(days=STOCK_CALL_DAYS)).isoformat()
-    rows = [r for r in read_table(store, "calls", since=since) if r["kind"] == "forecast" and str(r["date"]) >= since]
-    rows.sort(key=lambda r: (-r["date"].toordinal(), r["exchange"] != "NSE", r["horizon_days"]))
-    out: dict[str, list[dict]] = {}
-    for r in rows:
-        out.setdefault(r["symbol"], []).append({"made_on": str(r["date"]), "exchange": r["exchange"], "horizon_days": r["horizon_days"], "verdict": r["verdict"],
-                                                "chance": r["chance"], "could_rise_to": r["could_rise_to"], "sell_at_once_at": r["sell_at_once_at"]})
+BUNDLE_SCREEN = "bundle"  # the every-stock bundle's screen name; the client's `BUNDLE_SCREEN` (contract/src/screens/bundle.ts)
+FAST_HEAD = frozenset({"as_of", "close", "prev_close", "delivery_pct"})  # a head's fast content: what a price day moves
+FAST_CALL = frozenset({"as_of", "verdict", "chance"})  # a call's fast content: its word, its chance and the day it was made
+
+
+def _slow(entry: dict) -> dict:
+    """A stock's sections as its shard keeps them: the head and the call without their fast content, every other section whole."""
+    out = dict(entry)
+    for section, fast in (("head", FAST_HEAD), ("call", FAST_CALL)):
+        if section in out:
+            out[section] = {k: v for k, v in out[section].items() if k not in fast}
     return out
 
 
+def _bundle_row(entry: dict) -> dict | None:
+    """One stock's line of the every-stock bundle: its price, and its call's word and chance (null with no call). None for a stock with no head."""
+    head, call = entry.get("head"), entry.get("call")
+    if not head:
+        return None
+    return {"close": head["close"], "prev_close": head["prev_close"], "delivery_pct": head["delivery_pct"], "price_on": head["as_of"],
+            "verdict": call["verdict"] if call else None, "chance": call["chance"] if call else None, "call_on": call["as_of"] if call else None}
+
+
+def _screen(key: str, as_of: str, body: dict) -> dict:
+    return {"key": key, "as_of": as_of, "hash": hashlib.sha256(_canonical(body)).hexdigest(), "body": body}
+
+
 def stock_screens(store) -> dict[str, dict]:
-    """The `stock-NN` screens: every stock's sections as its Jobs built them, with its recent calls. An empty shard has no screen."""
-    shards = {}
+    """The `stock-NN` screens (every stock's slow sections as its Jobs built them) and the every-stock bundle (its fast content, ADR 0029).
+    An empty shard has no screen, and the bundle none while no stock has a head."""
+    out, rows = {}, {}
     for n in range(STOCK_SHARDS):
         raw = store.get(MODEL_TAG, _shard_file(n))
-        if raw and json.loads(raw):
-            shards[n] = json.loads(raw)
-    newest = max((sec["as_of"] for stocks in shards.values() for e in stocks.values() for sec in e.values()), default=None)
-    calls = _recent_calls(store, newest) if newest else {}
-    out = {}
-    for n, stocks in shards.items():
-        as_of = max(sec["as_of"] for e in stocks.values() for sec in e.values())
-        stocks = {s: {**e, "calls": calls.get(s, [])} for s, e in stocks.items()}
-        body = {"version": PAYLOAD_VERSION, "stocks": stocks}
+        stocks = json.loads(raw) if raw else {}
+        if not stocks:
+            continue
         key = _stock_screen(n)
-        out[key] = {"key": key, "as_of": as_of, "hash": hashlib.sha256(_canonical(body)).hexdigest(), "body": body}
+        as_of = max(sec["as_of"] for e in stocks.values() for sec in e.values())
+        out[key] = _screen(key, as_of, {"version": PAYLOAD_VERSION, "stocks": {s: _slow(e) for s, e in stocks.items()}})
+        rows.update({s: row for s, e in stocks.items() if (row := _bundle_row(e))})
+    if rows:
+        out[BUNDLE_SCREEN] = _screen(BUNDLE_SCREEN, max(r["price_on"] for r in rows.values()), {"version": PAYLOAD_VERSION, "stocks": dict(sorted(rows.items()))})
     return out
 
 
@@ -206,20 +214,37 @@ def prices_overlay(store) -> dict | None:
     return {"as_of": max(days), "prices": prices} if prices else None
 
 
-def publish_overlay(sink, name: str, body: dict) -> None:
-    """One overlay update is one store write: the bundle lives at its own pointer key (ADR 0023)."""
-    sink.put(overlay_key(name), _json(body))
+def _landed(sink, key: str, body: str) -> bool:
+    """Whether the write landed: a sink says False when the write door held the key (ADR 0029); one that says nothing landed it."""
+    return sink.put(key, body) is not False
 
 
-def publish_run(sink, run: str, screens: dict[str, dict], overlays: dict[str, dict] | None = None, placed: dict[str, str] | None = None) -> None:
+def publish_overlay(sink, name: str, body: dict) -> bool:
+    """One overlay update is one store write: the bundle lives at its own pointer key (ADR 0023). False when the write door held it."""
+    return _landed(sink, overlay_key(name), _json(body))
+
+
+def _reverted(store, remember: dict[str, str], held: set[str]) -> dict[str, str]:
+    """`remember` with each held overlay back at the hash it had before this run, so the next run sends it again."""
+    raw = store.get(MODEL_TAG, OVERLAYS_SENT)
+    before = json.loads(raw) if raw else {}
+    out = {k: v for k, v in remember.items() if k not in held}
+    return {**out, **{k: before[k] for k in held if k in before}}
+
+
+def publish_run(sink, run: str, screens: dict[str, dict], overlays: dict[str, dict] | None = None, placed: dict[str, str] | None = None,
+                before: dict[str, str] | None = None) -> tuple[set[str], set[str]]:
     """Send the screens given to the screen store under `run`, its overlays, then the run pointer last: a crash anywhere before the pointer
     leaves the previous run live. `placed` (screen name -> the run that holds its content now) goes into the pointer, so a screen that did not
-    change keeps its older address (#502). `sink.put(key, json_text)` is the store's write (the signed door, or a fake in tests)."""
-    for name in sorted(screens):
-        sink.put(screen_key(run, name), _json(screens[name]))
-    for name in sorted(overlays or {}):
-        publish_overlay(sink, name, overlays[name])
-    sink.put(RUN_POINTER, json.dumps({"run": run, **({"screens": dict(sorted(placed.items()))} if placed else {})}))
+    change keeps its older address (#502). `sink.put(key, json_text)` is the store's write (the signed door, or a fake in tests); the write door
+    may hold a key (ADR 0029), and a held screen is placed at the run it had before (`before`), or nowhere. Returns the held screen names and the
+    held overlay names; the pointer is never held."""
+    held_screens = {n for n in sorted(screens) if not _landed(sink, screen_key(run, n), _json(screens[n]))}
+    held_overlays = {n for n in sorted(overlays or {}) if not publish_overlay(sink, n, overlays[n])}
+    where = {n: r for n, r in (placed or {}).items() if n not in held_screens}
+    where.update({n: before[n] for n in held_screens if before and n in before})
+    sink.put(RUN_POINTER, json.dumps({"run": run, **({"screens": dict(sorted(where.items()))} if where else {})}))
+    return held_screens, held_overlays
 
 
 CLOCK_KEYS = frozenset({"ranked_at", "fade", "slow_fade"})  # what a news bundle holds only because of the moment it was built at
@@ -248,25 +273,20 @@ def _changed_overlays(store, builders) -> tuple[dict[str, dict], dict[str, str]]
     return changed, {**sent, **hashes}
 
 
-def publish_overlays(store, sink, overlay_builders, quota=None) -> int:
+def publish_overlays(store, sink, overlay_builders) -> int:
     """Write only the overlays the Jobs' builders make that changed, never a screen or the run pointer (the 15-minute news refresh, #446).
-    Each is remembered once written, so a crash leaves the unwritten ones for the next run. A `quota` guard (#515) that holds the publish
-    leaves them all for the next run. Returns how many it wrote."""
+    Each is remembered once written, so a crash leaves the unwritten ones for the next run. The write door's hold on one (ADR 0029) leaves it for the next run. Returns how many it wrote."""
     overlays, remember = _changed_overlays(store, overlay_builders)
-    if overlays and quota and quota.check(len(overlays)):
-        return 0
-    for name in sorted(overlays):
-        publish_overlay(sink, name, overlays[name])
+    held = {name for name in sorted(overlays) if not publish_overlay(sink, name, overlays[name])}
     if overlays:
-        store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(remember, sort_keys=True).encode())
-    return len(overlays)
+        store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(_reverted(store, remember, held), sort_keys=True).encode())
+    return len(overlays) - len(held)
 
 
-def publish_screens(store, sink, run: str, overlay_builders=(), quota=None) -> bool:
+def publish_screens(store, sink, run: str, overlay_builders=()) -> bool:
     """Publish the current screens as run `run` unless they are what the last published run held, and the overlays the Jobs' builders make
     (`build(model) -> {name: body}`) when they changed: with the run, or alone when no screen changed. A screen whose content is what the last run
-    wrote is not written again; the run pointer lists the run that holds each screen (#502). A `quota` guard (#515) that holds the publish makes
-    it write and remember nothing, so the next run does all of it. Returns whether it wrote."""
+    wrote is not written again; the run pointer lists the run that holds each screen (#502). Returns whether it wrote."""
     screens = current_screens(store)
     digest = hashlib.sha256(_canonical({n: s["hash"] for n, s in screens.items()})).hexdigest()
     sent = store.get(MODEL_TAG, SCREENS_SENT)
@@ -274,7 +294,7 @@ def publish_screens(store, sink, run: str, overlay_builders=(), quota=None) -> b
         return False
     unchanged = bool(sent) and json.loads(sent)["hash"] == digest
     if unchanged:
-        return bool(publish_overlays(store, sink, overlay_builders, quota))
+        return bool(publish_overlays(store, sink, overlay_builders))
     overlays, remember = _changed_overlays(store, overlay_builders)
     prices = prices_overlay(store)
     placed = json.loads(sent).get("screens", {}) if sent else {}  # screen name -> {hash, run} as last written
@@ -286,16 +306,16 @@ def publish_screens(store, sink, run: str, overlay_builders=(), quota=None) -> b
     laid = {**({"prices": prices} if prices else {}), **overlays}
     changed = {n: sc for n, sc in screens.items() if placed.get(n, {}).get("hash") != sc["hash"]}  # an unchanged screen is not written again (#502)
     where = {n: run if n in changed else placed[n]["run"] for n in screens}
-    if quota and quota.check(len(changed) + len(laid) + 1):  # the screens, the overlays and the run pointer
-        return False
-    publish_run(sink, run, changed, laid or None, where)
+    held_screens, held_overlays = publish_run(sink, run, changed, laid or None, where, {n: r["run"] for n, r in placed.items()})
     if marks:
         store.put(MODEL_TAG, MARKS_STATE, json.dumps(marks, sort_keys=True).encode())
     if prices and "prices" not in overlays:  # this run's own prices (the last close) replaced any live quotes: those must go out again
         remember = {k: v for k, v in remember.items() if k != "prices"}
     if overlays or prices:
-        store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(remember, sort_keys=True).encode())
-    store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": digest, "run": run, "screens": {n: {"hash": sc["hash"], "run": where[n]} for n, sc in screens.items()}}, sort_keys=True).encode())
+        store.put(MODEL_TAG, OVERLAYS_SENT, json.dumps(_reverted(store, remember, held_overlays), sort_keys=True).encode())
+    # a held screen keeps the record it had (or none), and the whole-day hash is left unset so the next run looks again
+    sent_screens = {n: {"hash": (placed[n]["hash"] if n in held_screens else sc["hash"]), "run": (placed[n]["run"] if n in held_screens else where[n])} for n, sc in screens.items() if n not in held_screens or n in placed}
+    store.put(MODEL_TAG, SCREENS_SENT, json.dumps({"hash": "" if held_screens else digest, "run": run, "screens": sent_screens}, sort_keys=True).encode())
     return True
 
 
@@ -313,8 +333,12 @@ class DoorSink:
     """The screen store's write, through the signed door; `run_id` names the run a platform run publishes."""
 
     def __init__(self, client, run_id: str):
-        self.client, self.run_id, self.writes = client, run_id, 0
+        self.client, self.run_id, self.writes, self.refused = client, run_id, 0, 0  # writes that landed, writes the door held (ADR 0029)
 
-    def put(self, key: str, body: str) -> None:
-        self.client.put_screen(key, body)
-        self.writes += 1
+    def put(self, key: str, body: str) -> bool:
+        landed = self.client.put_screen(key, body) is not False
+        if landed:
+            self.writes += 1
+        else:
+            self.refused += 1
+        return landed

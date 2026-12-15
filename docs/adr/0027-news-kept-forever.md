@@ -13,4 +13,4 @@ status: accepted
 
 **Consequences.** The table grows by a few hundred rows a day, in one parquet asset; a reader that needs a window filters by `published_at`. Rows written before these columns read as empty and are treated as Indian wire stories or filings.
 
-**Browsing (#458).** Past news is read from overlays, not the market screen: `news-days` lists the days that hold news, `news.<day>` holds one day (every story of it, faded as at the day's end, so a finished day is written once). A stock's `news` section carries up to 40 stories of the last 180 days; anything older is found by day.
+**Browsing (#458).** Past news is read from overlays, not the market screen: `news-days` lists the days that hold news, `news.<YYYY-MM>` holds one month (its days, every story of each, faded as at the day's end, so a finished month is written once; by month since #650). A stock's `news` section carries up to 40 stories of the last 180 days; anything older is found by day.

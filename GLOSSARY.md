@@ -146,7 +146,7 @@ What a Job computes, published to the screen store and rebuilt by rerunning the 
 _Avoid_: shared daily data, near-live data, dataset rows, dataset (a Job is its own registry line in `config/jobs.json`; there is no datasets registry)
 
 **Controls**:
-Flags and Job health. They live in KV, so a database outage cannot hide them (ADR 0011).
+Flags only. They live in KV, so a database outage cannot hide them (ADR 0011). Job health is not a control: it is one row per run in the health table (`run_health`, keyed by kind, name and run; kind `job` or `source`), pruned past 30 days by the morning run. Both read through one KV helper type, the screen store's.
 
 **Rerun**:
 Running a Job again: dispatch `run.yml` for it (Admin's Try again, or by hand). The Job rebuilds what it publishes; nothing marks the earlier run as used up.
@@ -156,11 +156,11 @@ The stocks the owners hold (the newest snapshot of each source) or watch, read t
 _Avoid_: portfolio stocks, owned stocks
 
 **Recompute**:
-The call of a Tracked stock made again in market hours when something moved since its last forecast: its price 2%, a story or filing tagged to it, its sector 2% or the Nifty 1.5% further than at its last recompute (`recompute` Job, `jobs/recompute/triggers.py`; at most 25 stocks a run). It runs the partial `stock_call` at the live price and writes each result as an **Overlay call**. A stock with no view keeps the morning's call.
+The call of a Tracked stock made again in market hours when something moved since its last forecast: its price 2%, a story or filing tagged to it, its sector 2% or the Nifty 1.5% further than at its last recompute (`recompute` Job, `jobs/recompute/triggers.py`; at most 25 stocks a run). It runs the partial `stock_call` at the live price and writes the day's results as one **Overlay call**. A stock with no view keeps the morning's call.
 _Avoid_: live call, intraday call, refresh (that is the News refresh)
 
 **Overlay call**:
-The `call.<SYMBOL>` Overlay: one recomputed call, as the stock pane reads `stock.call`, with `at`, the time of the quote. One KV write each; the pane lays it over its shard's call without a reload.
+The `calls` Overlay: every call recomputed on the day, keyed by stock symbol, each as the stock pane reads `stock.call`, with `at`, the time of the quote. One KV write a run, whatever the number of stocks; the pane lays its stock's entry over its shard's call without a reload.
 _Avoid_: live call
 
 **Content check**:
@@ -171,9 +171,13 @@ _Avoid_: validation, smoke test (the live-site check is a separate "site is up" 
 A run (`run.yml` with `dry=true`, or `--dry`) on a local copy of the real store that runs the Jobs and the Content check but publishes nothing: no release, no KV, no D1 write, no runtime Job. Its summary says what a real run would have written (`KV writes N`), so a pull request that touches a morning Job is proven without spending quota.
 _Avoid_: test run, preview run
 
+**Write door**:
+The Worker's screen-store put route, the only code that writes Workers KV (screens, pointers, overlays, flags, run requests). It counts the writes that land per quota day and key kind in D1 (`kv_writes`) and holds low-priority kinds as the day fills: news archive past 50%, recomputed calls past 70%, stock shards and other screens past 85%; the run pointer, Today, the every-stock bundle, flags and run requests are always written. A held put is an answer (`{"refused", "kind"}`), not an error: the Job counts it and reports amber with "N writes held" (ADR 0029).
+_Avoid_: quota guard, ledger, publish gate (the Content check is the other gate)
+
 **Limits**:
-The free-tier daily allowances the build stays inside: Workers KV 1,000 writes and 100,000 reads, D1 5,000,000 rows read and 100,000 rows written, all reset at 00:00 UTC. Admin's Limits card shows today's use. The **Quota guard** holds a publish that would take KV writes past 90% of its limit; it reads the usage from Cloudflare's analytics, directly with the analytics token or through the Worker's signed `/api/ingest/kv-usage` (ADR 0020).
-_Avoid_: quota (the guard's word for the hold), caps
+The free-tier daily allowances the build stays inside: Workers KV 1,000 writes and 100,000 reads, D1 5,000,000 rows read and 100,000 rows written, all reset at 00:00 UTC. Admin's Limits card shows today's use; its KV writes are the **Write door**'s own count, with the share by key kind, and the other meters come from Cloudflare's analytics.
+_Avoid_: quota, caps
 
 ## Data and ranking (v3.3)
 
@@ -184,6 +188,10 @@ _Avoid_: as-of data, snapshot
 **Source port**:
 `Source` and `Policy` in `platform/job.py`: what a Job reads from outside and how politely. A source may need a `Session` (a cookie and a crumb: it signs in once and again after a 401) and a Policy may name a status that means "slow down" (`halt`, a 429): the first one stops the sweep and keeps what arrived. Adapters: the live transport and recorded fixtures (the test adapter).
 _Avoid_: connector, scraper
+
+**Outbound call**:
+`Client` in `platform/client.py`: the one way an outside request leaves the program. A request (method, address, headers, body, source name) in; an answer or a typed failure (`Missing`, `Refused`) out. It owns per-source pacing, jittered backoff, Retry-After and rate-limit reset headers, the breaker, retries of 5xx, resets and cut-off bodies, one re-sign-in after a 401, a sweep that a slow-down status stops while keeping what arrived, and the one browser identity (`BROWSER_AGENT`). Transports (plain, browser TLS, replay, record, fake) plug in underneath.
+_Avoid_: HTTP helper, fetcher
 
 **Fundamentals**:
 A stock's market value, earnings per share, price-to-earnings, price-to-book, margins, debt, 52-week range, trailing dividend, promoter share and sector, worked out from the filings, prices, corporate actions and shareholding the engine already holds, one row per stock and figure with its source and the day it stands for (the `fundamentals` table, results group). Derived data, rebuilt whole each run: a figure that cannot be worked out is absent, never kept stale. An ETF has its 52-week range and a `kind` row only.
@@ -198,7 +206,7 @@ The port that keeps and reads the raw layer: put a file, then flush; read by rel
 _Avoid_: raw bucket
 
 **Bundle**:
-One zip of the raw files a leg fetched for one source-year, named by its content and listed in an index uploaded after it. Used only for the raw layer: the screen that holds a stock's sections is a Stock shard, never a bundle (ADR 0022).
+One zip of the raw files a leg fetched for one source-year, named by its content and listed in an index uploaded after it. Used only for the raw layer, apart from the screen the **Every-stock bundle** names (ADR 0022).
 _Avoid_: archive, chunk
 
 **Model table**:
@@ -206,7 +214,7 @@ A parquet table derived from the raw layer, keyed by ISIN, that scores and forec
 _Avoid_: silver, feature store
 
 **Screen payload**:
-What a screen reads: one envelope per key (`market`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; served by `GET /api/payload/:key` with an ETag (ADR 0013, ADR 0019).
+What a screen reads: one envelope per key (`market`, `today`, `stock-NN`, `bundle`), built by the Jobs that feed it from model tables and sent to the app only when its content hash changed; read through the run pointer at the run that holds it (ADR 0013, ADR 0019, ADR 0020).
 _Avoid_: gold, view
 
 **Screen reading**:
@@ -222,8 +230,12 @@ The one in-process module (`py/stockpilot/platform/stock_panel/__init__.py`) ove
 _Avoid_: stock library, price helper
 
 **Stock shard**:
-The screen `stock-NN` (`stock-NNN` from shard 100) that holds every section of the stocks whose symbol hashes to that number (crc32 modulo 192), with their calls of the last month. The stock pane reads its stock's shard once and picks the stock; it draws only the sections that exist (ADR 0020).
-_Avoid_: stock bundle, chunk
+The screen `stock-NN` (`stock-NNN` from shard 100) that holds the slow content of the stocks whose symbol hashes to that number (crc32 modulo 192): facts, results, risks, history and the rest of every section, but not the head's price or the call's word and chance, which are the **Every-stock bundle**'s. A price-only day rewrites no shard. The stock pane reads its stock's shard once, joins its line of the bundle by stock id, and draws only the sections that exist (ADR 0020, ADR 0029).
+_Avoid_: chunk
+
+**Every-stock bundle**:
+The screen `bundle`, written once a run: one line per stock with its last close, the close before, the delivery share, the price day, and the call's word, chance and day. The stock pane and every list row read it and join by stock id, so a stock shows one price, one call and one chance. Written always, up to the hard limit, by the **Write door** (ADR 0029).
+_Avoid_: stock bundle, prices screen
 
 **Screen store**:
 The port that holds built Screen payloads by a key that includes the run, so a stored payload never changes. Adapters: Workers KV (live), D1 (fallback), in-memory (tests) (ADR 0020).
@@ -301,7 +313,7 @@ One public happening that can move a stock: a news story or an exchange filing, 
 _Avoid_: spike, alert
 
 **News archive**:
-Every kept news story, browsable by day and by stock. By day: one Overlay per day that holds news (`news.<day>`, every story of the day, faded as at the day's end so a finished day never changes) and one listing the days (`news-days`); a day is written again only when its stories change. By stock: the stock pane's `news` section keeps up to 40 stories of 180 days, the newest ten shown and the rest behind "Older stories". Shown as Market's Past news.
+Every kept news story, browsable by day and by stock. By day: one Overlay per month that holds news (`news.<YYYY-MM>`, its days newest first, each with every story of the day, faded as at the day's end so a finished day never changes) and one listing the days (`news-days`); a month is written again only when its stories change, so a catch-up over a long archive costs one write a month (ADR 0029). By stock: the stock pane's `news` section keeps up to 40 stories of 180 days, the newest ten shown and the rest behind "Older stories". Shown as Market's Past news.
 _Avoid_: news log
 
 **News refresh**:

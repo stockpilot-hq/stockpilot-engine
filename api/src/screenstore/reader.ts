@@ -2,6 +2,9 @@
 // schema. The morning email reads Today through it, so the email and the app show the same stored screen. Both reads are store reads
 // (one KV read each, or one D1 row each on the fallback); nothing is composed here.
 import {
+  BUNDLE_SCREEN,
+  EveryStockBundle,
+  joinStock,
   RUN_POINTER_KEY,
   RunPointer,
   type ScreenName,
@@ -53,8 +56,8 @@ function hasScreenFrame(screen: unknown, name: string): boolean {
   return key === name && typeof body?.sections === "object" && body.sections !== null;
 }
 
-/** The entries of these stocks in their shard screens (`stock-NN`) of the newest run, by symbol: one pointer read, then one read
- * per shard the stocks hash into. A stock no shard holds, or a shard that is not stored, is left out. */
+/** The entries of these stocks by symbol, each its shard's slow content (`stock-NN`) joined with its line of the every-stock bundle: one pointer read,
+ * one read of the bundle, then one read per shard the stocks hash into. A stock no shard holds, or a shard that is not stored, is left out. */
 export async function readStockEntries(
   ctx: Pick<Ctx, "env" | "d1">,
   symbols: string[],
@@ -68,17 +71,31 @@ export async function readStockEntries(
     const name = stockScreenName(s);
     shards.set(name, [...(shards.get(name) ?? []), s]);
   }
+  const bundle = readBundleLines(store, pointer); // read beside the shards, not before them: one trip
   await Promise.all(
     [...shards].map(async ([name, wanted]) => {
-      const body = await store.get(screenKey(screenRun(pointer, name), name));
+      const [body, lines] = await Promise.all([
+        store.get(screenKey(screenRun(pointer, name), name)),
+        bundle,
+      ]);
       const screen = body === null ? null : StockShardScreen.safeParse(parseJson(body));
       for (const s of wanted) {
-        const entry = screen?.success ? screen.data.body.stocks[s] : undefined;
+        const entry = joinStock(screen?.success ? screen.data.body.stocks[s] : undefined, lines[s]);
         if (entry) out.set(s, entry);
       }
     }),
   );
   return out;
+}
+
+/** The every-stock bundle's lines of the newest run by symbol; none while it is not stored. */
+async function readBundleLines(
+  store: ReturnType<typeof screenStoreOf>,
+  pointer: RunPointer,
+): Promise<EveryStockBundle["body"]["stocks"]> {
+  const body = await store.get(screenKey(screenRun(pointer, BUNDLE_SCREEN), BUNDLE_SCREEN));
+  const screen = body === null ? null : EveryStockBundle.safeParse(parseJson(body));
+  return screen?.success ? screen.data.body.stocks : {};
 }
 
 /** The run pointer, or null while none is published (or the pointer is corrupt). A screen is at `screenRun(pointer, name)`, not always at the pointer's run (#502). */

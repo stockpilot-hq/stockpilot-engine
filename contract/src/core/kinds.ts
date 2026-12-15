@@ -34,10 +34,9 @@ export const RECORD_TABLES = [
   "fund_call_days",
 ] as const;
 
-/** KV keys of the controls store (brief D9). Flags are `flag:<key>`; health is `health:<part>`. */
+/** KV keys of the controls store (brief D9). Flags are `flag:<key>`; Job health is database rows, not KV. */
 export const CONTROL_KEYS = {
   flagPrefix: "flag:",
-  healthPrefix: "health:",
 } as const;
 export const JobHealth = z.object({
   status: z.enum(["ok", "red", "skipped"]),
