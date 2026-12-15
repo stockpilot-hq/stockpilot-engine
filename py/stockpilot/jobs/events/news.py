@@ -10,6 +10,7 @@ Read for rules only: v2's news collector (feeds, name matching), never imported.
 import re
 from urllib.parse import quote
 
+from stockpilot.platform.client import BROWSER_AGENT
 from stockpilot.platform.job import Policy, Source
 
 from . import tags
@@ -46,7 +47,7 @@ WIRES = frozenset(p.lower() for p in (
     "The Washington Post", "Sky News", "The Telegraph", "The Times", "Al Jazeera", "France 24", "DW"))
 # One Source per feed: the raw layer keeps one file a day per source and year, so a feed is a source (365 files a year each).
 POLICY = Policy(min_interval=0.5, retries=2, backoff=2.0, breaker=5,
-                headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"},
+                headers={"User-Agent": BROWSER_AGENT},
                 reject=lambda r: "not an RSS feed" if b"<rss" not in r.body[:3000].lower() else None)
 
 

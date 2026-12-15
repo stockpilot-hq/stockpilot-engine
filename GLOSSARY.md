@@ -185,6 +185,10 @@ _Avoid_: as-of data, snapshot
 `Source` and `Policy` in `platform/job.py`: what a Job reads from outside and how politely. A source may need a `Session` (a cookie and a crumb: it signs in once and again after a 401) and a Policy may name a status that means "slow down" (`halt`, a 429): the first one stops the sweep and keeps what arrived. Adapters: the live transport and recorded fixtures (the test adapter).
 _Avoid_: connector, scraper
 
+**Outbound call**:
+`Client` in `platform/client.py`: the one way an outside request leaves the program. A request (method, address, headers, body, source name) in; an answer or a typed failure (`Missing`, `Refused`) out. It owns per-source pacing, jittered backoff, Retry-After and rate-limit reset headers, the breaker, retries of 5xx, resets and cut-off bodies, one re-sign-in after a 401, a sweep that a slow-down status stops while keeping what arrived, and the one browser identity (`BROWSER_AGENT`). Transports (plain, browser TLS, replay, record, fake) plug in underneath.
+_Avoid_: HTTP helper, fetcher
+
 **Fundamentals**:
 A stock's market value, earnings per share, price-to-earnings, price-to-book, margins, debt, 52-week range, trailing dividend, promoter share and sector, worked out from the filings, prices, corporate actions and shareholding the engine already holds, one row per stock and figure with its source and the day it stands for (the `fundamentals` table, results group). Derived data, rebuilt whole each run: a figure that cannot be worked out is absent, never kept stale. An ETF has its 52-week range and a `kind` row only.
 _Avoid_: financials, key stats
