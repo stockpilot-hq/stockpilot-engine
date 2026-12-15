@@ -4,6 +4,7 @@
 // the list and pane: the market and the news are on Market and News, the filings in the stock pane.
 import {
   callWord,
+  lastMarketDay,
   type TodayAction,
   type TodayCall,
   type TodayListed,
@@ -76,14 +77,6 @@ const viewOf = (c: TodayCall | TodayListed): StockView => ({
   model: c.model_view ?? null,
   levels: { up_at: c.up_at, down_at: c.down_at },
 });
-
-/** The newest market day whose calls should exist: today after the close (4 pm IST) on a weekday, else the weekday before. */
-export function lastMarketDay(now: Date): string {
-  const ist = new Date(now.getTime() + 5.5 * 3600_000);
-  if (ist.getUTCHours() < 16) ist.setUTCDate(ist.getUTCDate() - 1);
-  while (ist.getUTCDay() === 0 || ist.getUTCDay() === 6) ist.setUTCDate(ist.getUTCDate() - 1);
-  return ist.toISOString().slice(0, 10);
-}
 
 /** "Calls are from <date>": its own banner at the top of Today, amber when a newer market day has passed. */
 export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date }) {
@@ -168,7 +161,7 @@ export function TodayScreen() {
         title={t("today.heading")}
         screen="today"
         asOf="panes.asof.calls"
-        updatedAt={(d) => (d.as_of ? `${d.as_of}T15:30:00+05:30` : null)}
+        updatedAt={(d) => d.as_of}
         windowHours={72}
       >
         {(screen) => <OwnerGate>{(owner) => <Body d={todayView(screen, owner)} />}</OwnerGate>}

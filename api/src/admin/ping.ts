@@ -1,7 +1,8 @@
+import { istText } from "@stockpilot/contract";
 import { count, desc } from "drizzle-orm";
 import { Hono } from "hono";
 import { ping } from "../../drizzle/core";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 
 export function pingRoutes(ctx: Ctx) {
   const app = new Hono();

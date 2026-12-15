@@ -1,12 +1,12 @@
 // What's new, once per person. The lines arrive by POST /api/whatsnew; this area stores them,
 // answers which a person has not seen yet, and records that they have.
-import { WhatsNewPost } from "@stockpilot/contract";
+import { istText, WhatsNewPost } from "@stockpilot/contract";
 import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { z } from "zod";
 import { whatsnew, whatsnewSeen } from "../../drizzle/whatsnew";
-import { type Ctx, istText, rawBody } from "../app";
+import { type Ctx, rawBody } from "../app";
 
 const Seen = z.object({ pr: z.number().int().positive() });
 

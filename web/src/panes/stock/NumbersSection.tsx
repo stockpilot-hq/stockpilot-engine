@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Bannered, fill, priceNow, usePrices } from "../../panekit";
 import { useWords } from "../../words";
 import { type Block, markAt, numberBlocks, type Row, zoneOf } from "./numbersgrid";
-import { atClose, Section, Titled } from "./Section";
+import { Section, Titled } from "./Section";
 
 function RangeBar({ row }: { row: Row }) {
   const b = row.bar;
@@ -64,7 +64,7 @@ function Grid({ symbol }: { symbol: string }) {
       id="stock-numbers"
       title={t("stock.numbersH")}
       symbol={symbol}
-      updatedAt={(e) => (e?.head ? atClose(e.head.as_of) : null)}
+      updatedAt={(e) => e?.head?.as_of}
       windowHours={72}
     >
       {(e) => {

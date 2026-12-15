@@ -1,13 +1,15 @@
 // The freshness chip's words come from the dataset's updated time (IST text) and its window.
 export type Freshness = { stale: boolean; label: { key: string; vars: Record<string, string> } };
 
+import { closeTime, IST_OFFSET, istDay, istText } from "@stockpilot/contract";
 import { clock, shortDay } from "../format";
 import { getLang } from "../theme/theme";
 
-/** India Standard Time: the offset as text and in milliseconds; the one place either is written. */
-export const IST = "+05:30";
-export const IST_OFFSET_MS = 5.5 * 3600000;
-const toMs = (t: string) => Date.parse(t.endsWith(IST) ? t : `${t}${IST}`);
+const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A dataset's time: IST text, or a plain day, which is as fresh as that day's close (the Market clock). */
+const inIst = (t: string) =>
+  PLAIN_DAY.test(t) ? closeTime(t) : t.endsWith(IST_OFFSET) ? t : `${t}${IST_OFFSET}`;
+const toMs = (t: string) => Date.parse(inIst(t));
 
 export function freshness(
   updatedAt: string | null | undefined,
@@ -19,9 +21,9 @@ export function freshness(
   const at = toMs(updatedAt);
   const mins = Math.max(0, Math.round((now.getTime() - at) / 60000));
   const stale = mins > windowHours * 60;
-  const hhmm = clock(updatedAt);
+  const hhmm = clock(inIst(updatedAt));
   const day = updatedAt.slice(0, 10);
-  const today = new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+  const today = istDay(now);
   if (mins < 2) return { stale, label: { key: "panes.fresh.now", vars: {} } };
   if (day === today) return { stale, label: { key: "panes.fresh.today", vars: { time: hhmm } } };
   return { stale, label: { key: "panes.fresh.on", vars: { day: shortDay(day), time: hhmm } } };
@@ -42,7 +44,7 @@ export function asOfWhen(
   now: Date = new Date(),
 ): string | undefined {
   if (!time) return undefined;
-  const ms = Date.parse(/(Z|[+-]\d\d:\d\d)$/.test(time) ? time : `${time}${IST}`);
+  const ms = /(Z|[+-]\d\d:\d\d)$/.test(time) ? Date.parse(time) : toMs(time);
   if (Number.isNaN(ms)) return undefined;
   const old = now.getTime() - ms > 6 * 24 * 3600000;
   const parts = new Intl.DateTimeFormat(getLang() === "bn" ? "bn-IN" : "en-IN", {
@@ -54,6 +56,5 @@ export function asOfWhen(
     .filter((p) => p.type !== "literal")
     .map((p) => p.value)
     .join(" ");
-  const ist = new Date(ms + IST_OFFSET_MS).toISOString().slice(0, 16);
-  return `${text} ${clock(ist)}`;
+  return `${text} ${clock(istText(new Date(ms)))}`;
 }

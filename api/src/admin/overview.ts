@@ -1,7 +1,9 @@
 // Admin's one read, and Try again. Needs you, the registry's Jobs with their health, Problems, usage.
+
+import { istText } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 import { TICKET_REPO } from "../feedback/feedback";
 import { tracker } from "../secrets/routes";
 import { adminJobs, requestJob } from "./jobs";

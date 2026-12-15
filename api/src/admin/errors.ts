@@ -1,10 +1,10 @@
 // Browser errors: the page posts what broke, one row each. A flood is cut off per day so a loop in
 // a page cannot fill the store.
-import { ErrorReport } from "@stockpilot/contract";
+import { ErrorReport, istDay, istText } from "@stockpilot/contract";
 import { count, desc, like } from "drizzle-orm";
 import { Hono } from "hono";
 import { browserErrors } from "../../drizzle/errors";
-import { type Ctx, istDay, istText } from "../app";
+import type { Ctx } from "../app";
 
 export const ERRORS_PER_DAY = 500;
 

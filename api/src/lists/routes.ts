@@ -1,9 +1,15 @@
 // Lists: star, Not now and Never show, the owner's own rows. A star and a Not now are direct row writes here, with no Job row;
 // Not now rows end after a week or a month and Undo removes them. The screens read them back through
 // `GET /api/owner-data`; nothing here reads public data.
-import { NeverShowRequest, NOT_NOW_FOR, NotNowRequest, StarRequest } from "@stockpilot/contract";
+import {
+  istText,
+  NeverShowRequest,
+  NOT_NOW_FOR,
+  NotNowRequest,
+  StarRequest,
+} from "@stockpilot/contract";
 import { Hono } from "hono";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 
 const DAY_MS = 86400_000;
 

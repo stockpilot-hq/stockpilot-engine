@@ -60,10 +60,7 @@ function Ideas() {
       title={t("ideas.follow")}
       screen="ideas"
       // The ranking has no clock of its own: it is as fresh as the price day it was built from (the close).
-      updatedAt={(d) => {
-        const day = d.body.sections.ranking?.as_of;
-        return day ? `${day}T15:30:00+05:30` : null;
-      }}
+      updatedAt={(d) => d.body.sections.ranking?.as_of}
       windowHours={96}
     >
       {(d) => <OwnerGate>{(owner) => <Body d={d} owner={owner} />}</OwnerGate>}

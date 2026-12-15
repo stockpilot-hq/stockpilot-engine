@@ -1,10 +1,12 @@
 // Layout row: read by anyone signed in; written by the owner (secret header until sign-in roles land;
 // the editor itself comes in ADMINCTL). The web shell falls back to the folder defaults when no row exists.
+
+import { istText } from "@stockpilot/contract";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { z } from "zod";
 import { layout } from "../../drizzle/layout";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 
 /** Screen ids in rail order; ids missing here follow in folder order, ids in `hidden` are not drawn. */
 export const LayoutBody = z.object({

@@ -1,9 +1,10 @@
 // Admin's Jobs: the registry's Jobs (config/jobs.json), each with the health summary it last posted (KV, no database row),
 // and Try again, which dispatches run.yml for one of them. A Job that is not in the registry is neither shown nor started.
 import type { AdminJob } from "@stockpilot/contract";
+import { istText } from "@stockpilot/contract";
 import type { GithubBot } from "../../../adapters/src/github";
 import registry from "../../../config/jobs.json";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 import { startRun } from "../dispatch";
 import { kvOf, readHealth } from "./controls";
 

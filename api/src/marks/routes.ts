@@ -1,8 +1,8 @@
 // Marks seen (spec #426). The marks themselves are a screen the publish stage writes; this route only records, per person, which
 // ones were opened. The owner-data call reads them back (`marks_seen`).
-import { ALL_SEEN, SeenBody } from "@stockpilot/contract";
+import { ALL_SEEN, istText, SeenBody } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 import { personOf } from "../auth/lib";
 
 export default function routes(ctx: Ctx) {

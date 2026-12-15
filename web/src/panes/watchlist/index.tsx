@@ -190,7 +190,7 @@ function Watchlist() {
       screen="watchlist"
       asOf="panes.asof.list"
       // The prices are as fresh as the day the screen was built from.
-      updatedAt={(d) => (d.as_of ? `${d.as_of}T15:30:00+05:30` : null)}
+      updatedAt={(d) => d.as_of}
       windowHours={96}
     >
       {(screen) => {

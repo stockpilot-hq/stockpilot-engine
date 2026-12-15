@@ -9,7 +9,7 @@ vi.mock("./generated/registry", () => ({
   version: "test",
 }));
 
-import { inMarketHours, inResultsSeason, runScheduled, SCHEDULE } from "./cron";
+import { inResultsSeason, runScheduled, SCHEDULE } from "./cron";
 
 const at = (iso: string) => Date.parse(iso); // iso in UTC
 const cronOf = (group: string) => SCHEDULE.find((e) => e.group === group)?.cron ?? "";
@@ -108,14 +108,6 @@ it("the results run is after the 15:30 IST close, so it sees the day's filings (
   const [minute = 0, hour = 0] = cronOf("results").split(" ").map(Number);
   const ist = (hour * 60 + minute + 330) % 1440;
   expect(ist).toBeGreaterThan(15 * 60 + 30);
-});
-
-it("market hours are 09:30 to 15:30 IST, Monday to Friday", () => {
-  expect(inMarketHours(new Date("2026-12-08T04:00:00Z"))).toBe(true); // Tue 09:30 IST
-  expect(inMarketHours(new Date("2026-12-08T03:59:00Z"))).toBe(false); // 09:29
-  expect(inMarketHours(new Date("2026-12-08T10:00:00Z"))).toBe(true); // 15:30
-  expect(inMarketHours(new Date("2026-12-08T10:01:00Z"))).toBe(false);
-  expect(inMarketHours(new Date("2026-12-12T05:00:00Z"))).toBe(false); // Saturday
 });
 
 it("news and quotes are dispatched by the Worker in market hours only", async () => {

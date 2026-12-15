@@ -7,7 +7,7 @@ import { useWords } from "../../words";
 import { verdictOf } from "../_kit/stockbits";
 import { ModelBody, TwoViewsMark } from "./ModelView";
 import { noForecastReason } from "./noForecast";
-import { atClose, Section, Titled } from "./Section";
+import { Section, Titled } from "./Section";
 import { useShownCall } from "./useShownCall";
 
 /** A stock the history is too thin for says so in the reasons and shows no chance, range or levels. */
@@ -96,9 +96,7 @@ export function CallSection({ symbol }: { symbol: string }) {
           id="stock-call"
           title={t("stock.ourView")}
           symbol={symbol}
-          updatedAt={(e) =>
-            e?.call ? ((e.call as { at?: string }).at ?? atClose(e.call.as_of)) : null
-          }
+          updatedAt={(e) => (e?.call ? ((e.call as { at?: string }).at ?? e.call.as_of) : null)}
           windowHours={72}
         >
           {(e) =>

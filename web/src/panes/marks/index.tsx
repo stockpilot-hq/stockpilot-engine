@@ -89,10 +89,7 @@ export function MarksPane() {
         title={t("marks.title")}
         screen="marks"
         asOf="panes.asof.calls"
-        updatedAt={(d) => {
-          const day = d.body.sections.changes.as_of;
-          return day ? `${day}T15:30:00+05:30` : null;
-        }}
+        updatedAt={(d) => d.body.sections.changes.as_of}
         windowHours={72}
       >
         {(screen) => <Changes items={screen.body.sections.changes.items} />}

@@ -429,10 +429,7 @@ export function MarketCard() {
       title={t("mk.title")}
       screen="market"
       bare
-      updatedAt={(d) => {
-        const day = d.body.sections.indices?.as_of;
-        return day ? `${day}T15:30:00+05:30` : null;
-      }}
+      updatedAt={(d) => d.body.sections.indices?.as_of}
       windowHours={96}
     >
       {(d) => <Card s={d.body.sections} />}

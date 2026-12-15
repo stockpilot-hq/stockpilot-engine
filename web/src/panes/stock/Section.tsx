@@ -4,9 +4,6 @@ import type { ReactNode } from "react";
 import { Pane, type PaneProps } from "../../panekit";
 import { emptyShard, useFreshCall, withFreshCall } from "./useStockEntry";
 
-/** The close of a trading day, the time a day's figures are as fresh as. */
-export const atClose = (day: string) => `${day}T15:30:00+05:30`;
-
 type SectionProps = Omit<PaneProps<StockEntry | undefined>, "screen" | "children" | "title"> & {
   title: string;
   symbol: string;

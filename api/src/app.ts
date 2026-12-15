@@ -1,7 +1,7 @@
 // The one Worker's app: shared types, the guards, and `createApp`. No area edits this file:
 // routes, schema files, migrations are found by folder (api/migrate/discover.ts).
 
-import { CONTRACT_HEADER, CONTRACT_VERSION } from "@stockpilot/contract";
+import { CONTRACT_HEADER, CONTRACT_VERSION, istText } from "@stockpilot/contract";
 import { drizzle } from "drizzle-orm/d1";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import * as core from "../drizzle/core";
@@ -46,17 +46,12 @@ export type Ctx = {
 };
 
 const enc = new TextEncoder();
-const IST_MS = 5.5 * 3600 * 1000;
 
 /** An error's message and, when it has one, its cause: what a log line needs to say why something failed. */
 const causeText = (err: unknown): string =>
   err instanceof Error
     ? `${err.message}${(err as { cause?: unknown }).cause ? ` (cause: ${String((err as { cause?: unknown }).cause)})` : ""}`
     : String(err);
-
-export const istText = (d: Date) =>
-  `${new Date(d.getTime() + IST_MS).toISOString().slice(0, 19)}+05:30`;
-export const istDay = (d: Date) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
 
 const hex = (buf: ArrayBuffer) =>
   [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");

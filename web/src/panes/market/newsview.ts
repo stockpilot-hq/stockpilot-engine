@@ -9,26 +9,16 @@ import {
   type StockListRow,
   type StoryStock,
   severity,
+  tradingDaysBack,
 } from "@stockpilot/contract";
 
 export type Order = "ranked" | "latest";
 /** Stories older than this many trading days leave the main list for the Archive. */
 export const FRESH_TRADING_DAYS = 2;
 
-const DAY_MS = 86_400_000;
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
-/** The oldest day the main list still shows: `n` weekdays before `asOf` (exchange holidays are not known here, so they count as days). */
-export function archiveCutoff(asOf: string, n = FRESH_TRADING_DAYS): string {
-  let ms = Date.parse(`${asOf}T00:00:00Z`);
-  let left = n;
-  while (left > 0) {
-    ms -= DAY_MS;
-    const wd = new Date(ms).getUTCDay();
-    if (wd !== 0 && wd !== 6) left -= 1;
-  }
-  return isoDay(ms);
-}
+/** The oldest day the main list still shows: `n` market days before `asOf`. */
+export const archiveCutoff = (asOf: string, n = FRESH_TRADING_DAYS): string =>
+  tradingDaysBack(asOf, n);
 
 /** The story's own day (its first report's date in the India offset it carries). */
 export const storyDay = (s: NewsStory) => s.published_at.slice(0, 10);

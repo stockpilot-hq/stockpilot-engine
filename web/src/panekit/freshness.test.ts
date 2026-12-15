@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { setLang } from "../theme/theme";
-import { asOfWhen } from "./freshness";
+import { asOfWhen, freshness } from "./freshness";
 
 afterEach(() => setLang("en"));
 
@@ -20,4 +20,12 @@ it("Bengali: no English day or month names", () => {
 it("an unusable time gives nothing", () => {
   expect(asOfWhen("nonsense")).toBeUndefined();
   expect(asOfWhen(null)).toBeUndefined();
+});
+
+it("a plain day is as fresh as that day's close", () => {
+  expect(asOfWhen("2026-11-27", NOW)).toBe("Fri 3:30 pm");
+  expect(freshness("2026-11-27", 72, NOW).label).toEqual({
+    key: "panes.fresh.on",
+    vars: { day: "27 Nov", time: "3:30 pm" },
+  });
 });

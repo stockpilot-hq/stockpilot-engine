@@ -5,7 +5,7 @@ import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
 import { useWords } from "../../words";
 import { isCompany } from "./company";
-import { atClose, Section, Titled } from "./Section";
+import { Section, Titled } from "./Section";
 import { useStockEntry } from "./useStockEntry";
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
@@ -22,7 +22,7 @@ function Results({ symbol }: { symbol: string }) {
         id="stock-results"
         title={t("stock.resultsH")}
         symbol={symbol}
-        updatedAt={(e) => (e?.results ? atClose(e.results.as_of) : null)}
+        updatedAt={(e) => e?.results?.as_of}
         windowHours={72}
       >
         {(e) => {

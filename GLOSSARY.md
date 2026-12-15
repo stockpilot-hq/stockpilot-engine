@@ -18,6 +18,10 @@ _Avoid_: settings, config
 Every instrument stockpilot prices on a given day: stocks on any board (NSE main and SME, BSE-only) and ETFs (an **Instrument**; a fund is not priced, it has a NAV).
 _Avoid_: index, coverage
 
+**Market clock**:
+The one module that knows India's offset, the exchange's open and close, and which days trade: the close time of a day, the last market day, N market days back, and market hours, all from an injected now. A plain day given as a dataset's time means that day's close. Weekdays trade; exchange holidays go here when they are known.
+_Avoid_: IST helper, trading calendar
+
 **Liquidity floor**:
 The minimum average daily traded value a stock needs to enter the full screen.
 _Avoid_: volume filter

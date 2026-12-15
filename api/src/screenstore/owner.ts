@@ -1,7 +1,7 @@
 // The owner's small tables as the browser needs them (`OwnerData`): watchlist, holdings, hidden stocks, never-shown stocks, money left. One read for the
 // owner-data call and for the morning email's Today build.
-import { type OwnerData, stockIndex } from "@stockpilot/contract";
-import { type Ctx, istDay, istText } from "../app";
+import { istDay, istText, type OwnerData, stockIndex } from "@stockpilot/contract";
+import type { Ctx } from "../app";
 import { latestHoldings } from "../portfolio/store";
 
 const WEEK_MS = 7 * 86400_000;

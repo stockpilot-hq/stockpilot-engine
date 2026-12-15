@@ -46,7 +46,7 @@ export const clock = (at: string | null | undefined): string => {
   }
   return `${h % 12 || 12}:${m[2]} ${h < 12 ? "am" : "pm"}`;
 };
-/** "27 Nov, 3:30 pm" from an IST time; just "27 Nov" for a bare day. Never the raw 2026-11-27 15:30. */
+/** "27 Nov, 3:30 pm" from an IST time; just "27 Nov" for a bare day. Never the raw 2026-11-27 time text. */
 export const stamp = (at: string | null | undefined): string => {
   const d = shortDay(at);
   const c = clock(at);

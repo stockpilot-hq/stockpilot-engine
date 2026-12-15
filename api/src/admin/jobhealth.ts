@@ -2,9 +2,10 @@
 // write door reports `skipped` (amber), never red; only a real failure is red, and only a red that was not red before
 // opens a GitHub issue. Held in KV, so a refusing database cannot hide it.
 import type { JobHealth } from "@stockpilot/contract";
+import { istText } from "@stockpilot/contract";
 import { z } from "zod";
 import type { GithubBot } from "../../../adapters/src/github";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 import { PRIVATE_REPO } from "../dispatch";
 import { readHealth, writeHealth } from "./controls";
 

@@ -3,6 +3,7 @@
 // signed door (upload-chunk), ends the upload (upload-finish: status set, pieces deleted) and the page polls
 // GET /api/documents/:id. No Python on the Worker: the Worker only stores text and starts a workflow.
 import {
+  istText,
   UPLOAD_EXTENSIONS,
   UPLOAD_MAX_BYTES,
   UploadChunkRequest,
@@ -12,7 +13,7 @@ import {
 } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
-import { type Ctx, istText, rawBody } from "../app";
+import { type Ctx, rawBody } from "../app";
 import { startRun } from "../dispatch";
 
 type StatusRow = { id: string; state: string; message: string | null; counts_json: string | null };

@@ -5,7 +5,7 @@ import { shortDay } from "../../format";
 import { Bannered, fill } from "../../panekit";
 import { useWords } from "../../words";
 import { isCompany } from "./company";
-import { atClose, Section, Titled } from "./Section";
+import { Section, Titled } from "./Section";
 import { useStockEntry } from "./useStockEntry";
 
 const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
@@ -87,7 +87,7 @@ function Promoters({ symbol }: { symbol: string }) {
         id="stock-promoters-pane"
         title={t("stock.promotersH")}
         symbol={symbol}
-        updatedAt={(e) => (e?.promoters ? atClose(e.promoters.as_of) : null)}
+        updatedAt={(e) => e?.promoters?.as_of}
         windowHours={24 * 120}
       >
         {(e) =>

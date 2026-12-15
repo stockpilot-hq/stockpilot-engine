@@ -1,7 +1,13 @@
 // Owner marks: the owner's star, snooze ("Hide for 30 days"), hold and "Never show", for every list and the stock head. The one source
 // is the owner-data query; this module reads its marks from it and writes them to it first (optimistic), then to the API. A write that
 // fails is taken back out of the same cache and a notice says so. Nothing else keeps a mark.
-import { type OwnerData, ownerLens, type StockRef, stockIndex } from "@stockpilot/contract";
+import {
+  istText,
+  type OwnerData,
+  ownerLens,
+  type StockRef,
+  stockIndex,
+} from "@stockpilot/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ownerDataKey } from "../../panekit";
@@ -11,10 +17,7 @@ import { useOwnerData } from "./ownerData";
 
 /** What an edit of the cached owner data does, and what takes it back. */
 type Edit = { apply: (o: OwnerData) => OwnerData; revert: (o: OwnerData) => OwnerData };
-const istNow = () => {
-  const d = new Date(Date.now() + 330 * 60_000);
-  return `${d.toISOString().slice(0, 19)}+05:30`;
-};
+const istNow = () => istText(new Date());
 const hit = (row: StockRef, ref: StockRef) => stockIndex([row]).find(ref) !== undefined;
 
 /** Put `add` into the rows `key` of the owner data after dropping the rows that match; the revert drops the same rows and restores what was dropped. */

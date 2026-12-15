@@ -12,7 +12,7 @@ import { verdictKey, verdictOf } from "../_kit/stockbits";
 import { CrossingDot, CrossingNote } from "../_kit/ui";
 import "../_kit/row.css"; // the role and call chips the list rows use
 import { callLine } from "./callLine";
-import { atClose, Section } from "./Section";
+import { Section } from "./Section";
 import { useShownCall } from "./useShownCall";
 
 /** The watch star and "Hide for 30 days": the same writes the lists make. */
@@ -124,7 +124,7 @@ function Head({ symbol }: { symbol: string }) {
       id="stock-head"
       title={symbol}
       symbol={symbol}
-      updatedAt={(e) => (e?.head ? atClose(e.head.as_of) : null)}
+      updatedAt={(e) => e?.head?.as_of}
       windowHours={72}
     >
       {(e) => {

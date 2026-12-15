@@ -18,7 +18,7 @@ import { Bannered, fill, usePrices, useRoute } from "../../panekit";
 import { useWords } from "../../words";
 import { type YearView, yearView } from "./figures";
 import { noForecastReason } from "./noForecast";
-import { atClose, Section } from "./Section";
+import { Section } from "./Section";
 
 export function barsOfChart(c: Omit<StockChartBody, "as_of">): Ohlc[] {
   return c.d.map((time, i) => {
@@ -141,7 +141,7 @@ export function ChartSection({ symbol }: { symbol: string }) {
           id="stock-chart"
           title={t("stock.chartH")}
           symbol={symbol}
-          updatedAt={(e) => (e?.chart ? atClose(e.chart.as_of) : null)}
+          updatedAt={(e) => e?.chart?.as_of}
           windowHours={72}
         >
           {(e) =>
