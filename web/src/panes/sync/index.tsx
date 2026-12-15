@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Pane } from "../../areas";
 import { syncKey } from "../../panekit";
-import { useWords } from "../../words";
+import { useT } from "../../words";
 import { meta } from "./meta";
 import { SyncDot } from "./SyncDot";
 import { shortTime, syncQuery } from "./useSynced";
 
 export function SyncPane() {
-  const t = useWords();
+  const t = useT();
   const qc = useQueryClient();
   const status = useQuery(syncQuery);
   const refresh = useMutation({
@@ -29,7 +29,7 @@ export function SyncPane() {
       </p>
       <p>
         {t("sync.last")}:{" "}
-        <span data-testid="synced-at">{shortTime(data?.synced_at) ?? t("sync.never")}</span>
+        <span data-testid="synced-at">{shortTime(t, data?.synced_at) ?? t("sync.never")}</span>
       </p>
       {data && data.steps.length > 0 && (
         <ol data-testid="steps">

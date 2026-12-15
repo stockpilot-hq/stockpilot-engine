@@ -1,22 +1,20 @@
 // Our mechanical call on one stock: verdict, chance, expected range, reasons and levels.
-import type { StockCall, StockEntry } from "@stockpilot/contract";
-import { money, shortDay } from "../../format";
+import { type StockCall, type StockEntry, shownCall } from "@stockpilot/contract";
 import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
-import { verdictOf } from "../_kit/stockbits";
+import { type T, useT, v } from "../../words";
 import { ModelBody, TwoViewsMark } from "./ModelView";
 import { noForecastReason } from "./noForecast";
-import { atClose, Section, Titled } from "./Section";
+import { Section, Titled } from "./Section";
 import { useShownCall } from "./useShownCall";
 
 /** A stock the history is too thin for says so in the reasons and shows no chance, range or levels. */
 function CallBody({ c }: { c: StockCall }) {
-  const t = useWords();
+  const t = useT();
   const lang = getLang();
-  const rule = useShownCall(c.symbol);
-  const v = verdictOf(rule?.why ? rule.word : c.verdict); // one word with the list row: a portfolio rule's word wins, with why below
-  const scored = v !== null && c.chance !== null;
+  const shown = useShownCall(c.symbol, c.verdict);
+  const why = shown.why; // one word with the list row: a portfolio rule's word wins, with why below
+  const chipKey = shown.chipKey;
   const [first, ...rest] = c.sentences;
   return (
     <div className="k-call" data-testid="stock-call">
@@ -25,10 +23,10 @@ function CallBody({ c }: { c: StockCall }) {
           {first[lang] || first.en}
         </p>
       ) : null}
-      {scored ? (
+      {chipKey !== null && c.chance !== null ? (
         <p>
-          <span className={`chip v-${v}`}>{t(`stock.verdict.${v}`)}</span>{" "}
-          <b className="num">{Math.round((c.chance ?? 0) * 100)}%</b>{" "}
+          <span className={`chip v-${shown.chip}`}>{t(`stock.verdict.${chipKey}`)}</span>{" "}
+          <b className="num">{t("fig.pct", { v: v.pct(Math.round(c.chance * 100), 0) })}</b>{" "}
           <span>{t("stock.chanceCap")}</span>
           {c.limited ? (
             <span className="k-pill worse" title={t("stock.rzLimitedTip")}>
@@ -38,23 +36,25 @@ function CallBody({ c }: { c: StockCall }) {
           ) : null}
         </p>
       ) : null}
-      {rule?.why ? (
-        <p data-testid="stock-call-rule">{rule.why.map((w) => w[lang] || w.en).join(" ")}</p>
+      {why ? (
+        <p data-testid="stock-call-rule">{why.map((w) => w[lang] || w.en).join(" ")}</p>
       ) : null}
       {c.base_rate !== null ? (
         <p className="k-note">
-          {t("stock.d.base")
-            .replace("{n}", String(c.base_cases))
-            .replace("{p}", String(Math.round(c.base_rate * 100)))
-            .replace("{d}", String(c.horizon_days))}
+          {t("stock.d.base", {
+            n: v.count(c.base_cases),
+            p: v.count(Math.round(c.base_rate * 100)),
+            d: v.count(c.horizon_days),
+          })}
         </p>
       ) : null}
       {c.low !== null && c.high !== null ? (
         <p data-testid="stock-call-range">
-          {t("stock.d.range")
-            .replace("{m}", String(c.months))
-            .replace("{low}", money(c.low, 0))
-            .replace("{high}", money(c.high, 0))}
+          {t("stock.d.range", {
+            m: v.count(c.months),
+            low: v.money(c.low),
+            high: v.money(c.high),
+          })}
         </p>
       ) : null}
       {rest.length ? (
@@ -64,20 +64,20 @@ function CallBody({ c }: { c: StockCall }) {
           ))}
         </ul>
       ) : null}
-      <p className="note">{t("stock.d.madeOn").replace("{day}", shortDay(c.as_of))}</p>
+      <p className="note">{t("stock.d.madeOn", { day: v.day(c.as_of) })}</p>
     </div>
   );
 }
 
 /** Why a stock has no view: the call's own first sentence, else the reason the data gives (`noForecastReason`). */
-export function noViewReason(e: StockEntry | undefined, t: (k: string) => string): string {
+export function noViewReason(e: StockEntry | undefined, t: T): string {
   const said = e?.call?.sentences[0];
   return said ? said[getLang()] || said.en : noForecastReason(e, t);
 }
 
 /** The box a stock with no view shows in place of the call: the plain words and the reason. */
 function NoView({ e }: { e: StockEntry | undefined }) {
-  const t = useWords();
+  const t = useT();
   return (
     <div className="sk-noview" data-testid="stock-noview">
       <b>{t("stock.nv.title")}</b>
@@ -87,7 +87,7 @@ function NoView({ e }: { e: StockEntry | undefined }) {
 }
 
 export function CallSection({ symbol }: { symbol: string }) {
-  const t = useWords();
+  const t = useT();
   return (
     <Bannered screen="stock" section="call" quiet>
       <Titled title={t("stock.ourView")}>
@@ -96,13 +96,11 @@ export function CallSection({ symbol }: { symbol: string }) {
           id="stock-call"
           title={t("stock.ourView")}
           symbol={symbol}
-          updatedAt={(e) =>
-            e?.call ? ((e.call as { at?: string }).at ?? atClose(e.call.as_of)) : null
-          }
+          updatedAt={(e) => (e?.call ? ((e.call as { at?: string }).at ?? e.call.as_of) : null)}
           windowHours={72}
         >
           {(e) =>
-            e?.call && e.call.verdict !== "No view yet" ? (
+            e?.call && shownCall({ verdict: e.call.verdict }).hasView ? (
               e.view ? (
                 <>
                   <TwoViewsMark call={e.call} view={e.view} />

@@ -4,31 +4,22 @@ import {
   type NewsStory,
   type OwnerData,
   type RankedStory,
+  type RuleWord,
   rankNews,
   ruleCalls,
   type StockListRow,
   type StoryStock,
   severity,
+  tradingDaysBack,
 } from "@stockpilot/contract";
 
 export type Order = "ranked" | "latest";
 /** Stories older than this many trading days leave the main list for the Archive. */
 export const FRESH_TRADING_DAYS = 2;
 
-const DAY_MS = 86_400_000;
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
-/** The oldest day the main list still shows: `n` weekdays before `asOf` (exchange holidays are not known here, so they count as days). */
-export function archiveCutoff(asOf: string, n = FRESH_TRADING_DAYS): string {
-  let ms = Date.parse(`${asOf}T00:00:00Z`);
-  let left = n;
-  while (left > 0) {
-    ms -= DAY_MS;
-    const wd = new Date(ms).getUTCDay();
-    if (wd !== 0 && wd !== 6) left -= 1;
-  }
-  return isoDay(ms);
-}
+/** The oldest day the main list still shows: `n` market days before `asOf`. */
+export const archiveCutoff = (asOf: string, n = FRESH_TRADING_DAYS): string =>
+  tradingDaysBack(asOf, n);
 
 /** The story's own day (its first report's date in the India offset it carries). */
 export const storyDay = (s: NewsStory) => s.published_at.slice(0, 10);
@@ -48,7 +39,7 @@ export type StockCard = {
   role: "hold" | "watch" | "other";
   row: StockListRow | null;
   /** The portfolio rule's call word for the stock (Sell, Trim, Buy) where one acts on it: the word its pane shows. */
-  rule?: { word: string };
+  rule?: { rule: RuleWord };
   /** Every story that names the stock, in the order the toggle asks for. */
   stories: CardStory[];
   /** The last close the news section carries for a stock we have no list row for. */
@@ -100,7 +91,7 @@ export function stockCards(
   };
   for (const h of owner.held) add(h.symbol, h.isin, null, "hold");
   for (const w of owner.watch) if (w.kind === "stock") add(w.id, w.isin ?? null, w.name, "watch");
-  const hidden = new Set(owner.not_now.map((n) => n.isin ?? n.symbol));
+  const hidden = new Set([...owner.not_now, ...owner.never_show].map((n) => n.isin ?? n.symbol));
   for (const s of stories)
     for (const x of s.stocks) {
       const card =

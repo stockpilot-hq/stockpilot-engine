@@ -1,9 +1,9 @@
 // Admin's flags and layout row. A flag is written through the person guard only; no route takes the shared secret for it.
-import { AdminLayout, type AdminState, FlagWrite } from "@stockpilot/contract";
+import { AdminLayout, type AdminState, FlagWrite, istText } from "@stockpilot/contract";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { layout } from "../../drizzle/layout";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 import { getFlags, setFlag } from "./controls";
 
 const json = async (c: { req: { json: () => Promise<unknown> } }) =>

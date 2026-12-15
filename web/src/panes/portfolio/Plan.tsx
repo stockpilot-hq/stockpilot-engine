@@ -4,14 +4,12 @@ import { isBannered, type PlanMix, screenRoutes } from "@stockpilot/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useFlags, useRefresh } from "../../panekit";
-import { useWords } from "../../words";
+import { keyOf, useT, v } from "../../words";
 
 const CLASSES = ["stocks", "equity_funds", "debt_funds", "gold", "foreign", "other_funds"];
-const fill = (s: string, v: Record<string, string | number>) =>
-  s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
 
 function Mix({ mix }: { mix: PlanMix }) {
-  const t = useWords();
+  const t = useT();
   const refresh = useRefresh();
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState<Record<string, number>>({});
@@ -59,7 +57,7 @@ function Mix({ mix }: { mix: PlanMix }) {
         <div className="pf-mixedit k-in">
           {CLASSES.map((k) => (
             <label key={k} className="pf-slider">
-              <span>{t(`pf.class.${k}`)}</span>
+              <span>{t(keyOf(`pf.class.${k}`))}</span>
               <input
                 type="range"
                 min={0}
@@ -67,11 +65,11 @@ function Mix({ mix }: { mix: PlanMix }) {
                 value={draft[k] ?? 0}
                 onChange={(e) => setDraft({ ...draft, [k]: Number(e.target.value) })}
               />
-              <b className="num">{draft[k] ?? 0}%</b>
+              <b className="num">{t("fig.pct", { v: v.pct(draft[k] ?? 0, 0) })}</b>
             </label>
           ))}
           <p className="k-note">
-            {fill(t("pf.mixSum"), { n: sum })}{" "}
+            {t("pf.mixSum", { n: v.num(sum) })}{" "}
             <button
               type="button"
               data-write
@@ -90,7 +88,7 @@ function Mix({ mix }: { mix: PlanMix }) {
         <div className="pf-mix">
           {rows.map((r) => (
             <div key={r.class} className="pf-mixrow">
-              <span className="trunc">{t(`pf.class.${r.class}`)}</span>
+              <span className="trunc">{t(keyOf(`pf.class.${r.class}`))}</span>
               <span className="pf-mixbar" aria-hidden="true">
                 <i style={{ width: `${Math.min(100, r.share * 100)}%` }} />
                 {r.target === null ? null : (
@@ -98,8 +96,8 @@ function Mix({ mix }: { mix: PlanMix }) {
                 )}
               </span>
               <b className="num">
-                {(r.share * 100).toFixed(0)}%
-                {r.target === null ? "" : ` / ${(r.target * 100).toFixed(0)}%`}
+                {t("fig.pct", { v: v.pct(r.share * 100, 0) })}
+                {r.target === null ? "" : ` / ${t("fig.pct", { v: v.pct(r.target * 100, 0) })}`}
               </b>
             </div>
           ))}
@@ -107,14 +105,14 @@ function Mix({ mix }: { mix: PlanMix }) {
       )}
       {!mix.target_set ? <p className="k-note">{t("pf.mixNoTarget")}</p> : null}
       {mix.unpriced > 0 ? (
-        <p className="k-note">{fill(t("pf.unpriced"), { n: mix.unpriced })}</p>
+        <p className="k-note">{t("pf.unpriced", { n: v.count(mix.unpriced) })}</p>
       ) : null}
     </>
   );
 }
 
 export function Plan({ mix }: { mix: PlanMix | null }) {
-  const t = useWords();
+  const t = useT();
   const flags = useFlags();
   if (isBannered(flags, "portfolio", "plan") || !mix) return null;
   return (

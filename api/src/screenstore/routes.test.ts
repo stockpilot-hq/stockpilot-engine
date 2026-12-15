@@ -105,6 +105,7 @@ it("gives the owner's watchlist, holdings, hidden stocks and money left in one s
        ('a','kite','2026-11-02T10:00:00+05:30','stock','CCC','INE000C01010',3,1),
        ('b','kite','2026-11-02T10:00:00+05:30','stock','CCC','INE000C01010',2,1);
      insert into not_now (symbol, isin, until, created_at) values ('DDD','INE000D01010','2999-01-01T00:00:00+05:30','2026-11-12T10:00:00+05:30');
+     insert into never_show (symbol, isin, created_at) values ('EEE','INE000E01010','2026-11-13T10:00:00+05:30');
      insert into money_budgets (month, amount_inr, updated_at) values ('2026-12', 10000, '2026-12-01T10:00:00+05:30');
      ${trade}`,
   );
@@ -118,6 +119,7 @@ it("gives the owner's watchlist, holdings, hidden stocks and money left in one s
   expect(body.held).toEqual([{ symbol: "CCC", isin: "INE000C01010", quantity: 5 }]);
   expect(body.held_as_of).toBe("2026-11-02");
   expect(body.not_now.map((n) => [n.symbol, n.isin])).toEqual([["DDD", "INE000D01010"]]);
+  expect(body.never_show.map((n) => [n.symbol, n.isin])).toEqual([["EEE", "INE000E01010"]]);
   expect(body.back_from_snooze).toEqual([]);
   expect(body.money_left).toBe(9000);
 });
@@ -130,6 +132,7 @@ it("says nothing when the owner has nothing, and no money left to count without 
     held: [],
     held_as_of: null,
     not_now: [],
+    never_show: [],
     back_from_snooze: [],
     marks_seen: {},
     money_left: null,

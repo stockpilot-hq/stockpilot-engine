@@ -1,22 +1,11 @@
 // The one place the schedule lives (spec #510, ticket #518). The Worker's cron only dispatches GitHub runs; it does no work itself (ADR 0018).
 // `wrangler.account2.toml` lists the same cron strings under [triggers] (the free plan allows 5); a test keeps the two equal.
 // Each due run is a `workflow_dispatch` of the group's workflow, with the scheduled time as the `scheduled` input so the run summary can print it.
+import { inMarketHours, istDay } from "@stockpilot/contract";
 import type { GithubBot } from "../../adapters/src/github";
 import { ENGINE_REPO } from "./dispatch";
 
-const IST_MS = 5.5 * 3600 * 1000;
-/** The date as IST wall-clock fields (read with the UTC getters). */
-const ist = (at: Date) => new Date(at.getTime() + IST_MS);
-
-/** Monday to Friday, 09:30 to 15:30 IST (no exchange-holiday calendar: a holiday run finds nothing new and writes nothing). */
-export function inMarketHours(at: Date): boolean {
-  const t = ist(at);
-  const day = t.getUTCDay();
-  const minutes = t.getUTCHours() * 60 + t.getUTCMinutes();
-  return day >= 1 && day <= 5 && minutes >= 9 * 60 + 30 && minutes <= 15 * 60 + 30;
-}
-
-const isSaturday = (at: Date) => ist(at).getUTCDay() === 6;
+const isSaturday = (at: Date) => new Date(`${istDay(at)}T00:00:00Z`).getUTCDay() === 6;
 
 /** Quarterly results seasons, as [month, day] to [month, day] in IST (months 1-12): mid-Jan to Feb, mid-Apr to May, mid-Jul to Aug, mid-Oct to Nov. */
 const RESULTS_SEASONS: [[number, number], [number, number]][] = [
@@ -38,8 +27,8 @@ const RESULTS_SEASONS: [[number, number], [number, number]][] = [
   ],
 ];
 export function inResultsSeason(at: Date): boolean {
-  const t = ist(at);
-  const md = (t.getUTCMonth() + 1) * 100 + t.getUTCDate();
+  const [, month = 0, day = 0] = istDay(at).split("-").map(Number);
+  const md = month * 100 + day;
   return RESULTS_SEASONS.some(([[m1, d1], [m2, d2]]) => md >= m1 * 100 + d1 && md <= m2 * 100 + d2);
 }
 
@@ -62,7 +51,7 @@ type Entry = {
 export const SCHEDULE: readonly Entry[] = [
   { group: "morning", workflow: "morning.yml", cron: "10 2 * * *", due: () => true }, // 07:40 IST daily
   { group: "weekly", workflow: "weekly.yml", cron: "30 0 * * SAT", due: isSaturday }, // Saturday 06:00 IST
-  // Daily at 17:00 IST, after the 15:30 close (story 16): runs every day in a results season, otherwise only on Saturday.
+  // Daily at 17:00 IST, after the close (story 16): runs every day in a results season, otherwise only on Saturday.
   {
     group: "results",
     workflow: "results.yml",

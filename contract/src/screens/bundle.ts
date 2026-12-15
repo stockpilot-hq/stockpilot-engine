@@ -1,10 +1,10 @@
 // The every-stock bundle (ADR 0029): the fast content of every stock in one screen a run, so a price-only day rewrites no stock shard and
 // the stock pane and the list rows show one price, one call and one chance.
 import { z } from "zod";
+import { Verdict } from "../calls/calls";
 import { IsoDate } from "../core/time";
 import { PayloadEnvelope } from "./envelope";
 import type { StockEntry, StockShardEntry } from "./screens";
-import { CALL_VERDICTS } from "./stock-sections";
 
 /** The screen's name: one per run, beside the stock shards. */
 export const BUNDLE_SCREEN = "bundle";
@@ -16,7 +16,7 @@ export const BundleStock = z.object({
   prev_close: z.number().nullable(),
   delivery_pct: z.number().nullable(),
   price_on: IsoDate,
-  verdict: z.enum(CALL_VERDICTS).nullable(),
+  verdict: Verdict.nullable(),
   chance: z.number().min(0).max(1).nullable(),
   call_on: IsoDate.nullable(),
 });

@@ -67,6 +67,10 @@ function mount(rows: StockView[], extra: Record<string, unknown> = {}) {
           groupOf={() => ({ id: "g", label: "Group", cls: "r-buy" })}
           groupOrder={["g"]}
           empty="none"
+          detail={{
+            of: (st) => <p>{`Detail of ${st.symbol}`}</p>,
+            bySymbol: (symbol) => <p>{`Detail of ${symbol}`}</p>,
+          }}
         />
       </WordsProvider>
     </QueryClientProvider>,
@@ -211,4 +215,12 @@ it("keeps the screen's price when the overlay is of an older day", async () => {
   await new Promise((r) => setTimeout(r, 50));
   expect(within(list()).queryByText(/150/)).toBeNull();
   expect(within(list()).getByText(/101/)).toBeTruthy();
+});
+
+it("draws the detail the page is given for the selected row, and follows the arrow keys", async () => {
+  mount([stock(1), stock(2)]);
+  await screen.findAllByText("Stock 1");
+  expect(screen.getByText("Detail of S1")).toBeTruthy();
+  press("j");
+  expect(screen.getByText("Detail of S2")).toBeTruthy();
 });

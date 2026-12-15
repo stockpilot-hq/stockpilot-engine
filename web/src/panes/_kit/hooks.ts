@@ -20,14 +20,3 @@ export function useCountUp(target: number, ms = 700) {
   }, [target, ms]);
   return v;
 }
-
-/** A readable date line for the page heading, in IST. */
-export function todayLine(lang: "en" | "bn" = "en") {
-  return new Intl.DateTimeFormat(lang === "bn" ? "bn-IN" : "en-IN", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date());
-}

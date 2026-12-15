@@ -3,9 +3,8 @@
 import "./admin.css";
 import { useState } from "react";
 import type { Pane as PaneDef } from "../../areas";
-import { clock } from "../../format";
 import { PageHead } from "../../shell/PageHead";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { Toast } from "../_kit/Toast";
 import { Seg } from "../_kit/ui";
 import { Details } from "./Details";
@@ -14,7 +13,7 @@ import { meta } from "./meta";
 import { useAdmin } from "./useAdmin";
 
 function AdminPane() {
-  const t = useWords();
+  const t = useT();
   const a = useAdmin();
   const [view, setView] = useState<"glance" | "details">("glance");
   const d = a.overview.data;
@@ -23,7 +22,7 @@ function AdminPane() {
       <PageHead
         eyebrow={t("shell.nav.admin")}
         title={t("admin.headline")}
-        notes={d ? <p>{t("console.updated").replace("{t}", clock(d.at))}</p> : null}
+        notes={d ? <p>{t("console.updated", { t: v.time(d.at) })}</p> : null}
       />
       <div className="ad-view">
         <Seg

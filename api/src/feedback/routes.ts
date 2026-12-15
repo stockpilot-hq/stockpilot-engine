@@ -1,9 +1,9 @@
-import { FeedbackPost, FeedbackReview } from "@stockpilot/contract";
+import { FeedbackPost, FeedbackReview, istText } from "@stockpilot/contract";
 import { desc, eq } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
 import { feedback } from "../../drizzle/feedback";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 import { authEnv, devMode, ownerOnly, sessionPerson } from "../auth/lib";
 import { openTicket } from "./feedback";
 

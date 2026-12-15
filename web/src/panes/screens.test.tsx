@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../areas";
+import { setLang } from "../theme/theme";
 import { WordsProvider } from "../words";
 
 // A canvas cannot run in jsdom: the chart is a stub here, the screens around it are what is checked.
@@ -24,6 +25,7 @@ const mm = (q: string) =>
 window.matchMedia ??= mm;
 
 afterEach(() => {
+  setLang("en");
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -44,6 +46,7 @@ for (const lang of ["en", "bn"] as const) {
           "fetch",
           vi.fn(async () => Response.json({ error: "none" }, { status: 404 })),
         );
+        setLang(lang);
         const words = discoverWords(
           import.meta.glob("../words/*.json", { eager: true }) as never,
           lang,

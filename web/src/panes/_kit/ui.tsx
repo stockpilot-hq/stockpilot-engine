@@ -1,19 +1,18 @@
 // Shared v3 pieces: the stock row, the meter, the section heading, the segmented switch.
+import { chipKey } from "@stockpilot/contract";
 import { type ReactNode, useEffect, useState } from "react";
-import { dayMove, money, pct, shortDay } from "../../format";
+import { dayMove } from "../../format";
 import type { Crossing } from "../../panekit";
-import { fill } from "../../panekit";
-import { useWords } from "../../words";
+import { keyOf, useT, v } from "../../words";
 import { changeSeen } from "./changed";
-import { verdictKey } from "./stockbits";
 import "./row.css";
+import { useOwnerMarks } from "./ownerMarks";
 import type { StockView } from "./types";
-import { useWatch, watch } from "./watch";
 import "./kit.css";
 
-export function VChip({ v }: { v: string }) {
-  const t = useWords();
-  return <span className={`chip v-${v}`}>{t(`stock.verdict.${v}`)}</span>;
+export function VChip({ verdict }: { verdict: string }) {
+  const t = useT();
+  return <span className={`chip v-${verdict}`}>{t(keyOf(`stock.verdict.${verdict}`))}</span>;
 }
 
 const ICONS: Record<string, string> = {
@@ -113,13 +112,16 @@ export function Tile({
 
 /** The day's move under a price, green or red; nothing when we hold no earlier close. */
 export function DayMove({ price, prev }: { price: number | null; prev: number | null }) {
+  const t = useT();
   const day = dayMove(price, prev);
-  return day === null ? null : <span className={day >= 0 ? "up" : "dn"}>{pct(day)}</span>;
+  return day === null ? null : (
+    <span className={day >= 0 ? "up" : "dn"}>{t("fig.signedPct", { v: v.signedPct(day) })}</span>
+  );
 }
 
 /** The yellow dot of a stock whose live price has crossed a level. */
 export function CrossingDot() {
-  const t = useWords();
+  const t = useT();
   return (
     <span
       className="k-dot"
@@ -133,10 +135,10 @@ export function CrossingDot() {
 
 /** The yellow mark's words: which level the live price has reached and which way our view moves. */
 export function CrossingNote({ c }: { c: Crossing }) {
-  const t = useWords();
+  const t = useT();
   return (
     <span className="k-chg" data-testid="crossing-note">
-      {fill(t(c.side === "up" ? "_kit.crossUp" : "_kit.crossDown"), { level: money(c.level) })}
+      {t(c.side === "up" ? "_kit.crossUp" : "_kit.crossDown", { level: v.money(c.level) })}
     </span>
   );
 }
@@ -146,9 +148,9 @@ export type RowRole = "hold" | "watch" | "idea" | "other";
 
 /** The star of a stock: on and off the watchlist, the same on every screen. */
 function Star({ st }: { st: StockView }) {
-  const t = useWords();
-  const w = useWatch();
-  const on = w.star.has(st.id);
+  const t = useT();
+  const marks = useOwnerMarks();
+  const on = marks.isStarred({ symbol: st.id, isin: st.isin ?? null });
   return (
     <button
       type="button"
@@ -157,7 +159,7 @@ function Star({ st }: { st: StockView }) {
       aria-pressed={on}
       aria-label={t("_kit.watchStar")}
       onClick={() =>
-        watch.toggleStar(
+        marks.toggleStar(
           { id: st.id, name: st.name, isin: st.isin },
           t("_kit.added"),
           t("_kit.removed"),
@@ -190,7 +192,7 @@ export function StockRow({
   /** More of the card under the header, outside the button (Market and News: the stock's stories). */
   children?: ReactNode;
 }) {
-  const t = useWords();
+  const t = useT();
   const shown = st.change && !changeSeen(st.symbol, st.change) ? st.change : null;
   return (
     <div className={`k-lrowwrap srow role-${relation}`} data-testid="stock-row">
@@ -232,7 +234,7 @@ export function StockRow({
               </span>
             ) : st.verdict ? (
               <span className={`lchip call ${st.verdict}`} data-part="call">
-                {t(verdictKey(st.verdict, relation === "hold"))}
+                {t(`stock.verdict.${chipKey(st.verdict, relation === "hold")}`)}
               </span>
             ) : null}
           </span>
@@ -241,7 +243,7 @@ export function StockRow({
               {st.price === null ? (
                 <span className="k-note">{t("v3.noPrice")}</span>
               ) : (
-                money(st.price)
+                t("fig.money", { v: v.money(st.price) })
               )}
             </span>
             <span className="lmv num" data-part="move">
@@ -267,7 +269,7 @@ export function StockTable({
   onPick: (id: string) => void;
   cols?: ("sector" | "delivery")[];
 }) {
-  const t = useWords();
+  const t = useT();
   const [sort, setSort] = useState<{ k: string; dir: 1 | -1 }>({ k: "chance", dir: -1 });
   const val = (s: StockView, k: string): string | number =>
     k === "name"
@@ -326,12 +328,12 @@ export function StockTable({
                     <b>{s.name}</b> <span className="k-note">{s.symbol}</span>
                   </button>
                 </td>
-                <td>{s.verdict ? <VChip v={s.verdict} /> : null}</td>
+                <td>{s.verdict ? <VChip verdict={s.verdict} /> : null}</td>
                 <td className="r num">
                   {s.strength === null ? (
                     <span className="k-note">{t("stock.meter.none")}</span>
                   ) : (
-                    `${s.strength}%`
+                    t("fig.pct", { v: v.pct(s.strength, 0) })
                   )}
                 </td>
                 <td className="r num">
@@ -339,19 +341,26 @@ export function StockTable({
                     <span className="k-note">{t("v3.noPrice")}</span>
                   ) : (
                     <>
-                      {money(s.price)} <span className="k-note">{shortDay(s.priceOn)}</span>
+                      {t("fig.money", { v: v.money(s.price) })}{" "}
+                      <span className="k-note">
+                        {s.priceOn ? t("fig.day", { v: v.day(s.priceOn) }) : ""}
+                      </span>
                     </>
                   )}
                 </td>
                 <td className={`r num ${day === null ? "" : day >= 0 ? "up" : "dn"}`}>
-                  {day === null ? <span className="k-note">{t("v3.noDay")}</span> : pct(day)}
+                  {day === null ? (
+                    <span className="k-note">{t("v3.noDay")}</span>
+                  ) : (
+                    t("fig.signedPct", { v: v.signedPct(day) })
+                  )}
                 </td>
                 {c.includes("delivery") && (
                   <td className="r num">
                     {s.delivery == null ? (
                       <span className="k-note">{t("v3.noDelivery")}</span>
                     ) : (
-                      `${s.delivery.toFixed(1)}%`
+                      t("fig.pct", { v: v.pct(s.delivery) })
                     )}
                   </td>
                 )}

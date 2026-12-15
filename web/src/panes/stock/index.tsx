@@ -3,21 +3,22 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { Pane } from "../../areas";
-import { useWords } from "../../words";
-import type { StockView } from "../_kit/types";
+import { useT } from "../../words";
+import type { DetailSlot } from "../_kit/ListPage";
 import { StockDetail } from "./StockDetail";
 import "./stock.css";
 import { meta } from "./meta";
 
 const symbolFromUrl = () => new URLSearchParams(window.location.search).get("s")?.trim() ?? "";
 
-/** The page body for a row picked on Today, Holdings or Watchlist: the same sections, from the API. */
-export function Detail({ st }: { st: StockView; bars?: unknown; onPick?: (id: string) => void }) {
-  return <StockDetail symbol={st.symbol} />;
-}
+/** The pane beside a list page (Today, Watchlist, Ideas): the stock's sections, from the API. The list kit is given this, never imports it. */
+export const stockDetail: DetailSlot = {
+  of: (st) => <StockDetail symbol={st.symbol} />,
+  bySymbol: (symbol) => <StockDetail key={symbol} symbol={symbol} />,
+};
 
 export function StockPane() {
-  const t = useWords();
+  const t = useT();
   const [symbol, setSymbol] = useState(symbolFromUrl);
   const router = useRouter({ warn: false });
   useEffect(() => {

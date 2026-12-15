@@ -1,8 +1,10 @@
 // The Feedback logic, free of HTTP: opening an ask's ticket by code, no model.
+
+import { istText } from "@stockpilot/contract";
 import { and, eq, isNull } from "drizzle-orm";
 import type { GithubBot } from "../../../adapters/src/github";
 import { feedback } from "../../drizzle/feedback";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 
 export const TICKET_REPO = "stockpilot-hq/stockpilot";
 

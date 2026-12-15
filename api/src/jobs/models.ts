@@ -1,6 +1,7 @@
 // The model gate: an answer cache keyed by brief, model and day. A repeat brief costs nothing.
 // How many calls a run makes is bounded by the Job that makes them, not here.
-import { type Ctx, istDay, istText } from "../app";
+import { istDay, istText } from "@stockpilot/contract";
+import type { Ctx } from "../app";
 
 type Core = Pick<Ctx, "d1" | "now">;
 

@@ -14,8 +14,7 @@ import {
   type Time,
 } from "lightweight-charts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { shortDay } from "../format";
-import { useWords } from "../words";
+import { useT, useWords, v } from "../words";
 import { bandPrimitive } from "./bandPrimitive";
 import {
   addDays,
@@ -141,6 +140,7 @@ export function StockChart(props: {
   const levels = props.levels ?? null;
   const offered = layersAvailable(extras, call, levels, trades.length, bars);
   const words = useWords();
+  const say = useT();
   const wordsRef = useRef(words);
   wordsRef.current = words;
   // A stable translate function: the chart is built once per data change, not on every render.
@@ -616,7 +616,7 @@ export function StockChart(props: {
               className="sk-dot"
               data-testid="trade-dot"
               data-kind={d.kind}
-              aria-label={`${shortDay(d.time)}: ${d.trades.length}`}
+              aria-label={`${say("fig.day", { v: v.day(d.time) })}: ${d.trades.length}`}
               style={{ left: `${at.x}px`, top: `${at.y}px` }}
               onMouseEnter={() => setTip((o) => (o?.pinned ? o : { time: d.time, pinned: false }))}
               onMouseLeave={() => setTip((o) => (o?.pinned ? o : null))}
@@ -643,7 +643,7 @@ export function StockChart(props: {
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a day's trades have no id on the chart and never reorder
                   <li key={i} className={x.kind === "buy" ? "up" : "dn"}>
-                    {`${shortDay(x.date)} ${x.date.slice(0, 4)} · ${x.kind === "buy" ? t("stock.bought") : t("stock.sold")} ${x.qty} × ${inr(price)} = ${inr(x.qty * price)}`}
+                    {`${say("fig.day", { v: v.day(x.date, { year: true }) })} · ${x.kind === "buy" ? t("stock.bought") : t("stock.sold")} ${x.qty} × ${inr(price)} = ${inr(x.qty * price)}`}
                   </li>
                 );
               })}

@@ -1,8 +1,8 @@
-import { type Colour, type HealthPart, Heartbeat, PARTS } from "@stockpilot/contract";
+import { type Colour, type HealthPart, Heartbeat, istText, PARTS } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { githubFromEnv } from "../../../adapters/src/github";
 import { heartbeats } from "../../drizzle/core";
-import { type Ctx, istText, rawBody } from "../app";
+import { type Ctx, rawBody } from "../app";
 import { JobOutcome, recordJobResult } from "./jobhealth";
 
 const RANK: Record<Colour, number> = { green: 0, amber: 1, red: 2 };

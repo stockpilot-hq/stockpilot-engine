@@ -1,7 +1,7 @@
 import type { SyncStatus } from "@stockpilot/contract";
 import { useQuery } from "@tanstack/react-query";
-import { stamp } from "../../format";
 import { syncKey } from "../../panekit";
+import { type T, useT, v } from "../../words";
 
 export const syncQuery = {
   queryKey: syncKey,
@@ -12,14 +12,15 @@ export const syncQuery = {
   },
 };
 
-/** "28 Nov, 9:15 am" from an IST time text; the owners read IST, so no zone maths. */
-export const shortTime = (ist: string | null | undefined): string | undefined =>
-  stamp(ist) || undefined;
+/** "28 Nov, 9:15 am" from an IST time text; undefined when there is none. */
+export const shortTime = (t: T, ist: string | null | undefined): string | undefined =>
+  ist ? t("fig.dayTime", { v: v.dayTime(ist) }) || undefined : undefined;
 
 /** The shell's "Kite synced at" time, or undefined before the first Sync. */
 export function useSyncedAt(): string | undefined {
+  const t = useT();
   const q = useQuery({ ...syncQuery, staleTime: 60_000 });
-  return shortTime(q.data?.synced_at);
+  return shortTime(t, q.data?.synced_at);
 }
 
 /** The top bar's Sync button shows when the Worker says one is due (`sync_dot`), and on any day before the first Sync. */

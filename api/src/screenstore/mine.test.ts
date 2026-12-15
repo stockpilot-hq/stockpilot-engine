@@ -70,7 +70,7 @@ it("keeps Watchlist and Today under 500 KB on a full-size store when the owner t
   }
 });
 
-it("sends Today only the filings of the stocks the owner has, and no field its list never draws", async () => {
+it("sends Today only the filings of the stocks the owner has, and no month of closes", async () => {
   const { app, rows } = await fullDay([0]);
   const { body } = await mine(app, "today");
   const sections = body.body.sections;
@@ -79,7 +79,9 @@ it("sends Today only the filings of the stocks the owner has, and no field its l
   expect(sections.stocks.stocks[0]).toMatchObject({
     symbol: first.symbol,
     spark: [],
-    sector: null,
+    sector: first.sector,
+    delivery_pct: first.delivery_pct,
+    rank: first.rank,
   });
   for (const e of sections.events.events) expect(e.isin).toBe(first.isin);
 });

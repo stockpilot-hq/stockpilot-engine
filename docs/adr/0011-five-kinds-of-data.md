@@ -20,7 +20,7 @@
 
 News is published data: it keeps 90 days inside its Part. `record_runs` (one summary row per nightly scoring run) is published data too; the scores themselves are the record, now in the model store's `call_scores` files (ADR 0024).
 
-**Owner data tables:** `watchlist`, `not_now`, `mark_seen`, `holdings`, `trades`, `kite_syncs`, `document_trades`, `corporate_actions`, `action_terms`, `fidelity_holdings`, `fidelity_lots`, `uploads`, `upload_status`, `feedback`, `money_budgets`, `money_mix`, `layout`.
+**Owner data tables:** `watchlist`, `not_now`, `never_show`, `mark_seen`, `holdings`, `trades`, `kite_syncs`, `document_trades`, `corporate_actions`, `action_terms`, `fidelity_holdings`, `fidelity_lots`, `uploads`, `upload_status`, `feedback`, `money_budgets`, `money_mix`, `layout`.
 
 **Record tables** (calls and their scores moved to the model store's history in v4, ADR 0024; the D1 tables were copied there, then dropped): `analyse_calls`, `fund_analyse_calls`, `postmortems`, `news_impact`, `news_judged`, `bench_reports`, `long_term_marks`, `fund_call_days` (the fund calls shown each night, one row per fund per night; kept from the night the old store was dropped on).
 

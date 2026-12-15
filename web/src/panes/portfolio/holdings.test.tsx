@@ -3,13 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
-import { RS } from "../../format";
+import { setLang } from "../../theme/theme";
 import { WordsProvider } from "../../words";
 import { SyncDot } from "../sync/SyncDot";
-import { asOfDay, dayMonth, Holdings } from "./Holdings";
+import { Holdings } from "./Holdings";
 
 afterEach(() => {
   cleanup();
+  setLang("en");
   vi.unstubAllGlobals();
 });
 
@@ -43,10 +44,11 @@ const overview = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-async function view(node: React.ReactNode) {
+async function view(node: React.ReactNode, lang: "en" | "bn" = "en") {
+  setLang(lang);
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
-    "en",
+    lang,
   );
   return render(
     <QueryClientProvider
@@ -65,14 +67,32 @@ const stub = (routes: Record<string, () => Response>) =>
     }),
   );
 
-it("words the snapshot day", () => {
-  expect(asOfDay("2026-11-26T18:00:00+05:30")).toBe("Thu 26 Nov");
-  expect(asOfDay(null)).toBeUndefined();
-});
-
-it("words the price's day short, for the line under a name", () => {
-  expect(dayMonth("2026-11-27")).toBe("27 Nov");
-  expect(dayMonth("not a day")).toBe("not a day");
+it("shows the price day and the statement day in Bengali month names for a Bengali reader", async () => {
+  stub({
+    "/api/portfolio/overview": () =>
+      Response.json(
+        overview({
+          holdings: [holding("ALFA")],
+          quotes: [quote("ALFA", { name: "Alfa Works", price: 120, price_on: "2026-11-27" })],
+          outside: [
+            {
+              symbol: "GLOBX",
+              quantity: 2,
+              value_inr: 5000,
+              cost_basis_inr: 4000,
+              as_of: "2026-10-03",
+              price_usd: null,
+            },
+          ],
+        }),
+      ),
+  });
+  await view(<Holdings />, "bn");
+  await waitFor(() => expect(screen.getByTestId("holdings-table")).toBeTruthy());
+  const text = screen.getByTestId("holdings-table").textContent ?? "";
+  expect(text).toContain("২৭ নভে");
+  expect(text).toContain("৩ অক্টো");
+  expect(text).not.toMatch(/Nov|Oct|\b27\b/);
 });
 
 it("shows what is owned with price, gain, call and the as-of date, from the one read", async () => {
@@ -100,7 +120,7 @@ it("shows what is owned with price, gain, call and the as-of date, from the one 
   expect(screen.getByTestId("holdings-table").textContent).toContain("ALFA");
   expect(screen.getByText("Alfa Works").closest("a")?.getAttribute("href")).toBe("/stock?s=ALFA");
   // (120 - 100) * 10
-  expect(screen.getByTestId("holdings-table").textContent).toContain(`${RS}200`);
+  expect(screen.getByTestId("holdings-table").textContent).toContain("₹200");
   expect(screen.getByTestId("holdings-table").textContent).toContain("Sell");
   expect(screen.getByTestId("holdings-table").textContent).toContain("20%");
   // The heading is the worth of what has a price (120 x 10), with the gain on what was paid: 200 on 1,000 is +20.0%.
@@ -132,7 +152,7 @@ it("shows a holding outside India with its statement's day, value and gain", asy
   expect(table.textContent).toContain("TSTCO");
   expect(table.textContent).toContain("Outside India");
   expect(table.textContent).toContain("statement of 30 Jun");
-  expect(table.textContent).toContain(`${RS}20,000`); // 70,000 - 50,000
+  expect(table.textContent).toContain("₹20,000"); // 70,000 - 50,000
   expect(screen.getByTestId("pf-total").textContent).toContain("70,000");
 });
 

@@ -3,7 +3,6 @@ export { AsOfLine } from "./asof";
 export { Banner, Bannered, useFlags } from "./Banner";
 export { type Crossing, crossing, type Levels } from "./crossing";
 export { fetchPane, type PaneFetcher } from "./fetchPane";
-export { fill } from "./freshness";
 export { adminKey, feedbackKey, isPersistedKey, overlayKey, ownerDataKey, syncKey } from "./keys";
 export { type Price, priceNow, readOverlay, useOverlay, usePrices } from "./overlay";
 export { Pane, type PaneProps } from "./Pane";

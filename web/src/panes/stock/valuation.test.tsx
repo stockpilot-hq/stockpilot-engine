@@ -6,6 +6,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { stored } from "../../panekit";
+import { setLang } from "../../theme/theme";
 import { WordsProvider } from "../../words";
 import { stepPoints } from "./PromotersSection";
 import { StockDetail } from "./StockDetail";
@@ -17,6 +18,7 @@ window.matchMedia ??= (() => ({
   removeEventListener() {},
 })) as never;
 afterEach(() => {
+  setLang("en");
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -59,6 +61,7 @@ function show(entry: Record<string, unknown>, lang: "en" | "bn" = "en") {
       held: [],
       held_as_of: null,
       not_now: [],
+      never_show: [],
       back_from_snooze: [],
       money_left: null,
     },
@@ -70,6 +73,7 @@ function show(entry: Record<string, unknown>, lang: "en" | "bn" = "en") {
       return hit ? Response.json(hit[1]) : Response.json({ error: "none" }, { status: 404 });
     }),
   );
+  setLang(lang);
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
     lang,
@@ -121,15 +125,15 @@ describe("promoter holding card", () => {
   it("speaks Bengali as well", async () => {
     show({ promoters: PROMOTERS }, "bn");
     const text = (await screen.findByTestId("stock-promoters")).textContent ?? "";
-    expect(text).toContain("প্রবর্তকদের হাতে 51.5%");
+    expect(text).toContain("প্রবর্তকদের হাতে ৫১.৫%");
     expect(text).not.toContain("Promoters hold");
   });
 });
 
 describe("the step line", () => {
   it("holds each share until the next quarter and fills the box between the low and the high", () => {
-    expect(stepPoints([50, 52])).toBe("0.0,52.0 240.0,52.0 240.0,4.0");
-    expect(stepPoints([50, 50])).toBe("0.0,28.0 240.0,28.0 240.0,28.0");
+    expect(stepPoints([50, 52])).toBe("0,52 240,52 240,4");
+    expect(stepPoints([50, 50])).toBe("0,28 240,28 240,28");
     expect(stepPoints([])).toBe("");
   });
 });

@@ -3,6 +3,8 @@
 // the owner saved without an ISIN joins by symbol. Today's calls are made here from the screen's list and that data, with the same
 // rules (`money` holdcalls); the morning email reads the same screen through `todayView`.
 import { type HoldCall, todayCalls as holdCalls } from "../../../money/src/callline/holdcalls";
+import { NO_VIEW } from "../calls/calls";
+import { type RuleWord, shownCall } from "../calls/shown";
 import type { EventRow } from "../screens/events";
 import type { TodayScreen } from "../screens/list-screens";
 import type { OwnerData } from "../screens/screens";
@@ -17,24 +19,16 @@ const MODEL_WORDS: Record<ModelCall, { en: string; bn: string }> = {
   watch: { en: "wait and watch", bn: "অপেক্ষা করুন" },
   avoid: { en: "avoid", bn: "এড়িয়ে চলুন" },
 };
-const VERDICT_BN: Record<string, string> = {
-  Buy: "কিনুন",
-  Watch: "নজরে রাখুন",
-  Hold: "ধরে রাখুন",
-  Weak: "দুর্বল",
-  Sell: "বিক্রি করুন",
-};
-
 /** Why a stock is raised for its two views: the model's word and the numbers' word, side by side. */
 function twoViewsWhy(s: StockListRow) {
   const m = s.model_view;
   if (!m) return [];
   const word = MODEL_WORDS[m.call];
-  const verdict = s.verdict ?? "No view yet";
+  const shown = shownCall({ verdict: s.verdict });
   return [
     {
-      en: `Our model says ${word.en} (${m.chance_pct} in 100); our numbers say ${verdict}.`,
-      bn: `আমাদের মডেল বলছে ${word.bn} (১০০-তে ${m.chance_pct}); আমাদের হিসাব বলছে ${VERDICT_BN[verdict] ?? verdict}।`,
+      en: `Our model says ${word.en} (${m.chance_pct} in 100); our numbers say ${shown.word ?? NO_VIEW}.`,
+      bn: `আমাদের মডেল বলছে ${word.bn} (১০০-তে ${m.chance_pct}); আমাদের হিসাব বলছে ${shown.wordBn ?? NO_VIEW}।`,
     },
   ];
 }
@@ -48,18 +42,23 @@ export function ownerLens(owner: OwnerData) {
   );
   const held = stockIndex(owner.held);
   const hidden = stockIndex(owner.not_now);
+  const never = stockIndex(owner.never_show);
   return {
     isWatched: (s: StockRef) => watched.find(s) !== undefined,
     /** The shares held (summed over accounts), or null when none are held. */
     heldQuantity: (s: StockRef): number | null => held.find(s)?.quantity ?? null,
     isHidden: (s: StockRef) => hidden.find(s) !== undefined,
+    /** "Never show": the stock stays off every list and every call. */
+    isNever: (s: StockRef) => never.find(s) !== undefined,
   };
 }
 
 /** The stocks of the list the owner holds or watches. */
 export function picked(list: readonly StockListRow[], owner: OwnerData): StockListRow[] {
   const lens = ownerLens(owner);
-  return list.filter((s) => lens.isWatched(s) || lens.heldQuantity(s) !== null);
+  return list.filter(
+    (s) => !lens.isNever(s) && (lens.isWatched(s) || lens.heldQuantity(s) !== null),
+  );
 }
 
 /** Today's calls for the stocks the owner holds or watches: Sell and Trim for what is held, Buy for what has a Buy call and money left.
@@ -73,7 +72,7 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
       const qty = lens.heldQuantity(s);
       return {
         symbol: s.symbol,
-        verdict: s.verdict ?? "No view yet",
+        verdict: s.verdict ?? NO_VIEW,
         chance: s.chance,
         price: s.price,
         stopAt: s.stop_at,
@@ -91,7 +90,9 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     why: TodayCall["why"],
   ) => ({
     symbol: s.symbol,
+    isin: s.isin,
     name: s.name,
+    sector: s.sector,
     action,
     verdict: s.verdict ?? null,
     chance,
@@ -99,6 +100,8 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
     price: s.price,
     prev_close: s.prev_close,
     price_on: s.price_on,
+    delivery_pct: s.delivery_pct,
+    rank: s.rank,
     change: listChange(s),
     model_view: s.model_view ?? null,
     up_at: s.up_at ?? null,
@@ -135,35 +138,21 @@ export function todayCalls(list: readonly StockListRow[], owner: OwnerData) {
   };
 }
 
-const ACTION_WORD = { sell: "Sell", trim: "Trim", buy: "Buy" } as const;
+const RULE_WORD = { sell: "Sell", trim: "Trim", buy: "Buy" } as const;
 
-/** The one call word of a stock, wherever it appears (a Today row, a list row, its pane, "What changed"): the portfolio rule's word when a rule
- * acts on it (`action` is sell, trim or buy: Sell on a broken stop, Trim for size, Buy), else the call's own word (null with no call). */
-export function callWord(
+/** The portfolio rule's word for a Today action (Sell on a broken stop, Trim for size, Buy), or null for a keep or a closest. */
+export function ruleWord(
   action: TodayCall["action"] | TodayListed["action"] | null | undefined,
-  verdict: string | null | undefined,
-): string | null {
-  if (action === "sell" || action === "trim" || action === "buy") return ACTION_WORD[action];
-  return verdict && verdict !== "No view yet" ? verdict : null;
+): RuleWord | null {
+  return action === "sell" || action === "trim" || action === "buy" ? RULE_WORD[action] : null;
 }
 
-/** `callWord` for one symbol of a list, with the rule's why: what the stock's pane shows. */
-export function shownCall(
-  list: readonly StockListRow[],
-  owner: OwnerData,
-  symbol: string,
-): { word: string | null; why: TodayCall["why"] | null } {
-  const acted = ruleCalls(list, owner).get(symbol);
-  if (acted) return acted;
-  return { word: callWord(null, list.find((s) => s.symbol === symbol)?.verdict), why: null };
-}
-
-/** The stocks a portfolio rule acts on (Sell, Trim, Buy), by symbol, with the rule's word and why: what `shownCall` reads, made once for a whole list. */
+/** The stocks a portfolio rule acts on (Sell, Trim, Buy), by symbol, with the rule's word and why: what the Shown call reads, made once for a whole list. */
 export function ruleCalls(list: readonly StockListRow[], owner: OwnerData) {
   return new Map(
     todayCalls(list, owner).calls.map((c) => [
       c.symbol,
-      { word: callWord(c.action, null) as string, why: c.why },
+      { rule: ruleWord(c.action) as RuleWord, why: c.why },
     ]),
   );
 }

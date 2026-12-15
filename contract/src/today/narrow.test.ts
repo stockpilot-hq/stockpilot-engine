@@ -46,6 +46,7 @@ const owner: OwnerData = {
       created_at: "2026-11-01T10:00:00+05:30",
     },
   ],
+  never_show: [],
   back_from_snooze: [],
   marks_seen: {},
   money_left: null,
@@ -76,6 +77,24 @@ describe("narrowScreen", () => {
     );
   });
 
+  it("drops a Never-show stock from Today and the Watchlist list, though it is watched or held", () => {
+    const never = {
+      ...owner,
+      never_show: [
+        { symbol: "BBB", isin: "INE000B00002", created_at: "2026-11-01T10:00:00+05:30" },
+      ],
+    };
+    const today: TodayScreen = {
+      key: "today",
+      ...envelope,
+      body: { version: 1, sections: { stocks: { as_of: "2026-12-03", stocks: list } } },
+    };
+    const rows = narrowScreen("today", today, never).body.sections.stocks?.stocks ?? [];
+    expect(rows.map((r) => r.symbol)).toEqual(["AAA", "CCC"]);
+    const wl = narrowScreen("watchlist", watchlist(), never).body.sections.stocks?.stocks ?? [];
+    expect(wl.map((r) => r.symbol)).toEqual(["AAA", "CCC"]);
+  });
+
   it("gives Today the same stocks without the fields its list never draws", () => {
     const today: TodayScreen = {
       key: "today",
@@ -90,7 +109,7 @@ describe("narrowScreen", () => {
       model_view: { call: "buy" },
       stop_at: 80,
     });
-    expect(rows[0]).toMatchObject({ spark: [], sector: null, delivery_pct: null, rank: null });
+    expect(rows[0]).toMatchObject({ spark: [], sector: "Textiles", delivery_pct: 41.5, rank: 7 });
   });
 
   it("keeps only the filings and stories that touch a stock this owner has", () => {

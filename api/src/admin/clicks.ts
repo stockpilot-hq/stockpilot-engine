@@ -1,7 +1,7 @@
 // A click writes one count (story 107). Counts only: no user, no content.
-import { UsageHit } from "@stockpilot/contract";
+import { istDay, UsageHit } from "@stockpilot/contract";
 import { Hono } from "hono";
-import { type Ctx, istDay } from "../app";
+import type { Ctx } from "../app";
 
 export function clickRoutes(ctx: Ctx) {
   const app = new Hono();

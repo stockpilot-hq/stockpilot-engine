@@ -2,10 +2,11 @@
 // by the database or the write door reports `skipped` (amber), never red; only a real failure is red, and only a red that
 // was not red before opens a GitHub issue. The morning group's reports also prune rows older than 30 days.
 import type { JobHealth } from "@stockpilot/contract";
+import { istText } from "@stockpilot/contract";
 import { z } from "zod";
 import type { GithubBot } from "../../../adapters/src/github";
 import registry from "../../../config/jobs.json";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 import { PRIVATE_REPO } from "../dispatch";
 import { pruneHealth, readHealth, writeHealth } from "./healthtable";
 

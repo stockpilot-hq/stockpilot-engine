@@ -1,13 +1,14 @@
 // The freshness chip's words come from the dataset's updated time (IST text) and its window.
-export type Freshness = { stale: boolean; label: { key: string; vars: Record<string, string> } };
+import { closeTime, IST_OFFSET, istDay, istText } from "@stockpilot/contract";
+import { type T, v } from "../words/t";
 
-import { clock, shortDay } from "../format";
-import { getLang } from "../theme/theme";
+export type Freshness = { stale: boolean; say: (t: T) => string };
 
-/** India Standard Time: the offset as text and in milliseconds; the one place either is written. */
-export const IST = "+05:30";
-export const IST_OFFSET_MS = 5.5 * 3600000;
-const toMs = (t: string) => Date.parse(t.endsWith(IST) ? t : `${t}${IST}`);
+const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A dataset's time: IST text, or a plain day, which is as fresh as that day's close (the Market clock). */
+const inIst = (t: string) =>
+  PLAIN_DAY.test(t) ? closeTime(t) : t.endsWith(IST_OFFSET) ? t : `${t}${IST_OFFSET}`;
+const toMs = (t: string) => Date.parse(inIst(t));
 
 export function freshness(
   updatedAt: string | null | undefined,
@@ -15,45 +16,27 @@ export function freshness(
   now: Date,
 ): Freshness {
   if (!updatedAt || Number.isNaN(toMs(updatedAt)))
-    return { stale: true, label: { key: "panes.fresh.never", vars: {} } };
+    return { stale: true, say: (t) => t("panes.fresh.never") };
   const at = toMs(updatedAt);
   const mins = Math.max(0, Math.round((now.getTime() - at) / 60000));
   const stale = mins > windowHours * 60;
-  const hhmm = clock(updatedAt);
-  const day = updatedAt.slice(0, 10);
-  const today = new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
-  if (mins < 2) return { stale, label: { key: "panes.fresh.now", vars: {} } };
-  if (day === today) return { stale, label: { key: "panes.fresh.today", vars: { time: hhmm } } };
-  return { stale, label: { key: "panes.fresh.on", vars: { day: shortDay(day), time: hhmm } } };
+  const ist = inIst(updatedAt);
+  if (mins < 2) return { stale, say: (t) => t("panes.fresh.now") };
+  if (updatedAt.slice(0, 10) === istDay(now))
+    return { stale, say: (t) => t("panes.fresh.today", { time: v.time(ist) }) };
+  return {
+    stale,
+    say: (t) => t("panes.fresh.on", { day: v.day(updatedAt), time: v.time(ist) }),
+  };
 }
-
-export const fill = (text: string, vars: Record<string, string>) =>
-  text.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? "");
 
 /** True when the time is missing or older than its window. */
 export const isStale = (updatedAt: string | null | undefined, windowHours: number): boolean =>
   freshness(updatedAt, windowHours, new Date()).stale;
 
-/** "Fri 3:30 pm" in IST from an IST text or a UTC/offset time; a time over six days old gets its date too
- * ("Fri 27 Nov 3:30 pm"). Day and month names follow the UI language (Intl), the clock is `clock()`.
- * Undefined when there is no usable time. */
-export function asOfWhen(
-  time: string | null | undefined,
-  now: Date = new Date(),
-): string | undefined {
+/** A dataset's time as IST text (a plain day is its close), for `v.dayTime`. Undefined when there is no usable time. */
+export function asOfAt(time: string | null | undefined): string | undefined {
   if (!time) return undefined;
-  const ms = Date.parse(/(Z|[+-]\d\d:\d\d)$/.test(time) ? time : `${time}${IST}`);
-  if (Number.isNaN(ms)) return undefined;
-  const old = now.getTime() - ms > 6 * 24 * 3600000;
-  const parts = new Intl.DateTimeFormat(getLang() === "bn" ? "bn-IN" : "en-IN", {
-    timeZone: "Asia/Kolkata",
-    weekday: "short",
-    ...(old ? { day: "numeric", month: "short" } : {}),
-  }).formatToParts(new Date(ms));
-  const text = parts
-    .filter((p) => p.type !== "literal")
-    .map((p) => p.value)
-    .join(" ");
-  const ist = new Date(ms + IST_OFFSET_MS).toISOString().slice(0, 16);
-  return `${text} ${clock(ist)}`;
+  const ms = /(Z|[+-]\d\d:\d\d)$/.test(time) ? Date.parse(time) : toMs(time);
+  return Number.isNaN(ms) ? undefined : istText(new Date(ms));
 }

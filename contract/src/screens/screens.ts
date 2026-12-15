@@ -193,6 +193,10 @@ export const OwnerData = z.object({
       created_at: IstTime,
     }),
   ),
+  /** The stocks the owner chose "Never show" for; they stay off every list until taken back. */
+  never_show: z.array(
+    z.object({ symbol: z.string().min(1), isin: z.string().nullable(), created_at: IstTime }),
+  ),
   /** Stocks whose 30-day snooze ended within the last week and that are not hidden again. */
   back_from_snooze: z.array(z.string()),
   /** What this person has opened of the marks: per ISIN the newest run seen, and `*` the run of "mark all seen". */

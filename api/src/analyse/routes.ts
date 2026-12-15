@@ -1,10 +1,10 @@
 // Analyse: the Job's read of public inputs for one stock (its entry in the stock's shard screen), the Job's write of one
 // call per stock and day (the pane reads the answer from the stock's overlay, not from here: #448), and the button that starts a run.
 // Nothing here knows what anyone holds.
-import { AnalyseCall, analyseCallCheck } from "@stockpilot/contract";
+import { AnalyseCall, analyseCallCheck, istText } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { type GithubBot, githubFromEnv } from "../../../adapters/src/github";
-import { type Ctx, istText, rawBody } from "../app";
+import { type Ctx, rawBody } from "../app";
 import { startRun } from "../dispatch";
 import { readStockEntries } from "../screenstore/reader";
 

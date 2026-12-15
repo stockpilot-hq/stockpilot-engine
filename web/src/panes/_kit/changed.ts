@@ -1,6 +1,6 @@
 // The change mark on a list row: shown until the row is opened, remembered in this browser only (a convenience, never
 // state that must survive). The key holds the change itself, so a later change shows again.
-import type { CallChange } from "@stockpilot/contract";
+import { type CallChange, shownCall } from "@stockpilot/contract";
 
 const KEY = "sp.seenchg";
 export const changeKey = (symbol: string, c: CallChange) =>
@@ -22,8 +22,8 @@ export function markChangeSeen(symbol: string, c: CallChange) {
   }
 }
 
-/** Call words stay English in every language; Weak is shown as Trim, as everywhere else. */
-const word = (v: string) => (v === "Weak" ? "Trim" : v);
+/** Call words stay English in every language, as the Shown call says them. */
+const word = (v: string) => shownCall({ verdict: v }).word ?? v;
 /** "Hold→Sell · 44→34%": the change in numbers, or only the part that moved. */
 export function changeLine(c: CallChange): string {
   const parts: string[] = [];

@@ -3,109 +3,73 @@
 // holdings date, the calls grouped Sell, Trim and Buy with why each is there, and the stock pane on the right. Nothing sits under
 // the list and pane: the market and the news are on Market and News, the filings in the stock pane.
 import {
-  callWord,
-  type StockListRow,
+  istDay,
+  lastMarketDay,
   type TodayAction,
-  type TodayCall,
   type TodayListed,
   type TodayResponse,
   type TodayScreen as TodayScreenPayload,
   todayView,
 } from "@stockpilot/contract";
 import type { Pane as PaneDef } from "../../areas";
-import { shortDay } from "../../format";
-import { Bannered, fill, Pane } from "../../panekit";
+import { Bannered, Pane } from "../../panekit";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
-import { todayLine } from "../_kit/hooks";
+import { useT, v } from "../../words";
 import { type Group as ListGroup, ListPage } from "../_kit/ListPage";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { useOwnerData } from "../_kit/ownerData";
-import { verdictOf } from "../_kit/stockbits";
-import type { StockView, Verdict } from "../_kit/types";
+import { listRow } from "../_kit/rowof";
+import type { StockView } from "../_kit/types";
 import { ChangedStrip } from "../marks/Strip";
+import { stockDetail } from "../stock";
 import "./today.css";
 import { meta } from "./meta";
 
 /** The groups in the order they show: what to sell first, then what to trim, then what to buy, then what to keep, then what
- * comes closest to a buy. A trim wears the "trim" chip. Every group starts open; a fold the
+ * comes closest to a buy. Every group starts open; a fold the
  * person makes is remembered in this browser. */
 const GROUPS = [
-  { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell", chip: "sell" },
-  { id: "trim", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak", chip: "trim" },
-  { id: "buy", key: "today.secBuy", sentence: "today.secBuyP", cls: "r-buy", chip: "buy" },
+  { id: "sell", key: "today.secSell", sentence: "today.secSellP", cls: "r-sell" },
+  { id: "trim", key: "today.secWeak", sentence: "today.secWeakP", cls: "r-weak" },
+  { id: "buy", key: "today.secBuy", sentence: "today.secBuyP", cls: "r-buy" },
   {
     id: "two_views",
     key: "today.secTwo",
     sentence: "today.secTwoP",
     cls: "r-watch",
-    chip: "watch",
   },
-  { id: "keep", key: "today.secKeep", sentence: "today.secKeepP", cls: "r-keep", chip: "keep" },
+  { id: "keep", key: "today.secKeep", sentence: "today.secKeepP", cls: "r-keep" },
   {
     id: "closest",
     key: "today.secClosest",
     sentence: "today.secClosestP",
     cls: "r-watch",
-    chip: "watch",
   },
 ] as const satisfies readonly {
   id: TodayAction | TodayListed["action"];
   key: string;
   sentence: string;
   cls: string;
-  chip: Verdict;
 }[];
-
-const chipOf = (a: TodayCall["action"] | TodayListed["action"]): Verdict =>
-  GROUPS.find((g) => g.id === a)?.chip ?? "keep";
-
-/** One call on the list: its action sets the chip, its chance sets the meter. */
-const viewOf = (c: TodayCall | TodayListed): StockView => ({
-  id: c.symbol,
-  name: c.name,
-  symbol: c.symbol,
-  sector: "",
-  exchange: "NSE",
-  // One word with the stock's pane (`callWord`); only a row whose stock has none falls back to its group's.
-  verdict: verdictOf(callWord(c.action, c.verdict)) ?? chipOf(c.action),
-  strength: c.chance === null ? null : Math.round(c.chance * 100),
-  price: c.price,
-  prev: c.prev_close,
-  priceOn: c.price_on,
-  change: c.change ?? null,
-  model: c.model_view ?? null,
-  levels: { up_at: c.up_at, down_at: c.down_at },
-});
-
-/** The newest market day whose calls should exist: today after the close (4 pm IST) on a weekday, else the weekday before. */
-export function lastMarketDay(now: Date): string {
-  const ist = new Date(now.getTime() + 5.5 * 3600_000);
-  if (ist.getUTCHours() < 16) ist.setUTCDate(ist.getUTCDate() - 1);
-  while (ist.getUTCDay() === 0 || ist.getUTCDay() === 6) ist.setUTCDate(ist.getUTCDate() - 1);
-  return ist.toISOString().slice(0, 10);
-}
 
 /** "Calls are from <date>": its own banner at the top of Today, amber when a newer market day has passed. */
 export function CallsBanner({ day, now = new Date() }: { day: string; now?: Date }) {
-  const t = useWords();
+  const t = useT();
   const old = day < lastMarketDay(now);
   return (
     <p className={`td-calls${old ? " old" : ""}`} data-testid="calls-banner">
-      <b>{fill(t("today.callsFrom"), { day: shortDay(day) })}</b>
+      <b>{t("today.callsFrom", { day: v.day(day) })}</b>
       {old ? <span>{t("today.callsOld")}</span> : null}
     </p>
   );
 }
 
-const NO_STOCKS: StockListRow[] = [];
-
 function Body({ d }: { d: TodayResponse }) {
-  const t = useWords();
+  const t = useT();
   const lang = getLang() === "bn" ? "bn" : "en";
   const all = [...d.calls, ...d.two_views, ...d.keeps, ...d.closest];
   const calls = new Map(all.map((c) => [c.symbol, c]));
-  const rows = all.map(viewOf);
+  const rows = all.map((call) => listRow({ kind: "call", call }));
   const group = (id: (typeof GROUPS)[number]["id"]): ListGroup => {
     const g = GROUPS.find((x) => x.id === id) ?? GROUPS[0];
     return { id: g.id, label: t(g.key), sentence: t(g.sentence), cls: g.cls };
@@ -113,11 +77,12 @@ function Body({ d }: { d: TodayResponse }) {
   const actionOf = (s: StockView): (typeof GROUPS)[number]["id"] =>
     calls.get(s.id)?.action ?? "buy";
   const sub = d.holdings_as_of
-    ? fill(t("today.holdingsAsOf"), { day: shortDay(d.holdings_as_of) })
+    ? t("today.holdingsAsOf", { day: v.day(d.holdings_as_of) })
     : t("today.noHoldings");
   return (
     <Bannered screen="today" section="calls">
       <ListPage
+        detail={stockDetail}
         banners={
           <>
             {d.as_of ? <CallsBanner day={d.as_of} /> : null}
@@ -133,7 +98,7 @@ function Body({ d }: { d: TodayResponse }) {
             {t("v3.print")}
           </button>
         }
-        eyebrow={todayLine(lang)}
+        eyebrow={t("fig.day", { v: v.day(istDay(new Date()), { weekday: true, year: true }) })}
         title={d.line[lang]}
         sub={sub}
         rows={rows}
@@ -161,7 +126,7 @@ function Body({ d }: { d: TodayResponse }) {
 }
 
 export function TodayScreen() {
-  const t = useWords();
+  const t = useT();
   useOwnerData(); // starts beside the screen read; the body shares its answer
   return (
     <section className="td-wrap">
@@ -171,14 +136,10 @@ export function TodayScreen() {
         title={t("today.heading")}
         screen="today"
         asOf="panes.asof.calls"
-        updatedAt={(d) => (d.as_of ? `${d.as_of}T15:30:00+05:30` : null)}
+        updatedAt={(d) => d.as_of}
         windowHours={72}
       >
-        {(screen) => (
-          <OwnerGate list={screen.body.sections.stocks?.stocks ?? NO_STOCKS}>
-            {(owner) => <Body d={todayView(screen, owner)} />}
-          </OwnerGate>
-        )}
+        {(screen) => <OwnerGate>{(owner) => <Body d={todayView(screen, owner)} />}</OwnerGate>}
       </Pane>
     </section>
   );

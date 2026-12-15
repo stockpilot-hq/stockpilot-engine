@@ -132,7 +132,7 @@ def test_the_candidates_are_the_ranked_stocks_best_first_with_their_figures(buil
     day = {r["symbol"]: r for r in prices(store) if r["series"] == "EQ" and r["date"].isoformat() == DAY}
     for r in rows:
         assert r["close"] == day[r["symbol"]]["close"]
-        assert r["day"] == pytest.approx((r["close"] / day[r["symbol"]]["prev_close"] - 1) * 100, abs=0.01)
+        assert r["prev_close"] == day[r["symbol"]]["prev_close"]  # the exact close before, not a percentage to rebuild it from
 
 
 def test_momentum_figures_are_the_six_and_twelve_month_rise_skipping_the_last_month_and_the_gap_to_the_year_high(built):

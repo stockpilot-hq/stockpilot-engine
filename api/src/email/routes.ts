@@ -2,11 +2,11 @@
 // at 08:45 IST), and the same two pages for the owner to preview in the app (GET /api/email/preview/:who). Both read the `today`
 // screen through the Worker's screen reader and join it to the owner's data with `todayView`, the function the Today pane uses, so
 // the email says what Today says. Nothing is composed per request. `?lang=bn` gives the Bengali copy.
-import { todayView } from "@stockpilot/contract";
+import { istDay, todayView } from "@stockpilot/contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { jobHealthLines } from "../admin/jobhealth";
-import { type Ctx, istDay } from "../app";
+import type { Ctx } from "../app";
 import { ownerOnly } from "../auth/lib";
 import { readOwner } from "../screenstore/owner";
 import { readScreen } from "../screenstore/reader";

@@ -1,10 +1,10 @@
 // The key numbers (N2): a three-column grid of the rows that have data, each a label, a bar of the mark against its usual range and a
 // right-aligned value. What we do not have is one muted line per block, never a blank row. Hovering a row says what it means.
 import { useState } from "react";
-import { Bannered, fill, priceNow, usePrices } from "../../panekit";
-import { useWords } from "../../words";
+import { Bannered, priceNow, usePrices } from "../../panekit";
+import { useT } from "../../words";
 import { type Block, markAt, numberBlocks, type Row, zoneOf } from "./numbersgrid";
-import { atClose, Section, Titled } from "./Section";
+import { Section, Titled } from "./Section";
 
 function RangeBar({ row }: { row: Row }) {
   const b = row.bar;
@@ -19,7 +19,7 @@ function RangeBar({ row }: { row: Row }) {
         <i
           className="m"
           data-testid={row.key === "range" ? "stock-range-marker" : undefined}
-          style={{ left: `${markAt(b).toFixed(0)}%` }}
+          style={{ left: `${Math.round(markAt(b))}%` }}
         />
       </span>
     </span>
@@ -27,7 +27,7 @@ function RangeBar({ row }: { row: Row }) {
 }
 
 function BlockView({ b, onMean }: { b: Block; onMean: (text: string | null) => void }) {
-  const t = useWords();
+  const t = useT();
   return (
     <div className="kb" data-testid={`numbers-${b.id}`}>
       <h4>{b.title}</h4>
@@ -48,14 +48,14 @@ function BlockView({ b, onMean }: { b: Block; onMean: (text: string | null) => v
         </button>
       ))}
       {b.missing.length ? (
-        <p className="kmiss">{fill(t("stock.g.missing"), { list: b.missing.join(", ") })}</p>
+        <p className="kmiss">{t("stock.g.missing", { list: b.missing.join(", ") })}</p>
       ) : null}
     </div>
   );
 }
 
 function Grid({ symbol }: { symbol: string }) {
-  const t = useWords();
+  const t = useT();
   const prices = usePrices();
   const [mean, setMean] = useState<string | null>(null);
   return (
@@ -64,7 +64,7 @@ function Grid({ symbol }: { symbol: string }) {
       id="stock-numbers"
       title={t("stock.numbersH")}
       symbol={symbol}
-      updatedAt={(e) => (e?.head ? atClose(e.head.as_of) : null)}
+      updatedAt={(e) => e?.head?.as_of}
       windowHours={72}
     >
       {(e) => {
@@ -88,7 +88,7 @@ function Grid({ symbol }: { symbol: string }) {
 }
 
 export function NumbersSection({ symbol }: { symbol: string }) {
-  const t = useWords();
+  const t = useT();
   return (
     <Bannered screen="stock" section="numbers" quiet>
       <Titled title={t("stock.numbersH")}>

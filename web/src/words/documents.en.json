@@ -5,7 +5,7 @@
   "choose": "Choose files",
   "waiting": "Waiting",
   "reading": "Reading...",
-  "done": "Read {found} {unit}, {already} already there",
+  "done": "Read {found:count} {unit}, {already:count} already there",
   "unit.trades": "trades",
   "unit.lots": "lots",
   "notStored": "Recognised. Nothing from this kind of statement is kept yet.",

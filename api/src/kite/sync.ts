@@ -1,13 +1,14 @@
 // What a Sync does with what Kite answered: keep the raw holdings and trades with `account` and
 // `source` on every row, count the changes against the last sync, and write one kite_syncs row.
 import {
+  istText,
   type RawHolding,
   RawHolding as RawHoldingSchema,
   type RawTrade,
   RawTrade as RawTradeSchema,
 } from "@stockpilot/contract";
 import type { KiteData } from "../../../adapters/src/kite";
-import { type Ctx, istText } from "../app";
+import type { Ctx } from "../app";
 import { inChunks } from "../db/chunk";
 
 export const ACCOUNT = "primary";

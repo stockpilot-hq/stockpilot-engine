@@ -1,6 +1,6 @@
 // What the Worker sends one owner of a shared screen (ADR 0020): the screen a Job built holds every stock; a person tracks a small fraction.
-// `narrowScreen` keeps the stocks this owner holds, watches or hid (and the filings, stories and marks that touch them), and for Today drops
-// the fields its list never draws. The shape stays the screen's own, so the client checks it as before.
+// `narrowScreen` keeps the stocks this owner holds, watches or hid (and the filings, stories and marks that touch them), and drops
+// the month of closes no list draws. The shape stays the screen's own, so the client checks it as before.
 import type { MarksScreen, TodayScreen, WatchlistScreen } from "../screens/list-screens";
 import type { OwnerData } from "../screens/screens";
 import type { StockListRow } from "../screens/stock-list";
@@ -21,16 +21,8 @@ type Narrowed = {
   marks: MarksScreen;
 };
 
-/** No list draws the month of closes any more (the row is two lines: name, call, price, move), so no row carries it. */
-const forWatchlist = (s: StockListRow): StockListRow => ({ ...s, spark: [] });
-
-/** Today's list also draws no sector, delivery share or rank: the row is sent without them. */
-const forToday = (s: StockListRow): StockListRow => ({
-  ...forWatchlist(s),
-  sector: null,
-  delivery_pct: null,
-  rank: null,
-});
+/** No list draws the month of closes any more, so no row carries it; every other figure stays, since every list draws one row. */
+const forList = (s: StockListRow): StockListRow => ({ ...s, spark: [] });
 
 export function narrowScreen<N extends OwnerScreenName>(
   name: N,
@@ -39,8 +31,9 @@ export function narrowScreen<N extends OwnerScreenName>(
 ): Narrowed[N] {
   const lens = ownerLens(owner);
   const tracked = (s: { symbol: string; isin: string | null }) =>
-    lens.isWatched(s) || lens.heldQuantity(s) !== null;
-  const mine = (s: { symbol: string; isin: string | null }) => tracked(s) || lens.isHidden(s);
+    !lens.isNever(s) && (lens.isWatched(s) || lens.heldQuantity(s) !== null);
+  const mine = (s: { symbol: string; isin: string | null }) =>
+    tracked(s) || (!lens.isNever(s) && lens.isHidden(s));
   const sections: Record<string, unknown> = { ...screen.body.sections };
   if (name === "marks") {
     // What changed counts the stocks the owner tracks (held or watched); a hidden stock's marks are not theirs to be told.
@@ -49,8 +42,7 @@ export function narrowScreen<N extends OwnerScreenName>(
   } else {
     const { stocks, events, news } = (screen as TodayScreen).body.sections;
     const kept = (stocks?.stocks ?? []).filter(mine);
-    if (stocks)
-      sections.stocks = { ...stocks, stocks: kept.map(name === "today" ? forToday : forWatchlist) };
+    if (stocks) sections.stocks = { ...stocks, stocks: kept.map(forList) };
     if (name === "today") {
       const isins = new Set(kept.map((s) => s.isin));
       if (events)

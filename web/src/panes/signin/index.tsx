@@ -1,11 +1,11 @@
 import type { Pane } from "../../areas";
-import { useWords } from "../../words";
+import { useT } from "../../words";
 import { meta } from "./meta";
 
 /** A plain form that posts to the Worker's /login: it works before any script has run, and the page
  *  the Worker serves to a signed-out visit says the same words. */
 export function SignInPane() {
-  const t = useWords();
+  const t = useT();
   return (
     <section>
       <h1>{t("signin.title")}</h1>

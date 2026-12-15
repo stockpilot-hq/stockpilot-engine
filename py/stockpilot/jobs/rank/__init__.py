@@ -83,9 +83,8 @@ def ranking_of(model) -> dict:
     for i in sorted(np.flatnonzero(ranks), key=lambda i: ranks[i]):
         symbol = panel.symbols[i]
         head = heads[symbol]
-        day = (head["close"] / head["prev_close"] - 1) * 100 if head["prev_close"] else None
         out.append({"symbol": symbol, "isin": head["isin"], "name": head["name"], "sector": sector[i], "rank": int(ranks[i]), "score": float(score[i]),
-                    "flags": carried[i], "shadow": int(shadow[i]), "close": head["close"], "day": day, "m6": inputs["mom6"][i] * 100, "m12": inputs["mom12"][i] * 100,
+                    "flags": carried[i], "shadow": int(shadow[i]), "close": head["close"], "prev_close": head["prev_close"] or None, "m6": inputs["mom6"][i] * 100, "m12": inputs["mom12"][i] * 100,
                     "gap": (1 - inputs["near"][i]) * 100})
     return {**base, "families": [_family(r) for r in results], "sector_strength": _sector_strength(ctx), "stocks": out}
 
@@ -119,7 +118,7 @@ def _round(x: float | None, dp: int = 2) -> float | None:
 
 def _ideas(_rows, model) -> dict:
     r = ranking_of(model)
-    top = [{"symbol": s["symbol"], "isin": s["isin"], "name": s["name"], "sector": s["sector"], "close": s["close"], "day": _round(s["day"]),
+    top = [{"symbol": s["symbol"], "isin": s["isin"], "name": s["name"], "sector": s["sector"], "close": s["close"], "prev_close": s["prev_close"],
             "m6": _round(s["m6"], 1), "m12": _round(s["m12"], 1), "gap": _round(s["gap"], 1), "shadow": s["shadow"], "why": _why(s["m12"], s["gap"])}
            for s in r["stocks"][:IDEAS_TOP]]
     return {"as_of": r["as_of"], "universe": r["universe"], "ranked": len(r["stocks"]), "families": r["families"],

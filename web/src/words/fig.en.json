@@ -1,0 +1,11 @@
+{
+  "money": "{v:money}",
+  "count": "{v:count}",
+  "time": "{v:time}",
+  "pct": "{v:pct}",
+  "signedPct": "{v:signedPct}",
+  "num": "{v:num}",
+  "day": "{v:day}",
+  "dayTime": "{v:dayTime}",
+  "days": "{v:days}"
+}
