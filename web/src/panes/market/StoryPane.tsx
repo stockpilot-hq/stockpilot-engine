@@ -1,13 +1,13 @@
 // The pane of a story picked in India, World or the Archive: where it is from, the headline, the link out to the full story, and for each
 // stock it names the direction and the "why it matters" line. A card's own headline shows its stock instead (the stock pane lists the story).
 import type { NewsStory } from "@stockpilot/contract";
-import { plainText, stamp } from "../../format";
+import { plainText } from "../../format";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { StockLink } from "../_kit/StockLink";
 
 export function StoryPane({ s }: { s: NewsStory }) {
-  const t = useWords();
+  const t = useT();
   const region = t(s.region === "world" ? "mk.news.world" : "mk.news.india");
   const topic = s.sector ?? t(`mk.news.kind.${s.kind}`);
   return (
@@ -16,9 +16,9 @@ export function StoryPane({ s }: { s: NewsStory }) {
       <h2>{plainText(s.title)}</h2>
       <p className="mk-meta">
         <span>{s.source}</span>
-        <span>{stamp(s.published_at)}</span>
+        <span>{t("fig.dayTime", { v: v.dayTime(s.published_at) })}</span>
         {s.source_count > 1 ? (
-          <span>{t("mk.news.sources").replace("{n}", String(s.source_count))}</span>
+          <span>{t("mk.news.sources", { n: v.count(s.source_count) })}</span>
         ) : null}
       </p>
       <p>

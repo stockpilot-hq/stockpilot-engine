@@ -14,9 +14,8 @@ import {
   StockChart,
 } from "../../charts/StockChart";
 import { callFromCall, type Ohlc, withLatestClose } from "../../charts/series";
-import { money, shortDay } from "../../format";
-import { Bannered, fill, usePrices, useRoute } from "../../panekit";
-import { useWords } from "../../words";
+import { Bannered, usePrices, useRoute } from "../../panekit";
+import { type T, useT, v } from "../../words";
 import { type YearView, yearView } from "./figures";
 import { noForecastReason } from "./noForecast";
 import { Section } from "./Section";
@@ -52,19 +51,21 @@ export function extrasOfChart(c: Omit<StockChartBody, "as_of">): ChartExtras {
 }
 
 /** The one plain sentence under the chart: the year's move and where the price is against the year's high. */
-export function chartSentence(v: YearView, t: (key: string) => string): string {
-  const up = v.change >= 0;
-  const head = fill(t(`stock.cs.${up ? "up" : "down"}.${v.since ? "since" : "year"}`), {
-    n: Math.abs(v.change).toFixed(0),
-    day: v.since ? shortDay(v.since) : "",
-  });
-  return v.belowHigh < 1
-    ? fill(t("stock.cs.atHigh"), { head })
-    : fill(t("stock.cs.below"), {
+export function chartSentence(view: YearView, t: T): string {
+  const n = v.pct(Math.abs(view.change), 0);
+  const head = view.since
+    ? t(view.change >= 0 ? "stock.cs.up.since" : "stock.cs.down.since", {
+        n,
+        day: v.day(view.since),
+      })
+    : t(view.change >= 0 ? "stock.cs.up.year" : "stock.cs.down.year", { n });
+  return view.belowHigh < 1
+    ? t("stock.cs.atHigh", { head })
+    : t("stock.cs.below", {
         head,
-        g: v.belowHigh.toFixed(0),
-        high: money(v.high),
-        day: shortDay(v.highOn),
+        g: v.pct(view.belowHigh, 0),
+        high: v.money(view.high),
+        day: v.day(view.highOn),
       });
 }
 
@@ -100,7 +101,7 @@ function ChartBody({
       ? callFromCall(stockCall, last.close)
       : null;
   const trades = useMemo(() => (tr ? chartTradesOf(tr.trades, symbol) : []), [tr, symbol]);
-  const t = useWords();
+  const t = useT();
   const year = useMemo(() => yearView(bars), [bars]);
   const up = levels?.up ?? null;
   const down = levels?.down ?? null;
@@ -133,7 +134,7 @@ function ChartBody({
 }
 
 export function ChartSection({ symbol }: { symbol: string }) {
-  const t = useWords();
+  const t = useT();
   return (
     <Bannered screen="stock" section="chart" quiet>
       <section className="sk-sec">

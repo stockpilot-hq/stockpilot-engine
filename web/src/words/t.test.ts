@@ -7,8 +7,11 @@ const words = {
   "demo.pct": "Share {x:pct}",
   "demo.signed": "Move {x:signedPct}",
   "demo.count": "{x:count} stocks",
+  "demo.num": "Ratio {x:num}",
   "demo.day": "From {x:day}",
   "demo.dayTime": "At {x:dayTime}",
+  "demo.time": "At {x:time}",
+  "demo.days": "No close for {x:days}",
   "demo.text": "Hello {name}",
   "demo.plain": "No values",
   "demo.twice": "{a:money} then {b:money}",
@@ -18,8 +21,11 @@ type Demo = {
   "demo.pct": { x: "pct" };
   "demo.signed": { x: "signedPct" };
   "demo.count": { x: "count" };
+  "demo.num": { x: "num" };
   "demo.day": { x: "day" };
   "demo.dayTime": { x: "dayTime" };
+  "demo.time": { x: "time" };
+  "demo.days": { x: "days" };
   "demo.text": { name: "text" };
   "demo.plain": Record<never, never>;
   "demo.twice": { a: "money"; b: "money" };
@@ -82,6 +88,16 @@ describe("count", () => {
   ]);
 });
 
+describe("num", () => {
+  table("demo.num", [
+    ["whole by default", v.num(12.6), "Ratio 13", "Ratio ১৩"],
+    ["places", v.num(12.345, 2), "Ratio 12.35", "Ratio ১২.৩৫"],
+    ["Indian grouping", v.num(1234567.4), "Ratio 12,34,567", "Ratio ১২,৩৪,৫৬৭"],
+    ["negative uses the minus sign", v.num(-1.5, 1), "Ratio −1.5", "Ratio −১.৫"],
+    ["rounds to zero without a minus", v.num(-0.04, 1), "Ratio 0.0", "Ratio ০.০"],
+  ]);
+});
+
 describe("day", () => {
   table("demo.day", [
     ["a day", v.day("2026-11-27"), "From 27 Nov", "From ২৭ নভে"],
@@ -110,6 +126,13 @@ describe("day", () => {
       "From Sat, 5 Dec",
       "From শনি, ৫ ডিসে",
     ],
+    ["with the year", v.day("2026-11-27", { year: true }), "From 27 Nov 2026", "From ২৭ নভে ২০২৬"],
+    [
+      "with the day name and year",
+      v.day("2026-11-27", { weekday: true, year: true }),
+      "From Fri, 27 Nov 2026",
+      "From শুক্র, ২৭ নভে ২০২৬",
+    ],
     ["not a day is empty", v.day("soon"), "From ", "From "],
   ]);
 });
@@ -133,6 +156,27 @@ describe("dayTime", () => {
     ],
     ["night", v.dayTime("2026-11-27T21:00"), "At 27 Nov, 9:00 pm", "At ২৭ নভে, রাত ৯:০০"],
     ["a bare day has no clock", v.dayTime("2026-11-27"), "At 27 Nov", "At ২৭ নভে"],
+  ]);
+});
+
+describe("time", () => {
+  table("demo.time", [
+    ["afternoon", v.time("2026-11-27T15:30:00+05:30"), "At 3:30 pm", "At দুপুর ৩:৩০"],
+    ["morning", v.time("2026-11-27T09:15"), "At 9:15 am", "At সকাল ৯:১৫"],
+    ["a bare day has no clock", v.time("2026-11-27"), "At ", "At "],
+  ]);
+});
+
+describe("days", () => {
+  table("demo.days", [
+    ["none", v.days([]), "No close for ", "No close for "],
+    ["one", v.days(["2026-11-27"]), "No close for 27 Nov", "No close for ২৭ নভে"],
+    [
+      "several",
+      v.days(["2026-11-26", "2026-11-27"]),
+      "No close for 26 Nov, 27 Nov",
+      "No close for ২৬ নভে, ২৭ নভে",
+    ],
   ]);
 });
 

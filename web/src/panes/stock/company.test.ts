@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { makeT } from "../../words/t";
 import { isCompany, isCompanyShare } from "./company";
 import { noForecastReason } from "./noForecast";
 
@@ -20,7 +21,7 @@ it("a stock is a company by its ISIN in master data, whether or not its facts ar
 });
 
 it("says it is not a company share by the same rule", () => {
-  const t = (k: string) => k;
+  const t = makeT({}, "en");
   expect(noForecastReason(entry(ISIN_ETF), t)).toBe("stock.nv.share");
   expect(noForecastReason(entry(ISIN_CO), t)).toBe("stock.d.noCall");
 });

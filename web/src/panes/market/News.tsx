@@ -15,10 +15,9 @@ import {
   type StoryStock,
 } from "@stockpilot/contract";
 import { type ReactNode, useMemo, useState } from "react";
-import { shortDay } from "../../format";
 import { Pane, useOverlay, useScreen } from "../../panekit";
 import { ListAndPane, type Row, type RowContext } from "../../shell/ListAndPane";
-import { useWords } from "../../words";
+import { type T, useT, v } from "../../words";
 import { OwnerGate } from "../_kit/OwnerGate";
 import { bareView, rowOf } from "../_kit/rowof";
 import { Toast } from "../_kit/Toast";
@@ -55,8 +54,6 @@ function useStockRows() {
   const q = useScreen("watchlist", { select: (s) => s.body.sections.stocks?.stocks ?? NO_ROWS });
   return { rows: q.data ?? NO_ROWS, pending: q.state === "loading" };
 }
-
-type T = ReturnType<typeof useWords>;
 
 /** What the list holds: a stock's card, a story of India, World or the Archive, or one short line (a part with nothing in it, or still loading). */
 type Entry = Row &
@@ -103,7 +100,7 @@ function quotedView(c: StockCard) {
 /** A stock the news names (the approved card, RULES 10-17): the shared stock row's header, then every story that names it, strongest first,
  *  each with its source, time and whether it is good or bad for the stock. A headline opens the stock, so its card stays the chosen one. */
 function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
-  const t = useWords();
+  const t = useT();
   const shown = c.stories;
   const big = bigStoryId(c.stories.map((x) => x.story));
   return (
@@ -132,7 +129,7 @@ function CardRow({ c, ctx }: { c: StockCard; ctx: RowContext }) {
 }
 
 function EntryRow({ e, ctx }: { e: Entry; ctx: RowContext }) {
-  const t = useWords();
+  const t = useT();
   if (e.kind === "card") return <CardRow c={e.card} ctx={ctx} />;
   if (e.kind === "line")
     return (
@@ -194,14 +191,7 @@ function todayEntries(
   if (cards.length === 0) out.push(line("yours", "yours", yours, t("mk.news.none.yours"), note));
   else if (quiet > 0)
     out.push(
-      line(
-        "quiet",
-        "yours",
-        yours,
-        t("mk.news.quiet").replace("{n}", String(quiet)),
-        note,
-        "yours-quiet",
-      ),
+      line("quiet", "yours", yours, t("mk.news.quiet", { n: v.count(quiet) }), note, "yours-quiet"),
     );
   for (const region of ["india", "world"] as const) {
     const label = t(`mk.news.${region}`);
@@ -249,10 +239,10 @@ function archiveEntries(a: { pending: boolean; days: ArchiveDay[] }, query: stri
         kind: "story",
         bare: true,
         group: d.day,
-        groupLabel: `${shortDay(d.day)} ${d.day.slice(0, 4)}`,
-        groupNote: t(
-          d.stories.length === 1 ? "mk.news.archive.one" : "mk.news.archive.many",
-        ).replace("{n}", String(d.stories.length)),
+        groupLabel: t("fig.day", { v: v.day(d.day, { year: true }) }),
+        groupNote: t(d.stories.length === 1 ? "mk.news.archive.one" : "mk.news.archive.many", {
+          n: v.count(d.stories.length),
+        }),
         story,
         region: story.region === "world" ? "world" : "india",
         ours: [],
@@ -278,7 +268,7 @@ function Workbench({
   query: string;
   top: ReactNode;
 }) {
-  const t = useWords();
+  const t = useT();
   const frame = (items: Entry[]) => (
     <ListAndPane
       items={items}
@@ -304,7 +294,7 @@ function ArchiveFrame({
   query: string;
   frame: (items: Entry[]) => ReactNode;
 }) {
-  const t = useWords();
+  const t = useT();
   const archive = useArchive(asOf, query);
   return <>{frame(archiveEntries(archive, query, t))}</>;
 }
@@ -318,7 +308,7 @@ function TodayGate({
   order: Order;
   frame: (items: Entry[]) => ReactNode;
 }) {
-  const t = useWords();
+  const t = useT();
   const { rows, pending } = useStockRows();
   if (pending)
     return frame([line("loading", "yours", "", t("panes.loading"), undefined, "news-loading")]);
@@ -342,7 +332,7 @@ function TodayFrame({
   order: Order;
   frame: (items: Entry[]) => ReactNode;
 }) {
-  const t = useWords();
+  const t = useT();
   const items = useMemo(
     () => todayEntries(news, owner, rows, order, t),
     [news, owner, rows, order, t],
@@ -353,7 +343,7 @@ function TodayFrame({
 const EMPTY: MarketNews = { as_of: null, ranked_at: "", stories: [], sectors: {} };
 
 function Body({ news }: { news: MarketNews | undefined }) {
-  const t = useWords();
+  const t = useT();
   const [tab, setTab] = useState<Tab>("today");
   const [order, setOrder] = useState<Order>("ranked");
   const [query, setQuery] = useState("");
@@ -395,7 +385,7 @@ function Body({ news }: { news: MarketNews | undefined }) {
   );
 }
 export function NewsSection() {
-  const t = useWords();
+  const t = useT();
   const latest = useOverlay(NEWS_LATEST_OVERLAY, NewsLatest);
   const shown = (d: MarketPayload) => newerNews(d.body.sections.news, latest);
   return (

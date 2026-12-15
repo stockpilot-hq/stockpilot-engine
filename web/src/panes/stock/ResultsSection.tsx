@@ -1,19 +1,17 @@
 // The stock's filed quarters and what its price means against them (the results Job's `results` Part): the plain sentences
 // first, then the quarters newest first. While the stock has no filing the section says so in one line.
-import { shortDay } from "../../format";
 import { Bannered } from "../../panekit";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
+import { type T, useT, v } from "../../words";
 import { isCompany } from "./company";
 import { Section, Titled } from "./Section";
 import { useStockEntry } from "./useStockEntry";
 
-const dayYear = (day: string) => `${shortDay(day)} ${day.slice(0, 4)}`;
-const crore = (v: number | null, t: (k: string) => string) =>
-  v === null ? t("stock.na.fig") : v.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+const crore = (n: number | null, t: T) =>
+  n === null ? t("stock.na.fig") : t("fig.num", { v: v.num(n) });
 
 function Results({ symbol }: { symbol: string }) {
-  const t = useWords();
+  const t = useT();
   const lang = getLang();
   return (
     <Titled title={t("stock.resultsH")}>
@@ -56,11 +54,13 @@ function Results({ symbol }: { symbol: string }) {
                   <tbody>
                     {r.quarters.map((q) => (
                       <tr key={q.period_end}>
-                        <td>{dayYear(q.period_end)}</td>
+                        <td>{t("fig.day", { v: v.day(q.period_end, { year: true }) })}</td>
                         <td className="r num">{crore(q.revenue_cr, t)}</td>
                         <td className="r num">{crore(q.profit_cr, t)}</td>
                         <td className="r num">
-                          {q.eps === null ? t("stock.na.fig") : q.eps.toFixed(2)}
+                          {q.eps === null
+                            ? t("stock.na.fig")
+                            : t("fig.num", { v: v.num(q.eps, 2) })}
                         </td>
                       </tr>
                     ))}
@@ -68,10 +68,11 @@ function Results({ symbol }: { symbol: string }) {
                 </table>
               </div>
               <p className="note" data-testid="stock-results-asof">
-                {t("stock.d.resAsOf")
-                  .replace("{q}", dayYear(latest?.period_end ?? r.as_of))
-                  .replace("{f}", dayYear(latest?.filed_on ?? r.as_of))
-                  .replace("{p}", dayYear(r.valuation?.price_on ?? r.as_of))}
+                {t("stock.d.resAsOf", {
+                  q: v.day(latest?.period_end ?? r.as_of, { year: true }),
+                  f: v.day(latest?.filed_on ?? r.as_of, { year: true }),
+                  p: v.day(r.valuation?.price_on ?? r.as_of, { year: true }),
+                })}
               </p>
             </>
           );

@@ -25,7 +25,8 @@ const WORD_BN: Record<string, string> = {
 };
 
 /** The words key under `stock.verdict.` of a chip: a Hold reads "Hold" on a stock we hold (`keep.held`), else "No action". */
-export const chipKey = (chip: Chip, held: boolean) =>
+export type ChipKey = Chip | "keep.held";
+export const chipKey = (chip: Chip, held: boolean): ChipKey =>
   chip === "keep" && held ? "keep.held" : chip;
 
 export type ShownCall = {
@@ -35,7 +36,7 @@ export type ShownCall = {
   wordBn: string | null;
   chip: Chip | null;
   /** The words key under `stock.verdict.`: the chip, or `keep.held` for a Hold on a stock we hold ("Hold", else "No action"). */
-  chipKey: string | null;
+  chipKey: ChipKey | null;
   hasView: boolean;
   /** Why there is no view: no forecast yet (`no_view`), or a stock too thinly traded to forecast (`too_thin`). */
   outcome: "call" | "no_view" | "too_thin";

@@ -2,10 +2,10 @@
 // The watch star and its two siblings sit under it.
 
 import { ownerLens, shownCall } from "@stockpilot/contract";
-import { clock, dayMove, money, pct, shortDay } from "../../format";
+import { dayMove } from "../../format";
 import { Bannered, crossing, priceNow, usePrices } from "../../panekit";
 import { getLang } from "../../theme/theme";
-import { useWords } from "../../words";
+import { useT, v } from "../../words";
 import { useOwnerData } from "../_kit/ownerData";
 import { useOwnerMarks } from "../_kit/ownerMarks";
 import { CrossingDot, CrossingNote } from "../_kit/ui";
@@ -16,7 +16,7 @@ import { useShownCall } from "./useShownCall";
 
 /** The watch star and "Hide for 30 days": the same writes the lists make. */
 function Actions({ symbol, name, isin }: { symbol: string; name: string; isin: string }) {
-  const t = useWords();
+  const t = useT();
   const marks = useOwnerMarks();
   const ref = { symbol, isin };
   const on = marks.isStarred(ref);
@@ -71,7 +71,7 @@ function useRole(symbol: string, isin: string): "hold" | "watch" | "idea" | null
 }
 
 function Role({ symbol, isin }: { symbol: string; isin: string }) {
-  const t = useWords();
+  const t = useT();
   const role = useRole(symbol, isin);
   if (!role) return null;
   return (
@@ -91,7 +91,7 @@ function VerdictChip({
   isin: string;
   verdict: string | null;
 }) {
-  const t = useWords();
+  const t = useT();
   const held = useRole(symbol, isin) === "hold";
   const shown = useShownCall(symbol, verdict, held);
   return (
@@ -102,7 +102,7 @@ function VerdictChip({
 }
 
 function Head({ symbol }: { symbol: string }) {
-  const t = useWords();
+  const t = useT();
   const lang = getLang();
   const prices = usePrices();
   return (
@@ -136,9 +136,11 @@ function Head({ symbol }: { symbol: string }) {
                 <span className="sk-sx">{[h.symbol, h.exchange].join(" · ")}</span>
                 <span className="sk-sp" />
                 <span className="sk-pq">
-                  <span className="sk-price num">{money(now.close)}</span>
+                  <span className="sk-price num">{t("fig.money", { v: v.money(now.close) })}</span>
                   {day === null ? null : (
-                    <span className={`sk-pmv num ${day >= 0 ? "up" : "dn"}`}>{pct(day)}</span>
+                    <span className={`sk-pmv num ${day >= 0 ? "up" : "dn"}`}>
+                      {t("fig.signedPct", { v: v.signedPct(day) })}
+                    </span>
                   )}
                 </span>
               </div>
@@ -152,8 +154,8 @@ function Head({ symbol }: { symbol: string }) {
               </div>
               <p className="sk-pl">
                 {"at" in now && now.at
-                  ? t("stock.d.priceLive").replace("{time}", clock(now.at).replace(" ", "\u00a0"))
-                  : t("stock.d.priceOn").replace("{day}", shortDay(now.as_of))}
+                  ? t("stock.d.priceLive", { time: v.time(now.at) })
+                  : t("stock.d.priceOn", { day: v.day(now.as_of) })}
               </p>
               {crossed ? (
                 <p className="sk-pl">

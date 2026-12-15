@@ -15,11 +15,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverWords } from "../../areas";
 import { screenAnswers } from "../../panekit";
+import { setLang } from "../../theme/theme";
 import { WordsProvider } from "../../words";
 import pane from "./index";
 
 beforeEach(() => window.history.replaceState({}, "", "/market")); // a picked row is named in the address
 afterEach(() => {
+  setLang("en");
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -146,6 +148,7 @@ function show(
       ),
     ),
   );
+  setLang(opts.lang ?? "en");
   const words = discoverWords(
     import.meta.glob("../../words/*.json", { eager: true }) as never,
     opts.lang ?? "en",

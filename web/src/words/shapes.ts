@@ -8,7 +8,10 @@ export const VALUE_KINDS = [
   "pct",
   "signedPct",
   "count",
+  "num",
   "day",
+  "time",
+  "days",
   "dayTime",
 ] as const;
 export type ValueKind = (typeof VALUE_KINDS)[number];

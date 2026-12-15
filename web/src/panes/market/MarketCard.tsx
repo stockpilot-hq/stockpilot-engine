@@ -9,9 +9,8 @@ import type {
   MarketSector,
 } from "@stockpilot/contract";
 import { useState } from "react";
-import { pct, shortDay } from "../../format";
 import { Pane } from "../../panekit";
-import { useWords } from "../../words";
+import { type T, useT, v } from "../../words";
 import {
   bestWorst,
   cardIndices,
@@ -25,9 +24,10 @@ import {
 } from "./marketview";
 
 type Sections = MarketPayload["body"]["sections"];
-const level = (v: number, dp = 0) =>
-  v.toLocaleString("en-IN", { minimumFractionDigits: dp, maximumFractionDigits: dp });
-const dayText = (d: string | null) => (d ? `${shortDay(d)} ${d.slice(0, 4)}` : "");
+/** An index level, a count or a flow in crore, `dp` places. */
+const level = (t: T, n: number, dp = 0) => t("fig.num", { v: v.num(n, dp) });
+/** A move in percent, signed. */
+const move = (t: T, n: number, dp = 1) => t("fig.signedPct", { v: v.signedPct(n, dp) });
 const tone = (v: number) => (v >= 0 ? "up" : "dn");
 
 function Chevron() {
@@ -48,13 +48,13 @@ function Chevron() {
   );
 }
 
-function Rs({ v }: { v: number }) {
-  const t = useWords();
-  const sign = v >= 0 ? "+" : "−";
+function Rs({ amount }: { amount: number }) {
+  const t = useT();
+  const sign = amount >= 0 ? "+" : "−";
   return (
     <b
-      className={`num ${tone(v)}`}
-    >{`${sign}${t("mk.card.cr").replace("{n}", level(Math.abs(v)))}`}</b>
+      className={`num ${tone(amount)}`}
+    >{`${sign}${t("mk.card.cr", { n: v.num(Math.abs(amount)) })}`}</b>
   );
 }
 
@@ -68,7 +68,7 @@ function Trend({
   name: string;
   wide?: boolean;
 }) {
-  const t = useWords();
+  const t = useT();
   const points = trendPoints(closes);
   if (!points) return null;
   return (
@@ -81,7 +81,7 @@ function Trend({
       width={wide ? undefined : 44}
       height={wide ? undefined : 22}
       role="img"
-      aria-label={t("mk.card.trend").replace("{name}", name)}
+      aria-label={t("mk.card.trend", { name })}
     >
       <polyline
         points={points}
@@ -95,7 +95,7 @@ function Trend({
 }
 
 function Line1({ s }: { s: Sections }) {
-  const t = useWords();
+  const t = useT();
   const all = s.indices?.indices ?? [];
   const four = cardIndices(all);
   const vix = findVix(all);
@@ -106,9 +106,9 @@ function Line1({ s }: { s: Sections }) {
         <div key={c.id} className="mk-i" data-slot={`i${i + 1}`}>
           <span className="mk-nm">{c.short}</span>
           <span className="mk-vl num">
-            {c.level.close === null ? "–" : level(c.level.close)}{" "}
+            {c.level.close === null ? "–" : level(t, c.level.close)}{" "}
             {c.level.change_pct === null ? null : (
-              <span className={tone(c.level.change_pct)}>{pct(c.level.change_pct)}</span>
+              <span className={tone(c.level.change_pct)}>{move(t, c.level.change_pct)}</span>
             )}
           </span>
           <Trend closes={c.level.trend} name={c.short} />
@@ -118,7 +118,7 @@ function Line1({ s }: { s: Sections }) {
         <div className="mk-i" data-slot="vix">
           <span className="mk-nm">{t("mk.card.vix")}</span>
           <span className="mk-vl num">
-            {level(vix.close, 2)}{" "}
+            {level(t, vix.close, 2)}{" "}
             <span className={`mk-vw ${vixWord(vix.close)}`}>
               {t(`mk.card.${vixWord(vix.close)}`)}
             </span>
@@ -130,7 +130,7 @@ function Line1({ s }: { s: Sections }) {
 }
 
 function Line2({ s }: { s: Sections }) {
-  const t = useWords();
+  const t = useT();
   const b = s.indices?.breadth;
   const total = b ? b.advances + b.declines + b.unchanged : 0;
   const today = s.flows?.days[0];
@@ -144,9 +144,9 @@ function Line2({ s }: { s: Sections }) {
             <i style={{ width: `${(b.advances / total) * 100}%` }} />
           </span>
           <span className="num">
-            <span className="up">{t("mk.card.up").replace("{n}", level(b.advances))}</span>
+            <span className="up">{t("mk.card.up", { n: v.num(b.advances) })}</span>
             {" / "}
-            <span className="dn">{t("mk.card.down").replace("{n}", level(b.declines))}</span>
+            <span className="dn">{t("mk.card.down", { n: v.num(b.declines) })}</span>
           </span>
         </span>
       ) : null}
@@ -154,11 +154,11 @@ function Line2({ s }: { s: Sections }) {
         <>
           <span className="mk-s" data-slot="fii">
             <span className="mk-lab">{t("mk.card.fii")}</span>
-            <Rs v={today.fii.net} />
+            <Rs amount={today.fii.net} />
           </span>
           <span className="mk-s" data-slot="dii">
             <span className="mk-lab">{t("mk.card.dii")}</span>
-            <Rs v={today.dii.net} />
+            <Rs amount={today.dii.net} />
           </span>
         </>
       ) : null}
@@ -167,12 +167,12 @@ function Line2({ s }: { s: Sections }) {
           <span className="mk-s" data-slot="best">
             <span className="mk-lab">{t("mk.card.best")}</span>
             <b>{bw.best.name}</b>
-            <span className="up num">{pct(bw.best.d1 ?? 0)}</span>
+            <span className="up num">{move(t, bw.best.d1 ?? 0)}</span>
           </span>
           <span className="mk-s" data-slot="worst">
             <span className="mk-lab">{t("mk.card.worst")}</span>
             <b>{bw.worst.name}</b>
-            <span className="dn num">{pct(bw.worst.d1 ?? 0)}</span>
+            <span className="dn num">{move(t, bw.worst.d1 ?? 0)}</span>
           </span>
         </>
       ) : null}
@@ -180,9 +180,9 @@ function Line2({ s }: { s: Sections }) {
         <span className="mk-s" data-slot="week52">
           <span className="mk-lab">{t("mk.card.w52")}</span>
           <span className="num">
-            <span className="up">{t("mk.card.highs").replace("{n}", level(w52.highs))}</span>
+            <span className="up">{t("mk.card.highs", { n: v.num(w52.highs) })}</span>
             {" / "}
-            <span className="dn">{t("mk.card.lows").replace("{n}", level(w52.lows))}</span>
+            <span className="dn">{t("mk.card.lows", { n: v.num(w52.lows) })}</span>
           </span>
         </span>
       ) : null}
@@ -196,7 +196,7 @@ const MORE_INDICES = 8;
 const SHORT_LIST = 5;
 
 function Indices({ s }: { s: Sections["indices"] }) {
-  const t = useWords();
+  const t = useT();
   const all = s?.indices ?? [];
   const head = cardIndices(all);
   const shown = new Set(head.map((c) => c.level.name));
@@ -210,21 +210,21 @@ function Indices({ s }: { s: Sections["indices"] }) {
       ) : (
         <>
           <p className="mk-order">
-            {t("mk.idx.order")} {t("mk.idx.asOf").replace("{day}", dayText(s?.as_of ?? null))}
+            {t("mk.idx.order")} {t("mk.idx.asOf", { day: v.day(s?.as_of ?? "", { year: true }) })}
           </p>
           {s && s.missing_days.length > 0 ? (
             <p className="pane-state stale">
-              {t("mk.idx.missing").replace("{days}", s.missing_days.map(shortDay).join(", "))}
+              {t("mk.idx.missing", { days: v.days(s.missing_days) })}
             </p>
           ) : null}
           <div className="mk-icards mk-heads">
             {head.map((c) => (
               <div key={c.id} className="mk-icard" data-testid="index-card">
                 <span className="mk-nm">{c.short}</span>
-                <b className="num">{c.level.close === null ? "–" : level(c.level.close, 2)}</b>
+                <b className="num">{c.level.close === null ? "–" : level(t, c.level.close, 2)}</b>
                 {c.level.change_pct === null ? null : (
                   <span className={`num ${tone(c.level.change_pct)}`}>
-                    {pct(c.level.change_pct, 2)}
+                    {move(t, c.level.change_pct, 2)}
                   </span>
                 )}
                 <Trend closes={c.level.trend} name={c.short} wide />
@@ -235,9 +235,9 @@ function Indices({ s }: { s: Sections["indices"] }) {
             {list.map((i: IndexLevel) => (
               <div key={i.name} className="mk-icard" data-testid="index-card">
                 <span className="mk-nm">{i.name.replace(/^NIFTY /, "Nifty ")}</span>
-                <b className="num">{i.close === null ? "–" : level(i.close, 2)}</b>
+                <b className="num">{i.close === null ? "–" : level(t, i.close, 2)}</b>
                 {i.change_pct === null ? null : (
-                  <span className={`num ${tone(i.change_pct)}`}>{pct(i.change_pct, 2)}</span>
+                  <span className={`num ${tone(i.change_pct)}`}>{move(t, i.change_pct, 2)}</span>
                 )}
               </div>
             ))}
@@ -250,11 +250,11 @@ function Indices({ s }: { s: Sections["indices"] }) {
 }
 
 function Breadth({ s }: { s: Sections["indices"] }) {
-  const t = useWords();
+  const t = useT();
   const b = s?.breadth;
   const total = b ? b.advances + b.declines + b.unchanged : 0;
   if (!b || total === 0) return <p className="mk-none">{t("mk.idx.noBreadth")}</p>;
-  const w = (n: number) => `${((n / total) * 100).toFixed(1)}%`;
+  const w = (n: number) => `${Math.round((n / total) * 1000) / 10}%`;
   return (
     <div data-testid="detail-breadth">
       <div className="mk-bar" role="img" aria-label={t("mk.idx.breadth")}>
@@ -263,15 +263,16 @@ function Breadth({ s }: { s: Sections["indices"] }) {
         <span className="dn-bg" style={{ width: w(b.declines) }} />
       </div>
       <p className="k-note">
-        <b className="up">{b.advances}</b> {t("mk.idx.rose")} · <b className="dn">{b.declines}</b>{" "}
-        {t("mk.idx.fell")} · {b.unchanged} {t("mk.idx.same")}
+        <b className="up">{level(t, b.advances)}</b> {t("mk.idx.rose")} ·{" "}
+        <b className="dn">{level(t, b.declines)}</b> {t("mk.idx.fell")} · {level(t, b.unchanged)}{" "}
+        {t("mk.idx.same")}
       </p>
     </div>
   );
 }
 
 function Flows({ s }: { s: MarketFlows | undefined }) {
-  const t = useWords();
+  const t = useT();
   const today = s?.days[0];
   return (
     <section className="mk-block" data-testid="detail-flows">
@@ -280,18 +281,20 @@ function Flows({ s }: { s: MarketFlows | undefined }) {
         <p className="mk-none">{t("mk.flows.none")}</p>
       ) : (
         <>
-          <p className="mk-order">{t("mk.flows.order").replace("{day}", dayText(today.date))}</p>
+          <p className="mk-order">
+            {t("mk.flows.order", { day: v.day(today.date, { year: true }) })}
+          </p>
           {s.missing_days.length > 0 ? (
             <p className="pane-state stale">
-              {t("mk.flows.missing").replace("{days}", s.missing_days.map(shortDay).join(", "))}
+              {t("mk.flows.missing", { days: v.days(s.missing_days) })}
             </p>
           ) : null}
           {flowsBiggestFirst(today).map((f) => (
             <div key={f.id} className="mk-flow">
               <b>{t(`mk.flows.${f.id}`)}</b>
               <span className="num">
-                {t("mk.flows.buy")} {level(f.amounts.buy)} · {t("mk.flows.sell")}{" "}
-                {level(f.amounts.sell)} · {t("mk.flows.net")} <Rs v={f.amounts.net} />
+                {t("mk.flows.buy")} {level(t, f.amounts.buy)} · {t("mk.flows.sell")}{" "}
+                {level(t, f.amounts.sell)} · {t("mk.flows.net")} <Rs amount={f.amounts.net} />
               </span>
             </div>
           ))}
@@ -302,7 +305,7 @@ function Flows({ s }: { s: MarketFlows | undefined }) {
 }
 
 function Movers({ s }: { s: MarketMovers | undefined }) {
-  const t = useWords();
+  const t = useT();
   const has = s?.as_of && (s.gainers.length > 0 || s.losers.length > 0);
   const list = (title: string, none: string, rows: MarketMovers["gainers"]) => (
     <div>
@@ -315,9 +318,9 @@ function Movers({ s }: { s: MarketMovers | undefined }) {
             .sort((a, b) => Math.abs(b.change_pct) - Math.abs(a.change_pct))
             .slice(0, SHORT_LIST)
             .map((m) => (
-              <li key={m.symbol} title={t("mk.mv.traded").replace("{n}", level(m.turnover_cr))}>
+              <li key={m.symbol} title={t("mk.mv.traded", { n: v.num(m.turnover_cr) })}>
                 <span>{m.name ?? m.symbol}</span>
-                <span className={`num ${tone(m.change_pct)}`}>{pct(m.change_pct, 2)}</span>
+                <span className={`num ${tone(m.change_pct)}`}>{move(t, m.change_pct, 2)}</span>
               </li>
             ))}
         </ul>
@@ -331,7 +334,7 @@ function Movers({ s }: { s: MarketMovers | undefined }) {
         <p className="mk-none">{t("mk.mv.none")}</p>
       ) : (
         <>
-          <p className="mk-order">{t("mk.mv.order").replace("{floor}", String(s.floor_cr))}</p>
+          <p className="mk-order">{t("mk.mv.order", { floor: v.num(s.floor_cr) })}</p>
           <div className="mk-two">
             {list(t("mk.mv.gainers"), t("mk.mv.noneUp"), s.gainers)}
             {list(t("mk.mv.losers"), t("mk.mv.noneDown"), s.losers)}
@@ -343,7 +346,7 @@ function Movers({ s }: { s: MarketMovers | undefined }) {
 }
 
 function SectorsBlock({ s }: { s: MarketSector | undefined }) {
-  const t = useWords();
+  const t = useT();
   const ranked = sectorsBestFirst(s?.sectors ?? []);
   // The strongest three and the weakest three; the card says the order, the rest are in the sector list.
   const list = ranked.length > 6 ? [...ranked.slice(0, 3), ...ranked.slice(-3)] : ranked;
@@ -362,7 +365,7 @@ function SectorsBlock({ s }: { s: MarketSector | undefined }) {
                 {x.d1 === null ? (
                   <span className="k-note">–</span>
                 ) : (
-                  <span className={`num ${tone(x.d1)}`}>{pct(x.d1, 2)}</span>
+                  <span className={`num ${tone(x.d1)}`}>{move(t, x.d1, 2)}</span>
                 )}
               </li>
             ))}
@@ -374,7 +377,7 @@ function SectorsBlock({ s }: { s: MarketSector | undefined }) {
 }
 
 function Card({ s }: { s: Sections }) {
-  const t = useWords();
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <div className="mk-card" data-open={open ? "1" : "0"}>
@@ -422,7 +425,7 @@ function Card({ s }: { s: Sections }) {
 }
 
 export function MarketCard() {
-  const t = useWords();
+  const t = useT();
   return (
     <Pane<MarketPayload>
       id="market-card"

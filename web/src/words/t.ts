@@ -23,8 +23,11 @@ const CRORE = { en: "crore", bn: "কোটি" } as const;
 export type MoneyValue = { kind: "money"; amount: number };
 export type PctValue = { kind: "pct"; ratio: number; dp: number };
 export type SignedPctValue = { kind: "signedPct"; ratio: number; dp: number };
+export type NumValue = { kind: "num"; n: number; dp: number };
 export type CountValue = { kind: "count"; n: number };
-export type DayValue = { kind: "day"; day: string; weekday: boolean };
+export type DayValue = { kind: "day"; day: string; weekday: boolean; year: boolean };
+export type TimeValue = { kind: "time"; at: string };
+export type DaysValue = { kind: "days"; days: string[] };
 export type DayTimeValue = { kind: "dayTime"; at: string };
 
 export const v = {
@@ -34,13 +37,20 @@ export const v = {
   pct: (ratio: number, dp = 1): PctValue => ({ kind: "pct", ratio, dp }),
   /** A move in percent with its sign: `+1.3%`, `−1.3%`; zero has none. */
   signedPct: (ratio: number, dp = 1): SignedPctValue => ({ kind: "signedPct", ratio, dp }),
+  /** A plain number to `dp` places, grouped the Indian way: a ratio, a multiple, a figure in crore. */
+  num: (n: number, dp = 0): NumValue => ({ kind: "num", n, dp }),
   count: (n: number): CountValue => ({ kind: "count", n }),
-  /** A day (YYYY-MM-DD, or an IST time); `weekday` adds its name. */
-  day: (day: string, opts: { weekday?: boolean } = {}): DayValue => ({
+  /** A day (YYYY-MM-DD, or an IST time); `weekday` adds its name, `year` its year. */
+  day: (day: string, opts: { weekday?: boolean; year?: boolean } = {}): DayValue => ({
     kind: "day",
     day,
     weekday: opts.weekday ?? false,
+    year: opts.year ?? false,
   }),
+  /** The clock of an IST time (YYYY-MM-DDTHH:MM...), `3:30 pm`; nothing for a bare day. */
+  time: (at: string): TimeValue => ({ kind: "time", at }),
+  /** Several days, written one after another: `26 Nov, 27 Nov`. */
+  days: (days: string[]): DaysValue => ({ kind: "days", days }),
   /** An IST time (YYYY-MM-DDTHH:MM...) as day and clock; a bare day has no clock. */
   dayTime: (at: string): DayTimeValue => ({ kind: "dayTime", at }),
 };
@@ -51,7 +61,10 @@ type ValueOfKind = {
   pct: PctValue;
   signedPct: SignedPctValue;
   count: CountValue;
+  num: NumValue;
   day: DayValue;
+  time: TimeValue;
+  days: DaysValue;
   dayTime: DayTimeValue;
 };
 
@@ -65,8 +78,11 @@ export type T<S extends Shapes = WordShapes> = <K extends keyof S & string>(
 const digits = (s: string, lang: Lang) =>
   lang === "bn" ? s.replace(/\d/g, (d) => BENGALI_DIGITS[Number(d)] ?? d) : s;
 const signed = (negative: boolean, body: string) => (negative ? MINUS + body : body);
-const grouped = (n: number, maxDp: number) =>
-  Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: maxDp });
+const grouped = (n: number, maxDp: number, minDp = 0) =>
+  Math.abs(n).toLocaleString("en-IN", {
+    minimumFractionDigits: minDp,
+    maximumFractionDigits: maxDp,
+  });
 const fixed = (n: number, dp: number) => Math.abs(n).toFixed(dp);
 /** Whether `n` shows as zero at `dp` places, so a tiny negative never reads `−0.0%`. */
 const isZero = (n: number, dp: number) => Number(fixed(n, dp)) === 0;
@@ -85,11 +101,11 @@ function money(n: number, lang: Lang): string {
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})/;
-function day(value: string, weekday: boolean, lang: Lang): string {
+function day(value: string, weekday: boolean, lang: Lang, year = false): string {
   const m = DAY.exec(value);
   if (!m) return "";
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = `${digits(String(d), lang)} ${MONTHS[lang][mo - 1] ?? ""}`;
+  const date = `${digits(String(d), lang)} ${MONTHS[lang][mo - 1] ?? ""}${year ? ` ${digits(String(y), lang)}` : ""}`;
   return weekday
     ? `${WEEKDAYS[lang][new Date(Date.UTC(y, mo - 1, d)).getUTCDay()]}, ${date}`
     : date;
@@ -120,8 +136,17 @@ function render(value: ValueOfKind[ValueKind], lang: Lang): string {
     }
     case "count":
       return signed(value.n < 0, digits(grouped(value.n, 0), lang));
+    case "num":
+      return signed(
+        value.n < 0 && !isZero(value.n, value.dp),
+        digits(grouped(value.n, value.dp, value.dp), lang),
+      );
     case "day":
-      return day(value.day, value.weekday, lang);
+      return day(value.day, value.weekday, lang, value.year);
+    case "time":
+      return clock(value.at, lang);
+    case "days":
+      return value.days.map((d) => day(d, false, lang)).join(", ");
     case "dayTime": {
       const d = day(value.at, false, lang);
       const c = clock(value.at, lang);

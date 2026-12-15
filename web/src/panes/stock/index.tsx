@@ -3,7 +3,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { Pane } from "../../areas";
-import { useWords } from "../../words";
+import { useT } from "../../words";
 import type { StockView } from "../_kit/types";
 import { StockDetail } from "./StockDetail";
 import "./stock.css";
@@ -17,7 +17,7 @@ export function Detail({ st }: { st: StockView; bars?: unknown; onPick?: (id: st
 }
 
 export function StockPane() {
-  const t = useWords();
+  const t = useT();
   const [symbol, setSymbol] = useState(symbolFromUrl);
   const router = useRouter({ warn: false });
   useEffect(() => {
