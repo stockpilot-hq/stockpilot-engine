@@ -72,4 +72,4 @@ def test_a_host_in_a_docstring_or_comment_is_not_a_name(tmp_path):
 
 def test_the_jobs_still_to_move_are_the_only_ones_naming_a_host():
     """The ratchet: a Job leaves `import_check.HOSTS_TO_MOVE` when its adapter lands, and nothing joins it. The NSE JSON API Jobs are not on it."""
-    assert set(import_check.HOSTS_TO_MOVE) == {"jobs/master/__init__.py", "jobs/flows/__init__.py", "jobs/events/news.py"}
+    assert set(import_check.HOSTS_TO_MOVE) == {"jobs/flows/__init__.py"}

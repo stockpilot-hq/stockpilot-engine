@@ -3,17 +3,16 @@ Each row has a `kind` (stock, etf, fund; `index` is in the vocabulary, the list 
 is a fund-issuer ISIN (INF...) the exchange prices as an ordinary series: it is on no list file, so `prices_raw` says it exists.
 
 Sources: N8 EQUITY_L and SME_EQUITY_L, N9 Nifty Total Market list (industry), B1 BSE bhavcopy (the union of the last 30 days),
-F1 AMFI NAVAll. It also reads `prices_raw` as Arrow columns (older symbols, last traded day) and its own earlier `master` (a stock that left
+F1 AMFI NAVAll (the AMFI adapter). It also reads `prices_raw` as Arrow columns (older symbols, last traded day) and its own earlier `master` (a stock that left
 the lists stays, marked delisted). Beside the table it writes `master_mismatches` (the cross-check report) and the
 `search` screen's rows the search box reads. Not built from the sources: F3 (scheme master) and N3 `mcap` (see the ticket's report)."""
-import re
 from datetime import date
 
 import pyarrow as pa
 import pyarrow.compute as pc
 
 from stockpilot.platform.aliases import span
-from stockpilot.platform.job import Extra, Item, Output, Policy, Section, Source
+from stockpilot.platform.job import Extra, Output, Section, Source
 from stockpilot.platform.price_reader import (
     BSE_SME_GROUPS,
     SME_SERIES,
@@ -21,31 +20,22 @@ from stockpilot.platform.price_reader import (
     quotes_of,
     series_rank,
 )
-from stockpilot.sources import bse, nse_archives
+from stockpilot.sources import amfi, bse, nse_archives
 from stockpilot.sources.outcome import Absent, rows_or_fail
 
 AFTER = ("prices_nse",)
 READS = ("master",)
 ARROW_READS = {"prices_raw": ("isin", "symbol", "series", "date", "close", "exchange")}  # the long table, as Arrow columns: ~25M rows never become Python dicts
 
-AMFI_URL = "https://portal.amfiindia.com/spages/NAVAll.txt"
 PRICE_TOLERANCE = 0.01
 MIN_KEPT = 0.9  # a list that comes back under 90% of the stocks already listed fails the Job instead of replacing a good master
-
-OTHER = Policy(min_interval=0.5, retries=3, backoff=2.0, breaker=5,
-               reject=lambda r: "HTML page instead of a file" if r.body[:5].lower() in (b"<!doc", b"<html") else None)  # AMFI, until its adapter
-
-
-def _one(url):
-    return lambda window: [Item(url, window.end)]
-
 
 SOURCES = [
     Source("n8", nse_archives.equity_list_items, nse_archives.POLICY),
     Source("n8sme", nse_archives.sme_list_items, nse_archives.POLICY),
     Source("n9", nse_archives.industry_list_items, nse_archives.POLICY),
     Source("b1", bse.master_items, bse.POLICY),
-    Source("f1", _one(AMFI_URL), OTHER),
+    Source("f1", amfi.nav_items, amfi.POLICY),
 ]
 
 COLUMNS = {"isin": "string", "kind": "string", "board": "string", "name": "string", "nse_symbol": "string", "bse_code": "string", "bse_symbol": "string",
@@ -92,24 +82,7 @@ def _bse(raw):
 
 def _funds(raw):
     """ISIN -> scheme, from NAVAll. A scheme has up to two ISINs (payout or growth, reinvestment); each is a row."""
-    out = {}
-    for f in raw.get("f1", []):
-        header = None
-        for line in f.body.decode("utf-8-sig").splitlines():
-            cells = [c.strip() for c in line.split(";")]
-            if cells[0].startswith("Scheme Code"):
-                header = cells
-            elif header and len(cells) >= 6 and cells[0].isdigit():
-                r = dict(zip(header, cells))
-                name = r["Scheme Name"]
-                for extra in (r.get("Plan"), r.get("Option")):
-                    if extra and extra.lower() not in name.lower():
-                        name += f" - {extra}"
-                for col in header[1:3]:
-                    isin = r[col]
-                    if re.fullmatch(r"INF[0-9A-Z]{9}", isin) and isin not in out:
-                        out[isin] = {"amfi_code": cells[0], "name": name}
-    return out
+    return {r["isin"]: {"amfi_code": r["amfi_code"], "name": r["name"]} for f in raw.get("f1", []) for r in rows_or_fail("AMFI NAV file", amfi.nav_rows(f.body))}
 
 
 def _iso(d):

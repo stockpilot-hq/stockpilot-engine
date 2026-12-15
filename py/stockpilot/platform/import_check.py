@@ -39,9 +39,7 @@ def _opens_urls(node: ast.AST) -> list[str]:
 
 HOST_NAMED = re.compile(r"https?://[\w-]")  # an address with a host; a bare scheme test (`startswith("https://")`) names none
 HOSTS_TO_MOVE = {  # the Jobs whose source has no adapter yet: each leaves this list when its adapter lands, and none joins it
-    "jobs/master/__init__.py": "AMFI",
     "jobs/flows/__init__.py": "the raw store and the live flows read",
-    "jobs/events/news.py": "the news feeds",
 }
 
 
