@@ -16,10 +16,18 @@ export function memoryScreenStore(): ScreenStore {
   };
 }
 
-/** The two calls of a Workers KV namespace that the store uses. */
+/** The two calls of a Workers KV namespace (screens, flags and requests all go through this one helper type). */
 export type KvNamespace = {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
+};
+/** A `Map`-backed namespace: the test fixture and the local stand-in. */
+export const memoryKv = (): KvNamespace => {
+  const m = new Map<string, string>();
+  return {
+    get: async (k) => m.get(k) ?? null,
+    put: async (k, v) => void m.set(k, v),
+  };
 };
 export function kvScreenStore(kv: KvNamespace): ScreenStore {
   return { put: (k, v) => kv.put(k, v), get: (k) => kv.get(k) };

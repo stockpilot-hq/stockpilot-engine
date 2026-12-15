@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { getFlags, memoryKv, readHealth, setFlag, writeHealth } from "./controls";
+import { memoryKv } from "../screenstore/store";
+import { getFlags, setFlag } from "./controls";
 
 const core = (kv = memoryKv()) => ({ env: { CONTROLS: kv } }) as never;
 
@@ -24,16 +25,4 @@ it("a KV that throws reads as no flag set", async () => {
     put: async () => {},
   };
   expect(await getFlags(core(broken as never))).toEqual({});
-});
-
-it("health is written and read per Job, in KV only", async () => {
-  const c = core();
-  await writeHealth(c, "news", {
-    status: "skipped",
-    rows: 0,
-    at: "2026-11-29T11:30:00+05:30",
-    detail: "budget",
-  });
-  expect(await readHealth(c, "news")).toMatchObject({ status: "skipped", rows: 0 });
-  expect(await readHealth(c, "other")).toBeNull();
 });

@@ -146,7 +146,7 @@ What a Job computes, published to the screen store and rebuilt by rerunning the 
 _Avoid_: shared daily data, near-live data, dataset rows, dataset (a Job is its own registry line in `config/jobs.json`; there is no datasets registry)
 
 **Controls**:
-Flags and Job health. They live in KV, so a database outage cannot hide them (ADR 0011).
+Flags only. They live in KV, so a database outage cannot hide them (ADR 0011). Job health is not a control: it is one row per run in the health table (`run_health`, keyed by kind, name and run; kind `job` or `source`), pruned past 30 days by the morning run. Both read through one KV helper type, the screen store's.
 
 **Rerun**:
 Running a Job again: dispatch `run.yml` for it (Admin's Try again, or by hand). The Job rebuilds what it publishes; nothing marks the earlier run as used up.

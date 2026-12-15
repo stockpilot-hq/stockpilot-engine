@@ -1,7 +1,7 @@
 // Cloudflare usage, read once a day from the GraphQL analytics (no database rows, spec 194 D16) and kept in the controls
 // store as the health record `cloudflare`. A failed read is `skipped`, never red: usage is information, not a failure.
 import { type Ctx, istText } from "../app";
-import { readHealth, writeHealth } from "./controls";
+import { readHealth, writeHealth } from "./healthtable";
 
 export type Usage = {
   rowsRead: number;

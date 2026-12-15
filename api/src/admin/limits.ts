@@ -3,7 +3,7 @@
 import type { AdminLimits } from "@stockpilot/contract";
 import registry from "../../../config/jobs.json";
 import { type Ctx, istDay } from "../app";
-import { readHealth } from "./controls";
+import { readHealth } from "./healthtable";
 import { readCloudflareUsage, type Usage } from "./monitor-usage";
 
 export const LIMIT_CACHE_MS = 600_000;

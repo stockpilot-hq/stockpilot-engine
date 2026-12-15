@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { EventRow } from "@stockpilot/contract";
 import { describe, expect, it } from "vitest";
-import { writeHealth } from "../admin/controls";
+import { writeHealth } from "../admin/healthtable";
 import { MORNING_JOBS } from "./jobs";
 import { world } from "./world";
 
@@ -75,7 +75,7 @@ describe("the morning email", () => {
 
   it("the reader's English copy is plain: no Job lines, no holdings date", async () => {
     const { page, t } = await morning();
-    await writeHealth({ env: t.env }, "news_tag", {
+    await writeHealth({ d1: t.db }, "news_tag", {
       status: "red",
       rows: 0,
       at: "2026-12-04T07:45:00+05:30",
@@ -110,7 +110,7 @@ describe("the morning email", () => {
 
   it("the owner's copy names a Job that failed and leaves out one that ran", async () => {
     const { page, t } = await morning();
-    const where = { env: t.env };
+    const where = { d1: t.db };
     await writeHealth(where, "news_tag", {
       status: "red",
       rows: 0,

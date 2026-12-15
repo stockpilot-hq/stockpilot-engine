@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { SqliteD1 } from "../../adapters/src/core";
 import * as core from "../drizzle/core";
 import { loadRegistry } from "../migrate/discover";
-import { memoryKv } from "./admin/controls";
+import { memoryKv } from "./screenstore/store";
 import { type Ctx, createApp, type Env, sign } from "./app";
 
 /** The pieces of a request context that plain logic (no HTTP) needs, from a bare D1. */

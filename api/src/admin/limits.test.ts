@@ -6,7 +6,8 @@ import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry } from "../../migrate/discover";
 import { createApp, type Env } from "../app";
 import { KEY } from "../testkit";
-import { type KvLike, memoryKv, writeHealth } from "./controls";
+import { type KvNamespace, memoryKv } from "../screenstore/store";
+import { writeHealth } from "./healthtable";
 import { adminRoutes } from "./overview";
 
 async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
@@ -33,7 +34,7 @@ async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
   };
   const inner = memoryKv();
   const kvWrites = { n: 0 };
-  const kv: KvLike = {
+  const kv: KvNamespace = {
     get: (k) => inner.get(k),
     put: (k, v, o) => {
       kvWrites.n++;
@@ -63,16 +64,17 @@ async function setup(opts: { token?: boolean; failing?: boolean } = {}) {
   const d1 = new SqliteD1();
   const app = createApp({ d1, env, registry: reg, version: "v1", now: () => clock.at });
   const open = async () => AdminLimits.parse(await (await app.request("/api/admin/limits")).json());
-  return { app, env, clock, reads, kvWrites, open };
+  return { app, env, d1, clock, reads, kvWrites, open };
 }
 
 it("shows KV and D1 use, the time to the daily reset and today's model calls", async () => {
-  const { env, open } = await setup();
+  const { d1, app, open } = await setup();
+  await app.request("/api/ping");
   const today = "2026-12-07T08:10:00+05:30";
-  await writeHealth({ env }, "model_read", { status: "ok", rows: 40, at: today });
-  await writeHealth({ env }, "news_tag", { status: "ok", rows: 25, at: today });
-  await writeHealth({ env }, "analyse", { status: "ok", rows: 9, at: "2026-12-06T08:10:00+05:30" });
-  await writeHealth({ env }, "rank", { status: "ok", rows: 700, at: today });
+  await writeHealth({ d1 }, "model_read", { status: "ok", rows: 40, at: today });
+  await writeHealth({ d1 }, "news_tag", { status: "ok", rows: 25, at: today });
+  await writeHealth({ d1 }, "analyse", { status: "ok", rows: 9, at: "2026-12-06T08:10:00+05:30" });
+  await writeHealth({ d1 }, "rank", { status: "ok", rows: 700, at: today });
   const l = await open();
   expect(l).toMatchObject({
     available: true,

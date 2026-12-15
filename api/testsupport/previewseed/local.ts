@@ -7,7 +7,7 @@ import { bannerKey } from "@stockpilot/contract";
 import { Hono } from "hono";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry, repoRoot } from "../../migrate/discover";
-import { memoryKv } from "../../src/admin/controls";
+import { memoryKv } from "../../src/screenstore/store";
 import { createApp, type Env } from "../../src/app";
 import { seedFull } from "./full";
 import { seedScreens } from "./screens";

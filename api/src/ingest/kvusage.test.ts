@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { expect, it } from "vitest";
 import { SqliteD1 } from "../../../adapters/src/core";
 import { loadRegistry } from "../../migrate/discover";
-import { memoryKv } from "../admin/controls";
+import { memoryKv } from "../screenstore/store";
 import { createApp, type Env, sign } from "../app";
 import { KEY } from "../testkit";
 import routes from "./routes";

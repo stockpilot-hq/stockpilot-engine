@@ -9,7 +9,7 @@ import {
   listWrites,
 } from "../../testsupport/previewseed/lists";
 import { DEMO_RUN } from "../../testsupport/previewseed/shards";
-import { memoryKv } from "../admin/controls";
+import { memoryKv } from "./store";
 import { makeApp } from "../testkit";
 import { kvScreenStore } from "./store";
 
