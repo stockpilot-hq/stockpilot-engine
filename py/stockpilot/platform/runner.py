@@ -394,6 +394,7 @@ def _run_job(job, ctx, wm: Watermarks, http: HttpCache, deps_failed: list[str]) 
                         if (more or not output.cumulative) and publish_table(ctx["store"], output, more, known_from=end).written:
                             rep.rows_written += len(more)
                     rep.notes.update(extra.notes)
+                    rep.changed.update(extra.changed)
             if batched:  # the batch is published: the cursor moves past it, and the state is saved now, not at the run's end
                 with gate.commit():
                     if last:

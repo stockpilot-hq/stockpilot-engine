@@ -192,7 +192,14 @@ class GithubReleases:
         self._assets(tag)  # loaded after the release exists
         old = self._cache[tag].get(name)
         if old:
-            self._call("DELETE", old["url"])
+            try:
+                self._call("DELETE", old["url"])
+            except GithubError as e:
+                if e.code != 404:
+                    raise
+                self._cache.pop(tag, None)  # already gone: the listing is stale (another writer replaced the file), so list again and go on
+            else:
+                self._cache[tag].pop(name, None)  # deleted: never listed again, so an upload that then fails cannot leave a dead asset to delete next time
         try:
             up = self._call("POST", f"https://uploads.github.com/repos/{self.repo}/releases/{rid}/assets?name={name}", data, "application/octet-stream")
         except GithubError as e:
@@ -202,5 +209,5 @@ class GithubReleases:
             if name not in self._assets(tag):
                 raise
             return
-        self._cache[tag][name] = json.loads(up)
+        self._assets(tag)[name] = json.loads(up)
         self.puts += 1

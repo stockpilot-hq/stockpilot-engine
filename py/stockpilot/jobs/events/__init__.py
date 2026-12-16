@@ -56,7 +56,7 @@ def also(rows, raw, tables):
     notes["stories"] = f"{len(stories)} touched, {sum(1 for r in stories if r['isins'])} naming a stock, {sum(1 for r in stories if r['thumbnail'])} with a picture"
     known = {r["isin"] for r in tables.get("master", [])}
     notes["isin_not_in_master"] = len({i for r in rows for i in r["isins"].split(merge.SEP) if i} - known)
-    return Extra(notes=notes)
+    return Extra(notes=notes, changed=news.changed(raw))
 
 
 def _valid(rows, raw):
