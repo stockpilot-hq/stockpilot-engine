@@ -130,10 +130,12 @@ class Rows(list):
 
 @dataclass(frozen=True)
 class Extra:
-    """What a Job adds beside its main table: more model tables and report notes."""
+    """What a Job adds beside its main table: more model tables, report notes, and the outside systems that answered in a shape the adapter
+    does not know (system -> what differs) without failing the Job: source health shows them as changed."""
 
     tables: tuple[tuple[Output, list[dict]], ...] = ()
     notes: Mapping[str, object] = field(default_factory=dict)
+    changed: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

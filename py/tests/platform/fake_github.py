@@ -77,6 +77,8 @@ class FakeGithub:
             return ok(json.dumps(self._asset(rid, tag, name, body)).encode(), 201)
         if method == "DELETE":
             rid, name = url.rsplit("/", 2)[1:]
+            if name not in self.assets[int(rid)]:
+                return err(404)  # GitHub's answer to deleting an asset that is already gone
             del self.assets[int(rid)][name]
             return ok(b"", 204)
         raise AssertionError(f"unexpected call {method} {url}")

@@ -104,3 +104,34 @@ def test_an_upload_cut_off_midway_reads_as_absent_and_is_replaced_by_the_next_pu
     assert store.get("model", "a.json") is None
     store.put("model", "a.json", b"2")
     assert store.get("model", "a.json") == b"2"
+
+
+def test_a_put_over_an_asset_another_writer_already_deleted_goes_on_instead_of_failing_on_the_404():
+    fake = FakeGithub()
+    store = releases(fake)
+    store.put("model", "a.json", b"1")
+    for rid in fake.assets:
+        fake.assets[rid].pop("a.json")  # deleted behind this store's cached listing
+    store.put("model", "a.json", b"2")
+    assert store.get("model", "a.json") == b"2"
+    assert releases(fake).get("model", "a.json") == b"2"
+
+
+def test_an_upload_that_fails_after_its_delete_leaves_no_dead_asset_for_the_next_put_to_delete():
+    fake = FakeGithub()
+    failing = {"on": False}
+
+    def upload_refused_once(req):
+        if failing["on"] and req.method == "POST" and "uploads.github.com" in req.url:
+            failing["on"] = False
+            return Response(400, b"{}")
+        return fake(req)
+
+    store = GithubReleases("o/r", "token", transport=upload_refused_once)
+    store.put("model", "a.json", b"1")
+    failing["on"] = True
+    with pytest.raises(GithubError):
+        store.put("model", "a.json", b"2")
+    store.put("model", "a.json", b"3")
+    assert not [c for c in fake.calls if c[0] == "DELETE"][1:]  # the first put's delete only: the second asks for none
+    assert releases(fake).get("model", "a.json") == b"3"

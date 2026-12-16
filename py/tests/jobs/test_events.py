@@ -474,3 +474,17 @@ def test_a_stocks_filings_come_from_either_exchange_and_the_one_filing_is_not_li
     rows = [filing("2026-11-20", "nse", 1), filing("2026-11-21", "bse", 2), filing("2026-11-22", "nse", 3, sources="nse|bse")]
     ids = [f["id"] for f in events.filings_of(rows, {ID["FIXALPHA"]: "ALPHA"})["ALPHA"]["filings"]]
     assert ids == ["nse-2026-11-22-3", "bse-2026-11-21-2", "nse-2026-11-20-1"]
+
+
+# ---- one feed that is no feed ----
+
+def test_a_feed_that_is_not_xml_is_a_changed_source_not_a_failed_job():
+    from types import SimpleNamespace
+
+    from stockpilot.jobs.events import news
+    good = b'<rss><channel><item><title>Markets close higher</title><link>https://www.livemint.com/a</link><pubDate>Tue, 15 Dec 2026 10:00:00 +0530</pubDate></item></channel></rss>'
+    raw = {"mint": [SimpleNamespace(body=good)], "bs": [SimpleNamespace(body=b"<rss><channel><item>")]}
+    assert [r["title"] for r in news.reports(raw, {})] == ["Markets close higher"]
+    [(system, what)] = news.changed(raw).items()
+    assert system == "news_feeds" and what.startswith("bs: news feed: not XML")
+    assert events.also([], raw, {}).changed == news.changed(raw)
