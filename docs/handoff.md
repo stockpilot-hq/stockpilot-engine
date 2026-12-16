@@ -19,7 +19,7 @@ Merged and deployed (#689, #690). Owner steps that remain:
 
 ### #641 v4.4 Web and forecast (account 2)
 
-All 25 tickets (#662–#686) are built. Merged to `main` through #688 and #691, with the families phase in the last PR. Close the spec when its last PR's deploy check passes.
+Done and closed: all 25 tickets (#662–#686) merged to `main` through #688, #691 and #694, deploy check passed. Review findings and the retro are comments on #641.
 
 Owner decisions open:
 - **Verdict lines.** The spec keeps today's thresholds on chance, but the Forecast's top chance bin is about 50%, so almost every stock reads Hold (ADR 0032). Re-derive the lines from the reliability table.
