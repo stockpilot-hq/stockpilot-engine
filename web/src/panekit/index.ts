@@ -19,3 +19,4 @@ export { readScreenKept } from "./readScreen";
 export { installErrorReporting } from "./report";
 export { type Reading, useRefresh, useRoute, useScreen } from "./screenReading";
 export { screenAnswers, stored } from "./screenstub";
+export { sendSignedOutToSignIn } from "./signin";

@@ -28,7 +28,13 @@ def test_static_files_skip_the_worker():
         first = load(name)["assets"]["run_worker_first"]
         assert "/*" not in first, name
         assert "/api/*" in first, name
-        assert all(p.startswith(("/api/", "/login", "/logout", "/data/")) for p in first), (name, first)
+        assert all(p.startswith(("/api/", "/login", "/logout", "/data/", "/kite/")) for p in first), (name, first)
+
+
+def test_every_worker_page_route_runs_the_worker_first():
+    """A page route the Worker answers (the Kite sign-in and its callback) must be listed, or the web build's not-found page answers it."""
+    for name in CONFIGS:
+        assert "/kite/*" in load(name)["assets"]["run_worker_first"], name
 
 
 def test_smart_placement_is_on_in_production():
