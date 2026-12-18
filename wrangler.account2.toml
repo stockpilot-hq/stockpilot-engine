@@ -18,8 +18,8 @@ mode = "smart"
 directory = "web/dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-# Static files skip the Worker; it serves the API, sign-in and the published data files only.
-run_worker_first = ["/api/*", "/login", "/login/*", "/logout", "/data/*"]
+# Static files skip the Worker; it serves the API, sign-in, the Kite sign-in and the published data files only.
+run_worker_first = ["/api/*", "/login", "/login/*", "/logout", "/data/*", "/kite/*"]
 
 [[d1_databases]]
 binding = "DB"

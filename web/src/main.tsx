@@ -11,7 +11,7 @@ import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { discoverWords, lazyPanes, type Pane } from "./areas";
 import { makeClient, persistClient } from "./cache/persist";
-import { Bannered, installErrorReporting } from "./panekit";
+import { Bannered, installErrorReporting, sendSignedOutToSignIn } from "./panekit";
 import { morePane, Shell } from "./shell";
 import "./shell/shell.css";
 import { registerApp } from "./sw/register";
@@ -42,6 +42,7 @@ const wordFiles = import.meta.glob("./words/*.json", { eager: true }) as Record<
 const queryClient = makeClient();
 persistClient(queryClient);
 installErrorReporting();
+void sendSignedOutToSignIn();
 registerApp();
 const words = discoverWords(wordFiles, getLang());
 
